@@ -135,6 +135,7 @@ export interface Activity {
     startLocation?: ItemLocation;
     proximityMeters?: number;
     mapDesign?: Partial<MapDesign>;
+    gameDesign?: unknown;
     openAnywhere?: boolean;
     showStationNames?: boolean;
     cipherEnabled?: boolean;

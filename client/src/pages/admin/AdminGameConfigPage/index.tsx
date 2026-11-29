@@ -38,6 +38,8 @@ import PuzzleGameConfig from './PuzzleGameConfig';
 import TrueFalseGameConfig from './TrueFalseGameConfig';
 import BallGameConfig from './BallGameConfig';
 import TrashSortGameConfig from './TrashSortGameConfig';
+import GameDesignSection from './GameDesignSection';
+import { gameDesignSourceOf, gameDesignToSave, isDesignableGameType, parseGameDesign, type GameDesign, type GameDesignSource } from '../../../utils/gameDesign';
 
 const HintToggleRow = styled(InlineRowGap12)({
   marginBottom: 8,
@@ -90,6 +92,8 @@ export default function AdminGameConfigPage() {
   const [initialLoading, setInitialLoading] = useState(!!id);
 
   const [initialSettings, setInitialSettings] = useState<Record<string, unknown> | undefined>(undefined);
+  const [design, setDesign] = useState<GameDesign>({});
+  const [designSource, setDesignSource] = useState<GameDesignSource>('activity');
 
   const orderRef = useRef<GameConfigHandle>(null);
   const triviaRef = useRef<GameConfigHandle>(null);
@@ -119,6 +123,8 @@ export default function AdminGameConfigPage() {
           setHintText((h.text as string) || '');
           setHintImageUrl((h.imageUrl as string) || '');
         }
+        setDesign(parseGameDesign(s.design));
+        setDesignSource(gameDesignSourceOf(s.design));
         setInitialSettings(s);
         setInitialLoading(false);
       })
@@ -149,6 +155,8 @@ export default function AdminGameConfigPage() {
       setHintText((h.text as string) || '');
       setHintImageUrl((h.imageUrl as string) || '');
     }
+    setDesign(parseGameDesign(s.design));
+    setDesignSource(gameDesignSourceOf(s.design));
     setInitialSettings(s);
   }, []);
 
@@ -192,6 +200,7 @@ export default function AdminGameConfigPage() {
         endButtonText: endButtonText.trim() || undefined,
         ...hintConfig,
         ...gameTypeSettings,
+        design: isDesignableGameType(type) ? gameDesignToSave(designSource, design) : undefined,
       };
 
       const payload = {
@@ -436,6 +445,19 @@ export default function AdminGameConfigPage() {
                 </div>
               </FormSectionCard>
             </DesktopFormGrid>
+
+            {isDesignableGameType(type) && (
+              <FormSectionCardWide>
+                <GameDesignSection
+                  value={design}
+                  onChange={setDesign}
+                  previewTitle={name}
+                  gameType={type}
+                  source={designSource}
+                  onSourceChange={setDesignSource}
+                />
+              </FormSectionCardWide>
+            )}
 
             <FormSectionCardWide>
               {type === 'order' && (

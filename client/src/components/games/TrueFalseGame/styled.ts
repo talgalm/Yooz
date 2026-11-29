@@ -136,24 +136,23 @@ const LEAF_BANNER_DARK = FINISH_PURPLE_DARK;
 
 const INTRO_DESC_PURPLE = '#4a148c';
 const INTRO_DESC_PANEL_BG = '#f8f8ff';
+const CARD_INK = `var(--game-card-ink, ${INTRO_DESC_PURPLE})`;
+const CARD_SHADOW = `var(--game-card-shadow, 0 10px 32px rgba(74, 20, 120, 0.38), 0 4px 12px rgba(45, 10, 80, 0.22))`;
 
 const noForward = { shouldForwardProp: (prop: PropertyKey) => !String(prop).startsWith('$') };
 
 export const QuestionBanner = styled('div', noForward)<{ $roomy?: boolean }>(({ $roomy }) => ({
   width: '100%',
   backgroundColor: INTRO_DESC_PANEL_BG,
-  color: INTRO_DESC_PURPLE,
+  color: CARD_INK,
   textAlign: 'center',
   padding: $roomy
     ? 'clamp(24px, 7vw, 36px) clamp(20px, 5.5vw, 30px)'
     : 'clamp(14px, 3.8vw, 22px) clamp(18px, 4.5vw, 24px)',
   borderRadius: $roomy ? 26 : 22,
   lineHeight: 1.25,
-  border: `2px solid ${INTRO_DESC_PURPLE}`,
-  boxShadow: `
-    0 10px 32px rgba(74, 20, 120, 0.38),
-    0 4px 12px rgba(45, 10, 80, 0.22)
-  `,
+  border: `2px solid ${CARD_INK}`,
+  boxShadow: CARD_SHADOW,
   position: 'relative',
   zIndex: 2,
   overflow: 'hidden',
@@ -170,7 +169,7 @@ export const QuestionBannerText = styled('p', noForward)<{ $roomy?: boolean }>((
   fontSize: $roomy ? 'clamp(20px, 5.6vw, 25px)' : 'clamp(16px, 3.25vw, 16px)',
   fontWeight: $roomy ? 700 : 600,
   lineHeight: $roomy ? 1.3 : 1.25,
-  color: INTRO_DESC_PURPLE,
+  color: CARD_INK,
   letterSpacing: '0.01em',
   position: 'relative',
   zIndex: 1,
@@ -186,8 +185,8 @@ export const TFTimerBadge = styled('div')<{ critical?: boolean }>(({ critical })
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
-  backgroundColor: critical ? '#b71c1c' : TIMER_PURPLE_FILL,
-  border: `3px solid ${critical ? '#5c0a0a' : TIMER_PURPLE_BORDER}`,
+  backgroundColor: critical ? '#b71c1c' : `var(--game-accent-fill, ${TIMER_PURPLE_FILL})`,
+  border: `3px solid ${critical ? '#5c0a0a' : `var(--game-accent-border, ${TIMER_PURPLE_BORDER})`}`,
   color: WHITE,
   fontFamily: TF_FONT_FAMILY,
   fontSize: 18,
@@ -200,12 +199,12 @@ export const TFTimerBadge = styled('div')<{ critical?: boolean }>(({ critical })
 export const StatementInstruction = styled('p', noForward)<{ $roomy?: boolean }>(({ $roomy }) => ({
   margin: $roomy ? '14px 0 0' : '8px 0 0',
   paddingTop: $roomy ? 12 : 8,
-  borderTop: `1px solid rgba(74, 20, 140, 0.18)`,
+  borderTop: '1px solid var(--game-card-divider, rgba(74, 20, 140, 0.18))',
   fontFamily: TF_FONT_FAMILY,
   fontSize: $roomy ? 16 : 14,
   fontWeight: 500,
   lineHeight: 1.35,
-  color: 'rgba(74, 20, 140, 0.8)',
+  color: 'var(--game-card-ink-soft, rgba(74, 20, 140, 0.8))',
   whiteSpace: 'pre-wrap',
 }));
 
@@ -228,9 +227,9 @@ export const TrueOrFalsePrompt = styled('div')({
   fontFamily: TF_FONT_FAMILY,
   fontSize: 17,
   fontWeight: 700,
-  color: WHITE,
+  color: `var(--game-text, ${WHITE})`,
   letterSpacing: '0.02em',
-  textShadow: '0 2px 8px rgba(0,0,0,0.35)',
+  textShadow: '0 2px 8px var(--game-text-shadow, rgba(0,0,0,0.35))',
   animation: `${slideUp} 0.3s ease-out 0.1s both`,
 });
 
@@ -387,17 +386,17 @@ export const NatureCountdownBody = styled('div')({
 export const NatureCountdownLabel = styled('span')({
   fontSize: 22,
   fontWeight: 700,
-  color: WHITE,
+  color: `var(--game-text, ${WHITE})`,
   marginBottom: 20,
-  textShadow: '0 2px 4px rgba(0,0,0,0.3)',
+  textShadow: '0 2px 4px var(--game-text-shadow, rgba(0,0,0,0.3))',
   zIndex: 1,
 });
 
 export const NatureCountdownNumber = styled('div')({
   fontSize: 100,
   fontWeight: 800,
-  color: WHITE,
-  textShadow: '0 4px 12px rgba(0,0,0,0.3)',
+  color: `var(--game-text, ${WHITE})`,
+  textShadow: '0 4px 12px var(--game-text-shadow, rgba(0,0,0,0.3))',
   animation: `${pulse} 1s ease-in-out`,
   zIndex: 1,
 });
@@ -504,11 +503,7 @@ export const PlayPhaseRoot = styled('div', {
           inset: 0,
           zIndex: 0,
           pointerEvents: 'none',
-          backgroundColor: '#2d1b4e',
-          backgroundImage: `url(${TRUE_FALSE_PLAY_BG_URL})`,
-          backgroundSize: 'cover',
-          backgroundPosition: 'center center',
-          backgroundRepeat: 'no-repeat',
+          background: `var(--game-backdrop, #2d1b4e url(${TRUE_FALSE_PLAY_BG_URL}) center center / cover no-repeat)`,
         },
         '& > *': { position: 'relative', zIndex: 1 },
       }
@@ -534,10 +529,7 @@ const embeddedIntroSurface = {
     content: '""',
     position: 'absolute',
     inset: 0,
-    backgroundImage: `url(${TRUE_FALSE_WELCOME_BG_URL})`,
-    backgroundSize: 'cover',
-    backgroundPosition: 'center center',
-    backgroundRepeat: 'no-repeat',
+    background: `var(--game-backdrop, url(${TRUE_FALSE_WELCOME_BG_URL}) center center / cover no-repeat)`,
     zIndex: 0,
   },
 };
@@ -617,8 +609,8 @@ export const IntroGameTitleLine = styled('span')({
   fontWeight: 400,
   lineHeight: 1.12,
   letterSpacing: '0.02em',
-  color: GAME_TITLE_YELLOW,
-  WebkitTextStroke: `4px ${GAME_TITLE_OUTLINE}`,
+  color: `var(--game-text, ${GAME_TITLE_YELLOW})`,
+  WebkitTextStroke: `4px var(--game-title-stroke, ${GAME_TITLE_OUTLINE})`,
   paintOrder: 'stroke fill',
   marginTop: '16px',
 });
@@ -653,12 +645,9 @@ export const IntroDescStack = styled('div')({
 export const IntroDescCard = styled('div')({
   width: '100%',
   backgroundColor: INTRO_DESC_PANEL_BG,
-  border: `2px solid ${INTRO_DESC_PURPLE}`,
+  border: `2px solid ${CARD_INK}`,
   borderRadius: 22,
-  boxShadow: `
-    0 10px 32px rgba(74, 20, 120, 0.38),
-    0 4px 12px rgba(45, 10, 80, 0.22)
-  `,
+  boxShadow: CARD_SHADOW,
   padding: 'clamp(14px, 3.8vw, 22px) clamp(18px, 4.5vw, 24px)',
   paddingBottom: 'clamp(28px, 6vw, 40px)',
   boxSizing: 'border-box',
@@ -671,7 +660,7 @@ export const IntroDescLine = styled('p')({
   fontSize: 'clamp(16px, 3.25vw, 16px)',
   fontWeight: 600,
   lineHeight: 1.25,
-  color: INTRO_DESC_PURPLE,
+  color: CARD_INK,
   fontFamily: TF_FONT_FAMILY,
   letterSpacing: '0.01em',
 });
@@ -680,7 +669,7 @@ export const IntroDescCustom = styled('div')({
   fontSize: 'clamp(16px, 3.25vw, 16px)',
   fontWeight: 600,
   lineHeight: 1.25,
-  color: INTRO_DESC_PURPLE,
+  color: CARD_INK,
   fontFamily: TF_FONT_FAMILY,
   letterSpacing: '0.01em',
   whiteSpace: 'pre-wrap',

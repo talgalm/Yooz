@@ -21,6 +21,10 @@ const BTN_PURPLE_DARK = FINISH_PURPLE_DARK;
 const BTN_PURPLE_LIGHT = '#ede7ff';
 const FINISH_STUMP_TEXT_COLOR = '#fff';
 
+const TITLE_FONT = "'Rubik', sans-serif";
+const TITLE_TEXT = 'var(--game-text, #ffffff)';
+const TITLE_STROKE = 'var(--game-title-stroke, #155724)';
+
 const slideUp = keyframes`
   from { opacity: 0; transform: translateY(20px); }
   to { opacity: 1; transform: translateY(0); }
@@ -111,13 +115,13 @@ export const IntroTitle = styled('h1')({
   boxSizing: 'border-box',
   width: 'min(100%, 340px)',
   flexShrink: 0,
-  fontFamily: "'Rubik', sans-serif",
+  fontFamily: TITLE_FONT,
   fontSize: '48px',
   fontWeight: 400,
   lineHeight: 1.12,
   letterSpacing: '0.02em',
-  color: '#ffffff',
-  WebkitTextStroke: '4px #155724',
+  color: TITLE_TEXT,
+  WebkitTextStroke: `4px ${TITLE_STROKE}`,
   paintOrder: 'stroke fill',
   animation: `${floatIn} 0.5s ease-out`,
 });
@@ -130,6 +134,7 @@ export const IntroWelcomeMidSpacer = styled('div')({
 
 const INTRO_DESC_PURPLE = '#4a148c';
 const INTRO_DESC_PANEL_BG = '#f8f8ff';
+const INTRO_CARD_INK = `var(--game-card-ink, ${INTRO_DESC_PURPLE})`;
 
 export const IntroDescStack = styled('div')({
   display: 'flex',
@@ -145,12 +150,9 @@ export const IntroDescStack = styled('div')({
 export const IntroDescCard = styled('div')({
   width: '100%',
   backgroundColor: INTRO_DESC_PANEL_BG,
-  border: `2px solid ${INTRO_DESC_PURPLE}`,
+  border: `2px solid ${INTRO_CARD_INK}`,
   borderRadius: 22,
-  boxShadow: `
-    0 10px 32px rgba(74, 20, 120, 0.38),
-    0 4px 12px rgba(45, 10, 80, 0.22)
-  `,
+  boxShadow: 'var(--game-card-shadow, 0 10px 32px rgba(74, 20, 120, 0.38), 0 4px 12px rgba(45, 10, 80, 0.22))',
   padding: 'clamp(14px, 3.8vw, 22px) clamp(18px, 4.5vw, 24px)',
   paddingBottom: 'clamp(28px, 6vw, 40px)',
   boxSizing: 'border-box',
@@ -162,7 +164,7 @@ export const IntroDescText = styled('div')({
   fontSize: 'clamp(16px, 3.25vw, 16px)',
   fontWeight: 600,
   lineHeight: 1.25,
-  color: INTRO_DESC_PURPLE,
+  color: INTRO_CARD_INK,
   letterSpacing: '0.01em',
   whiteSpace: 'pre-wrap',
 });
@@ -349,11 +351,11 @@ export const TopBarTimer = styled('span')<{ critical?: boolean }>(({ critical })
 
 export const QuestionBox = styled('div')({
   background: BOX_BG,
-  border: `3px solid ${BOX_BORDER}`,
+  border: `3px solid var(--game-card-ink, ${BOX_BORDER})`,
   borderRadius: 12,
   padding: '10px 14px',
   textAlign: 'center',
-  boxShadow: `0 3px 0 ${BOX_SHADOW}`,
+  boxShadow: `0 3px 0 var(--game-accent-border, ${BOX_SHADOW})`,
   width: '100%',
   boxSizing: 'border-box',
   position: 'relative',
@@ -383,7 +385,7 @@ export const QuestionBadge = styled('div')({
 export const QuestionContent = styled('p')({
   fontSize: 'clamp(15px, 4.2vw, 18px)',
   fontWeight: 700,
-  color: TEXT_DARK,
+  color: `var(--game-card-ink, ${TEXT_DARK})`,
   lineHeight: 1.35,
   margin: 0,
   width: '100%',
@@ -555,10 +557,10 @@ export const AnswerButton = styled('button')<{
     textColor = BTN_PURPLE_DARK;
     shadow = `0 3px 0 ${BTN_PURPLE_DARK}`;
   } else {
-    borderColor = BTN_PURPLE;
+    borderColor = `var(--game-card-ink, ${BTN_PURPLE})`;
     bg = WHITE;
-    textColor = TEXT_DARK;
-    shadow = `0 3px 0 ${BTN_PURPLE_DARK}`;
+    textColor = `var(--game-card-ink, ${TEXT_DARK})`;
+    shadow = `0 3px 0 var(--game-accent-border, ${BTN_PURPLE_DARK})`;
   }
 
   const columns = answerGridColumns(answerCount);
@@ -858,13 +860,13 @@ export const FinishTitleBanner = styled('div')({
   padding: 0,
   background: 'none',
   width: 'min(100%, 340px)',
-  color: '#ffffff',
-  fontFamily: "'Rubik', sans-serif",
+  color: TITLE_TEXT,
+  fontFamily: TITLE_FONT,
   fontSize: '48px',
   fontWeight: 400,
   lineHeight: 1.12,
   letterSpacing: '0.02em',
-  WebkitTextStroke: '4px #155724',
+  WebkitTextStroke: `4px ${TITLE_STROKE}`,
   paintOrder: 'stroke fill',
   textAlign: 'center',
   position: 'relative',

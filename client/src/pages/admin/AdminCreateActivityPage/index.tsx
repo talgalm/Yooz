@@ -34,6 +34,8 @@ import {
 import { isWizardModule } from './types';
 import MapDesignSection from './MapDesignSection';
 import { DEFAULT_MAP_DESIGN, type MapDesign } from '../../../utils/mapDesign';
+import GameDesignSection from '../AdminGameConfigPage/GameDesignSection';
+import { compactGameDesign, parseGameDesign, type GameDesign } from '../../../utils/gameDesign';
 import { DEFAULT_PROXIMITY_METERS } from '../../../utils/geo';
 import { cipherCodeChars, cipherCodeCoverage } from '../../../utils/cipher';
 import type {
@@ -498,6 +500,7 @@ export default function AdminCreateActivityPage() {
   const [startLocation, setStartLocation] = useState<ItemLocation | undefined>(undefined);
   const [proximityMeters, setProximityMeters] = useState(DEFAULT_PROXIMITY_METERS);
   const [mapDesign, setMapDesign] = useState<MapDesign>(DEFAULT_MAP_DESIGN);
+  const [gameDesign, setGameDesign] = useState<GameDesign>({});
   const [openAnywhere, setOpenAnywhere] = useState(false);
   const [showStationNames, setShowStationNames] = useState(false);
   const [cipherEnabled, setCipherEnabled] = useState(false);
@@ -691,6 +694,7 @@ export default function AdminCreateActivityPage() {
           setCipherEnabled(a.module.cipherEnabled === true);
           setCipherCode(a.module.cipherCode ?? '');
           setCipherInPlace(a.module.cipherInPlace === true);
+          setGameDesign(parseGameDesign(a.module.gameDesign));
           if (a.module.mapDesign) {
             setMapDesign({
               style: a.module.mapDesign.style ?? DEFAULT_MAP_DESIGN.style,
@@ -1236,6 +1240,7 @@ export default function AdminCreateActivityPage() {
           type: moduleType,
           theme: moduleTheme || undefined,
           backgroundImage: backgroundImage.trim() || undefined,
+          gameDesign: compactGameDesign(gameDesign),
           items: selectedItems.map((i) => ({
             type: i.itemType,
             ref: i.ref,
@@ -1500,6 +1505,12 @@ export default function AdminCreateActivityPage() {
 
                   {moduleType === 'map' && (
                     <MapDesignSection design={mapDesign} onChange={setMapDesign} stops={mapStops} />
+                  )}
+
+                  {isWizardModule(moduleType) && (
+                    <div style={{ marginTop: 16 }}>
+                      <GameDesignSection value={gameDesign} onChange={setGameDesign} />
+                    </div>
                   )}
                   {moduleType === 'map' && (
                     <MapSettingsBlock>
@@ -2075,6 +2086,7 @@ export default function AdminCreateActivityPage() {
                   )}
                   <div style={{ marginTop: (selectedItems.length === 0 || mapMissingLocationsCount > 0) ? 14 : 0 }}>
                     <ModuleItemsSection
+                      activityGameDesign={gameDesign}
                       backgroundImage={backgroundImage}
                       setBackgroundImage={setBackgroundImage}
                       selectedItems={selectedItems}

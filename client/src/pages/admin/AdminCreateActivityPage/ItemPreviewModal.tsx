@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { withActivityGameDesign, type GameDesign } from '../../../utils/gameDesign';
 import { styled } from '@mui/material/styles';
 import { adminApiFetch } from '../../../utils/adminApi';
 import { itemDisplayName, type ModuleItem } from './types';
@@ -114,10 +115,11 @@ const UnknownType = styled('div')({
 
 interface ItemPreviewModalProps {
   item: ModuleItem;
+  activityGameDesign?: GameDesign;
   onClose: () => void;
 }
 
-export default function ItemPreviewModal({ item, onClose }: ItemPreviewModalProps) {
+export default function ItemPreviewModal({ item, activityGameDesign, onClose }: ItemPreviewModalProps) {
   const [settings, setSettings] = useState<Record<string, unknown> | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -154,7 +156,7 @@ export default function ItemPreviewModal({ item, onClose }: ItemPreviewModalProp
     if (loading || !settings) return <LoadingText>Loading...</LoadingText>;
 
     if (item.itemType === 'game') {
-      const gameData = { _id: item.ref, name: item.name, type: item.subType || '', settings };
+      const gameData = { _id: item.ref, name: item.name, type: item.subType || '', settings: withActivityGameDesign(settings, activityGameDesign) };
 
       switch (item.subType) {
         case 'order': return <OrderGame game={gameData} onComplete={noOp} />;

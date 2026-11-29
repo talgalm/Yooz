@@ -26,6 +26,10 @@ export const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
 export const MEDIA_BUCKET = process.env.MEDIA_BUCKET || '';
 export const MEDIA_REGION = process.env.MEDIA_REGION || 'eu-west-1';
 export const MEDIA_CDN_URL = (process.env.MEDIA_CDN_URL || '').replace(/\/+$/, '');
+export const USE_LOCAL_MEDIA = !MEDIA_BUCKET && !isProduction;
+export const LOCAL_MEDIA_DIR = path.resolve(__dirname, '../.local-media');
+export const LOCAL_MEDIA_ROUTE = '/api/local-media';
+export const LOCAL_MEDIA_URL = `http://localhost:${PORT}${LOCAL_MEDIA_ROUTE}`;
 
 export const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
 export const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite';

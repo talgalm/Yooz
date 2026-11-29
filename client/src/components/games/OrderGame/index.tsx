@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useGameSounds } from '../../../hooks/useGameSounds';
+import { useGameDesign } from '../../../hooks/useGameDesign';
+import GameBackdrop from '../GameBackdrop';
 import {
   useActivityPlayingHeaderHostActive,
   useRegisterActivityGameHeader,
@@ -187,6 +189,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
   );
 
   const setThemedSceneOverlay = useThemedSceneOverlaySetter();
+  const design = useGameDesign(game.settings);
 
   useEffect(() => {
     if (!setThemedSceneOverlay) return;
@@ -194,9 +197,11 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
       setThemedSceneOverlay(<GolfFullScreenSceneBackdrop aria-hidden />);
       return () => setThemedSceneOverlay(null);
     }
-    setThemedSceneOverlay(<OrderFullScreenSceneBackdrop aria-hidden />);
+    setThemedSceneOverlay(
+      design.backdrop ? <GameBackdrop background={design.backdrop} /> : <OrderFullScreenSceneBackdrop aria-hidden />,
+    );
     return () => setThemedSceneOverlay(null);
-  }, [setThemedSceneOverlay, showInstructions, showGolf]);
+  }, [setThemedSceneOverlay, showInstructions, showGolf, design.backdrop]);
 
   const isGolfPhaseActive = showGolf || (gameComplete && golfEnabled && !golfDone);
   const endPopups = useEndScreenPopups(earnedPopups, gameComplete && !noContent && (!golfEnabled || golfDone));
@@ -374,7 +379,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
 
   if (showInstructions && settings.instructions) {
     return (
-      <OrderPhaseRoot $inlineBackdrop={inlineBackdrop}>
+      <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} style={design.style}>
         {!activityHeaderAudio && (
           <div style={{ position: 'relative', zIndex: 1 }}>
             <GameIntroHeaderBar>
@@ -432,7 +437,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
     }
     const finalScore = scoreAfterHint + golfBonus;
     return (
-      <OrderPhaseRoot $inlineBackdrop={inlineBackdrop}>
+      <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} style={design.style}>
         <FinishContainer>
           {!activityHeaderAudio && (
             <GameIntroHeaderBar>
@@ -464,7 +469,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
 
   if (gameComplete && golfEnabled && !golfDone) {
     return (
-      <OrderPhaseRoot $inlineBackdrop={inlineBackdrop}>
+      <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} style={design.style}>
       <OrderContainer style={{ justifyContent: 'center' }}>
         <InstructionsCard style={{ textAlign: 'center' }}>
           <div style={{ fontSize: 40, marginBottom: 8 }}>⛳</div>
@@ -558,7 +563,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
   };
 
   return (
-    <OrderPhaseRoot $inlineBackdrop={inlineBackdrop}>
+    <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} style={design.style}>
     <OrderContainer>
 
       <OrderTopBar>
@@ -627,6 +632,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
               bgColor={bgColor}
               isDragging={isDragging}
               roundComplete={checked || lockedSlots[index]}
+              $designInk={status === 'neutral' && !isTapped}
               onPointerDown={(e) => handlePointerDown(index, e)}
               onClick={() => handleCardTap(index)}
               style={getCardDragStyle(index)}

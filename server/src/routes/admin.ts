@@ -18,6 +18,7 @@ import { resolveGroupRewardForSave } from '../utils/groupRewardConfig';
 import { sanitiseLanguages, sanitiseStartLanguage } from '../utils/requestLang';
 import { sanitizeLocation, sanitizeProximityMeters, sanitizeGroupOrders, sanitizeRoutes, sanitizeGroupRoutes, ordersFromRoutes, sanitizeCollageSplit, sanitizePopupTrigger } from '../utils/moduleItems';
 import { sanitizeCipherChar, sanitizeCipherCode, sanitizeMapDesign, sanitizeMapIcon } from '../utils/mapDesign';
+import { sanitizeGameDesign } from '../utils/gameDesign';
 import { pretranslateActivity } from '../services/activityPretranslate';
 import { IActivity, IScheduledReport } from '../models/Activity';
 import { provisionManagerCustomer, type ManagerProvisionResult } from '../utils/provisionManagerCustomer';
@@ -181,6 +182,7 @@ async function buildActivityData(
         ? ordersFromRoutes(routes, groupRoutes, items)
         : isMap ? sanitizeGroupOrders(mod.groupOrders, items.length) : undefined;
       const mapDesign = isMap ? sanitizeMapDesign(mod.mapDesign) : undefined;
+      const gameDesign = sanitizeGameDesign(mod.gameDesign);
       data.module = {
         type: moduleConfig.type || 'story',
         theme: mod.theme || undefined,
@@ -193,6 +195,7 @@ async function buildActivityData(
         ...(groupRoutes && { groupRoutes }),
         ...(startLocation && { startLocation }),
         ...(mapDesign && { mapDesign }),
+        ...(gameDesign && { gameDesign }),
         ...(isMap && mod.openAnywhere === true && { openAnywhere: true }),
         ...(isMap && mod.showStationNames === true && { showStationNames: true }),
         ...(isMap && mod.cipherEnabled === true && { cipherEnabled: true }),

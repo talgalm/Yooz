@@ -253,14 +253,15 @@ interface MediaBrowserProps {
   allowManage?: boolean;
   refreshKey?: number;
   onFolderChange?: (folder: string) => void;
+  initialFolder?: string;
 }
 
-export default function MediaBrowser({ accept, onPick, allowManage, refreshKey = 0, onFolderChange }: MediaBrowserProps) {
+export default function MediaBrowser({ accept, onPick, allowManage, refreshKey = 0, onFolderChange, initialFolder = ROOT_FOLDER }: MediaBrowserProps) {
   const t = useTranslations(texts);
   const [type, setType] = useState<TypeFilter>(initialFilter(accept));
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
-  const [folder, setFolder] = useState(ROOT_FOLDER);
+  const [folder, setFolder] = useState(initialFolder);
   const [folders, setFolders] = useState<FolderNode[]>([]);
   const [items, setItems] = useState<MediaItem[]>([]);
   const [nextOffset, setNextOffset] = useState<number | null>(null);

@@ -18,7 +18,8 @@
     "walkthrough:voice": "npm run walkthrough:voice:login && npm run walkthrough:voice:create && npm run walkthrough:voice:library",
     "walkthrough:voice:login": "npx tsx walkthroughs/add-voice.ts walkthrough-videos/01-admin-login-Admin-Login-Walkthrough-walkthroughs/video.webm walkthrough-videos/01-admin-login-narration.json walkthrough-videos/admin-login-narrated.mp4",
     "walkthrough:voice:create": "npx tsx walkthroughs/add-voice.ts walkthrough-videos/02-create-activity-Create-Activity-Walkthrough-walkthroughs/video.webm walkthrough-videos/02-create-activity-narration.json walkthrough-videos/create-activity-narrated.mp4",
-    "walkthrough:voice:library": "npx tsx walkthroughs/add-voice.ts walkthrough-videos/03-export-from-library-Export-From-Library-Walkthrough-walkthroughs/video.webm walkthrough-videos/03-export-library-narration.json walkthrough-videos/export-library-narrated.mp4"
+    "walkthrough:voice:library": "npx tsx walkthroughs/add-voice.ts walkthrough-videos/03-export-from-library-Export-From-Library-Walkthrough-walkthroughs/video.webm walkthrough-videos/03-export-library-narration.json walkthrough-videos/export-library-narrated.mp4",
+    "seed:local-media": "tsx server/src/scripts/seed-local-media.ts"
   },
   "dependencies": {
     "firebase-admin": "^13.7.0"

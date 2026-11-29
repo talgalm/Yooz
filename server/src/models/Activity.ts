@@ -1,6 +1,7 @@
 import { Schema, model, Types } from 'mongoose';
 import type { AnalyticsExportType } from '../utils/analyticsExcelExport';
 import { MAP_STYLE_IDS, MAP_FEATURE_KEYS, type IMapDesign } from '../utils/mapDesign';
+import type { GameDesign } from '../types';
 
 export interface IPopupTrigger {
   point: 'afterLogin' | 'beforeItem' | 'afterItem' | 'endOfActivity';
@@ -89,6 +90,7 @@ export interface IModuleConfig {
   cipherCode?: string;
   cipherInPlace?: boolean;
   mapDesign?: IMapDesign;
+  gameDesign?: GameDesign;
 }
 
 export type ActivityStatus = 'preview' | 'live';
@@ -302,6 +304,7 @@ const moduleConfigSchema = new Schema<IModuleConfig>({
   cipherCode: { type: String, default: undefined },
   cipherInPlace: { type: Boolean, default: undefined },
   mapDesign: { type: mapDesignSchema, default: undefined },
+  gameDesign: { type: Schema.Types.Mixed, default: undefined },
 }, { _id: false });
 
 const openingSchema = new Schema<IOpening>({

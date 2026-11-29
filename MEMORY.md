@@ -43,6 +43,13 @@ API and the built React SPA — no separate frontend host.
   then failed the collage Share/Download `fetch()` of the same file.
   Client component: `FileUploadButton` (picker: computer *or* existing media). Browse/delete
   the cloud from the **Media tab** → `/api/admin/media`.
+- **Local media library (development only)**: when `MEDIA_BUCKET` is unset and `NODE_ENV` is not
+  `production`, `mediaStore` keeps media on disk in `server/.local-media/` (gitignored) instead of S3,
+  served at `http://localhost:3000/api/local-media/<key>`; production, which always has the bucket,
+  is untouched. `npm run seed:local-media [count]` fills it with sample images (default 40): it reads
+  image URLs from recent games/stations/missions/themes/library/activities in Mongo and downloads them
+  from the CloudFront CDN, read-only, never writing to the bucket; 8 are also copied into
+  `yooz/game-backgrounds`. Uploads, folders, move and delete then work locally against that folder.
 - **Video collages**: ffmpeg encode runs on AWS Lambda (see `LAMBDA_SETUP.md`,
   `server/src/lambda/collageHandler.ts`). The only ffmpeg still run on the box is the legacy
   synchronous `POST /api/collage/generate`.
@@ -177,6 +184,8 @@ Login config: `loginFields: ('email'|'phoneNumber'|'name')[]`, `emailGoogle?`,
   routes for groups (below). `groupOrders?` (group name → permutation of item indices) is what the
   participant path serves; with routes it is derived from them on save. `proximityMeters?` (map: §16),
   `mapDesign?` (map: `{style, hidden[]}`, the map's look and which Google places it shows, §16).
+  `gameDesign?` (any module: the default `GameDesign` for every game in the activity, see "Game screen
+  design"; `Mixed`, cleaned by `sanitizeGameDesign` on save).
   `openAnywhere?` (map: stations open from anywhere instead of only on arrival, §16).
   `showStationNames?` (map: a name label under each station pin, §16).
   `cipherEnabled?` (map: the cipher button and the per-station characters, §16).
@@ -606,6 +615,13 @@ No admin auth — the `statsShareToken` is the credential.
   Only touches the `yooz/` prefix. Dry run: `runMediaCleanup({ dryRun: true })`. The bucket's
   **lifecycle rules** delete `yooz/collage-inputs/` after 2 days and `yooz/collages/` after 30
   on their own, plus abandoned multipart uploads after 1 day.
+- **`utils/gameDesign.ts`** — `sanitizeGameDesign` (the activity-wide design on save: hex colours,
+  colour/image background, overlay clamped to ±0.8) and `withActivityGameDesign(settings, design)` (a game
+  with its own `design` object keeps it). Mirrors `client/src/utils/gameDesign.ts`'s parsing.
+- **`services/localMediaStore.ts`** — `createLocalMediaStore(root)`: the disk stand-in that
+  `mediaStore` uses in development when `MEDIA_BUCKET` is unset (see "Local media library"). S3-shaped
+  `list(prefix, delimiter)`, `put`/`exists`/`remove`/`copy`, `pathOf` refuses keys outside the root.
+  Presigned uploads are not supported locally. Seeded by `scripts/seed-local-media.ts`.
 - **`services/mediaStore.ts`** — the only S3 caller: `putMedia(key, Buffer|Readable, type)`
   (lib-storage multipart, so ffmpeg output streams straight in), `mediaExists`, `listObjects`,
   `deleteMediaByPublicId` / `moveMediaByPublicId` (a public id is the key without its extension, so
@@ -741,6 +757,45 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   big timer circle). Without an image the timer and a bigger statement card sit centred in that space with a
   "נכון או לא נכון?" prompt under them (`StatementStage`), since the top-aligned card left the middle empty.
   `components/games/TrueFalseGame/`.
+- **Activity-wide game design**: "עיצוב כל המשחקים בפעילות" in the activity wizard's step 1 (the same
+  `GameDesignSection`, without a game type) saves `module.gameDesign`. Each game chooses in its own design
+  section: **"השאר ברירת מחדל"** = no `settings.design` key → follows the activity, or **"עיצוב מחדש"** =
+  `settings.design` is an object (even `{}`, which means the game's built-in look) → it wins outright over
+  the activity design, never merged per field (`gameDesignSourceOf` / `gameDesignToSave`). The merge happens
+  once, server-side, in `GET /:code/module` (`withActivityGameDesign` in `server/src/utils/gameDesign.ts`),
+  so a game added after the activity was created, or a design changed later, applies on the next load
+  with no copying into games. Games are templates shared across activities, so a following game looks
+  different per activity. The wizard's item preview (`ItemPreviewModal`) applies the same rule with the
+  client `withActivityGameDesign`. Games shown inside missions are not covered.
+- **Game screen design** (`settings.design?: GameDesign`, any game type; only the types in
+  `DESIGNABLE_GAME_TYPES` read it — `trueFalse`, `order`, `trivia`). `background?: {kind:'default'} |
+  {kind:'color', color} | {kind:'image', url, overlay?}` (`overlay` -0.8..0.8: below 0 darkens, above 0
+  lightens), `textColor?` (titles/prompts/countdown on the background), `cardColor?` (one colour for the white
+  cards' text **and** border, plus the timer badge). Every field optional; a game with no `design` looks
+  exactly as before — no migration. Server type in `types/index.ts`, client mirror + logic in
+  `utils/gameDesign.ts` (`parseGameDesign` drops anything malformed, `compactGameDesign` before saving,
+  `resolveGameDesign` → `{backdrop, cssVars}`). **How a game consumes it**: `useGameDesign(settings)` →
+  spread `style` on the game's root elements (CSS variables `--game-backdrop`, `--game-text`,
+  `--game-title-stroke`, `--game-text-shadow`, `--game-card-ink(-soft)`,
+  `--game-card-divider`, `--game-card-shadow`, `--game-accent-fill/-border`), write styled colours as
+  `var(--game-…, <the old constant>)`, and when `backdrop` is set hand `<GameBackdrop background=…/>` to
+  `setThemedSceneOverlay` instead of the game's own backdrop. Never applied: answer buttons, the
+  correct/wrong popup, the gold score medal, green start/continue buttons, the top header bar, and the
+  activity's own theme (CustomTheme) or `GuidelinesPopup`. No font choice on purpose: every game keeps
+  its own title font so the games stay uniform (a `titleFont` saved earlier is dropped by `parseGameDesign`).
+  Per game: **order** (quiz *and*
+  `OrderSurveyGame`) — backdrop, `IntroTitle` (intro + end title) and the round title take the text colour,
+  the instructions card and the **neutral** drag items (border, number circle, drag handle) take the card
+  colour; correct/wrong/tapped/locked items, the purple check button, the in-game top bar and feedback stay.
+  `GolfChallenge` never reads the design (its own golf-course world). **trivia** — backdrop (intro + play),
+  `IntroTitle`/`FinishTitleBanner` take the text colour, the instructions card, the question card and the
+  **neutral** answers (border + text) take the card colour; selected/correct/wrong answers, lifelines, the
+  in-game top bar and feedback stay. Admin: shared `GameDesignSection` in
+  AdminGameConfigPage (background colour **or** image, "חזרה לברירת מחדל", darken/lighten slider, text
+  colour, card colour, live `GameDesignPreview`, which starts from the game type's own default
+  backdrop via `defaultPreviewBackdrop(type)`; the text-colour hint and preview prompt are per type). Images come from the media library
+  (`MediaBrowser` opened on `yooz/game-backgrounds`) or a "+" `FileUploadButton` that uploads into that
+  folder and selects the image; uploads land in the library, so other games can reuse them.
 - **Trash Sort**: sort falling items into correct bins (also embedded in Missions).
   `components/games/TrashSortGame/`.
 
@@ -1771,7 +1826,8 @@ Module-level: `activityConfigCache` (Map, 30s TTL) memoizes `GET /:code`.
   mission directly. Otherwise batch-fetches games/stations/missions by id, **filters items by
   `item.groups` vs the participant's group**, populates each item (gameType/stationType,
   settings, spiderSvg, isFinal, collageSplit), filters popups (enabled + `participantCount`
-  threshold via `getParticipantCount`), embeds the `CustomTheme` if `module.theme` is an
+  threshold via `getParticipantCount`), hands each game without its own `settings.design` the activity's
+  `module.gameDesign` (`withActivityGameDesign`), embeds the `CustomTheme` if `module.theme` is an
   ObjectId, and returns module + guidelines/customInstructions + leaderboard flags +
   `lockedFromIndex`. `Cache-Control: no-store`.
 - `GET /:code/lock-stream` — **SSE**. Emits current `lockedFromIndex`, subscribes via
@@ -2260,7 +2316,8 @@ error?}`), `StubSmsProvider` (logs only, default), `getSmsProvider()`/`setSmsPro
 - **`useEndScreenPopups.ts`** — `useEndScreenPopups(popups, onEndScreen)`: the trivia/order games'
   earned popups, queued for the final score screen.
 - **`useGameSounds.ts`** — `useGameSounds(custom?)` (shared game SFX). **`useGameHint.ts`** —
-  `useGameHint(hint?)` (hint modal state + penalty). **`useWakeLock.ts`** — keep screen awake
+  `useGameHint(hint?)` (hint modal state + penalty). **`useGameDesign.ts`** — `useGameDesign(settings)`
+  → `{backdrop, style}` from `settings.design` (see "Game screen design"). **`useWakeLock.ts`** — keep screen awake
   during play. **`useParticipantExit.ts`** — exit/leave handling. **`usePagination.ts`** —
   generic client pagination.
 
@@ -2347,7 +2404,9 @@ error?}`), `StubSmsProvider` (logs only, default), `getSmsProvider()`/`setSmsPro
   **Admin UI here is deliberately icon-free** — state reads through colour, border and text
   badges; drag handles are CSS dot-grids, not glyphs.
 - **`AdminGameConfigPage/`** — per-type config forms: `TriviaGameConfig`, `OrderGameConfig`,
-  `PuzzleGameConfig`, `TrueFalseGameConfig`, `BallGameConfig`, `TrashSortGameConfig` (+ `index`).
+  `PuzzleGameConfig`, `TrueFalseGameConfig`, `BallGameConfig`, `TrashSortGameConfig` (+ `index`), plus
+  the shared `GameDesignSection` + `GameDesignPreview` (game screen design, shown for
+  `DESIGNABLE_GAME_TYPES`).
 - **`AdminStationConfigPage`** - station editor (all 11 types). **`AdminMissionConfigPage`** -
   mission editor. **`AdminPortalConfigPage`** — portal editor (users, Excel import, activities).
 - Dashboard tabs: **`AdminGamesTab`**, **`AdminStationsTab`**, **`AdminLibraryTab`**,
@@ -2397,7 +2456,7 @@ questionAnswers?}` up to `PlayingPhase`. **`TriviaGame`** (MCQ, timer, helpers, 
 variant), **`PuzzleGame`**, **`TrueFalseGame`**, **`TrashSortGame`**, **`BallGame`** (`index.tsx`
 iframes the Phaser game in `client/public/assets/games/ballgame/`: `js/main.js` + `js/customizedTimer.js`;
 `BallGameCanvas`/`BallGamePlay`/`usePhysicsEngine`/`useBallGameSounds` are not imported anywhere).
-Shared: `GameInstructionsScreen`, `GameCompleteScreen`, `HintButton`/`HintModals`, `MuteButton`,
+Shared: `GameBackdrop` (full-screen or `contained` design backdrop), `GameInstructionsScreen`, `GameCompleteScreen`, `HintButton`/`HintModals`, `MuteButton`,
 `types.ts`, `styled.ts`.
 
 ### Stations (`components/stations/`)
@@ -2432,7 +2491,8 @@ rendered inline in `PlayingPhase.tsx`.)
   the picker for free**, the props and `onUploaded(url, file?)` contract are unchanged. Falls
   back to the plain file dialog for non-admin roles), **`MediaBrowser`** (the grid itself:
   folder breadcrumb + subfolder chips, type filter, substring search, offset paging, and
-  copy/pick/move/delete. **`allowManage`** (Media tab only) adds new-folder, delete-folder,
+  copy/pick/move/delete. `initialFolder?` opens it somewhere other than the root (the game design
+  section opens `yooz/game-backgrounds`). **`allowManage`** (Media tab only) adds new-folder, delete-folder,
   and moving. **Move = drag a card onto a folder chip or a breadcrumb crumb** (mouse/HTML5
   Drag API, matching the dashboard's activity+station folder drag; dashed-purple drop
   highlight, dragged card at 0.4 opacity). The Move *button* stays as the fallback — drag

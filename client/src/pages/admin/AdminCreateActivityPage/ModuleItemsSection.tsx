@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import type { GameDesign } from '../../../utils/gameDesign';
 import { styled } from '@mui/material/styles';
 import { adminApiFetch } from '../../../utils/adminApi';
 import FileUploadButton from '../../../components/FileUploadButton';
@@ -349,6 +350,7 @@ function hebrewFirstCompare(a: string, b: string): number {
 type TabType = 'games' | 'stations' | 'missions';
 
 interface ModuleItemsSectionProps {
+  activityGameDesign?: GameDesign;
   backgroundImage: string;
   setBackgroundImage: (url: string) => void;
   selectedItems: ModuleItem[];
@@ -375,6 +377,7 @@ interface ModuleItemsSectionProps {
 }
 
 export default function ModuleItemsSection({
+  activityGameDesign,
   backgroundImage,
   setBackgroundImage,
   selectedItems,
@@ -814,7 +817,7 @@ export default function ModuleItemsSection({
       )}
 
       {previewItem && (
-        <ItemPreviewModal item={previewItem} onClose={() => setPreviewItem(null)} />
+        <ItemPreviewModal item={previewItem} activityGameDesign={activityGameDesign} onClose={() => setPreviewItem(null)} />
       )}
     </>
   );

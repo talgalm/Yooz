@@ -11,6 +11,11 @@ const BOX_BORDER = '#4a6572';
 
 const TEXT_DARK = '#2c3e50';
 
+const TITLE_FONT = "'Rubik', sans-serif";
+const TITLE_TEXT = 'var(--game-text, #ffffff)';
+const TITLE_STROKE = 'var(--game-title-stroke, #155724)';
+const ITEM_INK = `var(--game-card-ink, ${BOX_BORDER})`;
+
 const BTN_RED = '#e74c3c';
 const BTN_RED_DARK = '#c0392b';
 const BTN_GREEN = '#2ecc71';
@@ -51,7 +56,7 @@ export const OrderFullScreenSceneBackdrop = styled('div')({
   inset: 0,
   zIndex: 0,
   pointerEvents: 'none',
-  backgroundColor: ORDER_BG_COLOR,
+  background: `var(--game-backdrop, ${ORDER_BG_COLOR})`,
 });
 
 export const OrderIntroFullScreenSceneBackdrop = OrderFullScreenSceneBackdrop;
@@ -87,7 +92,7 @@ export const OrderPhaseRoot = styled('div', {
           inset: 0,
           zIndex: 0,
           pointerEvents: 'none',
-          backgroundColor: ORDER_BG_COLOR,
+          background: `var(--game-backdrop, ${ORDER_BG_COLOR})`,
         },
         '& > *': { position: 'relative', zIndex: 1 },
       }
@@ -178,13 +183,13 @@ export const OrderRoundBanner = styled('div')<{ compact?: boolean }>({
 });
 
 export const OrderRoundBannerText = styled('p')({
-  fontFamily: "'Rubik', sans-serif",
+  fontFamily: TITLE_FONT,
   fontSize: 26,
   fontWeight: 400,
   lineHeight: 1.15,
   letterSpacing: '0.02em',
-  color: '#ffffff',
-  WebkitTextStroke: '2px #155724',
+  color: TITLE_TEXT,
+  WebkitTextStroke: `2px ${TITLE_STROKE}`,
   paintOrder: 'stroke fill',
   margin: 0,
 });
@@ -207,12 +212,13 @@ export const NatureCard = styled('div')<{
   bgColor: string;
   isDragging?: boolean;
   roundComplete?: boolean;
-}>(({ borderColor, bgColor, isDragging, roundComplete }) => ({
+  $designInk?: boolean;
+}>(({ borderColor, bgColor, isDragging, roundComplete, $designInk }) => ({
   display: 'flex',
   alignItems: 'center',
   gap: 8,
   padding: '10px 12px',
-  border: `2px solid ${borderColor}`,
+  border: `2px solid ${$designInk ? `var(--game-card-ink, ${borderColor})` : borderColor}`,
   borderRadius: 10,
   background: bgColor,
   cursor: roundComplete ? 'default' : 'grab',
@@ -220,7 +226,7 @@ export const NatureCard = styled('div')<{
   transition: 'all 0.15s ease',
   userSelect: 'none',
   touchAction: 'none',
-  boxShadow: `0 2px 0 ${borderColor}22`,
+  boxShadow: `0 2px 0 ${$designInk ? `var(--game-card-divider, ${borderColor}22)` : `${borderColor}22`}`,
   animation: `${slideUp} 0.2s ease-out`,
   overflow: 'hidden',
   flexShrink: 0,
@@ -231,8 +237,8 @@ export const NatureCardNumber = styled('span')<{ status: 'neutral' | 'correct' |
   height: 24,
   borderRadius: '50%',
   background: status === 'correct' ? BTN_GREEN : status === 'incorrect' ? BTN_RED : BOX_BG,
-  color: status !== 'neutral' ? WHITE : TEXT_DARK,
-  border: status === 'correct' ? `2px solid ${BTN_GREEN_DARK}` : status === 'incorrect' ? `2px solid ${BTN_RED_DARK}` : `2px solid ${BOX_BORDER}`,
+  color: status !== 'neutral' ? WHITE : `var(--game-card-ink, ${TEXT_DARK})`,
+  border: status === 'correct' ? `2px solid ${BTN_GREEN_DARK}` : status === 'incorrect' ? `2px solid ${BTN_RED_DARK}` : `2px solid ${ITEM_INK}`,
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
@@ -253,7 +259,7 @@ export const NatureCardText = styled('span')({
 });
 
 export const NatureDragHandle = styled('span')({
-  color: BOX_BORDER,
+  color: ITEM_INK,
   fontSize: 18,
   opacity: 0.5,
 });
@@ -448,13 +454,13 @@ export const IntroTitle = styled('h1')({
   boxSizing: 'border-box',
   width: 'min(100%, 340px)',
   flexShrink: 0,
-  fontFamily: "'Rubik', sans-serif",
+  fontFamily: TITLE_FONT,
   fontSize: '48px',
   fontWeight: 400,
   lineHeight: 1.12,
   letterSpacing: '0.02em',
-  color: '#ffffff',
-  WebkitTextStroke: '4px #155724',
+  color: TITLE_TEXT,
+  WebkitTextStroke: `4px ${TITLE_STROKE}`,
   paintOrder: 'stroke fill',
   animation: `${floatIn} 0.5s ease-out`,
 });
@@ -500,6 +506,7 @@ export const FinishScoreOverlay = styled('div')({
 
 const INTRO_DESC_PURPLE = '#4a148c';
 const INTRO_DESC_PANEL_BG = '#f8f8ff';
+const INTRO_CARD_INK = `var(--game-card-ink, ${INTRO_DESC_PURPLE})`;
 
 export const IntroDescStack = styled('div')({
   display: 'flex',
@@ -515,12 +522,9 @@ export const IntroDescStack = styled('div')({
 export const IntroDescCard = styled('div')({
   width: '100%',
   backgroundColor: INTRO_DESC_PANEL_BG,
-  border: `2px solid ${INTRO_DESC_PURPLE}`,
+  border: `2px solid ${INTRO_CARD_INK}`,
   borderRadius: 22,
-  boxShadow: `
-    0 10px 32px rgba(74, 20, 120, 0.38),
-    0 4px 12px rgba(45, 10, 80, 0.22)
-  `,
+  boxShadow: 'var(--game-card-shadow, 0 10px 32px rgba(74, 20, 120, 0.38), 0 4px 12px rgba(45, 10, 80, 0.22))',
   padding: 'clamp(14px, 3.8vw, 22px) clamp(18px, 4.5vw, 24px)',
   paddingBottom: 'clamp(28px, 6vw, 40px)',
   boxSizing: 'border-box',
@@ -532,7 +536,7 @@ export const IntroDescText = styled('div')({
   fontSize: 'clamp(16px, 3.25vw, 16px)',
   fontWeight: 600,
   lineHeight: 1.25,
-  color: INTRO_DESC_PURPLE,
+  color: INTRO_CARD_INK,
   letterSpacing: '0.01em',
   whiteSpace: 'pre-wrap',
 });
