@@ -694,7 +694,10 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   cards[] in correct order}[]`, `scoring:{firstAttemptPoints(100), allowRetry?(off), retryPoints(50),
   speedBonus, timeLimitSeconds?}`, `golfChallenge` (default on). `survey` mode = live class-ranking
   poll (no scoring; Borda aggregation driven by the manager, see `orderSurveySession`). Player:
-  `components/games/OrderGame/` (`index.tsx`, `OrderSurveyGame.tsx`, `GolfChallenge.tsx`).
+  `components/games/OrderGame/` (`index.tsx`, `OrderSurveyGame.tsx`, `GolfChallenge.tsx`). Both modes
+  always open on the intro screen; without `instructions` the card shows a default line ("גררו וסדרו
+  את הפריטים בסדר הנכון", or the ranking line in survey mode). Until 2026-11-29 a game without
+  instructions skipped the intro and went straight to the cards.
   Scoring lives in `OrderGame/orderScoring.ts` (tested): partial credit - each card in its right
   place earns `firstAttemptPoints / cards`; with `allowRetry` a wrong first check shows which cards
   are right - an amber card, "עוד ניסיון אחד!" with how many are placed and that the green ones are
@@ -727,8 +730,9 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   default - a wrong answer and a time-out too - or `correct` for only a fully right answer),
   `scoring:{correctAnswerPoints, wrongAnswerPenalty, timeLimitSeconds?}`,
   `shuffleAnswers?`, `includeHelpers?` (one-time 1/2 or 3/4 eliminations). The intro title is the game's
-  name (it was always "טריוויה"), like the order game; the card under it shows `instructions` and is left
-  out when there are none. `components/games/TriviaGame/`.
+  name (it was always "טריוויה"), like the order game; the card under it shows `instructions`, or a
+  default line when there are none ("בוחרים את התשובה הנכונה לכל שאלה...", with a time-limit
+  variant when `timeLimitSeconds` is set). `components/games/TriviaGame/`.
 - **Ball Game** (`BallGameSettings`): Phaser physics quiz — `questions:{text,answers[4] one
   correct}[]`, `scoring:{timeLimitSeconds}`. `components/games/BallGame/` (Phaser assets in
   `client/public/assets/games/ballgame/`).

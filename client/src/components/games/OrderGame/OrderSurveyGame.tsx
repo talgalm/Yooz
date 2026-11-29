@@ -70,7 +70,7 @@ export default function OrderSurveyGame({
   const round = settings.rounds?.[0];
   const referenceItems = round?.cards ?? [];
 
-  const [showInstructions, setShowInstructions] = useState(Boolean(settings.instructions));
+  const [showInstructions, setShowInstructions] = useState(true);
   const [cards, setCards] = useState<string[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const [submittedRanking, setSubmittedRanking] = useState<string[]>([]);
@@ -118,9 +118,9 @@ export default function OrderSurveyGame({
   }, [referenceItems]);
 
   useEffect(() => {
-    if (showInstructions && settings.instructions) return;
+    if (showInstructions) return;
     initCards();
-  }, [showInstructions, settings.instructions, initCards]);
+  }, [showInstructions, initCards]);
 
   useEffect(() => {
     if (!activityCode || itemIndex === undefined) return;
@@ -276,7 +276,7 @@ export default function OrderSurveyGame({
     return { transition: 'transform 0.15s ease' };
   };
 
-  if (showInstructions && settings.instructions) {
+  if (showInstructions) {
     return (
       <OrderPhaseRoot $inlineBackdrop={inlineBackdrop}>
         <IntroContainer>
@@ -287,7 +287,7 @@ export default function OrderSurveyGame({
             </IntroWelcomeMidSpacer>
             <IntroDescStack>
               <IntroDescCard>
-                <IntroDescText>{settings.instructions}</IntroDescText>
+                <IntroDescText>{settings.instructions?.trim() || t.surveyInstructions}</IntroDescText>
               </IntroDescCard>
               <IntroStartButton onClick={() => setShowInstructions(false)}>
                 {((game.settings as Record<string, unknown>).startButtonText as string)?.trim() || t.continue}
