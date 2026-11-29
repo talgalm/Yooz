@@ -8,6 +8,8 @@ import ImageZoomOverlay, { ZoomBadge, ZoomGlassIcon, useZoomBadgeOnImage } from 
 import { useLang, useTranslations } from '../../context/LanguageContext';
 import { texts } from './RiddleStation.i18n';
 import { themedTitleInk } from '../../utils/themeInk';
+import { participantSessionId } from '../../utils/participantActivity';
+import { RIDDLE_ATTEMPT_LIMIT, outOfRiddleAttempts, readRiddleAttempts, riddleAttemptsKey, writeRiddleAttempts } from '../../utils/riddleAttempts';
 
 interface RiddleSettings {
   clue?: string;
@@ -383,11 +385,21 @@ interface RiddleStationProps {
   stationHintUsed?: boolean;
   onStationHintClick?: () => void;
   hintLabel?: string;
+  code?: string;
+}
+
+function sessionStore(): Storage | undefined {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return undefined;
+  }
 }
 
 export default function RiddleStation({
   station,
   onComplete,
+  code,
   textColor,
   stationHintText,
   stationHintImageUrl,
@@ -435,9 +447,11 @@ export default function RiddleStation({
   const [answerFocused, setAnswerFocused] = useState(false);
   const typedChars = Array.from(typed);
   const inputs = Array.from({ length: totalChars }, (_, i) => (locked.has(i) ? letters[i] : typedChars[freeBoxes.indexOf(i)] ?? ''));
-  const [attempt, setAttempt] = useState(0);
+  const attemptsKey = riddleAttemptsKey(code, station._id, participantSessionId());
+  const [attempt, setAttempt] = useState(() => readRiddleAttempts(sessionStore(), attemptsKey));
   const [shaking, setShaking] = useState(false);
-  const [phase, setPhase] = useState<'playing' | 'success' | 'failure'>('playing');
+  const [outOfAttemptsOnLoad] = useState(() => outOfRiddleAttempts(attempt, unlimitedAttempts));
+  const [phase, setPhase] = useState<'playing' | 'success' | 'failure'>(outOfAttemptsOnLoad ? 'failure' : 'playing');
   const [earnedScore, setEarnedScore] = useState(0);
   const [startTime] = useState(() => Date.now());
   const answerInput = useRef<HTMLInputElement | null>(null);
@@ -445,6 +459,19 @@ export default function RiddleStation({
   useEffect(() => {
     const t = setTimeout(() => answerInput.current?.focus(), 120);
     return () => clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    writeRiddleAttempts(sessionStore(), attemptsKey, attempt);
+  }, [attemptsKey, attempt]);
+
+  useEffect(() => {
+    if (!outOfAttemptsOnLoad) return;
+    const timer = setTimeout(() => {
+      onComplete({ score: 0, maxPossibleScore: maxScore, durationMs: 0, hintUsed: false, attempts: RIDDLE_ATTEMPT_LIMIT });
+    }, 2500);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleCheck = useCallback(() => {
@@ -459,11 +486,11 @@ export default function RiddleStation({
       const nextAttempt = attempt + 1;
       setShaking(true);
       setTimeout(() => setShaking(false), 500);
-      if (!unlimitedAttempts && nextAttempt >= 3) {
+      if (outOfRiddleAttempts(nextAttempt, unlimitedAttempts)) {
         setAttempt(nextAttempt);
         setPhase('failure');
         setTimeout(() => {
-          onComplete({ score: 0, maxPossibleScore: maxScore, durationMs: Date.now() - startTime, hintUsed: false, attempts: 3 });
+          onComplete({ score: 0, maxPossibleScore: maxScore, durationMs: Date.now() - startTime, hintUsed: false, attempts: RIDDLE_ATTEMPT_LIMIT });
         }, 2500);
       } else {
         setAttempt(nextAttempt);

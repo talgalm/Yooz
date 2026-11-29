@@ -186,6 +186,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
   const [countdown, setCountdown] = useState<number | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [totalScore, setTotalScore] = useState(0);
+  const shownScore = Math.max(0, totalScore);
   const [gameComplete, setGameComplete] = useState(false);
   const [noContent, setNoContent] = useState(false);
   const [questionAnswers, setQuestionAnswers] = useState<QuestionAnswerRecord[]>([]);
@@ -322,7 +323,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
 
     setIsCorrect(correct);
     setShowFeedback(true);
-    setTotalScore((prev) => Math.max(0, prev + points));
+    setTotalScore((prev) => prev + points);
 
     setQuestionAnswers((prev) => [...prev, {
       questionIndex: currentIndexRef.current,
@@ -330,7 +331,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
       selectedAnswers: answer !== null ? [answer ? 1 : 0] : [],
       correctAnswers: [statement.isTrue ? 1 : 0],
       isCorrect: correct,
-      pointsEarned: Math.max(0, points),
+      pointsEarned: points,
       timeSpentMs: Date.now() - questionStartTime.current,
     }]);
 
@@ -391,7 +392,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
   const handleFinish = () => {
     const maxPossible = statements.length * scoring.correctPoints;
     onComplete({
-      score: gameHint.applyHintPenalty(totalScore),
+      score: gameHint.applyHintPenalty(shownScore),
       maxPossibleScore: maxPossible,
       durationMs: Date.now() - gameStartTime.current,
       hintUsed: gameHint.hintUsed,
@@ -507,7 +508,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
 
           <FinishStumpStage aria-hidden>
             <FinishStump>
-              <FinishScoreNumber>{totalScore}</FinishScoreNumber>
+              <FinishScoreNumber>{gameHint.applyHintPenalty(shownScore)}</FinishScoreNumber>
               <FinishScoreLabel>{t.pointsFull}</FinishScoreLabel>
             </FinishStump>
           </FinishStumpStage>
@@ -531,7 +532,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
       <NatureContainer>
       <TFHeader>
         <TFHeaderLeft>
-          <TFScoreBadge>{totalScore} {t.points}</TFScoreBadge>
+          <TFScoreBadge>{shownScore} {t.points}</TFScoreBadge>
           {!activityHeaderAudio && (
             <GameHeaderMuteButton onClick={sounds.toggleMute} aria-label={sounds.isMuted ? 'Unmute' : 'Mute'}>
               {sounds.isMuted ? '🔇' : '🔊'}

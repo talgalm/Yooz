@@ -7,6 +7,7 @@ import {
   normalizeScore,
   resolveCeiling,
 } from '../utils/scoreNormalization';
+import { roundToTenth } from '../utils/ranking';
 
 export type AnalyticsPeriod = 'day' | 'week' | 'month' | 'year' | `day:${string}`;
 
@@ -324,11 +325,12 @@ export async function getGroups(activityId: string | Types.ObjectId, period: Ana
         memberCount: { $sum: 1 },
         avgScore: { $avg: '$data.totalScore' },
         totalScore: { $sum: '$data.totalScore' },
+        scoredCount: { $sum: { $cond: [{ $isNumber: '$data.totalScore' }, 1, 0] } },
         completedCount: { $sum: { $cond: [{ $eq: ['$completionStatus', 'completed'] }, 1, 0] } },
         avgDurationMs: { $avg: '$sessionDurationMs' },
       },
     },
-    { $sort: { totalScore: -1, avgScore: -1 } },
+    { $sort: { avgScore: -1, totalScore: -1 } },
   ]);
 
   const ceilingReports = await Report.find(
@@ -344,6 +346,8 @@ export async function getGroups(activityId: string | Types.ObjectId, period: Ana
     group: g._id,
     memberCount: g.memberCount,
     avgScore: normalizeScore(g.avgScore ?? 0, scoreCeiling),
+    avgPoints: roundToTenth(g.avgScore ?? 0),
+    scoredCount: g.scoredCount ?? 0,
     totalScore: Math.round(g.totalScore ?? 0),
     completionRate: g.memberCount > 0 ? Math.round((g.completedCount / g.memberCount) * 100) : 0,
     avgDurationMs: Math.round(g.avgDurationMs ?? 0),

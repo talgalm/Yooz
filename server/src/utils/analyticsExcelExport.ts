@@ -637,6 +637,7 @@ function buildGroups(participants: ParticipantRow[], hasGroups: boolean): GroupA
       const joinedOnly = members.filter((member) => member.status === 'joined').length;
       const durations = members.map((member) => member.durationMs).filter((value) => value > 0);
       const avgDurationMs = Math.round(average(durations));
+      const started = members.filter((member) => member.status !== 'joined');
       return {
         group,
         memberCount: members.length,
@@ -644,7 +645,7 @@ function buildGroups(participants: ParticipantRow[], hasGroups: boolean): GroupA
         inProgressCount: inProgress,
         joinedOnlyCount: joinedOnly,
         completionRate: members.length > 0 ? Math.round((completed / members.length) * 100) : 0,
-        avgScore: Math.round(average(members.map((member) => member.normalizedScore))),
+        avgScore: Math.round(average(started.map((member) => member.normalizedScore))),
         avgProgressPct: Math.round(average(members.map((member) => member.progressPct))),
         avgDurationMs,
         avgDurationLabel: formatDuration(avgDurationMs),
