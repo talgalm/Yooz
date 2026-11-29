@@ -1498,7 +1498,8 @@ colours via `stationPinStyle`) counter-rotated by
 the same angle and ease as the canvas (the pins effect keys on the completed list's content,
 `completedKey`, never its array identity: the parent builds a new array on every render, and
 re-creating every pin on each timer tick and GPS fix was the worst of the navigation flicker),
-with an optional name label under the circle
+with an optional name label under the circle (up to 140px wide; a long name wraps onto more lines
+instead of being cut with an ellipsis, like the labels in the spiders view)
 (`module.showStationNames`; participant map only - the admin preview keeps plain markers); on arrival the next station's pin grows 1.2x
 (`stationPinStyle(..., arrived)`), moves to `floatPane` above your arrow (you are standing on it,
 so the arrow and its white disc would hide it) and slowly grows and shrinks (`setBreathing`, a
