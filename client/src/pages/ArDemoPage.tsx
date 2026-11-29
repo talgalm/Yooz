@@ -4,6 +4,7 @@ import { styled, keyframes } from '@mui/material/styles';
 import { angleDelta, bearingDegrees, distanceMeters, offsetMeters, type LatLng } from '../utils/geo';
 import { useTranslations } from '../context/LanguageContext';
 import { texts } from './ArDemoPage.i18n';
+import { STRIDE_M, createWalkDetector, motionSampleOf } from '../utils/arSteps';
 
 const FOV_DEGREES = 60;
 const COLLECT_RADIUS_M = 3;
@@ -15,10 +16,6 @@ const HEADING_SMOOTHING = 0.25;
 const HEADING_FPS_MS = 100;
 const POSITION_SMOOTHING = 0.25;
 const POSITION_JUMP_M = 20;
-const STRIDE_M = 0.7;
-const STEP_THRESHOLD = 1.5;
-const STEP_MIN_MS = 300;
-const STEP_BASELINE_EASE = 0.02;
 
 const DEFAULT_COURSE: Array<{ north: number; east: number; emoji: string; kind?: 'quiz' }> = [
   { north: 4, east: 0, emoji: '🪙' },
@@ -188,24 +185,13 @@ export default function ArDemoPage() {
 
   useEffect(() => {
     if (!started) return;
-    let baseline = 9.81;
-    let armed = false;
-    let lastStep = 0;
+    const walker = createWalkDetector();
 
     const onMotion = (event: DeviceMotionEvent) => {
-      const a = event.accelerationIncludingGravity;
-      if (!a || a.x == null || a.y == null || a.z == null) return;
-      const magnitude = Math.hypot(a.x, a.y, a.z);
-      baseline += (magnitude - baseline) * STEP_BASELINE_EASE;
-      const swing = magnitude - baseline;
-      const now = Date.now();
-      if (armed && swing > STEP_THRESHOLD && now - lastStep > STEP_MIN_MS) {
-        armed = false;
-        lastStep = now;
-        stepForward();
-      } else if (swing < STEP_THRESHOLD * 0.3) {
-        armed = true;
-      }
+      const sample = motionSampleOf(event);
+      const stepped = sample && walker.push(sample, event.timeStamp);
+      if (!stepped) return;
+      for (let i = 0; i < stepped.steps; i += 1) stepForward();
     };
 
     window.addEventListener('devicemotion', onMotion);

@@ -38,9 +38,9 @@ import {
   type FloorPoint,
   type HeatLevel,
 } from '../../utils/arGame';
-import { STRIDE_M, createStepDetector } from '../../utils/arSteps';
-import type { ArSound } from '../../utils/arSensors';
-import { arHints, type ArStationSettings } from '../../utils/arStation';
+import { STRIDE_M, createWalkBudget, createWalkDetector, motionSampleOf, type WalkBudget } from '../../utils/arSteps';
+import type { Sound } from '../../utils/sound';
+import { AR_COLLECTIBLE_ART, arHints, arTarget, type ArStationSettings } from '../../utils/arStation';
 
 const FALLBACK_PITCH_DEG = -8;
 const ORIENTATION_EASE = 0.35;
@@ -66,10 +66,8 @@ const FLY_MS = 620;
 const FLY_MIN_PX = 36;
 const FLY_MAX_PX = 72;
 const LAND_BUMP_MS = 280;
-const FLY_SPIN_SRC = '/images/ar-coin-spin.webp';
 const FLY_SPIN_FRAMES = 16;
 const FLY_SPIN_MS = 480;
-const COIN_FACE_SRC = '/images/ar-coin-3d.webp';
 const PING_LOW_RATE = 0.85;
 const PING_HIGH_RATE = 1.35;
 const PING_HOLD_S = 1.2;
@@ -116,7 +114,7 @@ function bump(element: HTMLElement | null, scale: number, durationMs: number) {
   element?.animate([{ transform: 'scale(1)' }, { transform: `scale(${scale})` }, { transform: 'scale(1)' }], { duration: durationMs, easing: 'cubic-bezier(0.3, 0.7, 0.4, 1)' });
 }
 
-function flyCoin(stage: HTMLElement, from: ScreenSpot, target: HTMLElement, onLand: () => void) {
+function flyCoin(stage: HTMLElement, from: ScreenSpot, target: HTMLElement, spinSrc: string, onLand: () => void) {
   const size = Math.min(FLY_MAX_PX, Math.max(FLY_MIN_PX, from.radius * 2));
   const box = stage.getBoundingClientRect();
   const goal = target.getBoundingClientRect();
@@ -127,7 +125,7 @@ function flyCoin(stage: HTMLElement, from: ScreenSpot, target: HTMLElement, onLa
   const coin = document.createElement('div');
   Object.assign(across.style, { position: 'absolute', left: `${from.x - size / 2}px`, top: `${from.y - size / 2}px`, width: `${size}px`, height: `${size}px`, pointerEvents: 'none' });
   Object.assign(up.style, { width: '100%', height: '100%' });
-  Object.assign(coin.style, { width: '100%', height: '100%', backgroundImage: `url(${FLY_SPIN_SRC})`, backgroundSize: `${FLY_SPIN_FRAMES * 100}% 100%`, backgroundRepeat: 'no-repeat' });
+  Object.assign(coin.style, { width: '100%', height: '100%', backgroundImage: `url(${spinSrc})`, backgroundSize: `${FLY_SPIN_FRAMES * 100}% 100%`, backgroundRepeat: 'no-repeat' });
   up.append(coin);
   across.append(up);
   stage.append(across);
@@ -268,7 +266,9 @@ const ClockFace = styled('span')({
 const CoinIcon = styled('span')({
   width: 26,
   height: 26,
-  background: `url(${COIN_FACE_SRC}) center / contain no-repeat`,
+  backgroundPosition: 'center',
+  backgroundSize: 'contain',
+  backgroundRepeat: 'no-repeat',
 });
 
 const ExitButton = styled('button')({
@@ -519,8 +519,8 @@ interface ArPlayfieldProps {
   seed: number;
   session: XRSession | null;
   overlayRoot: HTMLElement;
-  sound: ArSound | null;
-  ping: ArSound | null;
+  sound: Sound | null;
+  ping: Sound | null;
   onFinish: (collected: number) => void;
   onExit: () => void;
 }
@@ -541,7 +541,7 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
   const readingRef = useRef<OrientationReading | null>(null);
   const keysRef = useRef<Set<string>>(new Set());
   const stepsRef = useRef<FloorPoint>({ x: 0, z: 0 });
-  const headingRef = useRef<FloorPoint>({ x: 0, z: -1 });
+  const walkBudgetRef = useRef<WalkBudget>(createWalkBudget());
   const phaseRef = useRef<PlayPhase>('waiting');
   const callbacksRef = useRef({ onFinish, onExit, sound, ping, t });
   const [secondsLeft, setSecondsLeft] = useState(settings.timeLimitSeconds);
@@ -591,16 +591,16 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
 
   useEffect(() => {
     if (immersive) return;
-    const steps = createStepDetector();
+    const walker = createWalkDetector();
     const onOrientation = (event: DeviceOrientationEvent) => {
       if (event.beta === null || event.gamma === null) return;
       readingRef.current = { alpha: event.alpha ?? 0, beta: event.beta, gamma: event.gamma };
     };
     const onMotion = (event: DeviceMotionEvent) => {
-      const a = event.accelerationIncludingGravity;
-      if (!a || a.x === null || a.y === null || a.z === null) return;
-      if (!steps.push(Math.hypot(a.x, a.y, a.z), event.timeStamp) || phaseRef.current !== 'playing') return;
-      stepsRef.current = { x: stepsRef.current.x + headingRef.current.x * STRIDE_M, z: stepsRef.current.z + headingRef.current.z * STRIDE_M };
+      const sample = motionSampleOf(event);
+      const stepped = sample && walker.push(sample, event.timeStamp);
+      if (!stepped || phaseRef.current !== 'playing') return;
+      walkBudgetRef.current.add(stepped, STRIDE_M);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (!WALK_KEYS[event.key]) return;
@@ -651,8 +651,9 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
     const canvas = canvasRef.current;
     const stage = stageRef.current;
     if (!canvas || !stage) return;
-    const coins = createCoinScene(canvas, settings.mode);
-    new Image().src = FLY_SPIN_SRC;
+    const coins = createCoinScene(canvas, arTarget(settings));
+    const spinSrc = AR_COLLECTIBLE_ART[settings.collectible].spin;
+    new Image().src = spinSrc;
     const { renderer, camera: threeCamera } = coins;
     const random = seededRandom(seed);
     const reach = immersive ? REACH_TRACKED_M : REACH_STEPS_M;
@@ -723,7 +724,7 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
         const icon = coinIconRef.current;
         if (settings.mode === 'coins' && spot && icon && !calm) {
           setInFlight((count) => count + 1);
-          flyCoin(stage, spot, icon, () => {
+          flyCoin(stage, spot, icon, spinSrc, () => {
             if (disposed) return;
             setInFlight((count) => Math.max(0, count - 1));
             bump(counterRef.current, 1.22, LAND_BUMP_MS);
@@ -754,9 +755,12 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
       }
       view = easeQuat(view, target, ORIENTATION_EASE);
       const heading = floorForward(cameraFromQuat(view));
-      headingRef.current = heading;
       if (walk !== 0 && phaseRef.current === 'playing') {
         stepsRef.current = { x: stepsRef.current.x + heading.x * walk * KEY_WALK_MPS * dt, z: stepsRef.current.z + heading.z * walk * KEY_WALK_MPS * dt };
+      }
+      const stride = walkBudgetRef.current.take(dt);
+      if (stride > 0 && phaseRef.current === 'playing') {
+        stepsRef.current = { x: stepsRef.current.x + heading.x * stride, z: stepsRef.current.z + heading.z * stride };
       }
       const ease = Math.min(1, POSITION_EASE_RATE * dt);
       player = { x: player.x + (stepsRef.current.x - player.x) * ease, z: player.z + (stepsRef.current.z - player.z) * ease };
@@ -919,15 +923,18 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
     };
   }, [settings, seed, session, immersive]);
 
-  const suitcase = settings.mode === 'suitcase';
+  const target = arTarget(settings);
+  const suitcase = target === 'suitcase';
   const hints = arHints(settings);
-  const searchCoach = hints === 'hotCold'
-    ? (suitcase ? t.coachHotColdSuitcase : t.coachHotColdCoins)
-    : (suitcase ? t.coachSearchSuitcase : t.coachSearchCoins);
+  const coaches = {
+    coin: { hotCold: t.coachHotColdCoins, search: t.coachSearchCoins, walk: t.coachWalkCoins, tap: t.coachTapCoins },
+    key: { hotCold: t.coachHotColdKeys, search: t.coachSearchKeys, walk: t.coachWalkKeys, tap: t.coachTapKeys },
+    suitcase: { hotCold: t.coachHotColdSuitcase, search: t.coachSearchSuitcase, walk: t.coachWalkSuitcase, tap: t.coachTapSuitcase },
+  }[target];
   const coachText = coach === null ? '' : {
-    search: searchCoach,
-    walk: suitcase ? t.coachWalkSuitcase : t.coachWalkCoins,
-    tap: suitcase ? t.coachTapSuitcase : t.coachTapCoins,
+    search: hints === 'hotCold' ? coaches.hotCold : coaches.search,
+    walk: coaches.walk,
+    tap: coaches.tap,
   }[coach];
   const notice = cameraFailed ? t.noCamera : !tracking ? t.scanRoom : toast ?? coachText;
 
@@ -950,7 +957,7 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
         <Spacer />
         {!suitcase && (
           <Pill ref={counterRef} aria-live="polite">
-            <CoinIcon ref={coinIconRef} />
+            <CoinIcon ref={coinIconRef} style={{ backgroundImage: `url(${AR_COLLECTIBLE_ART[settings.collectible].face})` }} />
             {collected - inFlight}/{settings.coinCount}
           </Pill>
         )}
@@ -968,7 +975,7 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
       {!over && hints === 'map' && (
         <BottomDock>
           <NearestTag ref={nearestRef} />
-          <RadarCanvas ref={radarRef} aria-label={t.radar} />
+          <RadarCanvas ref={radarRef} aria-label={target === 'key' ? t.keysRadar : t.radar} />
         </BottomDock>
       )}
     </Stage>,

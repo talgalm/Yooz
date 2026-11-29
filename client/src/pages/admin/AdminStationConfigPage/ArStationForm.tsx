@@ -15,6 +15,7 @@ import {
   arScore,
   arSettingsFrom,
   hintsSettings,
+  type ArCollectible,
   type ArHints,
   type ArHuntMode,
   type ArStationSettings,
@@ -90,10 +91,15 @@ export default function ArStationForm({ value, onChange }: ArStationFormProps) {
   const update = (patch: Partial<ArStationSettings>) => onChange({ ...value, ...patch });
   const maxScore = arScore(0, arSettingsFrom(value)).maxPossibleScore;
   const suitcase = value.mode === 'suitcase';
+  const keys = !suitcase && value.collectible === 'key';
 
   const modes: Array<[ArHuntMode, string, string]> = [
     ['coins', t.modeCoins, t.modeCoinsDesc],
     ['suitcase', t.modeSuitcase, t.modeSuitcaseDesc],
+  ];
+  const collectibles: Array<[ArCollectible, string, string]> = [
+    ['coin', t.collectCoins, t.collectCoinsDesc],
+    ['key', t.collectKeys, t.collectKeysDesc],
   ];
   const hintChoices: Array<[ArHints, string, string]> = [
     ['map', t.mapOn, t.mapOnDesc],
@@ -114,6 +120,20 @@ export default function ArStationForm({ value, onChange }: ArStationFormProps) {
         ))}
       </SelectionGroupWrap>
 
+      {!suitcase && (
+        <>
+          <SectionLabel>{t.collectibleSection}</SectionLabel>
+          <SelectionGroupWrap>
+            {collectibles.map(([collectible, label, desc]) => (
+              <SelectionButton key={collectible} type="button" selected={value.collectible === collectible} onClick={() => update({ collectible })}>
+                <div>{label}</div>
+                <SelectionSubtextSmall>{desc}</SelectionSubtextSmall>
+              </SelectionButton>
+            ))}
+          </SelectionGroupWrap>
+        </>
+      )}
+
       <SectionLabel>{t.mapSection}</SectionLabel>
       <SelectionGroupWrap>
         {hintChoices.map(([choice, label, desc]) => (
@@ -127,7 +147,7 @@ export default function ArStationForm({ value, onChange }: ArStationFormProps) {
       <SectionLabel>{t.gameSection}</SectionLabel>
       <SectionDescription>{t.gameHelp}</SectionDescription>
       <NumberGrid>
-        {!suitcase && <NumberInput label={t.coinCount} value={value.coinCount} range={AR_COIN_COUNT} onChange={(coinCount) => update({ coinCount })} />}
+        {!suitcase && <NumberInput label={keys ? t.keyCount : t.coinCount} value={value.coinCount} range={AR_COIN_COUNT} onChange={(coinCount) => update({ coinCount })} />}
         <NumberInput label={t.timeLimit} value={value.timeLimitSeconds} range={AR_TIME_LIMIT_SECONDS} onChange={(timeLimitSeconds) => update({ timeLimitSeconds })} />
         <NumberInput label={t.areaRadius} value={value.areaRadiusMeters} range={AR_AREA_RADIUS_METERS} onChange={(areaRadiusMeters) => update({ areaRadiusMeters })} />
       </NumberGrid>
@@ -138,8 +158,8 @@ export default function ArStationForm({ value, onChange }: ArStationFormProps) {
           <NumberInput label={t.findPoints} value={value.findPoints} range={AR_FIND_POINTS} allowZero onChange={(findPoints) => update({ findPoints })} />
         ) : (
           <>
-            <NumberInput label={t.pointsPerCoin} value={value.pointsPerCoin} range={AR_POINTS_PER_COIN} allowZero onChange={(pointsPerCoin) => update({ pointsPerCoin })} />
-            <NumberInput label={t.allCoinsBonus} value={value.allCoinsBonus} range={AR_ALL_COINS_BONUS} allowZero onChange={(allCoinsBonus) => update({ allCoinsBonus })} />
+            <NumberInput label={keys ? t.pointsPerKey : t.pointsPerCoin} value={value.pointsPerCoin} range={AR_POINTS_PER_COIN} allowZero onChange={(pointsPerCoin) => update({ pointsPerCoin })} />
+            <NumberInput label={keys ? t.allKeysBonus : t.allCoinsBonus} value={value.allCoinsBonus} range={AR_ALL_COINS_BONUS} allowZero onChange={(allCoinsBonus) => update({ allCoinsBonus })} />
           </>
         )}
       </NumberGrid>

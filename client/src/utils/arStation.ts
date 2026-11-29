@@ -1,10 +1,35 @@
 export type ArHuntMode = 'coins' | 'suitcase';
+export type ArCollectible = 'coin' | 'key';
+export type ArTarget = ArCollectible | 'suitcase';
 export type ArHints = 'map' | 'hotCold' | 'none';
+
+export interface ArCollectibleArt {
+  face: string;
+  turned: string;
+  tilt: string;
+  spin: string;
+}
+
+export const AR_COLLECTIBLE_ART: Record<ArCollectible, ArCollectibleArt> = {
+  coin: {
+    face: '/images/ar-coin-3d.webp',
+    turned: '/images/ar-coin-3d-turned.webp',
+    tilt: '/images/ar-coin-3d-tilt.webp',
+    spin: '/images/ar-coin-spin.webp',
+  },
+  key: {
+    face: '/images/ar-key-3d.webp',
+    turned: '/images/ar-key-3d-turned.webp',
+    tilt: '/images/ar-key-3d-tilt.webp',
+    spin: '/images/ar-key-spin.webp',
+  },
+};
 
 export interface ArStationSettings {
   title: string;
   instructions: string;
   mode: ArHuntMode;
+  collectible: ArCollectible;
   showMap: boolean;
   hotCold: boolean;
   coinCount: number;
@@ -48,6 +73,7 @@ export function emptyArSettings(): ArStationSettings {
     title: '',
     instructions: '',
     mode: 'coins',
+    collectible: 'coin',
     showMap: true,
     hotCold: true,
     coinCount: AR_COIN_COUNT.fallback,
@@ -69,6 +95,7 @@ export function arSettingsFrom(raw: unknown): ArStationSettings {
     title: asText(source.title),
     instructions: asText(source.instructions),
     mode: source.mode === 'suitcase' ? 'suitcase' : 'coins',
+    collectible: source.collectible === 'key' ? 'key' : 'coin',
     showMap: source.showMap !== false,
     hotCold: source.hotCold !== false,
     coinCount: clampToRange(source.coinCount, AR_COIN_COUNT),
@@ -108,6 +135,10 @@ export function hintsSettings(hints: ArHints): Pick<ArStationSettings, 'showMap'
 
 export function hasSuitcaseInside(settings: Pick<ArStationSettings, 'mode' | 'insideText' | 'insideImageUrl' | 'insideCode'>): boolean {
   return settings.mode === 'suitcase' && Boolean(settings.insideText.trim() || settings.insideImageUrl.trim() || settings.insideCode.trim());
+}
+
+export function arTarget(settings: Pick<ArStationSettings, 'mode' | 'collectible'>): ArTarget {
+  return settings.mode === 'suitcase' ? 'suitcase' : settings.collectible;
 }
 
 export function arTargetCount(settings: Pick<ArStationSettings, 'mode' | 'coinCount'>): number {

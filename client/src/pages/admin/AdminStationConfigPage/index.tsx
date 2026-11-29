@@ -14,7 +14,9 @@ import CollageRenderPreview from './CollageRenderPreview';
 import FeedbackItemsEditor, { withFeedbackKeys, type KeyedFeedbackItem } from './FeedbackItemsEditor';
 import ScanStationForm from './ScanStationForm';
 import ArStationForm from './ArStationForm';
+import WorldStationForm from './WorldStationForm';
 import { arSettingsFrom, arSettingsToSave, emptyArSettings, type ArStationSettings } from '../../../utils/arStation';
+import { emptyWorldSettings, worldSettingsFrom, worldSettingsToSave, type WorldStationSettings } from '../../../utils/worldStation';
 import { emptyScanSettings, newScanCode, scanSettingsFrom, scanSettingsToSave, type ScanStationSettings } from '../../../utils/scanCode';
 import { customVideoProblem, type CollageTemplateId, type CustomCollageVideo } from '../../../utils/collageVideo';
 import {
@@ -69,7 +71,7 @@ const TextArea = styled('textarea')({
   '&:focus': { borderColor: '#6c5ce7' },
 });
 
-type StationTypeOption = 'text' | 'video' | 'image' | 'narrative' | 'badge' | 'collage' | 'feedback' | 'riddle' | 'avatar' | 'avatarQuiz' | 'enteringText' | 'scan' | 'ar';
+type StationTypeOption = 'text' | 'video' | 'image' | 'narrative' | 'badge' | 'collage' | 'feedback' | 'riddle' | 'avatar' | 'avatarQuiz' | 'enteringText' | 'scan' | 'ar' | 'world';
 
 interface AvatarVideoConfig {
   url: string;
@@ -170,8 +172,8 @@ export default function AdminStationConfigPage() {
   const location = useLocation();
   const t = useTranslations(texts);
 
-  const creatableTypes: StationTypeOption[] = ['text', 'video', 'image', 'collage', 'feedback', 'riddle', 'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar'];
-  const stationTypesWithoutHint: StationTypeOption[] = ['feedback', 'avatar', 'avatarQuiz', 'ar'];
+  const creatableTypes: StationTypeOption[] = ['text', 'video', 'image', 'collage', 'feedback', 'riddle', 'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar', 'world'];
+  const stationTypesWithoutHint: StationTypeOption[] = ['feedback', 'avatar', 'avatarQuiz', 'ar', 'world'];
   const typeFromUrl = searchParams.get('type') as StationTypeOption | null;
   const defaultType: StationTypeOption =
     typeFromUrl && creatableTypes.includes(typeFromUrl) ? typeFromUrl : 'text';
@@ -283,6 +285,7 @@ export default function AdminStationConfigPage() {
   const [enteringTextShowBackButton, setEnteringTextShowBackButton] = useState(true);
   const [scanSettings, setScanSettings] = useState<ScanStationSettings>(() => emptyScanSettings());
   const [arSettings, setArSettings] = useState<ArStationSettings>(() => emptyArSettings());
+  const [worldSettings, setWorldSettings] = useState<WorldStationSettings>(() => emptyWorldSettings());
 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -463,6 +466,9 @@ export default function AdminStationConfigPage() {
         if (s.type === 'ar') {
           setArSettings(arSettingsFrom(settings));
         }
+        if (s.type === 'world') {
+          setWorldSettings(worldSettingsFrom(settings));
+        }
         setInitialLoading(false);
       })
       .catch(() => navigate('/admin/dashboard?tab=stations'));
@@ -591,6 +597,9 @@ export default function AdminStationConfigPage() {
     }
     if (lib.type === 'ar') {
       setArSettings(arSettingsFrom(settings));
+    }
+    if (lib.type === 'world') {
+      setWorldSettings(worldSettingsFrom(settings));
     }
   }, []);
 
@@ -822,6 +831,9 @@ export default function AdminStationConfigPage() {
       if (stationType === 'ar') {
         Object.assign(settings, arSettingsToSave(arSettings));
       }
+      if (stationType === 'world') {
+        Object.assign(settings, worldSettingsToSave(worldSettings));
+      }
 
       const payload = {
         name: name.trim(),
@@ -1039,6 +1051,8 @@ export default function AdminStationConfigPage() {
       });
     } else if (randomType === 'ar') {
       setArSettings({ ...emptyArSettings(), finishText: t.randomArFinishText });
+    } else if (randomType === 'world') {
+      setWorldSettings({ ...emptyWorldSettings(), finishText: t.randomWorldFinishText });
     }
   };
 
@@ -1120,6 +1134,10 @@ export default function AdminStationConfigPage() {
                     <SelectionButton type="button" selected={stationType === 'ar'} onClick={() => setStationType('ar')}>
                       <div>{t.typeAr}</div>
                       <SelectionSubtextSmall>{t.typeArDesc}</SelectionSubtextSmall>
+                    </SelectionButton>
+                    <SelectionButton type="button" selected={stationType === 'world'} onClick={() => setStationType('world')}>
+                      <div>{t.typeWorld}</div>
+                      <SelectionSubtextSmall>{t.typeWorldDesc}</SelectionSubtextSmall>
                     </SelectionButton>
                   </StationTypeGroup>
                 </div>
@@ -2521,6 +2539,7 @@ export default function AdminStationConfigPage() {
                 />
               )}
               {stationType === 'ar' && <ArStationForm value={arSettings} onChange={setArSettings} />}
+              {stationType === 'world' && <WorldStationForm value={worldSettings} onChange={setWorldSettings} />}
             </FormSectionCardWide>
 
             <FormSectionCardWide>

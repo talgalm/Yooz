@@ -30,7 +30,7 @@ import {
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { ArGameState } from '../../utils/arGame';
-import type { ArHuntMode } from '../../utils/arStation';
+import type { ArTarget } from '../../utils/arStation';
 
 export const COIN_RADIUS_M = 0.17;
 export const COIN_HEIGHT_M = 1.2;
@@ -39,6 +39,13 @@ const SUITCASE_W = 0.56;
 const SUITCASE_H = 0.4;
 const SUITCASE_D = 0.2;
 const SUITCASE_PICK_RADIUS_M = 0.32;
+const KEY_PICK_RADIUS_M = 0.2;
+const KEY_BOW_Y = 0.125;
+const KEY_BOW_RADIUS = 0.068;
+const KEY_BOW_TUBE = 0.019;
+const KEY_SHAFT_RADIUS = 0.014;
+const KEY_SHAFT_TOP = 0.05;
+const KEY_SHAFT_BOTTOM = -0.2;
 const SPIN_RATE = 1.6;
 const BOB_M = 0.04;
 const COLLECT_ANIM_S = 0.5;
@@ -152,6 +159,20 @@ function starShape(outer: number, inner: number): Shape {
   return shape;
 }
 
+function keyBitShape(): Shape {
+  const shape = new Shape();
+  shape.moveTo(0, 0);
+  shape.lineTo(0.075, 0);
+  shape.lineTo(0.075, 0.024);
+  shape.lineTo(0.05, 0.024);
+  shape.lineTo(0.05, 0.041);
+  shape.lineTo(0.068, 0.041);
+  shape.lineTo(0.068, 0.066);
+  shape.lineTo(0, 0.066);
+  shape.closePath();
+  return shape;
+}
+
 interface GoldMaterials {
   face: MeshStandardMaterial;
   edge: MeshStandardMaterial;
@@ -183,6 +204,48 @@ function buildCoin({ face, edge, relief }: GoldMaterials) {
     coin.add(emblem);
   }
   return { model: coin, disposables: [body, rim, star] };
+}
+
+function buildKey({ face, edge, relief }: GoldMaterials) {
+  const bow = new TorusGeometry(KEY_BOW_RADIUS, KEY_BOW_TUBE, 16, 64);
+  const star = new ExtrudeGeometry(starShape(KEY_BOW_RADIUS - KEY_BOW_TUBE * 0.6, 0.022), {
+    depth: 0.008,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.003,
+    bevelSegments: 3,
+  });
+  star.center();
+  const collar = new CylinderGeometry(KEY_SHAFT_RADIUS * 1.75, KEY_SHAFT_RADIUS * 1.75, 0.018, 32);
+  const shaftLength = KEY_SHAFT_TOP - KEY_SHAFT_BOTTOM;
+  const shaft = new CylinderGeometry(KEY_SHAFT_RADIUS, KEY_SHAFT_RADIUS, shaftLength, 24);
+  const bit = new ExtrudeGeometry(keyBitShape(), {
+    depth: 0.012,
+    bevelEnabled: true,
+    bevelThickness: 0.003,
+    bevelSize: 0.003,
+    bevelSegments: 2,
+  });
+  bit.translate(0, 0, -0.006);
+  const key = new Group();
+  const ring = new Mesh(bow, face);
+  ring.position.y = KEY_BOW_Y;
+  key.add(ring);
+  const emblem = new Mesh(star, relief);
+  emblem.position.y = KEY_BOW_Y;
+  key.add(emblem);
+  for (const y of [0.03, 0.004]) {
+    const band = new Mesh(collar, edge);
+    band.position.y = y;
+    key.add(band);
+  }
+  const rod = new Mesh(shaft, face);
+  rod.position.y = KEY_SHAFT_BOTTOM + shaftLength / 2;
+  key.add(rod);
+  const teeth = new Mesh(bit, face);
+  teeth.position.set(KEY_SHAFT_RADIUS * 0.5, KEY_SHAFT_BOTTOM, 0);
+  key.add(teeth);
+  return { model: key, disposables: [bow, star, collar, shaft, bit] };
 }
 
 function buildSuitcase({ face }: GoldMaterials) {
@@ -248,12 +311,24 @@ function goldStage(canvas: HTMLCanvasElement) {
   return { renderer, scene, gold, disposables };
 }
 
-export function createCoinScene(canvas: HTMLCanvasElement, mode: ArHuntMode = 'coins'): CoinScene {
+const TARGET_PICK_RADIUS_M: Record<ArTarget, number> = {
+  coin: COIN_RADIUS_M,
+  key: KEY_PICK_RADIUS_M,
+  suitcase: SUITCASE_PICK_RADIUS_M,
+};
+
+const TARGET_BUILDERS: Record<ArTarget, (gold: GoldMaterials) => { model: Group; disposables: Array<{ dispose: () => void }> }> = {
+  coin: buildCoin,
+  key: buildKey,
+  suitcase: buildSuitcase,
+};
+
+export function createCoinScene(canvas: HTMLCanvasElement, target: ArTarget = 'coin'): CoinScene {
   const { renderer, scene, gold, disposables } = goldStage(canvas);
-  const suitcase = mode === 'suitcase';
-  const built = suitcase ? buildSuitcase(gold) : buildCoin(gold);
+  const suitcase = target === 'suitcase';
+  const built = TARGET_BUILDERS[target](gold);
   const template = built.model;
-  const targetRadius = suitcase ? SUITCASE_PICK_RADIUS_M : COIN_RADIUS_M;
+  const targetRadius = TARGET_PICK_RADIUS_M[target];
   const vanishAfter = suitcase ? COLLECT_ANIM_S : 0;
   const camera = new PerspectiveCamera(60, 1, 0.05, 100);
   const shadowTexture = gradientTexture([[0, `rgba(0, 0, 0, ${suitcase ? 0.45 : 0.32})`], [0.4, 'rgba(0, 0, 0, 0.16)'], [1, 'rgba(0, 0, 0, 0)']]);

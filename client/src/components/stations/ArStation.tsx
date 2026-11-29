@@ -8,8 +8,9 @@ import { useTranslations } from '../../context/LanguageContext';
 import { texts } from './ArStation.i18n';
 import { themedTitleInk } from '../../utils/themeInk';
 import { participantSessionId } from '../../utils/participantActivity';
-import { arHints, arScore, arSettingsFrom, arTargetCount, hasSuitcaseInside, type ArHuntMode } from '../../utils/arStation';
-import { createArSound, immersiveArSupported, requestMotionAccess, startImmersiveAr, type ArSound } from '../../utils/arSensors';
+import { AR_COLLECTIBLE_ART, arHints, arScore, arSettingsFrom, arTarget, arTargetCount, hasSuitcaseInside, type ArHuntMode } from '../../utils/arStation';
+import { immersiveArSupported, requestMotionAccess, startImmersiveAr } from '../../utils/arSensors';
+import { createSound, type Sound } from '../../utils/sound';
 import ConfettiOverlay from './ConfettiOverlay';
 
 const loadPlayfield = () => import('./ArPlayfield');
@@ -273,7 +274,9 @@ const MetaDivider = styled('span')({
 const CoinDot = styled('span')({
   width: 17,
   height: 17,
-  background: 'url(/images/ar-coin-3d.webp) center / contain no-repeat',
+  backgroundPosition: 'center',
+  backgroundSize: 'contain',
+  backgroundRepeat: 'no-repeat',
 });
 
 const ClockFace = styled('span')({
@@ -608,8 +611,8 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
   const [xrSupported, setXrSupported] = useState(false);
   const [session, setSession] = useState<XRSession | null>(null);
   const [overlay, setOverlay] = useState<HTMLElement | null>(null);
-  const [sound, setSound] = useState<ArSound | null>(null);
-  const [ping, setPing] = useState<ArSound | null>(null);
+  const [sound, setSound] = useState<Sound | null>(null);
+  const [ping, setPing] = useState<Sound | null>(null);
   const startedAtRef = useRef(0);
 
   useEffect(() => {
@@ -631,8 +634,8 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
     requestMotionAccess();
     const root = overlay ?? document.body.appendChild(document.createElement('div'));
     setOverlay(root);
-    if (!sound) setSound(createArSound(COLLECT_SOUND[settings.mode]));
-    if (!ping && arHints(settings) === 'hotCold') setPing(createArSound(PING_SOUND));
+    if (!sound) setSound(createSound(COLLECT_SOUND[settings.mode]));
+    if (!ping && arHints(settings) === 'hotCold') setPing(createSound(PING_SOUND));
     startedAtRef.current = Date.now();
     setSeed(Math.floor(Math.random() * 2 ** 31));
     setPlayedNow(true);
@@ -669,19 +672,26 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
       maxPossibleScore,
       durationMs: startedAtRef.current ? Date.now() - startedAtRef.current : 0,
       hintUsed: false,
-      metadata: { mode: settings.mode, collected: total, targets: arTargetCount(settings), hints: arHints(settings) },
+      metadata: { mode: settings.mode, target: arTarget(settings), collected: total, targets: arTargetCount(settings), hints: arHints(settings) },
     });
   };
 
-  const suitcase = settings.mode === 'suitcase';
+  const target = arTarget(settings);
+  const suitcase = target === 'suitcase';
+  const keys = target === 'key';
+  const art = AR_COLLECTIBLE_ART[settings.collectible];
   const targetTotal = arTargetCount(settings);
   const result = collected === null ? null : arScore(collected, settings);
   const allCollected = collected !== null && collected >= targetTotal;
-  const steps = suitcase ? t.stepsSuitcase : t.stepsCoins;
+  const steps = { coin: t.stepsCoins, key: t.stepsKeys, suitcase: t.stepsSuitcase }[target];
+  const defaultTitle = { coin: t.title, key: t.keysTitle, suitcase: t.suitcaseTitle }[target];
   const resultTitle = allCollected ? (suitcase ? t.foundTitle : t.allTitle) : t.timeUpTitle;
+  const collectedAllLine = keys ? t.keysCollectedAllLine : t.collectedAllLine;
+  const collectedLine = keys ? t.keysCollectedLine : t.collectedLine;
+  const bonusLine = keys ? t.keysBonusLine : t.bonusLine;
   const resultLine = suitcase
     ? (allCollected ? t.foundLine : t.notFoundLine)
-    : allCollected ? t.collectedAllLine(targetTotal) : t.collectedLine(collected ?? 0, targetTotal);
+    : allCollected ? collectedAllLine(targetTotal) : collectedLine(collected ?? 0, targetTotal);
   const showPlayfield = overlay && (phase === 'playing' || (phase === 'done' && playedNow && !session));
   const hints = arHints(settings);
   const opened = suitcase && allCollected && hasSuitcaseInside(settings);
@@ -690,7 +700,7 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
   return (
     <Wrap>
       <DesktopStationHeaderBand>
-        <Title style={themedTitleInk(textColor)}>{settings.title || (suitcase ? t.suitcaseTitle : t.title)}</Title>
+        <Title style={themedTitleInk(textColor)}>{settings.title || defaultTitle}</Title>
       </DesktopStationHeaderBand>
       <Scene aria-hidden="true" style={{ height: 176 }}>
         <BigShadow style={{ top: 168 }} />
@@ -700,9 +710,9 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
           <>
             <SideShadow style={{ top: 158 }} />
             <SmallShadow style={{ top: 150 }} />
-            <HeroCoin src="/images/ar-coin-3d.webp" alt="" style={{ top: 16, width: 116, height: 116, marginLeft: -58 }} />
-            <SideCoin src="/images/ar-coin-3d-turned.webp" alt="" style={{ top: 70, width: 56, height: 56 }} />
-            <SmallCoin src="/images/ar-coin-3d-tilt.webp" alt="" style={{ top: 60, width: 48, height: 48 }} />
+            <HeroCoin src={art.face} alt="" style={{ top: 16, width: 116, height: 116, marginLeft: -58 }} />
+            <SideCoin src={art.turned} alt="" style={{ top: 70, width: 56, height: 56 }} />
+            <SmallCoin src={art.tilt} alt="" style={{ top: 60, width: 48, height: 48 }} />
           </>
         )}
         <Sparkle style={{ left: '22%', top: 14, width: 20, height: 20 }} />
@@ -722,8 +732,8 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
         </StepList>
         <MetaRow>
           <MetaItem>
-            <CoinDot />
-            {suitcase ? t.suitcaseMeta : t.coinsMeta(settings.coinCount)}
+            <CoinDot style={{ backgroundImage: `url(${art.face})` }} />
+            {suitcase ? t.suitcaseMeta : (keys ? t.keysMeta : t.coinsMeta)(settings.coinCount)}
           </MetaItem>
           <MetaDivider />
           <MetaItem>
@@ -773,9 +783,9 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
                 <SuitcaseHero src="/images/ar-suitcase.svg" alt="" style={{ top: 44 }} />
               ) : (
                 <>
-                  <HeroCoin src="/images/ar-coin-3d.webp" alt="" style={{ top: 40, width: 120, height: 120, marginLeft: -60 }} />
-                  <SideCoin src="/images/ar-coin-3d-turned.webp" alt="" style={{ top: 92, width: 64, height: 64 }} />
-                  <SmallCoin src="/images/ar-coin-3d-tilt.webp" alt="" style={{ top: 84 }} />
+                  <HeroCoin src={art.face} alt="" style={{ top: 40, width: 120, height: 120, marginLeft: -60 }} />
+                  <SideCoin src={art.turned} alt="" style={{ top: 92, width: 64, height: 64 }} />
+                  <SmallCoin src={art.tilt} alt="" style={{ top: 84 }} />
                 </>
               )}
               <Sparkle style={{ left: '26%', top: 34, width: 20, height: 20 }} />
@@ -821,7 +831,7 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
                     <SignedNumber>+{result.score}</SignedNumber> {t.pointsWord}
                   </ResultPoints>
                 )}
-                {result.bonus > 0 && <ResultBonus>{t.bonusLine(result.bonus)}</ResultBonus>}
+                {result.bonus > 0 && <ResultBonus>{bonusLine(result.bonus)}</ResultBonus>}
                 {settings.finishText && <ResultFinishText>{settings.finishText}</ResultFinishText>}
               </ResultBox>
             )}

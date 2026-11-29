@@ -18,7 +18,7 @@ import {
   stepArGame,
   tryCollect,
 } from './arGame';
-import { AR_COIN_COUNT, arHints, arScore, arSettingsFrom, arSettingsToSave, arTargetCount, emptyArSettings, hasSuitcaseInside, hintsSettings } from './arStation';
+import { AR_COIN_COUNT, AR_COLLECTIBLE_ART, arHints, arScore, arSettingsFrom, arSettingsToSave, arTarget, arTargetCount, emptyArSettings, hasSuitcaseInside, hintsSettings } from './arStation';
 
 const start = { x: 0, z: 0 };
 const ahead = { x: 0, z: -1 };
@@ -157,4 +157,17 @@ test('the suitcase has content inside only when something was filled in, and onl
   const saved = arSettingsToSave({ ...suitcase, insideText: '  Next clue  ', insideImageUrl: ' https://x/y.png ', insideCode: ' 47 ' });
   assert.deepEqual([saved.insideText, saved.insideImageUrl, saved.insideCode], ['Next clue', 'https://x/y.png', '47']);
   assert.equal(arSettingsFrom({ insideCode: 4721 }).insideCode, '');
+});
+
+test('coins mode collects coins or keys, older stations stay coins, and the suitcase is its own target', () => {
+  assert.equal(arSettingsFrom({}).collectible, 'coin');
+  assert.equal(arSettingsFrom({ collectible: 'key' }).collectible, 'key');
+  assert.equal(arSettingsFrom({ collectible: 'diamond' }).collectible, 'coin');
+  assert.equal(arSettingsToSave(arSettingsFrom({ collectible: 'key' })).collectible, 'key');
+  assert.equal(arTarget(arSettingsFrom({ collectible: 'key' })), 'key');
+  assert.equal(arTarget(arSettingsFrom({})), 'coin');
+  assert.equal(arTarget(arSettingsFrom({ mode: 'suitcase', collectible: 'key' })), 'suitcase');
+  for (const art of Object.values(AR_COLLECTIBLE_ART)) {
+    assert.deepEqual(Object.keys(art).sort(), ['face', 'spin', 'tilt', 'turned']);
+  }
 });
