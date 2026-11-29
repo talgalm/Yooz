@@ -2306,7 +2306,9 @@ error?}`), `StubSmsProvider` (logs only, default), `getSmsProvider()`/`setSmsPro
     narrative/badge/etc.), or an inline mission (`MissionInlinePlayer.tsx`). Applies theme chrome,
     station description popups, floating clue button, station hint warnings.
   - **`FinishScreen.tsx`** — final score/stars/time/items + share (video collage / badge) +
-    countdown. **`LeaderboardView.tsx`** — individual + group standings (`/leaderboard`);
+    countdown. The content area scrolls when it does not fit (short phones, Safari with its
+    toolbars): it stays centred when there is room and starts from the top otherwise, so the
+    buttons at the bottom are always reachable; the header stays put. **`LeaderboardView.tsx`** — individual + group standings (`/leaderboard`);
     row selection is hoisted into `rows` so the empty state matches what actually renders.
   - **`ActivitySessionHeader.tsx`** — top bar (progress, leaderboard trophy, logout, mute). The
     button row keeps `direction: ltr` so the score reads as a number, and mirrors itself with
