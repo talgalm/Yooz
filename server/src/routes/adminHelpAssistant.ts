@@ -106,6 +106,7 @@ ACTIVITY ENTITY - every field
 - groupMaxMembers (selfService only): max members per group; 0/null = no cap. Login returns error 'group_full' / "This team is full" when exceeded.
 - groupReward (selfService only): { enabled, couponCode, messageTemplate, attachmentUrl, attachmentType:'image'|'pdf', downloadToken }. Winner (highest score in group) gets SMS with coupon after all members finish.
 - opening: { type:'video'|'image', url } - fullscreen splash before login. Video plays muted+autoplay then fades. Image shows 3s then fades. "Tap to skip" hint after 1.5s. Smooth fade-out + scale-up transition.
+- clientLogoUrl: optional client logo (image upload under the opening, "לוגו הלקוח"). Shown on the login screen next to the YOOZ logo, at the top of the instructions window and on the finish screen. A PNG or SVG with a transparent background works best.
 - module: see MODULE section below.
 - guidelines: free-text guidelines string shown to participants on welcome.
 - customInstructions: alternative to default guidelines - { title, missionTitle, missionItems[], guidelinesTitle, guidelineItems[], buttonText }.

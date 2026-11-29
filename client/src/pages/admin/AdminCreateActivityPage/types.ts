@@ -122,6 +122,7 @@ export interface Activity {
   smsForCollageMessage?: string;
   smsForCollageShare?: boolean;
   opening?: { type: 'video' | 'image'; url: string };
+  clientLogoUrl?: string;
   module?: {
     type: string;
     theme?: string;

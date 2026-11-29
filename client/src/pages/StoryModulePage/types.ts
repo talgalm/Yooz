@@ -168,6 +168,7 @@ export interface ActivityModuleResponse {
   languages?: string[];
   guidelines?: string;
   customInstructions?: CustomInstructionsData;
+  clientLogoUrl?: string;
   isContinuous?: boolean;
   leaderboardMode?: 'points' | 'time' | 'both';
   leaderboardAsGrade?: boolean;

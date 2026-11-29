@@ -123,6 +123,7 @@ export interface IActivity {
   groupEntryMode?: 'preset' | 'selfService';
   groups: { name: string }[];
   opening?: IOpening;
+  clientLogoUrl?: string;
   module?: IModuleConfig;
   guidelines?: string;
   languages?: string[];
@@ -328,6 +329,7 @@ const activitySchema = new Schema<IActivity>({
   groupEntryMode: { type: String, enum: ['preset', 'selfService'] },
   groups: { type: [{ name: { type: String, required: true } }], default: [] },
   opening: { type: openingSchema },
+  clientLogoUrl: { type: String, trim: true },
   module: { type: moduleConfigSchema },
   guidelines: { type: String },
   languages: { type: [String], default: undefined },

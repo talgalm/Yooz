@@ -32,12 +32,14 @@ import {
   SplashLogo,
   PurpleLoginPage,
   LoginLogo,
+  LoginBrandRow,
   LoginHeading,
   LoginSubheading,
   LoginFormWrapper,
 } from '../admin/styled';
 import LangDrawer from '../../components/LangDrawer';
 import { rememberActivityLanguages, takeStartLanguage } from '../../utils/activityLanguages';
+import ClientLogo from '../../components/ClientLogo';
 
 type LoginField = 'email' | 'phoneNumber' | 'name';
 
@@ -58,6 +60,7 @@ interface ActivityConfig {
   connectionType: 'single' | 'group';
   groupEntryMode?: 'preset' | 'selfService';
   groups: GroupConfig[];
+  clientLogoUrl?: string;
   opening?: OpeningConfig;
   scheduledStart?: string;
   scheduledEnd?: string;
@@ -806,7 +809,14 @@ export default function PlayPage() {
 
       <PurpleLoginPage visible={openingPhase !== 'playing'}>
         <LangDrawer variant="fab" only={activity?.languages ?? []} />
-        <LoginLogo src="/images/logo-white.png" alt="Yooz" />
+        {activity?.clientLogoUrl ? (
+          <LoginBrandRow>
+            <ClientLogo url={activity.clientLogoUrl} placement="login" />
+            <LoginLogo src="/images/logo-white.png" alt="Yooz" />
+          </LoginBrandRow>
+        ) : (
+          <LoginLogo src="/images/logo-white.png" alt="Yooz" />
+        )}
         <LoginHeading>{loginHeading}</LoginHeading>
         <LoginSubheading>{loginSubheading}</LoginSubheading>
         <LoginFormWrapper>

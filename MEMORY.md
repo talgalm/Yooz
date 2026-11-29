@@ -148,7 +148,11 @@ All models live in `server/src/models/` and are re-exported from `models/index.t
 Login config: `loginFields: ('email'|'phoneNumber'|'name')[]`, `emailGoogle?`,
 `connectionType: 'single'|'group'`, `groupEntryMode?: 'preset'|'selfService'`,
 `groups: {name}[]` (preset/admin-defined static groups).
-`opening?: {type:'video'|'image', url}` (splash before login).
+`opening?: {type:'video'|'image', url}` (splash before login). `clientLogoUrl?` (the client's logo,
+"לוגו הלקוח" under the opening in the editor, with a preview on the login purple; `components/ClientLogo.tsx`
+shows it in a white rounded frame beside the YOOZ logo on the login screen, in place of the backpack
+and compass in `GuidelinesPopup`, and above the title on `FinishScreen`; a broken URL renders nothing;
+saving it empty `$unset`s it, like `opening`).
 `guidelines?`, `customInstructions?` (guidelines popup text — bilingual arrays).
 `scheduledStart?`/`scheduledEnd?` (countdown / expiry gating).
 `managerEmail?`/`managerPassword?` (bcrypt) — the manager realm login for this activity.
@@ -376,7 +380,7 @@ participant-token ones). Global async error handler returns 500; `express-async-
 lets async handlers throw. `/api/health` (DB check) and `/api/load-status` are public gauges.
 
 ### Participant / activity — `/api/activities` (`activities.ts` + `activityGroups.ts`)
-- `GET /:code` — public activity config (login fields, connection type, groups, opening, schedule).
+- `GET /:code` — public activity config (login fields, connection type, groups, opening, clientLogoUrl, schedule).
 - `GET /:code/module` — the ordered module (games/stations/missions populated); filters items
   by the participant's group (`item.groups`) **and** reorders them by `module.groupOrders`
   (map modules) — both via `utils/moduleItems.ts::visibleOrderedIndices`. Filtering and
@@ -1831,7 +1835,7 @@ admin routes.
 - `POST /activities` — validate + `assertModuleOwnedByCustomer` + `buildActivityData` + create
   + provision manager. Returns `{activity, managerProvision}`.
 - `PUT /activities/:id` — same, blocked if `customerEditLocked` for customers; `$unset opening`
-  when cleared.
+  and `clientLogoUrl` when cleared (`CLEARABLE_ACTIVITY_FIELDS`).
 - `GET /activities/:id` — single populated (ownership-gated).
 - `PATCH /activities/:id/status` — preview↔live. **Going live wipes** all reports +
   session/share/mission counters.
