@@ -6,6 +6,11 @@ export const texts = {
     heroLead:
       'פתרונות גיימיפיקציה מתקדמים לאתרי תיירות, פארקים, מוזיאונים ומסלולי בטבע לשיפור החוויה והמעורבות.',
     heroMediaAlt: 'מטיילים מצלמים סלפי בעיר העתיקה',
+    heroClipBadge: 'אוניברסיטת חיפה',
+    heroClipTitle: 'לייצר מזכרת אישית',
+    heroClipText: 'סרטון אישי אוטומטי',
+    heroClipAlt: 'סרטון מתוך הפעילות קודקס התקומה באוניברסיטת חיפה',
+    heroClipPlay: 'הפעלת הסרטון מאוניברסיטת חיפה',
     stats: [
       { value: '1.5x', label: 'זמן שהייה ממוצע באתר' },
       { value: '+50%', label: 'השתתפות פעילה' },
@@ -116,6 +121,11 @@ export const texts = {
     heroLead:
       'Advanced gamification for tourist sites, parks, museums and nature trails, to lift both the experience and involvement.',
     heroMediaAlt: 'Travellers taking a selfie in the old city',
+    heroClipBadge: 'University of Haifa',
+    heroClipTitle: 'Create a personal keepsake',
+    heroClipText: 'An automatic personal video',
+    heroClipAlt: 'A video from the Codex of the Rebirth activity at the University of Haifa',
+    heroClipPlay: 'Play the University of Haifa video',
     stats: [
       { value: '1.5x', label: 'Average dwell time on site' },
       { value: '+50%', label: 'Active participation' },

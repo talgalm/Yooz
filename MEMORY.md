@@ -1118,8 +1118,8 @@ Five public pages sharing `MarketingLayout` (sticky `Nav`, routed `<Outlet/>`, `
 | `/` | `HomePage` - hero, sector chooser (`HomePage/SectorPicker.tsx`), logos, FAQ, testimonials, contact |
 | `/business` | `BusinessPage` |
 | `/academy` | `AcademyPage` — photo-tone hero, value + experience card rows |
-| `/tourism` | `TourismPage` — stat strip, case study with per-stage video tabs |
-| `/about` | `AboutPage` - the founder's story and the team beside his portrait (`about-eran.png`) with a name card, his "More of the Same" line pulled out as a quote. The old hero, how-it-works, boosters, toolbox, audiences, logos and contact form were cut on request, i18n keys included |
+| `/tourism` | `TourismPage` — stat strip, case study with per-stage video tabs. The hero photo carries a tilted 190px `KeepsakePhone` shaped to the video (`videoRatio="452 / 848"`) at the far inline-end edge of the photo, clear of the people (Hero `mediaCorner`), playing the University of Haifa "קודקס התקומה" walkthrough (`haifa-codex.mp4`, from `סרטון חיפה.mp4`, cropped 14px a side only to drop a scrollbar strip from the screen recording, full height kept, re-encoded with faststart; poster `haifa-codex-poster.jpg` is the caption-free "Meet Israel and Dinka" frame at 7s) with the caption "לייצר מזכרת אישית / סרטון אישי אוטומטי". On desktop half the phone hangs below the photo into the next band (the hero switches to `overflow-x: clip` so it is not cut); at 900px and below it sits in the flow under the photo, overlapping it only slightly |
+| `/about` | `AboutPage` - the founder's story and the team beside his portrait (`about-eran.png`) with a name card (name plus `founderDegree` "(MA)" in a separate span: `founderName` alone feeds the JSON-LD `founder` in `pageMeta.ts`), his "More of the Same" line pulled out as a quote. The old hero, how-it-works, boosters, toolbox, audiences, logos and contact form were cut on request, i18n keys included |
 
 **Hardcoded, not CMS-driven.** Copy lives in sibling `.i18n.ts` files, *not* `SiteContent`. The
 `/api/site-content` content endpoints still back the older `PublicityPage` shape and the admin
@@ -1140,6 +1140,12 @@ Publicity tab; of that router only `POST /leads` is used by the new site (`Conta
   so `SHADOW.float` fades before the footer); every page uses `tone="purple"` and puts the
   FAQ before the form. `Testimonials` takes an optional `title`, and `dense` for longer
   quotes than the two-line pair on Home.
+- `shared/KeepsakePhone.tsx` is the tilted phone (badge, pulsing play button, native controls once
+  playing), a notch on top. The screen is 9:16 with the video covering it, or exactly `videoRatio`
+  when given, so the video fills the phone top to bottom with nothing cropped (a status bar and home
+  indicator were tried and dropped on request: the phone is just as long as the video). In full screen the video switches to `object-fit: contain`, since
+  `cover` beat the browser's own full-screen style and cropped it. No hover lift: removed on request. `MarketingEngine` and the Tourism hero both use it; the hero shrinks
+  it with `styled(KeepsakePhone)` through `className`.
 - `shared/MarketingEngine.tsx` ("מנוע שיווקי עסקי", Business + Tourism) takes
   `clipUrl`/`clipPosterUrl`: a tilted phone in the booster grid, right of the "Yooz Auto
   Clip" disc under RTL (`PhoneSlot`, row 2 col 1), playing the keepsake video on tap, with
