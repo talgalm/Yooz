@@ -194,12 +194,17 @@ export interface IActivity {
   scheduledReport?: IScheduledReport;
 }
 
+export const REPORT_FREQUENCIES = ['daily', 'weekly', 'interval'] as const;
+export type ReportFrequency = typeof REPORT_FREQUENCIES[number];
+export const REPORT_INTERVAL_DAYS = { min: 2, max: 14, default: 3 };
+
 export interface IScheduledReport {
   enabled: boolean;
   reportType: AnalyticsExportType;
   recipients: string[];
-  frequency: 'daily' | 'weekly';
+  frequency: ReportFrequency;
   dayOfWeek?: number;
+  intervalDays?: number;
   scheduleHour: number;
   skipIfUnchanged: boolean;
   lastSentAt?: Date;
@@ -396,8 +401,9 @@ const activitySchema = new Schema<IActivity>({
       enabled: { type: Boolean, default: false },
       reportType: { type: String, enum: ['executive', 'participants', 'scores', 'progress'], default: 'executive' },
       recipients: { type: [String], default: [] },
-      frequency: { type: String, enum: ['daily', 'weekly'], default: 'daily' },
+      frequency: { type: String, enum: REPORT_FREQUENCIES, default: 'daily' },
       dayOfWeek: { type: Number, min: 0, max: 6 },
+      intervalDays: { type: Number, min: REPORT_INTERVAL_DAYS.min, max: REPORT_INTERVAL_DAYS.max },
       scheduleHour: { type: Number, min: 0, max: 23, default: 8 },
       skipIfUnchanged: { type: Boolean, default: false },
       lastSentAt: { type: Date },

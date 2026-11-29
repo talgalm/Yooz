@@ -1,5 +1,6 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
-import { useTranslations } from '../../../context/LanguageContext';
+import { useLang, useTranslations } from '../../../context/LanguageContext';
+import { languageOf } from '../../../utils/languages';
 import { texts, reportTypePreview } from './AdminStatisticsTab.i18n';
 import {
   useScheduledReport,
@@ -41,11 +42,26 @@ interface Props {
 }
 
 type ReportType = 'executive' | 'participants' | 'scores' | 'progress';
-type Frequency = 'daily' | 'weekly';
+type Frequency = ScheduledReportSettings['frequency'];
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 type SendState = 'idle' | 'sending' | 'sent' | 'error';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const DEFAULT_INTERVAL_DAYS = 3;
+const INTERVAL_DAY_OPTIONS = Array.from({ length: 13 }, (_, index) => index + 2);
+
+function formatNextSend(iso: string, locale: string): string {
+  return new Date(iso).toLocaleString(locale, {
+    timeZone: 'Asia/Jerusalem',
+    weekday: 'long',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+}
 
 function hourToTimeString(hour: number): string {
   return `${String(hour).padStart(2, '0')}:00`;
@@ -58,6 +74,7 @@ function timeStringToHour(value: string): number {
 
 export default function AutomatedReportSection({ activityId }: Props) {
   const t = useTranslations(texts);
+  const { lang } = useLang();
   const { data: loaded, loading } = useScheduledReport(activityId);
 
   const [enabled, setEnabled] = useState(false);
@@ -66,6 +83,8 @@ export default function AutomatedReportSection({ activityId }: Props) {
   const [recipientDraft, setRecipientDraft] = useState('');
   const [frequency, setFrequency] = useState<Frequency>('daily');
   const [dayOfWeek, setDayOfWeek] = useState(0);
+  const [intervalDays, setIntervalDays] = useState(DEFAULT_INTERVAL_DAYS);
+  const [nextSendAt, setNextSendAt] = useState<string | null>(null);
   const [scheduleHour, setScheduleHour] = useState('08:00');
   const [skipIfUnchanged, setSkipIfUnchanged] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -82,6 +101,8 @@ export default function AutomatedReportSection({ activityId }: Props) {
     setRecipients(loaded.recipients);
     setFrequency(loaded.frequency);
     setDayOfWeek(loaded.dayOfWeek ?? 0);
+    setIntervalDays(loaded.intervalDays ?? DEFAULT_INTERVAL_DAYS);
+    setNextSendAt(loaded.nextSendAt ?? null);
     setScheduleHour(hourToTimeString(loaded.scheduleHour));
     setSkipIfUnchanged(loaded.skipIfUnchanged);
   }, [loaded]);
@@ -146,6 +167,7 @@ export default function AutomatedReportSection({ activityId }: Props) {
       recipients,
       frequency,
       dayOfWeek: frequency === 'weekly' ? dayOfWeek : undefined,
+      intervalDays: frequency === 'interval' ? intervalDays : undefined,
       scheduleHour: timeStringToHour(scheduleHour),
       skipIfUnchanged,
     };
@@ -153,7 +175,8 @@ export default function AutomatedReportSection({ activityId }: Props) {
     setSaveState('saving');
     setSaveError(null);
     try {
-      await saveScheduledReport(activityId, settings);
+      const saved = await saveScheduledReport(activityId, settings);
+      setNextSendAt(saved.nextSendAt ?? null);
       setSaveState('saved');
       setTimeout(() => setSaveState('idle'), 2000);
     } catch (err) {
@@ -286,8 +309,33 @@ export default function AutomatedReportSection({ activityId }: Props) {
                   >
                     {t.frequencyWeekly}
                   </ReportFrequencyButton>
+                  <ReportFrequencyButton
+                    type="button"
+                    active={frequency === 'interval'}
+                    onClick={() => setFrequency('interval')}
+                  >
+                    {t.frequencyInterval}
+                  </ReportFrequencyButton>
                 </ReportFrequencyGroup>
               </ReportField>
+
+              {frequency === 'interval' && (
+                <ReportField>
+                  <ReportFieldLabel htmlFor="automated-report-interval">{t.intervalDaysLabel}</ReportFieldLabel>
+                  <ReportSelect
+                    id="automated-report-interval"
+                    value={intervalDays}
+                    onChange={(e) => setIntervalDays(Number(e.target.value))}
+                  >
+                    {INTERVAL_DAY_OPTIONS.map((days) => (
+                      <option key={days} value={days}>
+                        {t.everyDays.replace('{days}', String(days))}
+                      </option>
+                    ))}
+                  </ReportSelect>
+                  <PassGradeDescription>{t.intervalDaysHint}</PassGradeDescription>
+                </ReportField>
+              )}
 
               {frequency === 'weekly' && (
                 <ReportField>
@@ -319,6 +367,9 @@ export default function AutomatedReportSection({ activityId }: Props) {
                     </option>
                   ))}
                 </ReportSelect>
+                {nextSendAt && (
+                  <PassGradeDescription>{t.nextSendAt.replace('{when}', formatNextSend(nextSendAt, languageOf(lang).locale))}</PassGradeDescription>
+                )}
               </ReportField>
 
               <PassGradeTitleRow>

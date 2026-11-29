@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
-import { buildAnalyticsWorkbookBuffer, formatDuration, typicalDurations, type ExportActivity, type ExportReport } from './analyticsExcelExport';
+import { buildAnalyticsWorkbookBuffer, formatDate, formatDuration, typicalDurations, type ExportActivity, type ExportReport } from './analyticsExcelExport';
 
 const MINUTE = 60_000;
 
@@ -105,4 +105,29 @@ test('feedback answers are painted by their level', async () => {
     if (cell.value === 'במידה רבה מאוד' && (cell.fill as ExcelJS.FillPattern)?.fgColor?.argb) painted += 1;
   }));
   assert.equal(painted, 2);
+});
+
+test('participation dates are in Israel time, by the day, with the newest day on top', async () => {
+  assert.equal(formatDate(new Date('2026-11-26T22:30:00Z')), '27/11/2026 00:30');
+  const activity: ExportActivity = { name: 'גני יהושוע', code: 'gy', status: 'active', connectionType: 'single', module: { type: 'story', items: [{}, {}] } };
+  const workbook = await workbookFor(activity, [
+    report('א', 20, 'completed', { joinedAt: new Date('2026-11-26T08:00:00Z') }),
+    report('ב', 20, 'in_progress', { joinedAt: new Date('2026-11-26T22:30:00Z') }),
+    report('ג', 20, 'completed', { joinedAt: new Date('2026-11-29T06:00:00Z') }),
+    report('ד', 20, 'joined', { joinedAt: new Date('2026-11-29T07:00:00Z') }),
+  ]);
+
+  const byDay = workbook.getWorksheet('השתתפות לפי תאריך')!;
+  const dayRow = (row: number) => [1, 2, 3, 4, 5, 6].map((col) => byDay.getRow(row).getCell(col).value);
+  assert.deepEqual(dayRow(5), ['29/11/2026', 'יום ראשון', 2, 1, 1, '50%']);
+  assert.deepEqual(dayRow(6), ['27/11/2026', 'יום שישי', 1, 1, 0, '0%']);
+  assert.deepEqual(dayRow(7), ['26/11/2026', 'יום חמישי', 1, 1, 1, '100%']);
+
+  const participants = workbook.getWorksheet('משתתפים')!;
+  const headers = (participants.getRow(4).values as unknown[]).map(String);
+  assert.equal(headers[headers.indexOf('שם') + 1], 'תאריך השתתפות');
+  assert.equal(participants.getRow(6).getCell(headers.indexOf('תאריך השתתפות')).value, '27/11/2026');
+
+  const subtitle = String(workbook.getWorksheet('תקציר מנהלים')!.getCell(2, 1).value);
+  assert.ok(subtitle.includes('תקופת השתתפות: 26/11/2026 - 29/11/2026'), subtitle);
 });

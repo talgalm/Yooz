@@ -86,6 +86,8 @@ interface ParticipantRow {
   phone: string;
   group: string;
   joinedAt: string;
+  joinedDay: string;
+  joinedDayKey: string;
   startedAt: string;
   completedAt: string;
   status: CompletionStatus;
@@ -184,6 +186,16 @@ interface ExportStats {
   totalItemsInModule: number;
   avgProgressPct: number;
   scoreBuckets: { range: string; count: number }[];
+  participationDays: ParticipationDay[];
+}
+
+export interface ParticipationDay {
+  dayKey: string;
+  day: string;
+  weekday: string;
+  joined: number;
+  started: number;
+  completed: number;
 }
 
 type TableColumn<T> = {
@@ -327,17 +339,54 @@ export function typicalDurations(values: number[]): number[] {
   return plausible.filter((value) => value >= q1 - spread && value <= q3 + spread);
 }
 
-function formatDate(value?: Date | string): string {
-  if (!value) return '';
+const ISRAEL_TIME_ZONE = 'Asia/Jerusalem';
+const ISRAEL_DATE_TIME = new Intl.DateTimeFormat('en-GB', {
+  timeZone: ISRAEL_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+const ISRAEL_DATE = new Intl.DateTimeFormat('en-GB', { timeZone: ISRAEL_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
+const ISRAEL_DAY_KEY = new Intl.DateTimeFormat('en-CA', { timeZone: ISRAEL_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
+const ISRAEL_WEEKDAY = new Intl.DateTimeFormat('he-IL', { timeZone: ISRAEL_TIME_ZONE, weekday: 'long' });
+
+function validDate(value?: Date | string): Date | null {
+  if (!value) return null;
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString('he-IL', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export function formatDate(value?: Date | string): string {
+  const date = validDate(value);
+  return date ? ISRAEL_DATE_TIME.format(date).replace(',', '') : '';
+}
+
+export function formatDay(value?: Date | string): string {
+  const date = validDate(value);
+  return date ? ISRAEL_DATE.format(date) : '';
+}
+
+function dayKey(value?: Date | string): string {
+  const date = validDate(value);
+  return date ? ISRAEL_DAY_KEY.format(date) : '';
+}
+
+export function participationByDay(participants: Pick<ParticipantRow, 'joinedDayKey' | 'status'>[]): ParticipationDay[] {
+  const days = new Map<string, ParticipationDay>();
+  for (const participant of participants) {
+    if (!participant.joinedDayKey) continue;
+    const noon = new Date(`${participant.joinedDayKey}T12:00:00Z`);
+    const day = days.get(participant.joinedDayKey) ?? {
+      dayKey: participant.joinedDayKey,
+      day: ISRAEL_DATE.format(noon),
+      weekday: ISRAEL_WEEKDAY.format(noon),
+      joined: 0,
+      started: 0,
+      completed: 0,
+    };
+    day.joined += 1;
+    if (participant.status !== 'joined') day.started += 1;
+    if (participant.status === 'completed') day.completed += 1;
+    days.set(participant.joinedDayKey, day);
+  }
+  return [...days.values()].sort((a, b) => b.dayKey.localeCompare(a.dayKey));
 }
 
 export function formatDuration(ms?: number): string {
@@ -422,6 +471,8 @@ function buildParticipants(
       phone: report.phoneNumber || '',
       group: report.group || '',
       joinedAt: formatDate(report.joinedAt),
+      joinedDay: formatDay(report.joinedAt),
+      joinedDayKey: dayKey(report.joinedAt),
       startedAt: formatDate(report.sessionStartedAt),
       completedAt: formatDate(report.sessionCompletedAt),
       status,
@@ -842,6 +893,7 @@ function buildStats(activity: ExportActivity, reports: ExportReport[]): ExportSt
     totalItemsInModule,
     avgProgressPct,
     scoreBuckets: buildScoreBuckets(scores),
+    participationDays: participationByDay(participants),
   };
 
   return {
@@ -990,7 +1042,12 @@ function addSummarySheet(workbook: ExcelJS.Workbook, activity: ExportActivity, s
   addTitle(
     worksheet,
     `${EXPORT_LABELS[exportType]} - ${activity.name}`,
-    `קוד פעילות: ${activity.code} | סטטוס: ${activity.status} | נוצר: ${formatDate(new Date())}`,
+    [
+      `קוד פעילות: ${activity.code}`,
+      `סטטוס: ${activity.status}`,
+      participationPeriod(stats.participationDays),
+      `נוצר: ${formatDate(new Date())}`,
+    ].filter(Boolean).join(' | '),
     10,
   );
 
@@ -1068,9 +1125,36 @@ function addSummarySheet(workbook: ExcelJS.Workbook, activity: ExportActivity, s
   styleRangeBorder(worksheet, 4, 10, 1, 10);
 }
 
+function participationPeriod(days: ParticipationDay[]): string {
+  if (days.length === 0) return '';
+  const first = days[days.length - 1].day;
+  const last = days[0].day;
+  return first === last ? `תאריך השתתפות: ${first}` : `תקופת השתתפות: ${first} - ${last}`;
+}
+
+function addParticipationDaysSheet(workbook: ExcelJS.Workbook, stats: ExportStats, nameSuffix = '') {
+  const worksheet = addSheet(workbook, 'השתתפות לפי תאריך' + nameSuffix);
+  addTitle(worksheet, 'השתתפות לפי תאריך', 'כמה משתתפים נכנסו, התחילו וסיימו בכל יום, לפי יום ההצטרפות ושעון ישראל. התאריך האחרון למעלה.', 6);
+  addTable(
+    worksheet,
+    4,
+    [
+      { header: 'תאריך', width: 16, value: (row: ParticipationDay) => row.day, center: true },
+      { header: 'יום', width: 14, value: (row) => row.weekday, center: true },
+      { header: 'נכנסו', width: 12, value: (row) => row.joined },
+      { header: 'התחילו', width: 12, value: (row) => row.started },
+      { header: 'סיימו', width: 12, value: (row) => row.completed },
+      { header: 'אחוז סיום', width: 14, value: (row) => `${row.joined > 0 ? Math.round((row.completed / row.joined) * 100) : 0}%`, center: true },
+    ],
+    stats.participationDays,
+    'ParticipationDaysTable',
+  );
+  configureWorksheet(worksheet);
+}
+
 function addParticipantsSheet(workbook: ExcelJS.Workbook, stats: ExportStats, nameSuffix = '') {
   const worksheet = addSheet(workbook, 'משתתפים' + nameSuffix);
-  addTitle(worksheet, 'משתתפים - פרטי קשר, סטטוס ודירוג', 'מי שיחק, מי סיים, מי צריך פולו-אפ ומה הציון שלו.', 17);
+  addTitle(worksheet, 'משתתפים - פרטי קשר, סטטוס ודירוג', 'מי שיחק, מתי, מי סיים, מי צריך פולו-אפ ומה הציון שלו. השעות לפי שעון ישראל.', 18);
   const headerRow = 4;
   addTable(
     worksheet,
@@ -1079,6 +1163,7 @@ function addParticipantsSheet(workbook: ExcelJS.Workbook, stats: ExportStats, na
       { header: '#', width: 8, value: (row: ParticipantRow) => row.index },
       { header: 'דירוג', width: 10, value: (row) => row.rank },
       { header: 'שם', width: 22, value: (row) => row.name },
+      { header: 'תאריך השתתפות', width: 16, value: (row) => row.joinedDay, center: true },
       { header: 'אימייל', width: 30, value: (row) => row.email },
       { header: 'טלפון', width: 18, value: (row) => row.phone },
       ...groupColumn<ParticipantRow>(stats.hasGroups, (row) => row.group, 20),
@@ -1122,6 +1207,7 @@ function addScoresSheet(workbook: ExcelJS.Workbook, reports: ExportReport[], sta
   }>[] = [
     { header: 'דירוג', width: 10, value: (row) => row.participant.rank },
     { header: 'שם', width: 22, value: (row) => row.participant.name },
+    { header: 'תאריך השתתפות', width: 16, value: (row) => row.participant.joinedDay, center: true },
     ...groupColumn<{ participant: ParticipantRow; itemMap: Map<number, ExportItemResult>; scoreMap: Map<string, number> }>(stats.hasGroups, (row) => row.participant.group),
     { header: 'סטטוס', width: 15, value: (row) => row.participant.statusLabel, center: true },
     { header: 'ציון (0-100)', width: 13, value: (row) => row.participant.normalizedScore, tone: percentTone((row) => row.participant.normalizedScore) },
@@ -1160,6 +1246,7 @@ function addProgressSheet(workbook: ExcelJS.Workbook, reports: ExportReport[], s
   });
   const columns: TableColumn<{ participant: ParticipantRow; itemMap: Map<number, ExportItemResult> }>[] = [
     { header: 'שם', width: 22, value: (row) => row.participant.name },
+    { header: 'תאריך השתתפות', width: 16, value: (row) => row.participant.joinedDay, center: true },
     ...groupColumn<{ participant: ParticipantRow; itemMap: Map<number, ExportItemResult> }>(stats.hasGroups, (row) => row.participant.group),
     { header: 'סטטוס', width: 15, value: (row) => row.participant.statusLabel, center: true },
     { header: 'התקדמות %', width: 14, value: (row) => row.participant.progressPct, tone: percentTone((row) => row.participant.progressPct) },
@@ -1563,6 +1650,7 @@ function addActivityReportSheets(
   reports = reports.map(reportByStation);
   const stats = buildStats(activity, reports);
   addSummarySheet(workbook, activity, stats, exportType, nameSuffix);
+  addParticipationDaysSheet(workbook, stats, nameSuffix);
 
   if (exportType === 'participants') {
     addParticipantsSheet(workbook, stats, nameSuffix);

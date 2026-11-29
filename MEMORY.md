@@ -279,14 +279,21 @@ the Excel sheets and the AI report context, the order-survey votes), falling bac
 for older results. Resume and `lastActiveItemIndex` stay on the served position.
 
 **Automated reports**: `scheduledReport?: {enabled, reportType:AnalyticsExportType, recipients:
-string[], frequency:'daily'|'weekly', dayOfWeek? (0-6, weekly only), scheduleHour (0-23, Israel
-time, **whole hour only — no minutes field**), skipIfUnchanged, lastSentAt?, lastSentSnapshot?}`.
+string[], frequency:'daily'|'weekly'|'interval', dayOfWeek? (0-6, weekly only), intervalDays?
+(2-14, interval only, "כל כמה ימים", default 3), scheduleHour (0-23, Israel time, **whole hour only -
+no minutes field**), skipIfUnchanged, lastSentAt?, lastSentSnapshot?}`. `interval` sends at the hour
+once at least `intervalDays` Israel calendar days have passed since `lastSentAt` (a manual send
+counts, so it restarts the count; never sent = the next send hour). A send skipped by
+`skipIfUnchanged` leaves `lastSentAt`, so it is retried daily at the hour until something changes.
+GET/PUT return `nextSendAt` (null when disabled), shown under the hour field.
 Yooz-admin-only (no manager/customer self-service) — set from the "דוחות אוטומטיים" sub-tab in
 `AdminStatisticsTab/ActivityAnalytics` (`AutomatedReportSection`), `GET/PUT
-/api/admin/activities/:id/scheduled-report`. `services/scheduledReports.ts`'s 5-minute sweep
-(`runScheduledReports`, started from `index.ts`) sends when the current Israel hour/day-of-week
-matches and it hasn't already sent within this same Israel hour (the idempotency guard the 5-min
-poll needs — mirrors `dailyReset`'s stamp-comparison above), skipping when `skipIfUnchanged` and
+/api/admin/activities/:id/scheduled-report`. `services/scheduledReports.ts`'s hourly sweep
+(`runScheduledReports`, at the top of each hour, started from `index.ts`) sends when
+`scheduleSkipReason(settings, now)` is null - the Israel hour matches, the day of week (weekly) or
+the day count (interval) matches, and it hasn't already sent within this same Israel hour (mirrors
+`dailyReset`'s stamp-comparison above); `nextScheduledSend` walks the same check forward hour by
+hour (tested). It skips when `skipIfUnchanged` and
 a fresh `computeReportsSnapshot()` matches `lastSentSnapshot`. `sendScheduledReportNow(activity)`
 is the one place that actually builds (`buildAnalyticsWorkbookBuffer`) and emails (Resend) the
 report and stamps `lastSentAt`/`lastSentSnapshot` — shared by both the cron and the manual
@@ -572,12 +579,13 @@ No admin auth — the `statsShareToken` is the credential.
 - **`services/reportContext.ts`** — builds LLM context for DumbDumbBot's report answers.
 - **`services/scheduledReports.ts`** — automated reports: `sendScheduledReportNow(activity)`
   (build + Resend send + stamp `lastSentAt`/`lastSentSnapshot`), `runScheduledReports()` (the
-  hourly-by-Israel-time sweep), `startScheduledReportsScheduler()` (5-min poll, started from
+  hourly-by-Israel-time sweep), `scheduleSkipReason()` / `nextScheduledSend()` (the schedule
+  rule), `startScheduledReportsScheduler()` (once an hour at the top of the hour, started from
   `index.ts`). See Activity model §4.
 - **`utils/customerScope`** is in `middleware/customerScope.ts` (§7).
 - **`utils/israelTime.ts`** — `startOfTodayIsrael()` (UTC instant of Israel midnight),
   `israelDayString()` (`YYYY-MM-DD` in `Asia/Jerusalem`), `israelHour()` (0-23),
-  `israelDayOfWeek()` (0-6, 0=Sunday). Used for day-scoping (groups, leaderboard) and the
+  `israelDayOfWeek()` (0-6, 0=Sunday), `israelDaysBetween()` (calendar days). Used for day-scoping (groups, leaderboard) and the
   scheduled-reports cron's hour/day matching.
 - **`utils/scoreNormalization.ts`** — `normalizeScore`/`resolveCeiling`/`maxScoreForReport`/
   `clampPassThreshold` — the 0-100 grade normalization used across analytics + leaderboard grade mode.
@@ -2141,6 +2149,11 @@ error?}`), `StubSmsProvider` (logs only, default), `getSmsProvider()`/`setSmsPro
   imageUrl})`, `requestOrigin(req)` — the `/play/:code` OG short-circuit.
 - **`analyticsExcelExport.ts`** — ExcelJS workbook builders: `buildAnalyticsWorkbookBuffer`,
   `buildCombinedReportCardWorkbook`, `buildCombinedActivitiesWorkbook` + export type unions.
+  Every date and time is in Israel time (`formatDate` "DD/MM/YYYY HH:MM", `formatDay`; the server
+  runs in UTC, so before 2026-11-29 the times were 2-3 hours early). Every report type has a
+  "השתתפות לפי תאריך" sheet right after the summary (joined/started/completed per join day, newest
+  first, `participationByDay`), the summary subtitle gives the participation period, and the
+  participants, scores and progress sheets have a "תאריך השתתפות" column next to the name.
 - **`db/connection.ts`** — `connectDB()` (pool 5–100, 8s server-selection timeout; drops a stale
   legacy `key_1` index on `stations`).
 - **`db/seed.ts`** — `migrateActivities()` (legacy loginComponent→loginFields),
