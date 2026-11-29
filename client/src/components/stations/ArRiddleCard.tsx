@@ -4,8 +4,6 @@ import { StationContinueButton } from '../games/styled';
 import { texts } from './ArStation.i18n';
 import type { ArRiddle } from '../../utils/arStation';
 
-export const RIDDLE_COIN_SRC = '/images/ar-coin-riddle.webp';
-
 const cardIn = keyframes`
   0% { transform: translateY(24px) scale(0.92); opacity: 0; }
   100% { transform: translateY(0) scale(1); opacity: 1; }
@@ -146,9 +144,11 @@ interface ArRiddleCardProps {
   picked: number | null;
   onPick: (answer: number) => void;
   onContinue: () => void;
+  badgeSrc: string;
+  kicker: string;
 }
 
-export default function ArRiddleCard({ riddle, order, picked, onPick, onContinue }: ArRiddleCardProps) {
+export default function ArRiddleCard({ riddle, order, picked, onPick, onContinue, badgeSrc, kicker }: ArRiddleCardProps) {
   const t = useTranslations(texts);
   const answered = picked !== null;
   const right = picked === riddle.correct;
@@ -160,9 +160,9 @@ export default function ArRiddleCard({ riddle, order, picked, onPick, onContinue
 
   return (
     <Scrim>
-      <Card role="dialog" aria-modal="true" aria-label={t.riddleKicker}>
-        <CoinBadge src={RIDDLE_COIN_SRC} alt="" />
-        <Kicker>{t.riddleKicker}</Kicker>
+      <Card role="dialog" aria-modal="true" aria-label={kicker}>
+        <CoinBadge src={badgeSrc} alt="" />
+        <Kicker>{kicker}</Kicker>
         <Question>{riddle.question}</Question>
         <Answers>
           {order.map((answer) => {

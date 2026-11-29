@@ -350,6 +350,7 @@ export function stationTypeLabel(t: Record<string, string>, type?: string) {
     case 'enteringText': return t.typeEnteringText;
     case 'scan': return t.typeScan;
     case 'ar': return t.typeAr;
+    case 'world': return t.typeWorld;
     default: return type || '—';
   }
 }

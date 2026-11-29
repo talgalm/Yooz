@@ -306,7 +306,7 @@ name/description/`settings.questions.text`.
 
 ### Station (`stations`) — info/media/interactive screen
 `type: StationType` = `'text'|'video'|'image'|'narrative'|'badge'|'collage'|'feedback'|
-'riddle'|'avatar'|'avatarQuiz'|'enteringText'|'scan'|'ar'` (13 types; union lives in `models/Station.ts`). Same shape as Game (`settings`, `customer`, `theme`,
+'riddle'|'avatar'|'avatarQuiz'|'enteringText'|'scan'|'ar'|'world'` (14 types; union lives in `models/Station.ts`). Same shape as Game (`settings`, `customer`, `theme`,
 `tags`, `folderId`). See §10.
 
 ### Mission (`missions`) — 3-part recycling-style activity
@@ -811,7 +811,8 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   `ConfettiOverlay` with enteringText.
 - **ar** - AR hunt: the participant physically walks with the phone to 3D targets in the camera
   view and taps them to collect (`ArStation` -> lazy `ArPlayfield`; three.js loads only for this
-  station). Two game types (`mode`): **coins** (`coinCount` gold coins floating around) and
+  station). Two game types (`mode`): **coins** (`coinCount` gold coins floating around, or gold
+  keys when `collectible` is `'key'`: same game, own model, art and wording) and
   **suitcase** (one brown leather suitcase standing on the floor, placed 2.2m to 95% of the area
   radius away in a random direction, `createSuitcaseHunt`). Hints (`arHints`, from `showMap` and
   `hotCold`): **map** (radar, distance tag and edge arrow), **hotCold** (no map; the screen edges glow
@@ -827,6 +828,19 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
     `deviceorientation` turns the view (`utils/arCamera.ts`, three.js's DeviceOrientationControls
     math) and walking is counted from `devicemotion` steps (`utils/arSteps.ts`, 0.7m a step in the
     facing direction). No sensors (desktop): arrow keys turn and walk.
+  - **Step counting** (`utils/arSteps.ts`, tested; the one detector for the AR station, the world
+    station and `/ar-demo`): `createWalkDetector` takes the user acceleration along gravity
+    (`acceleration` against `accelerationIncludingGravity`, or a low-passed gravity when the phone
+    gives only the latter), smooths it, and counts a bounce over an adaptive threshold (at least
+    0.3 m/s²) that first dipped below within 0.7s; bounces 0.28-1.6s apart are steps, and walking
+    starts only on a second one at most 1.2s after the first (then both count), so lifting the phone
+    or shaking it sideways moves nothing. While the phone turns faster than 60°/s (`rotationRate`,
+    smoothed over 0.12s, and for 0.3s after) no bounce counts and a walk in progress stops: turning
+    the phone to look around while standing used to leak into the acceleration and move the player. The
+    detector it replaced needed a 1.5 m/s² swing in the raw acceleration size, which a calm walk with
+    the phone held up never reaches: on iPhone only shaking the phone counted. `createWalkBudget`
+    spends each step's stride at the walker's own pace (stride over the step interval, faster when two
+    strides behind), so the view glides while walking instead of jumping per step.
   Collecting is a tap, never automatic. A tap on the stage picks the target under the finger
   (`arCoins3d` `pick`: projected centre, hit radius max(46px, 1.5x the on-screen radius)) and
   `tryCollect` takes it only within reach: `REACH_TRACKED_M` 1.6m with WebXR, `REACH_STEPS_M` 2.2m
@@ -839,25 +853,37 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   get, the more the screen glows.
   3D (`components/stations/arCoins3d.ts`): a 0.34m gold coin built from a cylinder, a raised rim and
   an extruded star, metallic with a RoomEnvironment reflection map, floating 1.2m above the floor; or
+  a 0.41m upright gold key (`buildKey`: a ring bow with the same star inside, two collars, a shaft and
+  a stepped bit; pick radius 0.2m) spinning and bobbing the same way; or
   the suitcase (0.56 x 0.4 x 0.2m rounded box, straps, gold buckles, lock and handle, a "47" tag).
   Both get a soft black floor shadow and a glow. Coin pictures outside the 3D scene are snapshots of
   that same 3D coin (`/images/ar-coin-3d.webp` face-on, `-tilt`, `-turned`, and `ar-coin-spin.webp`,
-  a 16-frame spin sprite), rendered once from `arCoins3d` in headless Chromium. The intro has no
+  a 16-frame spin sprite), rendered once from `arCoins3d` in headless Chromium. The key has the same
+  four (`ar-key-3d.webp`, `-turned`, `-tilt`, `ar-key-spin.webp`), rendered the same way from
+  `buildKey`, plus `ar-key-riddle.webp` for the riddle key; `AR_COLLECTIBLE_ART` in
+  `utils/arStation.ts` maps each collectible to its files (face, turned, tilt, spin, riddle),
+  and `arTarget(settings)` (`coin` | `key` | `suitcase`) picks the 3D model and the texts. The intro has no
   card: that coin art (or `ar-suitcase.svg`) floats over the activity
   background, above a white speech bubble: the admin's `instructions` or "איך משחקים?", one line of
-  rules per type, "N מטבעות / מזוודה אחת · N שניות" (plus "חם-קר" or "בלי מפה") and a safety line.
+  rules per type (coins, keys or the suitcase), "N מטבעות / N מפתחות / מזוודה אחת · N שניות" (plus "חם-קר" or "בלי מפה") and a safety line.
   Collecting plays a sound (`/sounds/ar-coin.wav`, or `ar-suitcase.wav`: clasp clicks and a rising
   flourish; both synthesized for this station), vibrates, bursts sparkles and pops "+N" where the
   target was. A collected coin leaves the 3D scene at once and the coin flies from the tap spot
   into the counter, spinning on the sprite (`flyCoin`, WAAPI, 620ms, one turn per 480ms), and the
   counter bumps when it lands; reduced motion skips the flight. The counter icon is the face-on
-  coin. Sounds are `HTMLAudioElement`s (`createArSound`), primed with a muted play inside the start
-  click and played inside the tap handler or the frame loop, so iPhone lets them play. HUD: timer, coin
+  coin. Sounds go through `utils/sound.ts` (`createSound`): one shared Web Audio context, created
+  and resumed inside the start click, each sound fetched and decoded into a buffer and started from
+  the tap handler or the frame loop (`play(rate)` changes the pitch with the speed). This replaced
+  `HTMLAudioElement`s primed with a muted play: iPhone ignored the mute and the found sound played out
+  loud as the station opened. The context also resumes on the next `pointerup`/`touchend`/`click`/
+  `keydown` until it runs, since iPhone unlocks Web Audio only on the end of a tap, and Web Audio
+  follows the silent switch, so a phone on silent plays no sounds. HUD: timer, coin
   counter (coins only), and with the map a radar, the nearest distance and an edge arrow when the
   nearest target is off screen. `utils/arGame.ts` (tested): coins spread around the start within
   `areaRadiusMeters`, the first one 1.4-2.6m straight ahead. Targets never move: step counting on
   iPhone is too coarse to chase a moving target. Settings (`utils/arStation.ts`, tested): `mode`
-  (`coins`), `showMap` (true), `hotCold` (true, used only without the map), `coinCount` 3-20 (10),
+  (`coins`), `collectible` (`coin` | `key`, `coin`; coins mode only, so older stations stay coins;
+  the admin form asks "מה אוספים?" under the game type, which is now labelled "איסוף"), `showMap` (true), `hotCold` (true, used only without the map), `coinCount` 3-20 (10),
   `timeLimitSeconds` 15-300 (90), `areaRadiusMeters` 2-20 (5), `pointsPerCoin` (10), `allCoinsBonus`
   (20), `findPoints` (50, suitcase), `title`, `instructions`, `finishText`, and for the suitcase
   `insideText`, `insideImageUrl`, `insideCode`. When the suitcase is found and any of those is set
@@ -867,7 +893,9 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   opened screen never scrolls: the image shrinks to fit and the points sit at the bottom of the card,
   above the continue button (which lives outside the blurred overlay, since `backdrop-filter` would
   otherwise pin a fixed child to the overlay and let it scroll with the content).
-  **Riddle coin** (coins mode only, optional): `riddleQuestion`, `riddleAnswers` (up to 4 slots,
+  **Riddle coin** (coins mode only, optional; with keys it is a riddle key: a purple key whose bow
+  holds a purple disc with the gold "?" on both faces, so it never reads mirrored while it spins,
+  titled "מפתח חידה"): `riddleQuestion`, `riddleAnswers` (up to 4 slots,
   kept in place on save), `riddleCorrect` (slot index) and `riddleBonus` 0-1000 (30). `arRiddle`
   makes it live only with a question, at least two filled answers and a filled right answer; it
   drops empty slots and remaps the right one. `withRiddleCoin` marks one coin (never the first one in
@@ -886,6 +914,72 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   station (`metadata.riddleSolved` when there is a riddle). A finished result (`{ collected,
   riddleSolved }`, old plain counts still read) waits in sessionStorage until "המשיכו", so a reload
   cannot replay for a better score. No station hint.
+- **world** - virtual world: a whole 3D place on the screen that the participant moves through by
+  really moving, like the AR station but with no camera, the screen is the world (`WorldStation` ->
+  lazy `WorldPlayfield`; three.js loads only here). Turning the phone turns the view
+  (`deviceorientation` through `utils/arCamera.ts`, the yaw fixed at the first reading so the player
+  starts facing the cabinet; when that reading arrives after the scene is already on screen, the view
+  glides into it over 1.2s, slow at both ends, instead of snapping down to the phone's tilt) and real steps move the player forward in the facing direction
+  (`devicemotion` through the shared step counting in `utils/arSteps.ts`, see the AR station, 0.7m a
+  step, spent through `createWalkBudget` so the view glides). No WebXR here: the
+  room does not have to line up with the real floor, so the sensor path is used on every phone. Steps
+  are scaled by `movementScale(walkMeters)` (`utils/worldLayout.ts`, tested) so that the admin's
+  `walkMeters` of real walking covers the virtual distance from the door to the cabinet, and the
+  door-to-cabinet line is straight and clear on purpose, straight ahead at the start, because people
+  are really walking. Movement goes through `stepToward`, which slides along furniture and walls and
+  never enters them. Desktop has no motion sensors: drag looks, arrow keys or WASD walk, and the
+  coach line says so. The one scene for now is an
+  abandoned police station (`components/stations/worldScene3d.ts`, textures drawn on canvas in
+  `worldTextures.ts`, so there are no model or image files): an 8 x 10m room with a checker floor,
+  peeling two-tone walls, a holding cell with an open barred door on the left, a reception counter
+  along the right wall (CRT monitor, rotary phone, bell), an officer's desk with a typewriter and a
+  knocked-over lamp, a fallen chair, a corkboard with wanted posters on the left wall, a stopped
+  clock, archive boxes, papers on the floor, a fallen ceiling tile, cobwebs in the corners, on the
+  cabinets and the bars, and a "תחנת משטרה" sign. Light:
+  moonlight through a barred window (a shadow-casting spot behind the wall, an invisible mask around
+  the window so the floor gets a sharp window-and-bars patch, and an additive light shaft), a
+  flickering ceiling bulb, and a flashlight that rides on the camera. Dust motes drift around and
+  light up only inside the moonbeam or the flashlight cone (colour per mote on the CPU). Shadows are
+  drawn once (`shadowMap.autoUpdate = false`) and again only while the drawer moves.
+  The goal is the middle of three filing cabinets at the back wall. Walking to within 1.3m of the
+  spot a meter in front of it counts as arriving: the player eases onto that spot, cannot get closer
+  than 0.35m past it while the drawer is open, and the second drawer slides open. Tapping a cabinet
+  from farther away says "רחוק מדי. מתקרבים עוד כ-X מ'" in real meters. Walking 0.8m back out
+  of the arrival zone leaves the cabinet.
+  There is no "tap me" bubble; the cues are deliberately subtle: a short vibration (18ms) when the
+  cabinet comes into the middle of the view within 6m (re-armed after looking away for 1.2s, at most
+  every 3s), a double pulse (12-70-12ms) when the drawer has opened, and a small glint that flashes
+  every 2.6s, first in the gap of the ajar drawer and then on the corner of the red folder, plus a
+  thin strip of warm light leaking from that gap, pulsing slowly until the drawer opens (iPhone
+  websites cannot vibrate, so the light is the cue there). Inside stand manila folders and one red
+  folder that sticks out, glows and pulses, with the admin's `documentLabel` on a sticker and a
+  "סודי ביותר" stamp. The player points the phone down at the drawer and taps the folder to start the
+  reveal (4.2s): the folder rises out of the drawer, flies to the camera turning to face it, the
+  cover swings open on its right hinge to an inside page (the label, a photo, lines of text and a
+  red "נמצא" stamp), with a sparkle burst, rotating light rays, `/sounds/ar-suitcase.wav` and a
+  vibration, then a "מצאתם את התיק!" stamp drops in and the end screen follows. The coach line
+  says to turn with the phone and walk until 4s after the first step, then stays quiet unless the
+  player is stuck: after 25s without reaching the cabinet it suggests checking the cabinets by the
+  back wall; at the drawer it asks to point the phone down if the folder has not been on screen, and
+  after 7s says one file stands out. There is no exit button in the world: after `skipAfterSeconds`
+  in it a "דלגו" pill fades in at the top corner on the end side (glass: dark translucent with a
+  blur and a thin light border, two chevrons from `WorldStation.icons.tsx`, mirrored in RTL), hidden
+  again once the reveal starts. Skipping goes to the same end screen with no points, no confetti and
+  no sparkles, and a skip default text ("הפעם התיק נשאר במגירה...") unless the admin wrote
+  `finishText`; `onComplete` gets score 0 and `metadata.skipped: true`. The end screen ("מסך הסיום") is
+  for telling how the activity ends: `finishTitle` (default "סוף הפעילות"), a "התיק נסגר" tab,
+  optional `finishImageUrl`, `finishText` (a default thank-you otherwise), the points and a "סיום"
+  button, over confetti and an open-file picture (`/images/world-file-open.svg`). The intro shows a
+  render of the scene (`/images/world-police-station.webp`, a screenshot of the scene itself), the
+  admin's `instructions` or a default line, four steps (stand facing open floor, turn with the
+  phone, really walk, pull the file), "כ-N מטרים הליכה · יש לכם פנס" and a safety line. The start
+  click asks iPhone for motion permission (`requestMotionAccess`). Settings
+  (`utils/worldStation.ts`, tested): `title`, `instructions`, `documentLabel` (up to 24 characters,
+  default "התיק הסודי"), `walkMeters` 3-20 (6), `skipAfterSeconds` 10-600 (90), `finishTitle`,
+  `finishText`, `finishImageUrl`, `findPoints` 0-1000 (50).
+  Score: `findPoints`, reported through `onComplete`; the outcome ("found" or "skipped") waits in sessionStorage until
+  "סיום", like the AR result. If WebGL cannot start, the station counts as found instead of
+  trapping the participant. No station hint.
 
 Shared: `StationDescriptionPopup`, floating clue button for info stations.
 
@@ -1546,8 +1640,10 @@ deterministic, so no `Math.random` in render) and land with a pop, one after ano
 when you come back to the map; they are marked seen once they land. The reveal plays
 `/sounds/cipher-reveal.wav`, cut from a combination-lock clip so its last, loudest tick lands at 1.38s -
 as the reel stops (`SPIN_MS` 1.4s; with several tiles it is timed to the last). `utils/cipherRevealSound.ts`
-keeps one preloaded element for the app, unlocked silently by the first tap anywhere so iOS lets it play
-later without a gesture; it stops only if the reveal is interrupted, so the tail is never cut. The spin runs through the Web
+keeps one preloaded sound for the app (`createSound` from `utils/sound.ts`, see the AR station), created
+by the first tap anywhere so iOS lets it play later without a gesture. It used to be an audio element
+unlocked with a muted play, which iPhone played out loud on the first tap of the activity; Web Audio
+unlocks without playing anything. It stops only if the reveal is interrupted, so the tail is never cut. The spin runs through the Web
 Animations API with plain pixel values (an earlier CSS version ended at a `var()` inside
 `@keyframes`), and it only starts after 0.7s of the page actually being visible and drawing
 (`afterSteadyFrames` caps each frame's share at 100ms): on a slower Android phone the map's first

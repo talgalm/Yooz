@@ -20,7 +20,7 @@ import {
   tryCollect,
   withRiddleCoin,
 } from './arGame';
-import { AR_COIN_COUNT, AR_RIDDLE_BONUS, arHints, arRiddle, arScore, arSettingsFrom, arSettingsToSave, arTargetCount, emptyArSettings, hasSuitcaseInside, hintsSettings } from './arStation';
+import { AR_COIN_COUNT, AR_COLLECTIBLE_ART, AR_RIDDLE_BONUS, arHints, arRiddle, arScore, arSettingsFrom, arSettingsToSave, arTarget, arTargetCount, emptyArSettings, hasSuitcaseInside, hintsSettings } from './arStation';
 
 const start = { x: 0, z: 0 };
 const ahead = { x: 0, z: -1 };
@@ -206,4 +206,19 @@ test('riddle settings load safely and save trimmed, keeping each answer in its s
   assert.equal(arSettingsFrom({ riddleBonus: 0 }).riddleBonus, 0);
   const saved = arSettingsToSave({ ...emptyArSettings(), riddleQuestion: '  Q  ', riddleAnswers: [' A ', '', ' C '], riddleCorrect: 2 });
   assert.deepEqual([saved.riddleQuestion, saved.riddleAnswers, saved.riddleCorrect], ['Q', ['A', '', 'C'], 2]);
+});
+
+test('coins mode collects coins or keys, older stations stay coins, and the suitcase is its own target', () => {
+  assert.equal(arSettingsFrom({}).collectible, 'coin');
+  assert.equal(arSettingsFrom({ collectible: 'key' }).collectible, 'key');
+  assert.equal(arSettingsFrom({ collectible: 'diamond' }).collectible, 'coin');
+  assert.equal(arSettingsToSave(arSettingsFrom({ collectible: 'key' })).collectible, 'key');
+  assert.equal(arTarget(arSettingsFrom({ collectible: 'key' })), 'key');
+  assert.equal(arTarget(arSettingsFrom({})), 'coin');
+  assert.equal(arTarget(arSettingsFrom({ mode: 'suitcase', collectible: 'key' })), 'suitcase');
+  const keysRiddle = { ...emptyArSettings(), collectible: 'key' as const, riddleQuestion: 'Q', riddleAnswers: ['A', 'B'], riddleCorrect: 1 };
+  assert.equal(arRiddle(keysRiddle)?.correct, 1);
+  for (const art of Object.values(AR_COLLECTIBLE_ART)) {
+    assert.deepEqual(Object.keys(art).sort(), ['face', 'riddle', 'spin', 'tilt', 'turned']);
+  }
 });

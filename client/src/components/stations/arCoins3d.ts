@@ -31,7 +31,7 @@ import {
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { ArGameState } from '../../utils/arGame';
-import type { ArHuntMode } from '../../utils/arStation';
+import type { ArTarget } from '../../utils/arStation';
 
 export const COIN_RADIUS_M = 0.17;
 export const COIN_HEIGHT_M = 1.2;
@@ -40,6 +40,15 @@ const SUITCASE_W = 0.56;
 const SUITCASE_H = 0.4;
 const SUITCASE_D = 0.2;
 const SUITCASE_PICK_RADIUS_M = 0.32;
+const KEY_PICK_RADIUS_M = 0.2;
+const KEY_BOW_Y = 0.125;
+const KEY_BOW_RADIUS = 0.068;
+const KEY_BOW_TUBE = 0.019;
+const KEY_SHAFT_RADIUS = 0.014;
+const KEY_SHAFT_TOP = 0.05;
+const KEY_SHAFT_BOTTOM = -0.2;
+const KEY_DISC_DEPTH = 0.012;
+const KEY_QUESTION_SCALE = 1.4;
 const SPIN_RATE = 1.6;
 const BOB_M = 0.04;
 const COLLECT_ANIM_S = 0.5;
@@ -158,6 +167,20 @@ function starShape(outer: number, inner: number): Shape {
   return shape;
 }
 
+function keyBitShape(): Shape {
+  const shape = new Shape();
+  shape.moveTo(0, 0);
+  shape.lineTo(0.075, 0);
+  shape.lineTo(0.075, 0.024);
+  shape.lineTo(0.05, 0.024);
+  shape.lineTo(0.05, 0.041);
+  shape.lineTo(0.068, 0.041);
+  shape.lineTo(0.068, 0.066);
+  shape.lineTo(0, 0.066);
+  shape.closePath();
+  return shape;
+}
+
 interface GoldMaterials {
   face: MeshStandardMaterial;
   edge: MeshStandardMaterial;
@@ -176,19 +199,19 @@ function starEmblem(): { parts: BufferGeometry[]; lift: number } {
   return { parts: [star], lift: COIN_THICKNESS_M * 0.12 };
 }
 
-function questionEmblem(): { parts: BufferGeometry[]; lift: number } {
-  const tube = COIN_RADIUS_M * 0.085;
-  const bend = COIN_RADIUS_M * 0.24;
-  const middle = COIN_RADIUS_M * 0.26;
-  const stem = COIN_RADIUS_M * 0.2;
-  const dotRadius = COIN_RADIUS_M * 0.11;
+function questionEmblem(size = COIN_RADIUS_M): { parts: BufferGeometry[]; lift: number } {
+  const tube = size * 0.085;
+  const bend = size * 0.24;
+  const middle = size * 0.26;
+  const stem = size * 0.2;
+  const dotRadius = size * 0.11;
   const hook = new TorusGeometry(bend, tube, 14, 48, Math.PI * 1.5);
   hook.rotateZ(-Math.PI / 2);
   hook.translate(0, middle, 0);
   const neck = new CylinderGeometry(tube, tube, stem, 14);
   neck.translate(0, middle - bend - stem / 2, 0);
   const dot = new SphereGeometry(dotRadius, 18, 12);
-  dot.translate(0, middle - bend - stem - COIN_RADIUS_M * 0.1 - dotRadius, 0);
+  dot.translate(0, middle - bend - stem - size * 0.1 - dotRadius, 0);
   const parts = [hook, neck, dot];
   parts.forEach((part) => part.scale(1, 1, RIDDLE_RELIEF_DEPTH));
   return { parts, lift: 0 };
@@ -214,11 +237,89 @@ function buildCoin({ face, edge, relief }: GoldMaterials, emblem: { parts: Buffe
   return { model: coin, disposables: [body, rim, ...emblem.parts] };
 }
 
+function riddleMaterials(gold: GoldMaterials): GoldMaterials {
+  return {
+    face: new MeshStandardMaterial({ color: 0x7b4dff, metalness: 0.85, roughness: 0.26 }),
+    edge: new MeshStandardMaterial({ color: 0x4f22c4, metalness: 0.9, roughness: 0.36 }),
+    relief: gold.relief,
+  };
+}
+
 function buildRiddleCoin(gold: GoldMaterials) {
-  const face = new MeshStandardMaterial({ color: 0x7b4dff, metalness: 0.85, roughness: 0.26 });
-  const edge = new MeshStandardMaterial({ color: 0x4f22c4, metalness: 0.9, roughness: 0.36 });
-  const built = buildCoin({ face, edge, relief: gold.relief }, questionEmblem());
-  return { model: built.model, disposables: [face, edge, ...built.disposables] };
+  const purple = riddleMaterials(gold);
+  const built = buildCoin(purple, questionEmblem());
+  return { model: built.model, disposables: [purple.face, purple.edge, ...built.disposables] };
+}
+
+function buildRiddleKey(gold: GoldMaterials) {
+  const purple = riddleMaterials(gold);
+  const built = buildKey(purple, true);
+  return { model: built.model, disposables: [purple.face, purple.edge, ...built.disposables] };
+}
+
+function keyBowEmblem(key: Group, { edge, relief }: GoldMaterials, riddle: boolean): BufferGeometry[] {
+  if (!riddle) {
+    const star = new ExtrudeGeometry(starShape(KEY_BOW_RADIUS - KEY_BOW_TUBE * 0.6, 0.022), {
+      depth: 0.008,
+      bevelEnabled: true,
+      bevelThickness: 0.004,
+      bevelSize: 0.003,
+      bevelSegments: 3,
+    });
+    star.center();
+    const emblem = new Mesh(star, relief);
+    emblem.position.y = KEY_BOW_Y;
+    key.add(emblem);
+    return [star];
+  }
+  const discRadius = KEY_BOW_RADIUS - KEY_BOW_TUBE * 0.4;
+  const disc = new CylinderGeometry(discRadius, discRadius, KEY_DISC_DEPTH, 48);
+  disc.rotateX(Math.PI / 2);
+  const plate = new Mesh(disc, edge);
+  plate.position.y = KEY_BOW_Y;
+  key.add(plate);
+  const question = questionEmblem(discRadius * KEY_QUESTION_SCALE);
+  for (const side of [1, -1]) {
+    const mark = new Group();
+    question.parts.forEach((part) => mark.add(new Mesh(part, relief)));
+    mark.position.set(0, KEY_BOW_Y, (side * KEY_DISC_DEPTH) / 2);
+    if (side < 0) mark.rotation.y = Math.PI;
+    key.add(mark);
+  }
+  return [disc, ...question.parts];
+}
+
+function buildKey(materials: GoldMaterials, riddle: boolean) {
+  const { face, edge } = materials;
+  const bow = new TorusGeometry(KEY_BOW_RADIUS, KEY_BOW_TUBE, 16, 64);
+  const collar = new CylinderGeometry(KEY_SHAFT_RADIUS * 1.75, KEY_SHAFT_RADIUS * 1.75, 0.018, 32);
+  const shaftLength = KEY_SHAFT_TOP - KEY_SHAFT_BOTTOM;
+  const shaft = new CylinderGeometry(KEY_SHAFT_RADIUS, KEY_SHAFT_RADIUS, shaftLength, 24);
+  const bit = new ExtrudeGeometry(keyBitShape(), {
+    depth: 0.012,
+    bevelEnabled: true,
+    bevelThickness: 0.003,
+    bevelSize: 0.003,
+    bevelSegments: 2,
+  });
+  bit.translate(0, 0, -0.006);
+  const key = new Group();
+  const ring = new Mesh(bow, face);
+  ring.position.y = KEY_BOW_Y;
+  key.add(ring);
+  const bowParts = keyBowEmblem(key, materials, riddle);
+  for (const y of [0.03, 0.004]) {
+    const band = new Mesh(collar, edge);
+    band.position.y = y;
+    key.add(band);
+  }
+  const rod = new Mesh(shaft, face);
+  rod.position.y = KEY_SHAFT_BOTTOM + shaftLength / 2;
+  key.add(rod);
+  const teeth = new Mesh(bit, face);
+  teeth.position.set(KEY_SHAFT_RADIUS * 0.5, KEY_SHAFT_BOTTOM, 0);
+  key.add(teeth);
+  return { model: key, disposables: [bow, ...bowParts, collar, shaft, bit] };
 }
 
 function buildSuitcase({ face }: GoldMaterials) {
@@ -284,13 +385,34 @@ function goldStage(canvas: HTMLCanvasElement) {
   return { renderer, scene, gold, disposables };
 }
 
-export function createCoinScene(canvas: HTMLCanvasElement, mode: ArHuntMode = 'coins'): CoinScene {
+const TARGET_PICK_RADIUS_M: Record<ArTarget, number> = {
+  coin: COIN_RADIUS_M,
+  key: KEY_PICK_RADIUS_M,
+  suitcase: SUITCASE_PICK_RADIUS_M,
+};
+
+type TargetBuilder = (gold: GoldMaterials) => { model: Group; disposables: Array<{ dispose: () => void }> };
+
+const TARGET_BUILDERS: Record<ArTarget, TargetBuilder> = {
+  coin: (gold) => buildCoin(gold, starEmblem()),
+  key: (gold) => buildKey(gold, false),
+  suitcase: buildSuitcase,
+};
+
+const RIDDLE_BUILDERS: Record<ArTarget, TargetBuilder | null> = {
+  coin: buildRiddleCoin,
+  key: buildRiddleKey,
+  suitcase: null,
+};
+
+export function createCoinScene(canvas: HTMLCanvasElement, target: ArTarget = 'coin'): CoinScene {
   const { renderer, scene, gold, disposables } = goldStage(canvas);
-  const suitcase = mode === 'suitcase';
-  const built = suitcase ? buildSuitcase(gold) : buildCoin(gold, starEmblem());
-  const riddleBuilt = suitcase ? null : buildRiddleCoin(gold);
+  const suitcase = target === 'suitcase';
+  const built = TARGET_BUILDERS[target](gold);
+  const riddleBuilder = RIDDLE_BUILDERS[target];
+  const riddleBuilt = riddleBuilder ? riddleBuilder(gold) : null;
   const template = built.model;
-  const targetRadius = suitcase ? SUITCASE_PICK_RADIUS_M : COIN_RADIUS_M;
+  const targetRadius = TARGET_PICK_RADIUS_M[target];
   const vanishAfter = suitcase ? COLLECT_ANIM_S : 0;
   const camera = new PerspectiveCamera(60, 1, 0.05, 100);
   const shadowTexture = gradientTexture([[0, `rgba(0, 0, 0, ${suitcase ? 0.45 : 0.32})`], [0.4, 'rgba(0, 0, 0, 0.16)'], [1, 'rgba(0, 0, 0, 0)']]);
@@ -408,7 +530,8 @@ export function createCoinScene(canvas: HTMLCanvasElement, mode: ArHuntMode = 'c
             : time * (age < 0 ? SPIN_RATE : SPIN_RATE * 7) + coin.phase;
           const haloMaterial = entity.halo.material as SpriteMaterial;
           haloMaterial.opacity = age >= 0 ? 1 - t : ready ? 0.75 + 0.25 * Math.sin(time * 7) : suitcase ? 0.45 : 1;
-          entity.halo.scale.setScalar((suitcase ? HALO_SIZE_M * 1.5 : HALO_SIZE_M) * (ready ? 1.35 : 1));          entity.shadow.position.set(coin.x, floorY + 0.004, coin.z);
+          entity.halo.scale.setScalar((suitcase ? HALO_SIZE_M * 1.5 : HALO_SIZE_M) * (ready ? 1.35 : 1));
+          entity.shadow.position.set(coin.x, floorY + 0.004, coin.z);
           const shadowScale = suitcase ? (age < 0 ? 1 : 1 - t) : (1 - Math.sin(time * 2 + coin.phase) * 0.12) * (age < 0 ? 1 : 1 - t);
           entity.shadow.rotation.y = suitcase ? coin.phase : 0;
           entity.shadow.scale.set(shadowScale * (suitcase ? 1.25 : 1), 1, shadowScale * (suitcase ? 0.6 : 1));
