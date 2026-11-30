@@ -7,6 +7,8 @@ import HintModals from '../HintModals';
 import HintButton from '../HintButton';
 import { GameProps, QuestionAnswerRecord, HintConfig, GAME_CONSTANTS } from '../types';
 import { useGameSounds } from '../../../hooks/useGameSounds';
+import { useGameDesign } from '../../../hooks/useGameDesign';
+import GameBackdrop from '../GameBackdrop';
 import { decodeJwtPayload } from '../../../utils/jwt';
 import {
   useActivityPlayingHeaderHostActive,
@@ -162,6 +164,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
   const t = useTranslations(texts);
   const gameHint = useGameHint(settings.hint);
   const sounds = useGameSounds();
+  const design = useGameDesign(game.settings);
 
   const gameStartTime = useRef(Date.now());
   const questionStartTime = useRef(Date.now());
@@ -233,13 +236,15 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
 
   useEffect(() => {
     if (!setThemedSceneOverlay) return;
-    if (showInstructions) {
+    if (design.backdrop) {
+      setThemedSceneOverlay(<GameBackdrop background={design.backdrop} />);
+    } else if (showInstructions) {
       setThemedSceneOverlay(<IntroFullScreenSceneBackdrop aria-hidden />);
     } else {
       setThemedSceneOverlay(<PlayFullScreenSceneBackdrop aria-hidden />);
     }
     return () => setThemedSceneOverlay(null);
-  }, [showInstructions, setThemedSceneOverlay]);
+  }, [showInstructions, setThemedSceneOverlay, design.backdrop]);
 
   const playPhaseInlineBackdrop = !setThemedSceneOverlay;
 
@@ -424,7 +429,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
 
   if (showInstructions) {
     return (
-      <IntroContainer $externalBackdrop={Boolean(setThemedSceneOverlay)}>
+      <IntroContainer $externalBackdrop={Boolean(setThemedSceneOverlay)} style={design.style}>
         {!activityHeaderAudio && (
           <GameIntroHeaderBar>
             <GameHeaderMuteButton onClick={sounds.toggleMute} aria-label={sounds.isMuted ? 'Unmute' : 'Mute'}>
@@ -470,7 +475,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
 
   if (countdown !== null) {
     return (
-      <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop}>
+      <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop} style={design.style}>
         <NatureCountdown>
           {!activityHeaderAudio && (
             <GameIntroHeaderBar>
@@ -491,7 +496,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
   if (gameComplete) {
     if (noContent) return null;
     return (
-      <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop}>
+      <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop} style={design.style}>
         <FinishContainer>
           {!activityHeaderAudio && (
             <GameIntroHeaderBar>
@@ -527,7 +532,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
   const timerCritical = timeLeft <= GAME_CONSTANTS.TIMER_CRITICAL_SECONDS;
 
   return (
-    <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop}>
+    <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop} style={design.style}>
       <NatureContainer>
       <TFHeader>
         <TFHeaderLeft>

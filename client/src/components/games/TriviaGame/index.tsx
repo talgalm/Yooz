@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
+import { useGameDesign } from '../../../hooks/useGameDesign';
+import GameBackdrop from '../GameBackdrop';
 import { useTranslations } from '../../../context/LanguageContext';
 import { texts } from './TriviaGame.i18n';
 import { shuffleArray } from '../../../utils/shuffleArray';
@@ -205,6 +207,11 @@ function pickWrongIndicesToEliminate(
   return shuffled.slice(0, needRemove);
 }
 
+function sceneBackdrop(designBackdrop: string | null, intro: boolean) {
+  if (designBackdrop) return <GameBackdrop background={designBackdrop} />;
+  return intro ? <TriviaIntroFullScreenSceneBackdrop aria-hidden /> : <TriviaPlayFullScreenSceneBackdrop aria-hidden />;
+}
+
 export default function TriviaGame({ game, onComplete }: GameProps) {
   const [completedOnMount] = useState<CompletedTriviaResult | null>(() => {
     const r = loadCompletedResult(game._id);
@@ -279,6 +286,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
 
   const activityHeaderAudio = useActivityPlayingHeaderHostActive();
   const setThemedSceneOverlay = useThemedSceneOverlaySetter();
+  const design = useGameDesign(game.settings);
   const activityHeaderPhase: ActivityGameHeaderPhase = gameComplete
     ? 'finish'
     : showInstructions
@@ -293,13 +301,9 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
 
   useEffect(() => {
     if (!setThemedSceneOverlay) return;
-    if (showInstructions) {
-      setThemedSceneOverlay(<TriviaIntroFullScreenSceneBackdrop aria-hidden />);
-      return () => setThemedSceneOverlay(null);
-    }
-    setThemedSceneOverlay(<TriviaPlayFullScreenSceneBackdrop aria-hidden />);
+    setThemedSceneOverlay(sceneBackdrop(design.backdrop, showInstructions));
     return () => setThemedSceneOverlay(null);
-  }, [setThemedSceneOverlay, showInstructions]);
+  }, [setThemedSceneOverlay, showInstructions, design.backdrop]);
 
   const initQuestion = useCallback((_qi: number) => {
     setSelectedAnswers(new Set());
@@ -559,8 +563,8 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
   if (showInstructions) {
     return (
       <>
-        {!setThemedSceneOverlay && <TriviaIntroFullScreenSceneBackdrop aria-hidden />}
-        <IntroContainer>
+        {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, true)}
+        <IntroContainer style={design.style}>
           {!activityHeaderAudio && (
             <div style={{ position: 'relative', zIndex: 1 }}>
               <GameIntroHeaderBar>
@@ -609,8 +613,8 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
   if (gameComplete) {
     if (noContent) return null;
     return (
-      <FinishContainer>
-        {!setThemedSceneOverlay && <TriviaPlayFullScreenSceneBackdrop aria-hidden />}
+      <FinishContainer style={design.style}>
+        {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, false)}
         {!activityHeaderAudio && (
           <GameIntroHeaderBar>
             <GameHeaderMuteButton onClick={sounds.toggleMute} aria-label={sounds.isMuted ? 'Unmute' : 'Mute'}>
@@ -657,8 +661,8 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
   }
 
   return (
-    <TriviaContainer>
-      {!setThemedSceneOverlay && <TriviaPlayFullScreenSceneBackdrop aria-hidden />}
+    <TriviaContainer style={design.style}>
+      {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, false)}
 
       <TopBar>
         <TopBarItem>{totalScore} {t.points}</TopBarItem>

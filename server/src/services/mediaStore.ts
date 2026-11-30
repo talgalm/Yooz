@@ -11,7 +11,8 @@ import {
 import { Upload } from '@aws-sdk/lib-storage';
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
 import ffmpegStatic from 'ffmpeg-static';
-import { MEDIA_BUCKET, MEDIA_CDN_URL, MEDIA_REGION } from '../config';
+import { LOCAL_MEDIA_DIR, LOCAL_MEDIA_URL, MEDIA_BUCKET, MEDIA_CDN_URL, MEDIA_REGION, USE_LOCAL_MEDIA } from '../config';
+import { createLocalMediaStore } from './localMediaStore';
 import { encodeKeyForUrl, mediaKeyFromUrl, posterKeyOf } from '../utils/mediaKeys';
 
 const CACHE_CONTROL = 'public, max-age=31536000';
@@ -20,6 +21,8 @@ const FFMPEG_BIN = process.env.FFMPEG_PATH || ffmpegStatic || 'ffmpeg';
 const PRESIGN_TTL_SECONDS = 600;
 
 const s3 = new S3Client({ region: MEDIA_REGION });
+const localStore = USE_LOCAL_MEDIA ? createLocalMediaStore(LOCAL_MEDIA_DIR) : null;
+const MEDIA_BASE_URL = localStore ? LOCAL_MEDIA_URL : MEDIA_CDN_URL;
 
 export interface StoredMedia {
   key: string;
@@ -34,22 +37,38 @@ export interface ListedObject {
 }
 
 export function isMediaConfigured(): boolean {
-  return Boolean(MEDIA_BUCKET && MEDIA_CDN_URL);
+  return Boolean(localStore || (MEDIA_BUCKET && MEDIA_CDN_URL));
+}
+
+export function isLocalMediaStore(): boolean {
+  return Boolean(localStore);
 }
 
 export function mediaUrl(key: string): string {
-  return `${MEDIA_CDN_URL}/${encodeKeyForUrl(key)}`;
+  return `${MEDIA_BASE_URL}/${encodeKeyForUrl(key)}`;
 }
 
 export function keyOfMediaUrl(url: string): string | null {
-  return mediaKeyFromUrl(url, MEDIA_CDN_URL);
+  return mediaKeyFromUrl(url, MEDIA_BASE_URL);
 }
 
 export function isMediaUrl(url: string): boolean {
-  return Boolean(MEDIA_CDN_URL) && url.startsWith(`${MEDIA_CDN_URL}/`);
+  return Boolean(MEDIA_BASE_URL) && url.startsWith(`${MEDIA_BASE_URL}/`);
+}
+
+async function bufferOf(body: Buffer | Readable): Promise<Buffer> {
+  if (Buffer.isBuffer(body)) return body;
+  const chunks: Buffer[] = [];
+  for await (const chunk of body) chunks.push(Buffer.from(chunk));
+  return Buffer.concat(chunks);
 }
 
 export async function putMedia(key: string, body: Buffer | Readable, contentType: string): Promise<StoredMedia> {
+  if (localStore) {
+    const bytes = await bufferOf(body);
+    await localStore.put(key, bytes);
+    return { key, url: mediaUrl(key), bytes: bytes.length };
+  }
   let bytes = 0;
   const counted = Buffer.isBuffer(body)
     ? body
@@ -63,6 +82,7 @@ export async function putMedia(key: string, body: Buffer | Readable, contentType
 }
 
 export async function mediaExists(key: string): Promise<boolean> {
+  if (localStore) return localStore.exists(key);
   try {
     await s3.send(new HeadObjectCommand({ Bucket: MEDIA_BUCKET, Key: key }));
     return true;
@@ -73,6 +93,7 @@ export async function mediaExists(key: string): Promise<boolean> {
 }
 
 export async function listObjects(prefix: string, delimiter?: string): Promise<{ objects: ListedObject[]; folders: string[] }> {
+  if (localStore) return localStore.list(prefix, delimiter);
   const objects: ListedObject[] = [];
   const folders: string[] = [];
   let token: string | undefined;
@@ -90,6 +111,7 @@ export async function listObjects(prefix: string, delimiter?: string): Promise<{
 }
 
 export async function deleteMediaKeys(keys: string[]): Promise<void> {
+  if (localStore) return localStore.remove(keys);
   for (let i = 0; i < keys.length; i += 1000) {
     const batch = keys.slice(i, i + 1000);
     if (!batch.length) continue;
@@ -115,6 +137,10 @@ export async function moveMediaByPublicId(publicId: string, folder: string): Pro
     .map((key) => ({ key, target: `${folder}/${key.slice(key.lastIndexOf('/') + 1)}` }))
     .filter(({ key, target }) => key !== target);
   for (const { key, target } of moves) {
+    if (localStore) {
+      await localStore.copy(key, target);
+      continue;
+    }
     await s3.send(
       new CopyObjectCommand({ Bucket: MEDIA_BUCKET, Key: target, CopySource: `${MEDIA_BUCKET}/${encodeKeyForUrl(key)}` }),
     );
@@ -124,6 +150,7 @@ export async function moveMediaByPublicId(publicId: string, folder: string): Pro
 }
 
 export async function createFolder(path: string): Promise<void> {
+  if (localStore) return localStore.put(`${path}/${FOLDER_MARKER}`, Buffer.alloc(0));
   await s3.send(new PutObjectCommand({ Bucket: MEDIA_BUCKET, Key: `${path}/${FOLDER_MARKER}`, Body: Buffer.alloc(0) }));
 }
 
@@ -139,6 +166,7 @@ export function isFolderMarker(key: string): boolean {
 }
 
 export async function presignImageUpload(key: string, maxBytes: number): Promise<{ uploadUrl: string; fields: Record<string, string>; url: string }> {
+  if (localStore) throw new Error('Presigned uploads need S3; the local media store does not support them');
   const { url: uploadUrl, fields } = await createPresignedPost(s3, {
     Bucket: MEDIA_BUCKET,
     Key: key,
@@ -173,7 +201,9 @@ export function extractPoster(source: string): Promise<Buffer> {
 
 export async function storePosterFor(videoKey: string, source: string): Promise<string | null> {
   try {
-    const poster = await putMedia(posterKeyOf(videoKey), await extractPoster(source), 'image/jpeg');
+    const localKey = localStore ? keyOfMediaUrl(source) : null;
+    const input = localStore && localKey ? localStore.pathOf(localKey) : source;
+    const poster = await putMedia(posterKeyOf(videoKey), await extractPoster(input), 'image/jpeg');
     return poster.url;
   } catch (err) {
     console.error(`[mediaStore] no poster for ${videoKey}:`, (err as Error).message);

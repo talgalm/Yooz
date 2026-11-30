@@ -130,6 +130,7 @@ export interface ModuleConfigRequest {
   groupRoutes?: Record<string, number>;
   startLocation?: { lat: number; lng: number; address?: string };
   mapDesign?: { style?: string; hidden?: string[] };
+  gameDesign?: unknown;
   openAnywhere?: boolean;
   showStationNames?: boolean;
   cipherEnabled?: boolean;
@@ -219,6 +220,17 @@ export interface BallGameAnswer {
 export interface BallGameQuestion {
   text: string;
   answers: BallGameAnswer[];
+}
+
+export type GameBackground =
+  | { kind: 'default' }
+  | { kind: 'color'; color: string }
+  | { kind: 'image'; url: string; overlay?: number };
+
+export interface GameDesign {
+  background?: GameBackground;
+  textColor?: string;
+  cardColor?: string;
 }
 
 export interface BallGameSettings {

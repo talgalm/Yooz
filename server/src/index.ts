@@ -8,6 +8,8 @@ import {
   TEXTME_API_TOKEN,
   TEXTME_USERNAME,
   TEXTME_SOURCE,
+  LOCAL_MEDIA_DIR,
+  LOCAL_MEDIA_ROUTE,
 } from './config';
 import { connectDB } from './db/connection';
 import { Activity } from './models';
@@ -22,6 +24,7 @@ import { processExpiredRewardTimers } from './services/groupRewardService';
 import { CollageJob } from './models/CollageJob';
 import { scheduleCollageEncode } from './services/collageProcessor';
 import { startMediaCleanupScheduler } from './services/mediaCleanup';
+import { isLocalMediaStore } from './services/mediaStore';
 import { setSmsProvider } from './services/sms/smsProvider';
 import { TextmeSmsProvider } from './services/sms/textmeSmsProvider';
 import rewardDownloadRouter from './routes/rewardDownload';
@@ -96,6 +99,13 @@ app.get('/api/health', async (_req, res) => {
   }
   res.json({ status: 'ok', db: 'connected' });
 });
+
+if (isLocalMediaStore()) {
+  app.use(LOCAL_MEDIA_ROUTE, express.static(LOCAL_MEDIA_DIR), (_req, res) => {
+    res.sendStatus(404);
+  });
+  console.log(`[media] MEDIA_BUCKET not set: media lives on disk in ${LOCAL_MEDIA_DIR}`);
+}
 
 app.get('/api/load-status', async (_req, res) => {
   const { getLoadSnapshot } = await import('./middleware/loadShedding');

@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslations } from '../../../context/LanguageContext';
 import { useRegisterActivityGameHeader, type ActivityGameHeaderPhase } from '../../../context/activityPlayingHeaderContext';
 import { useThemedSceneOverlaySetter } from '../../../context/themedSceneOverlayContext';
+import { useGameDesign } from '../../../hooks/useGameDesign';
+import GameBackdrop from '../GameBackdrop';
 import { texts } from './OrderGame.i18n';
 import { shuffleArray } from '../../../utils/shuffleArray';
 import { apiFetch } from '../../../utils/api';
@@ -96,11 +98,14 @@ export default function OrderSurveyGame({
   useRegisterActivityGameHeader(false, activityHeaderPhase, false, () => {});
 
   const setThemedSceneOverlay = useThemedSceneOverlaySetter();
+  const design = useGameDesign(game.settings);
   useEffect(() => {
     if (!setThemedSceneOverlay) return;
-    setThemedSceneOverlay(<OrderFullScreenSceneBackdrop aria-hidden />);
+    setThemedSceneOverlay(
+      design.backdrop ? <GameBackdrop background={design.backdrop} /> : <OrderFullScreenSceneBackdrop aria-hidden />,
+    );
     return () => setThemedSceneOverlay(null);
-  }, [setThemedSceneOverlay]);
+  }, [setThemedSceneOverlay, design.backdrop]);
 
   const inlineBackdrop = !setThemedSceneOverlay;
 
@@ -278,7 +283,7 @@ export default function OrderSurveyGame({
 
   if (showInstructions && settings.instructions) {
     return (
-      <OrderPhaseRoot $inlineBackdrop={inlineBackdrop}>
+      <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} style={design.style}>
         <IntroContainer>
           <IntroContent>
             <IntroTitle>{game.name}</IntroTitle>
@@ -304,7 +309,7 @@ export default function OrderSurveyGame({
   const displayCards = submitted ? submittedRanking : cards;
 
   return (
-    <OrderPhaseRoot $inlineBackdrop={inlineBackdrop}>
+    <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} style={design.style}>
       <OrderContainer>
         {round.title && (
           <OrderRoundBanner>
@@ -347,6 +352,7 @@ export default function OrderSurveyGame({
                 bgColor={bgColor}
                 isDragging={isDragging}
                 roundComplete={submitted}
+                $designInk={!isTapped}
                 onPointerDown={(e) => handlePointerDown(index, e)}
                 onClick={() => handleCardTap(index)}
                 style={getCardDragStyle(index)}

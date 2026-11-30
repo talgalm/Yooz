@@ -11,3 +11,6 @@ temp-imgs/
 deploy/.ec2-info
 firestore-service-account*.json
 server/firestore-service-account*.json
+
+# Local media library for development (used only when MEDIA_BUCKET is unset)
+server/.local-media/
