@@ -72,6 +72,7 @@ export const texts = {
     groupsTab: 'Groups',
     exportTab: 'Export',
     automatedTab: 'Automated Reports',
+    learningTab: 'Remedial learning',
 
     joined: 'Joined',
     started: 'Started Playing',
@@ -286,6 +287,7 @@ export const texts = {
     groupsTab: 'קבוצות',
     exportTab: 'ייצוא',
     automatedTab: 'דוחות אוטומטיים',
+    learningTab: 'למידה מתקנת',
 
     joined: 'הצטרפו',
     started: 'התחילו לשחק',

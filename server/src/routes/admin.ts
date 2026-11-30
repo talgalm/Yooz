@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
+import { Types } from 'mongoose';
 import { JWT_SECRET } from '../config';
 import { authenticateAdmin, requireRole } from '../middleware/adminAuth';
 import {
@@ -11,7 +12,7 @@ import {
   isCustomerRole,
 } from '../middleware/customerScope';
 import { AdminLoginRequest, AdminLoginResponse, CreateActivityRequest, LoginField } from '../types';
-import { Activity, ActivityFolder, ActivityGroup, Report, Game, Station, Mission, AdminAuditLog, User } from '../models';
+import { Activity, ActivityFolder, ActivityGroup, Report, Game, Station, Mission, AdminAuditLog, User, Organization } from '../models';
 import { clampPassThreshold } from '../utils/scoreNormalization';
 import { sanitizeOrganizerContacts } from '../utils/organizerContacts';
 import { resolveGroupRewardForSave } from '../utils/groupRewardConfig';
@@ -28,6 +29,8 @@ import { DEFAULT_SMS_TEMPLATE } from '../services/groupRewardService';
 import { wipeActivityData } from '../services/activityReset';
 import { type AnalyticsExportType } from '../utils/analyticsExcelExport';
 import { sendScheduledReportNow } from '../services/scheduledReports';
+import { learningBlockers, sanitizeLearningSettings } from '../services/learning/settings';
+import { removeLearningData } from '../services/learning/processRunner';
 
 const router = Router();
 
@@ -325,6 +328,21 @@ async function buildActivityData(
   return data;
 }
 
+async function applyLearningSettings(req: Request, body: CreateActivityRequest, data: Record<string, unknown>): Promise<string | null> {
+  if (isCustomerRole(req) || body.learning === undefined) return null;
+  const learning = sanitizeLearningSettings(body.learning);
+  const organizationId = typeof body.organizationId === 'string' && Types.ObjectId.isValid(body.organizationId) && await Organization.exists({ _id: body.organizationId })
+    ? body.organizationId
+    : null;
+  if (learning.enabled) {
+    const blockers = learningBlockers({ connectionType: body.connectionType, loginFields: body.loginFields, organizationId });
+    if (blockers.length > 0) return `learning_blocked: ${blockers.join(',')}`;
+  }
+  data.learning = learning;
+  data.organizationId = organizationId;
+  return null;
+}
+
 function stripManagerPassword(activity: any) {
   if (!activity) return activity;
   const obj = typeof activity.toObject === 'function' ? activity.toObject() : { ...activity };
@@ -459,7 +477,7 @@ router.post('/login/google', async (req: Request, res: Response) => {
 });
 
 router.get('/activities', authenticateAdmin, async (req: Request, res: Response) => {
-  const activities = await Activity.find(customerMongoFilter(req)).sort({ createdAt: -1 }).lean();
+  const activities = await Activity.find({ ...customerMongoFilter(req), learningRetestOf: { $exists: false } }).sort({ createdAt: -1 }).lean();
   const populated = await populateActivityItems(activities);
   res.json({ activities: populated.map((a) => stripManagerPassword(a)) });
 });
@@ -473,6 +491,8 @@ router.post('/activities', authenticateAdmin, async (req: Request<{}, {}, Create
 
   const activityData = await buildActivityData(req.body);
   if (activityData.opening === null) delete activityData.opening;
+  const learningError = await applyLearningSettings(req, req.body, activityData);
+  if (learningError) { res.status(400).json({ error: learningError }); return; }
   const activity = await Activity.create({
     ...activityData,
     createdByEmail: createdByEmailForNewResource(req),
@@ -499,6 +519,8 @@ router.put('/activities/:id', authenticateAdmin, async (req: Request<{ id: strin
   if (moduleErr) { res.status(403).json({ error: moduleErr }); return; }
 
   const activityData = await buildActivityData(req.body, existing.managerPassword, existing);
+  const learningError = await applyLearningSettings(req, req.body, activityData);
+  if (learningError) { res.status(400).json({ error: learningError }); return; }
   const unset: Record<string, 1> = {};
   if (activityData.opening === null) {
     unset.opening = 1;
@@ -729,6 +751,7 @@ router.delete('/activities/:id', authenticateAdmin, async (req: Request<{ id: st
     res.status(403).json({ error: 'Activity is locked for customer edits' });
     return;
   }
+  await removeLearningData(existing._id);
   await Activity.findByIdAndDelete(req.params.id);
   await Report.deleteMany({ activityId: existing._id });
   await ActivityGroup.deleteMany({ activityId: existing._id });

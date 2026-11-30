@@ -22,6 +22,7 @@ export interface TriviaAnswer {
 
 export interface TriviaQuestion {
   text: string;
+  topic?: string;
   hint: string;
   media: string;
   answers: TriviaAnswer[];

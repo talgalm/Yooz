@@ -121,6 +121,8 @@ export interface Activity {
   smsForCollage?: boolean;
   smsForCollageMessage?: string;
   smsForCollageShare?: boolean;
+  learning?: unknown;
+  organizationId?: string | null;
   opening?: { type: 'video' | 'image'; url: string };
   module?: {
     type: string;

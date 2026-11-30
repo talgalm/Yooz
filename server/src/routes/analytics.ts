@@ -46,14 +46,22 @@ function withCustomerActivityScope(req: Request, baseFilter: Record<string, unkn
   return Object.keys(baseFilter).length > 0 ? { $and: [baseFilter, scope] } : scope;
 }
 
+const NOT_A_RETEST = { learningRetestOf: { $exists: false } };
+
 async function customerActivityIds(req: Request): Promise<Types.ObjectId[]> {
   if (!isCustomerRole(req)) return [];
-  const activities = await Activity.find(customerMongoFilter(req), { _id: 1 }).lean();
+  const activities = await Activity.find({ ...customerMongoFilter(req), ...NOT_A_RETEST }, { _id: 1 }).lean();
   return activities.map((a) => new Types.ObjectId(a._id));
 }
 
+async function withoutRetestReports(match: Record<string, unknown>): Promise<Record<string, unknown>> {
+  if ('activityId' in match) return match;
+  const retests = await Activity.distinct('_id', { learningRetestOf: { $exists: true } });
+  return retests.length > 0 ? { ...match, activityId: { $nin: retests } } : match;
+}
+
 async function reportMatchForRequest(req: Request, extraMatch: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
-  if (!isCustomerRole(req)) return extraMatch;
+  if (!isCustomerRole(req)) return withoutRetestReports(extraMatch);
   const ids = await customerActivityIds(req);
   if (ids.length === 0) return { _id: { $exists: false } };
   return {
@@ -96,8 +104,8 @@ router.get('/overview', async (req: Request, res: Response) => {
   const reportTodayMatch = await reportMatchForRequest(req, { joinedAt: { $gte: todayStart } });
   const reportWeekMatch = await reportMatchForRequest(req, { joinedAt: { $gte: weekStart } });
   const reportWithScoreMatch = await reportMatchForRequest(req, { 'data.totalScore': { $exists: true } });
-  const activityBaseMatch = withCustomerActivityScope(req, {});
-  const activityLiveMatch = withCustomerActivityScope(req, { status: 'live' });
+  const activityBaseMatch = withCustomerActivityScope(req, { ...NOT_A_RETEST });
+  const activityLiveMatch = withCustomerActivityScope(req, { status: 'live', ...NOT_A_RETEST });
 
   const [
     totalParticipants,

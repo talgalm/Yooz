@@ -2,6 +2,7 @@ import { Schema, model, Types } from 'mongoose';
 import type { AnalyticsExportType } from '../utils/analyticsExcelExport';
 import { MAP_STYLE_IDS, MAP_FEATURE_KEYS, type IMapDesign } from '../utils/mapDesign';
 import type { GameDesign } from '../types';
+import type { LearningSettings } from '../services/learning/types';
 
 export interface IPopupTrigger {
   point: 'afterLogin' | 'beforeItem' | 'afterItem' | 'endOfActivity';
@@ -194,6 +195,9 @@ export interface IActivity {
     downloadToken?: string;
   };
   scheduledReport?: IScheduledReport;
+  organizationId?: Types.ObjectId | null;
+  learning?: LearningSettings;
+  learningRetestOf?: Types.ObjectId;
 }
 
 export interface IScheduledReport {
@@ -408,6 +412,9 @@ const activitySchema = new Schema<IActivity>({
     }, { _id: false }),
     default: undefined,
   },
+  organizationId: { type: Schema.Types.ObjectId, ref: 'Organization', default: undefined },
+  learning: { type: Schema.Types.Mixed, default: undefined },
+  learningRetestOf: { type: Schema.Types.ObjectId, ref: 'LearningProcess', default: undefined, index: { sparse: true } },
 });
 
 export const Activity = model<IActivity>('Activity', activitySchema, 'activities');

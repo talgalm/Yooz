@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { Types } from 'mongoose';
 import { authenticateAdmin, requireRole } from '../middleware/adminAuth';
 import { createdByEmailForNewResource } from '../middleware/customerScope';
-import { KnowledgeDocument, Organization, WEB_SEARCH_LEVELS, type WebSearchLevel } from '../models';
+import { Activity, Employee, KnowledgeDocument, Organization, WEB_SEARCH_LEVELS, type WebSearchLevel } from '../models';
 import { logAdminAction } from './admin';
 
 const router = Router();
@@ -80,6 +80,11 @@ router.delete('/:id', async (req: Request<{ id: string }>, res: Response) => {
   const documents = await KnowledgeDocument.countDocuments({ bankKey: req.params.id });
   if (documents > 0) {
     res.status(409).json({ error: 'organization_has_documents' });
+    return;
+  }
+  const inUse = await Activity.exists({ organizationId: req.params.id, learningRetestOf: { $exists: false } }) || await Employee.exists({ organizationId: req.params.id });
+  if (inUse) {
+    res.status(409).json({ error: 'organization_in_use' });
     return;
   }
   const organization = await Organization.findByIdAndDelete(req.params.id);

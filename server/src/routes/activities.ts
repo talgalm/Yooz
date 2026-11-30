@@ -20,6 +20,8 @@ import { translateContent, applyTranslations } from '../services/contentTranslat
 import { withActivityGameDesign } from '../utils/gameDesign';
 import { visibleOrderedIndices, popupsForServedItems, popupVisibleTo, collageVisitRoles } from '../utils/moduleItems';
 import { onGroupMemberCompleted } from '../services/groupRewardService';
+import { onReportCompleted } from '../services/learning/processRunner';
+import { LATE_RESULT_WINDOW_MS } from '../services/learning/types';
 import activityGroupsRouter from './activityGroups';
 
 const router = Router();
@@ -505,11 +507,23 @@ router.patch('/:code/progress', authenticateToken, async (req: Request<{ code: s
     };
   }
 
-  const report = await Report.findOneAndUpdate(
+  let report = await Report.findOneAndUpdate(
     { ...ownReportFilter(req.participant!), completionStatus: { $ne: 'completed' } },
     updatePayload,
     { new: true, sort: { joinedAt: -1 } },
   );
+  if (!report && updatePayload.$push) {
+    report = await Report.findOneAndUpdate(
+      {
+        ...ownReportFilter(req.participant!),
+        completionStatus: 'completed',
+        sessionCompletedAt: { $gte: new Date(Date.now() - LATE_RESULT_WINDOW_MS) },
+        'data.itemResults.itemIndex': { $ne: itemResult.itemIndex },
+      },
+      { $push: updatePayload.$push },
+      { returnDocument: 'after', sort: { joinedAt: -1 } },
+    );
+  }
 
   res.json({ success: true, ...(report ? {} : { ignored: true }) });
 });
@@ -645,6 +659,9 @@ router.post('/:code/scores', authenticateToken, async (req: Request<{ code: stri
     onGroupMemberCompleted(activity, report.group).catch((err) => {
       console.error('[groupReward] Failed to process reward:', err);
     });
+  }
+  if (activity.learning?.enabled || activity.learningRetestOf) {
+    onReportCompleted(activity, report).catch((err) => console.error('[learning] could not open a process', String(report._id), err));
   }
 
   res.json({ success: true });

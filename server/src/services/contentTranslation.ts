@@ -11,7 +11,7 @@ const SKIP_KEYS = new Set([
   'url', 'image', 'imageUrl', 'images', 'video', 'videoUrl', 'audio', 'audioUrl',
   'icon', 'iconUrl', 'logo', 'logoUrl', 'backgroundImage', 'spiderSvg', 'svg',
   'color', 'bg', 'background', 'theme', 'font', 'className',
-  'email', 'phone', 'phoneNumber', 'managerEmail', 'splitGroupId',
+  'email', 'phone', 'phoneNumber', 'managerEmail', 'splitGroupId', 'topic',
 ]);
 
 function isProse(value: string): boolean {

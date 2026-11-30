@@ -15,6 +15,8 @@ import AdminDashboardPage from './pages/admin/AdminDashboardPage';
 import AdminCreateActivityPage from './pages/admin/AdminCreateActivityPage';
 import AdminViewActivityPage from './pages/admin/AdminViewActivityPage';
 import AiAgentRequestRedirect from './pages/admin/AdminAiAgentTab/RequestRedirect';
+import LearningAreaPage from './pages/LearningAreaPage';
+import LearningLessonPage from './pages/LearningAreaPage/LessonPage';
 import AdminGameConfigPage from './pages/admin/AdminGameConfigPage';
 import AdminMissionConfigPage from './pages/admin/AdminMissionConfigPage';
 import AdminStationConfigPage from './pages/admin/AdminStationConfigPage';
@@ -192,6 +194,9 @@ export default function App() {
                 <Route path="/home" element={<ParticipantActivityScope><MobileContainer><HelpChatProvider variant="header"><ProtectedRoute><HomePage /></ProtectedRoute></HelpChatProvider></MobileContainer></ParticipantActivityScope>} />
                 <Route path="/story/:code" element={<ParticipantActivityScope><MobileContainer><HelpChatProvider variant="header" hideLogin><ProtectedRoute><StoryModulePage /></ProtectedRoute></HelpChatProvider></MobileContainer></ParticipantActivityScope>} />
                 <Route path="/mission/:code" element={<ParticipantActivityScope><MobileContainer><HelpChatProvider variant="fab" hideLogin><ProtectedRoute><MissionPage /></ProtectedRoute><HelpChatFab /></HelpChatProvider></MobileContainer></ParticipantActivityScope>} />
+
+                <Route path="/learn/:token" element={<MobileContainer><LearningAreaPage /></MobileContainer>} />
+                <Route path="/learn/:token/lesson/:processId" element={<MobileContainer><LearningLessonPage /></MobileContainer>} />
 
                 <Route path="/portal/:code" element={<PortalPage />} />
 

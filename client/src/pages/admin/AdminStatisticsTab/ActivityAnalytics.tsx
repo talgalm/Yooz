@@ -87,6 +87,8 @@ import { rankGroups } from './groupStandings';
 import ParticipantsRoster from './ParticipantsRoster';
 import ExportSection from './ExportSection';
 import AutomatedReportSection from './AutomatedReportSection';
+import LearningReportSection from './LearningReportSection';
+import { useLearningReport } from './learningApi';
 import { setReportActivity } from '../../../components/AdminHelpChat/reportScope';
 
 interface Props {
@@ -230,6 +232,8 @@ export default function ActivityAnalytics({ activityId }: Props) {
   const itemsQuery = useItemStats(activityId, period);
   const groupsQuery = useGroupStats(activityId, period);
   const daysQuery = useActivityDays(activityId);
+  const learning = useLearningReport(activityId, !shared);
+  const showLearning = Boolean(learning.report && (learning.report.settings?.enabled || learning.report.rows.length > 0));
 
   const refetchPanels = () => {
     analyticsQuery.refetch();
@@ -269,6 +273,7 @@ export default function ActivityAnalytics({ activityId }: Props) {
     ...(shared ? [] : [{ key: 'participants' as ActivitySubTab, label: t.participantsTab }]),
     { key: 'export', label: t.exportTab },
     { key: 'automated', label: t.automatedTab },
+    ...(showLearning ? [{ key: 'learning' as ActivitySubTab, label: t.learningTab }] : []),
   ];
   const days = daysQuery.data ?? [];
   const selectedDay = period.startsWith('day:') ? period.slice(4) : '';
@@ -664,6 +669,9 @@ export default function ActivityAnalytics({ activityId }: Props) {
       {subTab === 'export' && <ExportSection activityId={activityId} period={period} />}
 
       {subTab === 'automated' && <AutomatedReportSection activityId={activityId} period={period} />}
+      {subTab === 'learning' && activityId && learning.report && (
+        <LearningReportSection activityId={activityId} report={learning.report} onChanged={() => void learning.reload()} />
+      )}
     </>
   );
 }
