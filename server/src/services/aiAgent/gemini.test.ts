@@ -1,0 +1,45 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { costOf, parseGenerateResponse, parseJson, WEB_SEARCH_PRICE_USD } from './gemini';
+
+test('a reply with thinking keeps the thought out of the text but bills its tokens', () => {
+  const result = parseGenerateResponse({
+    candidates: [{
+      content: { role: 'model', parts: [{ text: 'planning...', thought: true }, { text: 'שלום' }] },
+      finishReason: 'STOP',
+    }],
+    usageMetadata: { promptTokenCount: 1_000_000, candidatesTokenCount: 100_000, thoughtsTokenCount: 100_000 },
+  }, 'gemini-3.8-flash', false);
+  assert.equal(result.text, 'שלום');
+  assert.deepEqual(result.usage, { inputTokens: 1_000_000, outputTokens: 200_000 });
+  assert.equal(result.costUsd, 0.75 + 0.75);
+});
+
+test('function calls and their signatures stay in the model turn for the next request', () => {
+  const result = parseGenerateResponse({
+    candidates: [{ content: { parts: [{ functionCall: { name: 'search_bank', args: { query: 'גובה' } }, thoughtSignature: 'sig' }] } }],
+  }, 'gemini-3.8-flash', false);
+  assert.deepEqual(result.functionCalls, [{ name: 'search_bank', args: { query: 'גובה' } }]);
+  assert.equal(result.content.parts[0].thoughtSignature, 'sig');
+  assert.equal(result.content.role, 'model');
+});
+
+test('a grounded search returns each web source once and adds the search price', () => {
+  const result = parseGenerateResponse({
+    candidates: [{
+      content: { parts: [{ text: 'x' }] },
+      groundingMetadata: { groundingChunks: [{ web: { uri: 'https://a', title: 'a.gov.il' } }, { web: { uri: 'https://a', title: 'a.gov.il' } }, { web: { uri: 'https://b' } }] },
+    }],
+  }, 'gemini-3.8-flash', true);
+  assert.deepEqual(result.sources, [{ title: 'a.gov.il', url: 'https://a' }, { title: 'https://b', url: 'https://b' }]);
+  assert.equal(result.costUsd, WEB_SEARCH_PRICE_USD);
+});
+
+test('an unknown model is priced like the agent model, never as free', () => {
+  assert.equal(costOf('some-new-model', { inputTokens: 1_000_000, outputTokens: 0 }), 0.75);
+});
+
+test('JSON is read even when the model wraps it in a code fence', () => {
+  assert.deepEqual(parseJson('```json\n{"a":1}\n```'), { a: 1 });
+  assert.equal(parseJson('not json'), null);
+});

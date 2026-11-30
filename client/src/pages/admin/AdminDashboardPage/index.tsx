@@ -11,6 +11,8 @@ import AdminGamesTab, { GAME_SUBTABS } from '../AdminGamesTab';
 import AdminStationsTab, { stationTypeLabel } from '../AdminStationsTab';
 import { texts as stationTexts } from '../AdminStationsTab/AdminStationsTab.i18n';
 import AdminStatisticsTab from '../AdminStatisticsTab';
+import AdminAiAgentTab from '../AdminAiAgentTab';
+import { aiAgentNavIcon } from './AdminDashboardPage.icons';
 import AdminUsersTab from '../AdminUsersTab';
 import AdminLibraryTab from '../AdminLibraryTab';
 import AdminPortalsTab from '../AdminPortalsTab';
@@ -227,6 +229,7 @@ const TabFade = styled('div')({
 });
 
 const NAV_ICONS: Record<string, ReactNode> = {
+  aiAgent: aiAgentNavIcon,
   activities: (
     <>
       <rect x="3" y="3" width="7" height="7" rx="2" />
@@ -786,7 +789,7 @@ const TypeTileEmoji = styled('span')({
   flexShrink: 0,
 });
 
-type MainTab = 'activities' | 'statistics' | 'stations' | 'library' | 'media' | 'users' | 'portals' | 'tutorials' | 'publicity' | 'settings';
+type MainTab = 'activities' | 'statistics' | 'aiAgent' | 'stations' | 'library' | 'media' | 'users' | 'portals' | 'tutorials' | 'publicity' | 'settings';
 type StationsSection = 'stations' | 'games' | 'missions';
 type CreateStep = 'main' | 'game' | 'station';
 
@@ -863,7 +866,7 @@ export default function AdminDashboardPage() {
   const [missionFolders, setMissionFolders] = useState<Folder[]>([]);
   const [portals, setPortals] = useState<Portal[]>([]);
   const [activeTab, setActiveTab] = useState<MainTab>(
-    ['activities', 'statistics', 'stations', 'library', 'media', 'users', 'portals', 'tutorials', 'publicity', 'settings'].includes(initialTab) ? initialTab : 'activities'
+    ['activities', 'statistics', 'aiAgent', 'stations', 'library', 'media', 'users', 'portals', 'tutorials', 'publicity', 'settings'].includes(initialTab) ? initialTab : 'activities'
   );
   const [stationsSection, setStationsSection] = useState<StationsSection>('stations');
   const [stationTypeFilter, setStationTypeFilter] = useState<string>('all');
@@ -891,6 +894,9 @@ export default function AdminDashboardPage() {
     ];
     if (role === 'admin' || role === 'super_admin' || role === 'customer') {
       tabs.push({ key: 'statistics', label: t.tabStatistics, group: 'main' });
+    }
+    if (role === 'admin' || role === 'super_admin') {
+      tabs.push({ key: 'aiAgent', label: t.tabAiAgent, group: 'main' });
     }
     tabs.push({ key: 'stations', label: t.tabStations, group: 'main' });
     tabs.push({ key: 'library', label: t.tabLibrary, group: 'main' });
@@ -1140,6 +1146,10 @@ export default function AdminDashboardPage() {
 
           {activeTab === 'statistics' && (role === 'admin' || role === 'super_admin' || role === 'customer') && (
             <AdminStatisticsTab activities={activities} initialActivityId={initialActivityId} />
+          )}
+
+          {activeTab === 'aiAgent' && (role === 'admin' || role === 'super_admin') && (
+            <AdminAiAgentTab />
           )}
 
           {activeTab === 'media' && (role === 'admin' || role === 'super_admin') && (

@@ -1,0 +1,194 @@
+import { STATION_FORMATS } from './stationFormats';
+import { STATION_KINDS, type Evidence, type GenerationPlan, type Language, type PlannedStation, type RequestMode, type RequestSettings, type StationKind, type TopicCoverage } from './types';
+
+const LANGUAGE_NAME: Record<Language, string> = { he: 'Hebrew', en: 'English' };
+const PREVIEW_CHARS = 220;
+export const PASSAGE_CHARS = 1800;
+
+export const PLATFORM = [
+  'YOOZ is a platform of game based activities that people play on their phones, station after station.',
+  'Station kinds: trivia (multiple choice), trueFalse, order (put cards in the right order), ballGame (throw a ball at the right short answer),',
+  'text (a short explanation screen), riddle (guess one key term), enteringText (type a short answer), feedback (a short form at the end),',
+  'photoTask (photo missions that become a keepsake video).',
+].join(' ');
+
+export const WRITING_RULES = [
+  'Use only facts that appear in the passages you were given. Never add facts from your own memory.',
+  'Write naturally and simply for a phone screen. Short sentences.',
+  'Use a plain hyphen (-), never a long dash.',
+  'Plain text only: no HTML tags and no markdown such as ** or #.',
+  'Do not mention the passages, the documents or the ids in the text the participant reads.',
+].join('\n');
+
+export const ANALYZE_SCHEMA = {
+  type: 'object',
+  properties: {
+    title: { type: 'string', description: 'A short attractive activity title' },
+    topics: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 10, description: 'Topics to teach, 2-6 words each' },
+    audience: { type: 'string' },
+    learnerLevel: { type: 'string', description: 'Language level and prior knowledge of the learners' },
+  },
+  required: ['title', 'topics', 'audience', 'learnerLevel'],
+};
+
+export interface AnalyzeResult {
+  title: string;
+  topics: string[];
+  audience: string;
+  learnerLevel: string;
+}
+
+export function analyzePrompt(mode: RequestMode, prompt: string, settings: RequestSettings): string {
+  const modeLine = mode === 'gaps'
+    ? 'The request describes learners and what they are missing. Break it into the topics that must be taught and the learner level.'
+    : mode === 'manual'
+      ? 'The request describes the subject of an activity whose station kinds were already chosen.'
+      : 'The request describes a subject or keywords for a new activity.';
+  return [
+    PLATFORM,
+    modeLine,
+    `Language of the activity: ${LANGUAGE_NAME[settings.language]}. Write the title and topics in that language.`,
+    settings.audience ? `Audience given by the admin: ${settings.audience}` : '',
+    settings.durationMinutes ? `Target duration: ${settings.durationMinutes} minutes.` : '',
+    `Stations per activity: ${settings.stationCount}.`,
+    '',
+    `Request: ${prompt}`,
+  ].filter(Boolean).join('\n');
+}
+
+export function evidenceLine(e: Evidence): string {
+  const where = e.kind === 'bank'
+    ? `${e.documentTitle ?? 'document'}${e.page ? `, page ${e.page}` : ''}${e.heading ? `, ${e.heading}` : ''}`
+    : `${e.title ?? e.url ?? 'web'}`;
+  return `[${e.id}] (${e.kind === 'bank' ? 'bank' : 'web'}: ${where})`;
+}
+
+export function evidencePreview(e: Evidence): string {
+  return `${evidenceLine(e)} ${e.text.slice(0, PREVIEW_CHARS).replace(/\s+/g, ' ')}...`;
+}
+
+export function evidenceFull(e: Evidence): string {
+  return `${evidenceLine(e)}\n${e.text.slice(0, PASSAGE_CHARS)}`;
+}
+
+export function researchSystem(): string {
+  return [
+    'You are the research step of an activity building agent, working on the knowledge bank only.',
+    'Goal: for every topic, find passages that really teach it. Search the bank with different phrasings and read more of a document when a passage is cut.',
+    'A topic with no passage stays uncovered: the internet step after you handles it when that is allowed. Never invent coverage and never stretch a passage to a topic it does not teach.',
+    'When you have enough, call finish_research with the evidence ids for each topic. Be efficient: every tool call costs time and money.',
+  ].join('\n');
+}
+
+export const PLAN_SCHEMA = {
+  type: 'object',
+  properties: {
+    activities: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          intro: { type: 'string', description: 'A welcome message of 1-3 sentences shown after login, with a light story frame' },
+          outro: { type: 'string', description: 'A short closing message of 1-2 sentences' },
+          stations: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                kind: { type: 'string', enum: [...STATION_KINDS] },
+                title: { type: 'string' },
+                teaches: { type: 'string', description: 'What this station teaches or checks, one sentence' },
+                topic: { type: 'string' },
+                evidenceIds: { type: 'array', items: { type: 'string' } },
+              },
+              required: ['kind', 'title', 'teaches', 'topic', 'evidenceIds'],
+            },
+          },
+        },
+        required: ['title', 'intro', 'outro', 'stations'],
+      },
+    },
+    notes: { type: 'string', description: 'What could not be built and why, for the admin. Empty if all is fine.' },
+  },
+  required: ['activities', 'notes'],
+};
+
+export function planPrompt(input: {
+  mode: RequestMode;
+  prompt: string;
+  settings: RequestSettings;
+  analysis: AnalyzeResult;
+  coverage: TopicCoverage[];
+  evidence: Evidence[];
+}): string {
+  const { mode, settings, analysis } = input;
+  const usable = input.coverage.filter((c) => c.status !== 'missing');
+  const missing = input.coverage.filter((c) => c.status === 'missing').map((c) => c.topic);
+  const structure = mode === 'gaps'
+    ? 'Structure each activity as a lesson: start with a text station that explains, continue with practice games from easy to hard, and end with a check (trivia) on the same topics.'
+    : mode === 'manual'
+      ? `Use exactly these station kinds in this order: ${settings.manualKinds.join(', ')}.`
+      : 'Choose a varied mix of station kinds that fits the material. Facts and terms suit trivia, trueFalse and ballGame; procedures and timelines suit order; key terms suit riddle; open a hard topic with a text station.';
+  return [
+    PLATFORM,
+    `Plan ${settings.activityCount} activit${settings.activityCount === 1 ? 'y' : 'ies'} with ${settings.stationCount} stations each, in ${LANGUAGE_NAME[settings.language]}.`,
+    settings.activityCount > 1 ? 'The activities form a series on the same material: split the topics between them, without repeating content.' : '',
+    structure,
+    `Audience: ${analysis.audience}. Learner level: ${analysis.learnerLevel}.`,
+    settings.durationMinutes ? `Target duration: about ${settings.durationMinutes} minutes per activity.` : '',
+    'Every station except feedback and photoTask must list the evidence ids it is based on, only from the covered topics below. A station may not cover a topic that has no evidence.',
+    'If the material is not enough for the requested number of stations, plan fewer and explain in notes. Do not repeat the same content to fill the count.',
+    '',
+    `Request: ${input.prompt}`,
+    '',
+    'Covered topics and their evidence:',
+    ...usable.map((c) => `- ${c.topic} [${c.status}]: ${c.evidenceIds.join(', ')}`),
+    missing.length ? `Uncovered topics (do not plan stations for them): ${missing.join('; ')}` : '',
+    '',
+    'Evidence previews:',
+    ...input.evidence.filter((e) => usable.some((c) => c.evidenceIds.includes(e.id))).map(evidencePreview),
+  ].filter(Boolean).join('\n');
+}
+
+export function writeSchema(kind: StationKind): Record<string, unknown> {
+  const format = STATION_FORMATS[kind];
+  const props = (format.schema.properties ?? {}) as Record<string, unknown>;
+  const required = (format.schema.required ?? []) as string[];
+  return {
+    type: 'object',
+    properties: { title: { type: 'string' }, description: { type: 'string', description: 'One short sentence under the station title' }, ...props },
+    required: ['title', 'description', ...required],
+  };
+}
+
+export function writePrompt(input: {
+  settings: RequestSettings;
+  analysis: Pick<AnalyzeResult, 'audience' | 'learnerLevel'>;
+  activityTitle: string;
+  station: PlannedStation;
+  passages: Evidence[];
+  extraInstruction?: string;
+  previousProblems?: string;
+}): string {
+  const format = STATION_FORMATS[input.station.kind];
+  return [
+    PLATFORM,
+    `Write the content of one station of the activity "${input.activityTitle}" in ${LANGUAGE_NAME[input.settings.language]}.`,
+    `Station kind: ${input.station.kind}. Title idea: ${input.station.title}. It teaches: ${input.station.teaches}.`,
+    `Audience: ${input.analysis.audience}. Learner level: ${input.analysis.learnerLevel}. Match the wording to this level.`,
+    `Items: between ${format.items.min} and ${format.items.max}.`,
+    format.guidance,
+    WRITING_RULES,
+    input.passages.length > 0 ? 'Every item must list in sourceIds the ids of the passages it is based on.' : '',
+    input.extraInstruction ? `Admin instruction for this station: ${input.extraInstruction}` : '',
+    input.previousProblems ? `Your previous attempt failed these checks, fix them: ${input.previousProblems}` : '',
+    '',
+    input.passages.length > 0 ? 'Passages:' : '',
+    ...input.passages.map(evidenceFull),
+  ].filter(Boolean).join('\n');
+}
+
+export function planKinds(plan: GenerationPlan): StationKind[] {
+  return plan.activities.flatMap((a) => a.stations.map((s) => s.kind));
+}
