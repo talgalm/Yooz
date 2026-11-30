@@ -64,6 +64,7 @@ export interface GenerateOptions {
   system?: string;
   contents: GeminiContent[];
   tools?: FunctionDeclaration[];
+  requiredFunction?: string;
   googleSearch?: boolean;
   jsonSchema?: Record<string, unknown>;
   temperature?: number;
@@ -129,7 +130,7 @@ export function parseGenerateResponse(data: RawResponse, model: string, searched
   };
 }
 
-function requestBody(options: GenerateOptions): Record<string, unknown> {
+export function requestBody(options: GenerateOptions): Record<string, unknown> {
   const tools: Record<string, unknown>[] = [];
   if (options.tools?.length) tools.push({ functionDeclarations: options.tools });
   if (options.googleSearch) tools.push({ google_search: {} });
@@ -143,6 +144,7 @@ function requestBody(options: GenerateOptions): Record<string, unknown> {
     contents: options.contents,
     ...(options.system && { systemInstruction: { parts: [{ text: options.system }] } }),
     ...(tools.length > 0 && { tools }),
+    ...(options.requiredFunction && { toolConfig: { functionCallingConfig: { mode: 'ANY', allowedFunctionNames: [options.requiredFunction] } } }),
     generationConfig,
   };
 }

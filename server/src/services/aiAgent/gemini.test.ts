@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { costOf, parseGenerateResponse, parseJson, WEB_SEARCH_PRICE_USD } from './gemini';
+import { costOf, parseGenerateResponse, parseJson, requestBody, WEB_SEARCH_PRICE_USD } from './gemini';
 
 test('a reply with thinking keeps the thought out of the text but bills its tokens', () => {
   const result = parseGenerateResponse({
@@ -42,4 +42,10 @@ test('an unknown model is priced like the agent model, never as free', () => {
 test('JSON is read even when the model wraps it in a code fence', () => {
   assert.deepEqual(parseJson('```json\n{"a":1}\n```'), { a: 1 });
   assert.equal(parseJson('not json'), null);
+});
+
+test('a required function makes the model call it instead of answering in text', () => {
+  const body = requestBody({ contents: [], tools: [{ name: 'finish_research', description: '', parameters: { type: 'object' } }], requiredFunction: 'finish_research' });
+  assert.deepEqual(body.toolConfig, { functionCallingConfig: { mode: 'ANY', allowedFunctionNames: ['finish_research'] } });
+  assert.equal(requestBody({ contents: [] }).toolConfig, undefined);
 });

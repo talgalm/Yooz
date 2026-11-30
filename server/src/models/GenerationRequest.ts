@@ -7,6 +7,7 @@ import {
   type GenerationPlan,
   type LogEntry,
   type Progress,
+  type RequestAnalysis,
   type RequestMode,
   type RequestSettings,
   type RequestStatus,
@@ -24,6 +25,7 @@ export interface IGenerationRequest {
   status: RequestStatus;
   progress: Progress;
   topics: string[];
+  analysis: RequestAnalysis | null;
   evidence: Evidence[];
   coverage: TopicCoverage[];
   plan: GenerationPlan | null;
@@ -32,6 +34,7 @@ export interface IGenerationRequest {
   actions: number;
   costUsd: number;
   activityIds: Types.ObjectId[];
+  saving: boolean;
   stopReason?: string;
   error?: string;
   startedAt?: Date;
@@ -51,6 +54,7 @@ const generationRequestSchema = new Schema<IGenerationRequest>(
     status: { type: String, enum: REQUEST_STATUSES, default: 'pending', index: true },
     progress: { type: Schema.Types.Mixed, default: () => ({ step: 'pending' }) },
     topics: { type: [String], default: [] },
+    analysis: { type: Schema.Types.Mixed, default: null },
     evidence: { type: Schema.Types.Mixed, default: () => [] },
     coverage: { type: Schema.Types.Mixed, default: () => [] },
     plan: { type: Schema.Types.Mixed, default: null },
@@ -59,6 +63,7 @@ const generationRequestSchema = new Schema<IGenerationRequest>(
     actions: { type: Number, default: 0 },
     costUsd: { type: Number, default: 0 },
     activityIds: [{ type: Schema.Types.ObjectId, ref: 'Activity' }],
+    saving: { type: Boolean, default: false },
     stopReason: { type: String },
     error: { type: String },
     startedAt: { type: Date },

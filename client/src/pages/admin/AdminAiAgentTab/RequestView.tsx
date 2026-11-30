@@ -389,7 +389,7 @@ export default function RequestView({ id }: { id: string }) {
           <>
             <Button type="button" onClick={() => navigate(AGENT_TAB_URL)}>{t.newRequest}</Button>
             {drafts && (
-              <Button type="button" $variant="primary" disabled={busy} onClick={save}>
+              <Button type="button" $variant="primary" disabled={busy || regenerating !== null} onClick={save}>
                 <UiIcon name="save" size={17} />
                 {busy ? t.saving : t.save}
               </Button>
@@ -482,6 +482,7 @@ export default function RequestView({ id }: { id: string }) {
                 onItem={setItem}
                 readOnly={saved}
                 regenerating={regenerating === `${activityIndex}:${selected}`}
+                rewriteLocked={regenerating !== null || busy}
                 onChange={(next) => updateStation(activityIndex, selected, next)}
                 onRegenerate={(instruction) => regenerate(selected, instruction)}
                 fromRef={fromRef}

@@ -97,6 +97,12 @@ export interface Progress {
   total?: number;
 }
 
+export interface RequestAnalysis {
+  title: string;
+  audience: string;
+  learnerLevel: string;
+}
+
 export interface AgentLimits {
   maxActions: number;
   maxCostUsd: number;

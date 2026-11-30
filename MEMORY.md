@@ -1756,9 +1756,11 @@ Adaptive learning (remedial tests) will use the same engine and is not built yet
   prompt, settings {stationCount, activityCount, durationMinutes?, audience?, language he|en,
   documentIds (empty = all ready docs), webSearch, approvePlan, manualKinds}, `status`
   pending|searching|awaiting_plan|writing|checking|ready|saved|stopped|failed, progress {step,
-  current?, total?}, topics, `evidence[]` (P# bank passages, W# web summaries, U# read links),
+  current?, total?}, topics, `analysis` {title, audience, learnerLevel} (kept for the writing step
+  and for a station rewrite), `evidence[]` (P# bank passages, W# web summaries, U# read links),
   `coverage[]` (topic, covered|partly_web|web|missing, evidenceIds), plan, drafts, `log[]` (every
-  step with its cost), actions, costUsd, activityIds, stopReason (actions|cost|time), error.
+  step with its cost), actions, costUsd, activityIds, `saving` (the save lock), stopReason
+  (actions|cost|time), error.
 
 **Ingest** (`services/aiAgent/knowledgeBank.ts`): text from the file (`extraction.ts`: PDF through
 `pdf-parse` with words re-ordered per line, right to left for Hebrew lines, since PDFs store Hebrew in
@@ -1778,18 +1780,29 @@ cluster tier without Vector Search and on a local mongod.
 2. Research, bank phase, agentic: a small bank (12,000 words or less) is given whole; a larger one is
    searched per topic first. Then a Gemini function-calling loop (`search_bank`, `read_document`,
    `read_url` for links in the request, `finish_research`) maps every topic to evidence ids.
+   `finish_research` takes the topic only from the analyzed list (an enum). If the loop ends without
+   it (the model answered in text, or the research budget ran out), one last call requires it
+   (`requiredFunction`, Gemini `toolConfig` mode ANY). A topic still not closed falls back to its
+   per-topic search hits, so found passages are never thrown away. Research stops while there are
+   enough actions left for writing every station 3 times plus the internet phase. Passages reach the
+   model whole (`PASSAGE_CHARS`: 4000 for bank and web, 12,000 for a read link).
 3. Research, internet phase, in code: `webTargets` = uncovered topics for `gaps`, all topics for
    `allowed`, none for `off` (at most 5). Each is a Gemini call with the Google Search tool; the
    summary and its source links become a W# evidence.
 4. Plan (JSON schema), cleaned by `sanitizePlan`: only real evidence ids, a station kind that needs
-   sources is dropped without one, manual kinds win, station count respected. No covered topic, no
+   sources is dropped without one, manual kinds win (a kind the model left out is built on a covered
+   topic), station count respected. No covered topic, no
    plan (`no_material`). With approvePlan it stops at `awaiting_plan`; `PUT /requests/:id/plan`
    continues.
 5. Write each station (JSON schema per kind, `stationFormats.ts`), validate, rewrite up to 2 times
    with the failed checks, keep the best attempt with its problems for review. Duplicate questions
-   across stations are flagged.
-Limits per request: 30 actions, a cost cap of `AI_AGENT_COST_CAP_ILS` (default 5 ILS) and 10
-minutes; reaching one stops with `stopped` and keeps what was built. A restart marks running
+   across stations are flagged. The station name and subtitle come back as `stationTitle` and
+   `stationDescription`, so they never take the place of a format's own `title` (enteringText) or
+   `description` (photoTask).
+Limits per request (`limitsFor`): 24 actions plus 3 per station, a cost cap of
+`AI_AGENT_COST_CAP_ILS` (default 5 ILS) and 10 minutes plus half a minute per station; reaching one
+stops with `stopped` and keeps what was built. A station rewrite takes the same in-process lock as a
+run and is refused (409 `busy`) while the request runs, saves or is saved. A restart marks running
 requests and processing documents as failed (`interrupted`). Models: `GEMINI_AGENT_MODEL` (default
 `gemini-3.8-flash`), `GEMINI_EMBEDDING_MODEL` (default `gemini-embedding-2`), through the shared
 client `services/aiAgent/gemini.ts` (tools, JSON schema, Google Search sources, retries on 429/5xx,
@@ -1805,7 +1818,10 @@ through `plainDashes`.
 
 **Save** (`POST /requests/:id/save`, optional edited drafts): blocked only by problems that would
 break a game (`blockingProblems`); creates the games and stations (tagged `ai`) and a `preview`
-activity (single, name login, story module, a welcome popup after login and a closing popup).
+activity (single, name login, story module, a welcome popup after login and a closing popup). The
+request is claimed first (`saving` set atomically on a ready or stopped request), so a double click
+saves once; if anything fails, everything created so far is deleted and the request stays ready. A
+restart clears a stuck `saving`.
 
 **Routes.** `/api/admin/organizations` (GET with document counts, POST, PUT, DELETE refused while it
 has documents). `/api/admin/knowledge/documents` (GET `?bank=`, POST `/file` {bank, fileUrl,

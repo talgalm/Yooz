@@ -36,6 +36,7 @@ interface StationEditorProps {
   onItem: (item: number) => void;
   readOnly: boolean;
   regenerating: boolean;
+  rewriteLocked: boolean;
   onChange: (station: DraftStation) => void;
   onRegenerate: (instruction: string) => void;
   fromRef: RefObject<HTMLElement | null>;
@@ -227,7 +228,7 @@ const BODIES: Partial<Record<DraftStation['kind'], (props: BodyProps) => ReactEl
   riddle: RiddleBody,
 };
 
-export default function StationEditor({ station, index, item, onItem, readOnly, regenerating, onChange, onRegenerate, fromRef }: StationEditorProps) {
+export default function StationEditor({ station, index, item, onItem, readOnly, regenerating, rewriteLocked, onChange, onRegenerate, fromRef }: StationEditorProps) {
   const t = useTranslations(texts);
   const [instruction, setInstruction] = useState('');
   const tone = KIND_TONE[station.kind];
@@ -282,9 +283,9 @@ export default function StationEditor({ station, index, item, onItem, readOnly, 
             placeholder={t.instructionPlaceholder}
             value={instruction}
             onChange={(e) => setInstruction(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !regenerating) onRegenerate(instruction); }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !rewriteLocked) onRegenerate(instruction); }}
           />
-          <Button type="button" disabled={regenerating} onClick={() => onRegenerate(instruction)}>
+          <Button type="button" disabled={rewriteLocked} onClick={() => onRegenerate(instruction)}>
             <UiIcon name="refresh" size={16} />
             {regenerating ? t.regenerating : t.regenerate}
           </Button>

@@ -23,12 +23,31 @@ export interface BuiltItem {
   ref: Types.ObjectId;
 }
 
-export async function buildStation(station: DraftStation, createdByEmail: string, language: Language): Promise<BuiltItem> {
+export interface CreatedDocuments {
+  games: Types.ObjectId[];
+  stations: Types.ObjectId[];
+  activities: Types.ObjectId[];
+}
+
+export function noDocuments(): CreatedDocuments {
+  return { games: [], stations: [], activities: [] };
+}
+
+export async function removeDocuments(created: CreatedDocuments): Promise<void> {
+  await Promise.all([
+    created.games.length && Game.deleteMany({ _id: { $in: created.games } }),
+    created.stations.length && Station.deleteMany({ _id: { $in: created.stations } }),
+    created.activities.length && Activity.deleteMany({ _id: { $in: created.activities } }),
+  ]);
+}
+
+export async function buildStation(station: DraftStation, createdByEmail: string, language: Language, created: CreatedDocuments = noDocuments()): Promise<BuiltItem> {
   const format = STATION_FORMATS[station.kind];
   const name = safeName(station.title, KIND_NAME[language][station.kind]);
   const settings = format.toSettings(station.content);
   if (format.docType === 'game') {
     const game = await Game.create({ name, type: format.modelType, settings, createdByEmail, tags: ['ai'] });
+    created.games.push(game._id);
     return { type: 'game', ref: game._id };
   }
   const doc = await Station.create({
@@ -39,6 +58,7 @@ export async function buildStation(station: DraftStation, createdByEmail: string
     createdByEmail,
     tags: ['ai'],
   });
+  created.stations.push(doc._id);
   return { type: 'station', ref: doc._id };
 }
 
@@ -53,9 +73,9 @@ export function popupsFor(draft: DraftActivity, language: Language) {
   return popups;
 }
 
-export async function saveDraftActivity(draft: DraftActivity, createdByEmail: string, language: Language): Promise<Types.ObjectId> {
+export async function saveDraftActivity(draft: DraftActivity, createdByEmail: string, language: Language, created: CreatedDocuments = noDocuments()): Promise<Types.ObjectId> {
   const items: BuiltItem[] = [];
-  for (const station of draft.stations) items.push(await buildStation(station, createdByEmail, language));
+  for (const station of draft.stations) items.push(await buildStation(station, createdByEmail, language, created));
   const activity = await Activity.create({
     name: safeName(draft.title, language === 'he' ? 'פעילות חדשה' : 'New activity'),
     status: 'preview',
@@ -66,5 +86,6 @@ export async function saveDraftActivity(draft: DraftActivity, createdByEmail: st
     ...(language !== 'he' && { languages: [language], defaultLanguage: language }),
     createdByEmail,
   });
+  created.activities.push(activity._id);
   return activity._id;
 }

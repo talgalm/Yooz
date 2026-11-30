@@ -155,7 +155,7 @@ router.post('/requests/:id/stations/:activity/:station/regenerate', async (req: 
     res.json({ draft });
   } catch (err) {
     const code = err instanceof RequestError ? err.code : 'ai_failed';
-    res.status(code === 'not_found' ? 404 : 502).json({ error: code });
+    res.status(code === 'not_found' ? 404 : code === 'busy' ? 409 : 502).json({ error: code });
   }
 });
 
@@ -170,7 +170,7 @@ router.post('/requests/:id/save', bigJson, async (req: Request<{ id: string }, {
     res.json({ activityIds });
   } catch (err) {
     const code = err instanceof RequestError ? err.code : 'save_failed';
-    res.status(code === 'not_found' ? 404 : 400).json({ error: code });
+    res.status(code === 'not_found' ? 404 : code === 'busy' || code === 'not_ready' ? 409 : 400).json({ error: code });
   }
 });
 

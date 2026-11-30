@@ -1,9 +1,11 @@
 import { STATION_FORMATS } from './stationFormats';
-import { STATION_KINDS, type Evidence, type GenerationPlan, type Language, type PlannedStation, type RequestMode, type RequestSettings, type StationKind, type TopicCoverage } from './types';
+import { STATION_KINDS, type Evidence, type GenerationPlan, type Language, type PlannedStation, type RequestAnalysis, type RequestMode, type RequestSettings, type StationKind, type TopicCoverage } from './types';
 
 const LANGUAGE_NAME: Record<Language, string> = { he: 'Hebrew', en: 'English' };
 const PREVIEW_CHARS = 220;
-export const PASSAGE_CHARS = 1800;
+export const PASSAGE_CHARS: Record<Evidence['kind'], number> = { bank: 4000, web: 4000, url: 12_000 };
+export const STATION_TITLE_FIELD = 'stationTitle';
+export const STATION_DESCRIPTION_FIELD = 'stationDescription';
 
 export const PLATFORM = [
   'YOOZ is a platform of game based activities that people play on their phones, station after station.',
@@ -31,11 +33,8 @@ export const ANALYZE_SCHEMA = {
   required: ['title', 'topics', 'audience', 'learnerLevel'],
 };
 
-export interface AnalyzeResult {
-  title: string;
+export interface AnalyzeResult extends RequestAnalysis {
   topics: string[];
-  audience: string;
-  learnerLevel: string;
 }
 
 export function analyzePrompt(mode: RequestMode, prompt: string, settings: RequestSettings): string {
@@ -68,7 +67,7 @@ export function evidencePreview(e: Evidence): string {
 }
 
 export function evidenceFull(e: Evidence): string {
-  return `${evidenceLine(e)}\n${e.text.slice(0, PASSAGE_CHARS)}`;
+  return `${evidenceLine(e)}\n${e.text.slice(0, PASSAGE_CHARS[e.kind])}`;
 }
 
 export function researchSystem(): string {
@@ -157,8 +156,12 @@ export function writeSchema(kind: StationKind): Record<string, unknown> {
   const required = (format.schema.required ?? []) as string[];
   return {
     type: 'object',
-    properties: { title: { type: 'string' }, description: { type: 'string', description: 'One short sentence under the station title' }, ...props },
-    required: ['title', 'description', ...required],
+    properties: {
+      [STATION_TITLE_FIELD]: { type: 'string', description: 'The station name in the station list' },
+      [STATION_DESCRIPTION_FIELD]: { type: 'string', description: 'One short sentence under the station name' },
+      ...props,
+    },
+    required: [STATION_TITLE_FIELD, STATION_DESCRIPTION_FIELD, ...required],
   };
 }
 

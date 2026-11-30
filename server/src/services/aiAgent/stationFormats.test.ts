@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanContent, cleanText, crossStationDuplicates, STATION_FORMATS, validateStation } from './stationFormats';
-import { blockingProblems, coverageFrom, sanitizePlan, webTargets } from './agentRunner';
+import { blockingProblems, coverageFrom, limitsFor, sanitizePlan, webTargets, writingReserve } from './agentRunner';
+import { evidenceFull, writeSchema } from './agentPrompts';
+import { CHUNK_WORDS } from './chunking';
 import { similarityScore, topBySimilarity } from './vectorSearch';
-import type { Evidence, GenerationPlan } from './types';
+import { STATION_KINDS, type Evidence, type GenerationPlan } from './types';
 
 const sources = new Set(['P1', 'P2', 'W1']);
 
@@ -138,4 +140,52 @@ test('HTML and markdown from the model become plain text with paragraphs', () =>
   assert.equal(cleanText('<p>שלב **ראשון**</p><p>שלב שני<br>שורה</p>'), 'שלב ראשון\n\nשלב שני\nשורה');
   assert.equal(cleanText('## כותרת\nטקסט'), 'כותרת\nטקסט');
   assert.deepEqual(cleanContent({ questions: [{ text: '<b>מה?</b>', ok: true, n: 2 }] }), { questions: [{ text: 'מה?', ok: true, n: 2 }] });
+});
+
+test('a reworded topic still matches, and a topic the research never closed falls back to its search hits', () => {
+  const evidence: Evidence[] = [{ id: 'P1', kind: 'bank', text: 'a' }, { id: 'P2', kind: 'bank', text: 'b' }];
+  const hits = new Map([['ציוד מגן', ['P2']], ['עבודה בגובה', ['P1']]]);
+  const closed = coverageFrom(['עבודה  בגובה', 'ציוד מגן'], [{ topic: 'עבודה בגובה ', evidenceIds: ['P1'] }], evidence, hits);
+  assert.deepEqual(closed.map((c) => c.evidenceIds), [['P1'], ['P2']]);
+  const judgedEmpty = coverageFrom(['עבודה בגובה'], [{ topic: 'עבודה בגובה', evidenceIds: [] }], evidence, hits);
+  assert.equal(judgedEmpty[0].status, 'missing');
+  const neverClosed = coverageFrom(['עבודה בגובה'], null, evidence, hits);
+  assert.deepEqual(neverClosed[0].evidenceIds, ['P1']);
+});
+
+test('in manual mode a kind the model left out is kept and built on a covered topic', () => {
+  const raw: GenerationPlan = { activities: [{ title: 't', intro: '', outro: '', stations: [{ kind: 'trivia', title: 'a', teaches: '', topic: '', evidenceIds: ['P1'] }] }], notes: '' };
+  const plan = sanitizePlan(raw, {
+    stationCount: 3,
+    activityCount: 1,
+    manualKinds: ['text', 'trivia', 'riddle'],
+    evidenceIds: new Set(['P1', 'P2']),
+    mode: 'manual',
+    coverage: [{ topic: 'ציוד מגן', status: 'covered', evidenceIds: ['P2'] }],
+  });
+  assert.deepEqual(plan.activities[0].stations.map((s) => s.kind), ['text', 'trivia', 'riddle']);
+  assert.deepEqual(plan.activities[0].stations[1].evidenceIds, ['P2']);
+  assert.equal(plan.activities[0].stations[2].topic, 'ציוד מגן');
+});
+
+test('the action budget grows with the station count, so the largest request can finish', () => {
+  for (const stations of [1, 8, 60]) {
+    assert.ok(limitsFor(stations).maxActions - writingReserve(stations) >= 20);
+  }
+  assert.ok(limitsFor(60).maxMinutes > limitsFor(8).maxMinutes);
+});
+
+test('the station name and description never take the place of a format field', () => {
+  for (const kind of STATION_KINDS) {
+    const schema = writeSchema(kind) as { properties: Record<string, unknown>; required: string[] };
+    assert.ok(schema.properties.stationTitle && schema.properties.stationDescription);
+    assert.equal(new Set(schema.required).size, schema.required.length);
+  }
+  assert.ok((writeSchema('photoTask') as { properties: Record<string, unknown> }).properties.description);
+  assert.ok((writeSchema('enteringText') as { properties: Record<string, unknown> }).properties.title);
+});
+
+test('a full bank passage reaches the model uncut', () => {
+  const text = Array.from({ length: CHUNK_WORDS }, () => 'מילהארוכה').join(' ');
+  assert.ok(evidenceFull({ id: 'P1', kind: 'bank', text }).endsWith(text));
 });
