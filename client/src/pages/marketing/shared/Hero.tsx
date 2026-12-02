@@ -29,12 +29,18 @@ interface HeroProps {
   tone?: HeroTone;
   blobs?: boolean;
   pinkFrame?: boolean;
+  mediaCorner?: ReactNode;
   children?: ReactNode;
 }
 
-const Root = styled("section")<{ tone: HeroTone }>(({ tone }) => ({
+const Root = styled("section", {
+  shouldForwardProp: (p) => p !== "tone" && p !== "spill",
+})<{ tone: HeroTone; spill?: boolean }>(({ tone, spill }) => ({
   position: "relative",
   overflow: "hidden",
+  ...(spill && {
+    "@supports (overflow: clip)": { overflowX: "clip", overflowY: "visible" },
+  }),
   background: tone === "photo" ? C.heading : HERO_FADE,
   paddingBlock: tone === "photo" ? 0 : "16px 96px",
   [BP.mobile]: { paddingBlock: tone === "photo" ? 0 : "18px 56px" },
@@ -104,6 +110,8 @@ const MediaWrap = styled("div")({
   [REDUCED_MOTION]: { animation: "none" },
 });
 
+const MediaStack = styled("div")({ position: "relative" });
+
 const PinkFrame = styled("div")({
   position: "absolute",
   inset: "-16px -18px",
@@ -121,6 +129,23 @@ const MediaFrame = styled("div")({
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
+});
+
+const MediaCorner = styled("div")({
+  position: "absolute",
+  zIndex: 2,
+  insetInlineEnd: "1%",
+  top: "100%",
+  display: "flex",
+  alignItems: "flex-start",
+  gap: 18,
+  "@media (max-width: 900px)": {
+    position: "relative",
+    insetInlineEnd: "auto",
+    top: "auto",
+    justifyContent: "flex-end",
+    paddingInlineEnd: "2%",
+  },
 });
 
 const MediaImg = styled("img")({
@@ -315,6 +340,7 @@ export default function Hero({
   tone = "plain",
   blobs,
   pinkFrame,
+  mediaCorner,
   children,
 }: HeroProps) {
   if (tone === "photo") {
@@ -356,7 +382,7 @@ export default function Hero({
   }
 
   return (
-    <Root tone="plain">
+    <Root tone="plain" spill={Boolean(mediaCorner)}>
       {blobs && (
         <BlobField aria-hidden>
           <SoftBlob
@@ -414,20 +440,23 @@ export default function Hero({
           </Copy>
 
           <MediaWrap>
-            {pinkFrame && <PinkFrame aria-hidden />}
-            {blobs ? (
-              mediaUrl ? (
-                <BareImg src={mediaUrl} alt={mediaAlt ?? ""} />
-              ) : null
-            ) : (
-              <MediaFrame>
-                {mediaUrl ? (
-                  <MediaImg src={mediaUrl} alt={mediaAlt ?? ""} />
-                ) : (
-                  <MediaFallback>{mediaAlt ?? "Yooz"}</MediaFallback>
-                )}
-              </MediaFrame>
-            )}
+            <MediaStack>
+              {pinkFrame && <PinkFrame aria-hidden />}
+              {blobs ? (
+                mediaUrl ? (
+                  <BareImg src={mediaUrl} alt={mediaAlt ?? ""} />
+                ) : null
+              ) : (
+                <MediaFrame>
+                  {mediaUrl ? (
+                    <MediaImg src={mediaUrl} alt={mediaAlt ?? ""} />
+                  ) : (
+                    <MediaFallback>{mediaAlt ?? "Yooz"}</MediaFallback>
+                  )}
+                </MediaFrame>
+              )}
+            </MediaStack>
+            {mediaCorner && <MediaCorner>{mediaCorner}</MediaCorner>}
           </MediaWrap>
         </Split>
       </Container>
