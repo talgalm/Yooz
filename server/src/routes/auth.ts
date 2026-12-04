@@ -4,12 +4,15 @@ import { Activity, Portal } from '../models';
 import { resolveGroupName, createParticipantSession, checkGroupCapacity } from '../utils/participantAuth';
 import { getGroupStatus } from '../utils/groupStatus';
 import { readLang } from '../utils/requestLang';
+import { requiresWorkerLogin, workerForActivity } from '../services/workerAccounts';
+import { isStaffToken } from '../middleware/adminAuth';
 
 const router = Router();
 
 router.post('/login', async (req: Request<{}, {}, LoginRequest>, res: Response<LoginResponse | { error: string }>) => {
-  const { activityCode, participantName, email: rawEmail, phoneNumber, group, groupToken } = req.body;
-  const email = rawEmail?.trim().toLowerCase();
+  const { activityCode, group, groupToken } = req.body;
+  let { participantName, phoneNumber } = req.body;
+  let email = req.body.email?.trim().toLowerCase();
 
   if (!activityCode) {
     res.status(400).json({ error: 'Activity code is required' });
@@ -21,15 +24,31 @@ router.post('/login', async (req: Request<{}, {}, LoginRequest>, res: Response<L
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
+  if (activity.learningRetestOf) {
+    res.status(403).json({ error: 'personal_activity' });
+    return;
+  }
 
   const loginFields = activity.loginFields || [];
+  const worker = await workerForActivity(req.headers['x-worker-token'], activity.organizationId);
+  const asWorker = requiresWorkerLogin(activity);
+  if (asWorker && !worker && !isStaffToken(req.headers['x-admin-token'])) {
+    res.status(401).json({ error: 'worker_login_required' });
+    return;
+  }
+  if (asWorker && worker) {
+    participantName = worker.name;
+    email = worker.email;
+    phoneNumber = worker.phone;
+  }
+  const typed = !(asWorker && worker);
 
-  if (loginFields.includes('email') && !email) {
+  if (typed && loginFields.includes('email') && !email) {
     res.status(400).json({ error: 'Email is required for this activity' });
     return;
   }
 
-  if (loginFields.includes('name')) {
+  if (typed && loginFields.includes('name')) {
     if (!participantName) {
       res.status(400).json({ error: 'Name is required for this activity' });
       return;
@@ -40,7 +59,7 @@ router.post('/login', async (req: Request<{}, {}, LoginRequest>, res: Response<L
     }
   }
 
-  if (loginFields.includes('phoneNumber') && !phoneNumber) {
+  if (typed && loginFields.includes('phoneNumber') && !phoneNumber) {
     res.status(400).json({ error: 'Phone number is required for this activity' });
     return;
   }
@@ -95,6 +114,7 @@ router.post('/login', async (req: Request<{}, {}, LoginRequest>, res: Response<L
     email: email || undefined,
     phoneNumber: phoneNumber?.trim(),
     group: resolvedGroup,
+    employeeId: worker?._id ?? null,
   });
 
   let groupStatus;

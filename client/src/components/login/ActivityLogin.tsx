@@ -4,6 +4,7 @@ import { texts } from './ActivityLogin.i18n';
 import GroupSelector from './GroupSelector';
 import { Form } from '../styled';
 import { styled } from '@mui/material/styles';
+import { LoginButton, LoginErrorText, LoginInput } from './loginStyles';
 import { isGoogleAuthAvailable, openGooglePopup, fetchGoogleEmail } from '../../utils/googleAuth';
 import SmsConsent from '../SmsConsent';
 
@@ -31,44 +32,6 @@ interface Props {
   onSuccess: () => void;
   onLogin: (data: LoginData) => Promise<void>;
 }
-
-const LoginInput = styled('input')({
-  width: '100%',
-  padding: '16px 20px',
-  fontSize: 16,
-  border: 'none',
-  borderRadius: 12,
-  outline: 'none',
-  boxSizing: 'border-box',
-  background: '#fff',
-  textAlign: 'start',
-  fontFamily: 'inherit',
-  '&::placeholder': {
-    color: '#aaa',
-  },
-});
-
-const LoginButton = styled('button')({
-  width: '100%',
-  padding: 16,
-  fontSize: 18,
-  fontWeight: 700,
-  color: '#fff',
-  background: 'rgba(255,255,255,0.25)',
-  border: '2px solid rgba(255,255,255,0.4)',
-  borderRadius: 12,
-  cursor: 'pointer',
-  transition: 'background 0.2s, transform 0.1s',
-  fontFamily: 'inherit',
-  textAlign: 'center',
-  '&:active': {
-    transform: 'scale(0.98)',
-  },
-  '&:disabled': {
-    opacity: 0.5,
-    cursor: 'not-allowed',
-  },
-});
 
 const LoginGoogleButton = styled('button')({
   width: '100%',
@@ -107,13 +70,6 @@ const LoginDivider = styled('div')({
     height: 1,
     background: 'rgba(255,255,255,0.3)',
   },
-});
-
-const LoginErrorText = styled('p')({
-  color: '#ffcdd2',
-  fontSize: 14,
-  margin: 0,
-  textAlign: 'center',
 });
 
 export default function ActivityLogin({

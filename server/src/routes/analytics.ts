@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { Types } from 'mongoose';
 import { authenticateAdmin, requireRole } from '../middleware/adminAuth';
-import { customerMongoFilter, customerOwnsDoc, isCustomerRole } from '../middleware/customerScope';
+import { customerActivityFilter, customerCanOpenActivity, isCustomerRole } from '../middleware/customerScope';
 import { Activity, Report, AdminAuditLog } from '../models';
 import {
   buildAnalyticsWorkbookBuffer,
@@ -40,20 +40,28 @@ const router = Router();
 
 router.use(authenticateAdmin, requireRole('admin', 'super_admin', 'customer'));
 
-function withCustomerActivityScope(req: Request, baseFilter: Record<string, unknown>): Record<string, unknown> {
-  const scope = customerMongoFilter(req);
+async function withCustomerActivityScope(req: Request, baseFilter: Record<string, unknown>): Promise<Record<string, unknown>> {
   if (!isCustomerRole(req)) return baseFilter;
+  const scope = await customerActivityFilter(req);
   return Object.keys(baseFilter).length > 0 ? { $and: [baseFilter, scope] } : scope;
 }
 
+const NOT_A_RETEST = { learningRetestOf: { $exists: false } };
+
 async function customerActivityIds(req: Request): Promise<Types.ObjectId[]> {
   if (!isCustomerRole(req)) return [];
-  const activities = await Activity.find(customerMongoFilter(req), { _id: 1 }).lean();
+  const activities = await Activity.find({ ...(await customerActivityFilter(req)), ...NOT_A_RETEST }, { _id: 1 }).lean();
   return activities.map((a) => new Types.ObjectId(a._id));
 }
 
+async function withoutRetestReports(match: Record<string, unknown>): Promise<Record<string, unknown>> {
+  if ('activityId' in match) return match;
+  const retests = await Activity.distinct('_id', { learningRetestOf: { $exists: true } });
+  return retests.length > 0 ? { ...match, activityId: { $nin: retests } } : match;
+}
+
 async function reportMatchForRequest(req: Request, extraMatch: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
-  if (!isCustomerRole(req)) return extraMatch;
+  if (!isCustomerRole(req)) return withoutRetestReports(extraMatch);
   const ids = await customerActivityIds(req);
   if (ids.length === 0) return { _id: { $exists: false } };
   return {
@@ -96,8 +104,8 @@ router.get('/overview', async (req: Request, res: Response) => {
   const reportTodayMatch = await reportMatchForRequest(req, { joinedAt: { $gte: todayStart } });
   const reportWeekMatch = await reportMatchForRequest(req, { joinedAt: { $gte: weekStart } });
   const reportWithScoreMatch = await reportMatchForRequest(req, { 'data.totalScore': { $exists: true } });
-  const activityBaseMatch = withCustomerActivityScope(req, {});
-  const activityLiveMatch = withCustomerActivityScope(req, { status: 'live' });
+  const activityBaseMatch = await withCustomerActivityScope(req, { ...NOT_A_RETEST });
+  const activityLiveMatch = await withCustomerActivityScope(req, { status: 'live', ...NOT_A_RETEST });
 
   const [
     totalParticipants,
@@ -177,7 +185,7 @@ router.get('/activities/:id', async (req: Request<{ id: string }>, res: Response
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
-  if (!customerOwnsDoc(req, activity)) {
+  if (!(await customerCanOpenActivity(req, activity))) {
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
@@ -193,7 +201,7 @@ router.get('/activities/:id/funnel', async (req: Request<{ id: string }>, res: R
   }
 
   const activity = await Activity.findById(activityId).lean();
-  if (!activity || !customerOwnsDoc(req, activity)) {
+  if (!activity || !(await customerCanOpenActivity(req, activity))) {
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
@@ -209,7 +217,7 @@ router.get('/activities/:id/items', async (req: Request<{ id: string }>, res: Re
   }
 
   const activity = await Activity.findById(activityId).lean();
-  if (!activity || !customerOwnsDoc(req, activity)) {
+  if (!activity || !(await customerCanOpenActivity(req, activity))) {
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
@@ -227,7 +235,7 @@ router.get('/activities/:id/items/:index/questions', async (req: Request<{ id: s
   }
 
   const activity = await Activity.findById(activityId).lean();
-  if (!activity || !customerOwnsDoc(req, activity)) {
+  if (!activity || !(await customerCanOpenActivity(req, activity))) {
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
@@ -243,7 +251,7 @@ router.get('/activities/:id/groups', async (req: Request<{ id: string }>, res: R
   }
 
   const activity = await Activity.findById(activityId).lean();
-  if (!activity || !customerOwnsDoc(req, activity)) {
+  if (!activity || !(await customerCanOpenActivity(req, activity))) {
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
@@ -259,7 +267,7 @@ router.get('/activities/:id/anomalies', async (req: Request<{ id: string }>, res
   }
 
   const activity = await Activity.findById(activityId).lean();
-  if (!activity || !customerOwnsDoc(req, activity)) {
+  if (!activity || !(await customerCanOpenActivity(req, activity))) {
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
@@ -294,7 +302,7 @@ router.get('/activities/:id/export', async (req: Request<{ id: string }>, res: R
   }
 
   const activity = await Activity.findById(activityId).lean();
-  if (!activity || !customerOwnsDoc(req, activity)) {
+  if (!activity || !(await customerCanOpenActivity(req, activity))) {
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
@@ -325,11 +333,9 @@ async function loadCombinedActivities(req: Request, res: Response): Promise<Comb
     return null;
   }
   const activities = await Activity.find(
-    { _id: { $in: ids.map((id) => new Types.ObjectId(id)) } },
+    { $and: [{ _id: { $in: ids.map((id) => new Types.ObjectId(id)) } }, await customerActivityFilter(req)] },
   ).lean();
-  const ownedById = new Map(
-    activities.filter((a) => customerOwnsDoc(req, a)).map((a) => [String(a._id), a]),
-  );
+  const ownedById = new Map(activities.map((a) => [String(a._id), a]));
   if (ownedById.size === 0) {
     res.status(404).json({ error: 'No matching activities found' });
     return null;
@@ -393,8 +399,8 @@ router.get('/activities/:id/participants', async (req: Request<{ id: string }>, 
     res.status(400).json({ error: 'Invalid activity ID' });
     return;
   }
-  const activity = await Activity.findById(activityId, { excludedReportIds: 1, createdByEmail: 1 }).lean();
-  if (!activity || !customerOwnsDoc(req, activity)) {
+  const activity = await Activity.findById(activityId, { excludedReportIds: 1, createdByEmail: 1, managerEmail: 1, organizationId: 1 }).lean();
+  if (!activity || !(await customerCanOpenActivity(req, activity))) {
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
@@ -430,8 +436,8 @@ router.get('/activities/:id/days', async (req: Request<{ id: string }>, res: Res
     res.status(400).json({ error: 'Invalid activity ID' });
     return;
   }
-  const activity = await Activity.findById(activityId, { createdByEmail: 1 }).lean();
-  if (!activity || !customerOwnsDoc(req, activity)) {
+  const activity = await Activity.findById(activityId, { createdByEmail: 1, managerEmail: 1, organizationId: 1 }).lean();
+  if (!activity || !(await customerCanOpenActivity(req, activity))) {
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
@@ -458,7 +464,7 @@ router.patch('/activities/:id/participants/exclusions', async (req: Request<{ id
     return;
   }
   const activity = await Activity.findById(activityId);
-  if (!activity || !customerOwnsDoc(req, activity)) {
+  if (!activity || !(await customerCanOpenActivity(req, activity))) {
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
@@ -481,8 +487,8 @@ router.get('/activities/:id/pass-threshold', async (req: Request<{ id: string }>
     res.status(400).json({ error: 'Invalid activity ID' });
     return;
   }
-  const activity = await Activity.findById(activityId, { passThreshold: 1, createdByEmail: 1 }).lean();
-  if (!activity || !customerOwnsDoc(req, activity)) {
+  const activity = await Activity.findById(activityId, { passThreshold: 1, createdByEmail: 1, managerEmail: 1, organizationId: 1 }).lean();
+  if (!activity || !(await customerCanOpenActivity(req, activity))) {
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
@@ -496,7 +502,7 @@ router.patch('/activities/:id/pass-threshold', async (req: Request<{ id: string 
     return;
   }
   const activity = await Activity.findById(activityId);
-  if (!activity || !customerOwnsDoc(req, activity)) {
+  if (!activity || !(await customerCanOpenActivity(req, activity))) {
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
@@ -516,8 +522,8 @@ router.get('/activities/:id/share', async (req: Request<{ id: string }>, res: Re
     res.status(400).json({ error: 'Invalid activity ID' });
     return;
   }
-  const activity = await Activity.findById(activityId, { statsShareToken: 1, createdByEmail: 1 }).lean();
-  if (!activity || !customerOwnsDoc(req, activity)) {
+  const activity = await Activity.findById(activityId, { statsShareToken: 1, createdByEmail: 1, managerEmail: 1, organizationId: 1 }).lean();
+  if (!activity || !(await customerCanOpenActivity(req, activity))) {
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
@@ -531,7 +537,7 @@ router.post('/activities/:id/share', async (req: Request<{ id: string }>, res: R
     return;
   }
   const activity = await Activity.findById(activityId);
-  if (!activity || !customerOwnsDoc(req, activity)) {
+  if (!activity || !(await customerCanOpenActivity(req, activity))) {
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
@@ -551,7 +557,7 @@ router.delete('/activities/:id/share', async (req: Request<{ id: string }>, res:
     return;
   }
   const activity = await Activity.findById(activityId);
-  if (!activity || !customerOwnsDoc(req, activity)) {
+  if (!activity || !(await customerCanOpenActivity(req, activity))) {
     res.status(404).json({ error: 'Activity not found' });
     return;
   }

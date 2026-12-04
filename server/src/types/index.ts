@@ -192,6 +192,7 @@ export interface GameSuccessPopup {
 
 export interface TriviaQuestion {
   text: string;
+  topic?: string;
   hint?: string;
   media?: string;
   answers: TriviaAnswer[];
@@ -219,6 +220,7 @@ export interface BallGameAnswer {
 
 export interface BallGameQuestion {
   text: string;
+  topic?: string;
   answers: BallGameAnswer[];
 }
 
@@ -325,6 +327,8 @@ export interface CreateActivityRequest {
   roadmapTimerMinutes?: number;
   includeOnRoadmap?: boolean;
   passThreshold?: number | null;
+  learning?: unknown;
+  organizationId?: string | null;
   groupMinMembers?: number;
   groupMaxMembers?: number;
   groupReward?: GroupRewardConfig;
@@ -340,6 +344,7 @@ export interface ActivityConfigResponse {
   name: string;
   loginFields: LoginField[];
   emailGoogle?: boolean;
+  workerLogin?: boolean;
   connectionType: ConnectionType;
   groupEntryMode?: GroupEntryMode;
   groups: GroupConfig[];
@@ -352,6 +357,12 @@ export interface ActivityConfigResponse {
   helpCategoriesDisabled?: string[];
   helpCategoryResponses?: Record<string, string>;
   helpOtherCategoryEnabled?: boolean;
+}
+
+export interface WorkerJwtPayload {
+  realm: 'worker';
+  employeeId: string;
+  organizationId: string;
 }
 
 export interface JwtPayload {
@@ -414,6 +425,8 @@ declare global {
       admin?: AdminJwtPayload;
       manager?: ManagerJwtPayload;
       manageUser?: ManageJwtPayload;
+      worker?: WorkerJwtPayload;
+      apiOrganization?: { id: string; name: string };
     }
   }
 }

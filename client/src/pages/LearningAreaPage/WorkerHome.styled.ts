@@ -1,0 +1,382 @@
+import { styled } from '@mui/material/styles';
+import { keyframes } from '@emotion/react';
+import { Link } from 'react-router-dom';
+import { color, font, motion } from '../../utils/designTokens';
+
+const fadeIn = keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+
+export const Screen = styled('div')({
+  minHeight: '100dvh',
+  maxWidth: 480,
+  margin: '0 auto',
+  paddingBottom: 40,
+  background: color.canvas,
+  color: color.ink,
+  fontFamily: font.sans,
+  fontSize: 16,
+  lineHeight: 1.5,
+  WebkitFontSmoothing: 'antialiased',
+  '& ::selection': { background: 'var(--accent-soft)', color: color.ink },
+  '& .num': { fontVariantNumeric: 'tabular-nums' },
+});
+
+export const Reveal = styled('div')({
+  animation: `${fadeIn} ${motion.fade} ${motion.standard} both`,
+  '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+});
+
+export const Hero = styled('header')<{ tone: 'accent' | 'mint' }>(({ tone }) => ({
+  padding: '18px 20px 26px',
+  borderRadius: '0 0 26px 26px',
+  background: tone === 'mint' ? color.mint600 : 'var(--accent)',
+  color: tone === 'mint' ? '#FFFFFF' : 'var(--accent-ink)',
+  '--tint': tone === 'mint' ? color.mint100 : 'var(--accent-tint)',
+  '--press': tone === 'mint' ? color.mint700 : 'var(--accent-press)',
+}));
+
+export const PlainHeader = styled('header')({
+  padding: '18px 20px 0',
+  '--tint': color.ink2,
+  '--press': 'var(--accent)',
+});
+
+export const HeroTop = styled('div')({
+  position: 'relative',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 12,
+});
+
+export const Hi = styled('div')({ font: `700 18px/1.2 ${font.sans}` });
+
+export const OrgLine = styled('div')({ marginTop: 2, color: 'var(--tint)', fontSize: 14 });
+
+export const AvatarButton = styled('button')({
+  display: 'grid',
+  placeItems: 'center',
+  flex: 'none',
+  width: 42,
+  height: 42,
+  padding: 0,
+  border: 0,
+  borderRadius: '50%',
+  background: 'var(--press)',
+  color: 'var(--accent-ink)',
+  font: `700 15px ${font.sans}`,
+  cursor: 'pointer',
+  '&:focus-visible': { outline: '2px solid var(--accent-ink)', outlineOffset: 2 },
+});
+
+export const AccountMenu = styled('div')({
+  position: 'absolute',
+  top: 50,
+  insetInlineEnd: 0,
+  zIndex: 5,
+  minWidth: 170,
+  padding: 6,
+  borderRadius: 14,
+  background: color.surface,
+  color: color.ink,
+  boxShadow: '0 12px 32px rgba(29, 20, 36, 0.14), 0 2px 6px rgba(29, 20, 36, 0.08)',
+  transformOrigin: 'top',
+  animation: `${fadeIn} ${motion.quick} ${motion.standard} both`,
+  '& button': {
+    display: 'block',
+    width: '100%',
+    padding: '11px 14px',
+    border: 0,
+    borderRadius: 10,
+    background: 'transparent',
+    color: color.ink,
+    font: `500 15px ${font.sans}`,
+    textAlign: 'start',
+    cursor: 'pointer',
+  },
+  '& button:hover, & button:focus-visible': { background: color.soft, outline: 'none' },
+});
+
+export const Avatar = styled('span')({
+  display: 'grid',
+  placeItems: 'center',
+  flex: 'none',
+  width: 42,
+  height: 42,
+  borderRadius: '50%',
+  background: 'var(--press)',
+  color: 'var(--accent-ink)',
+  font: `700 15px ${font.sans}`,
+});
+
+export const Kicker = styled('p')({ margin: '26px 0 0', color: 'var(--tint)', font: `500 15px ${font.sans}` });
+
+export const Title = styled('h1')({ margin: '4px 0 0', font: `400 30px/1.15 ${font.display}`, whiteSpace: 'pre-line' });
+
+export const Track = styled('ol')({ display: 'flex', margin: '22px 0 24px', padding: 0, listStyle: 'none' });
+
+export const Step = styled('li')<{ state: 'done' | 'now' | 'next' }>(({ state }) => ({
+  position: 'relative',
+  display: 'flex',
+  flex: 1,
+  flexDirection: 'column',
+  alignItems: 'center',
+  gap: 6,
+  textAlign: 'center',
+  '&:not(:last-child)::after': {
+    content: '""',
+    position: 'absolute',
+    top: 18,
+    insetInlineStart: 'calc(50% + 24px)',
+    insetInlineEnd: 'calc(-50% + 24px)',
+    height: 3,
+    borderRadius: 2,
+    background: state === 'done' ? 'var(--accent-ink)' : 'rgba(var(--ink-rgb), 0.28)',
+    transition: `background ${motion.base} ${motion.standard}`,
+  },
+  '& > i': {
+    display: 'grid',
+    placeItems: 'center',
+    width: 38,
+    height: 38,
+    borderRadius: '50%',
+    fontStyle: 'normal',
+    font: `700 15px ${font.sans}`,
+    ...(state === 'done' && { border: '2px solid var(--accent-ink)', background: 'var(--accent-ink)', color: 'var(--accent)' }),
+    ...(state === 'now' && { border: '3px solid var(--accent-ink)', background: 'var(--accent-press)', color: 'var(--accent-ink)', boxShadow: '0 0 0 6px rgba(var(--ink-rgb), 0.16)' }),
+    ...(state === 'next' && { border: '2px solid rgba(var(--ink-rgb), 0.4)', color: 'var(--accent-tint)' }),
+  },
+  '& > b': { font: `${state === 'next' ? 500 : 700} 15px ${font.sans}`, color: state === 'next' ? 'var(--accent-tint)' : 'inherit' },
+  '& > small': { color: 'var(--accent-tint)', fontSize: 13 },
+}));
+
+const pieceBase = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 10,
+  width: '100%',
+  height: 56,
+  border: 0,
+  borderRadius: 14,
+  font: `700 17px ${font.sans}`,
+  textDecoration: 'none',
+  cursor: 'pointer',
+  transition: `transform ${motion.instant} ${motion.standard}, box-shadow ${motion.instant} ${motion.standard}`,
+  '& small': { font: `500 14px ${font.sans}`, opacity: 0.8 },
+  '&:active:not(:disabled)': { transform: 'translateY(4px)', boxShadow: 'none' },
+  '&:focus-visible': { outline: '2px solid var(--accent-ink)', outlineOffset: 3 },
+  '&:disabled': { cursor: 'default', opacity: 0.85 },
+} as const;
+
+const whitePiece = (tone: 'accent' | 'mint') => ({
+  ...pieceBase,
+  background: tone === 'mint' ? '#FFFFFF' : 'var(--accent-ink)',
+  color: tone === 'mint' ? color.mint700 : 'var(--accent)',
+  boxShadow: `0 4px 0 ${tone === 'mint' ? color.mintLip : 'var(--accent-deep)'}`,
+});
+
+export const PieceButton = styled('button')<{ tone: 'accent' | 'mint' }>(({ tone }) => whitePiece(tone));
+
+export const PieceLink = styled(Link)<{ tone: 'accent' | 'mint' }>(({ tone }) => whitePiece(tone));
+
+export const GhostLink = styled('a')({
+  ...pieceBase,
+  marginTop: 16,
+  height: 52,
+  fontSize: 16,
+  background: color.surface,
+  color: color.ink,
+  border: `1.5px solid ${color.line}`,
+  boxShadow: `0 3px 0 ${color.line}`,
+  '&:focus-visible': { outline: '2px solid var(--accent)', outlineOffset: 3 },
+});
+
+export const Facts = styled('div')({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  flexWrap: 'wrap',
+  gap: '8px 12px',
+  marginTop: 16,
+  color: 'var(--tint)',
+  fontSize: 14,
+  '& .when': { display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap' },
+  '& .when svg': { flex: 'none' },
+});
+
+export const Pill = styled('span')({
+  flex: 'none',
+  padding: '4px 12px',
+  borderRadius: 999,
+  background: 'rgba(var(--ink-rgb), 0.16)',
+  color: 'var(--accent-ink)',
+  font: `500 13px ${font.sans}`,
+  whiteSpace: 'nowrap',
+});
+
+export const Body = styled('p')({ margin: '8px 0 0', color: 'var(--tint)', fontSize: 15, lineHeight: 1.5 });
+
+export const Wait = styled('span')({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 10,
+  marginTop: 18,
+  padding: '12px 14px',
+  borderRadius: 12,
+  background: 'rgba(var(--ink-rgb), 0.12)',
+  font: `500 15px ${font.sans}`,
+});
+
+export const StateCard = styled('div')<{ tone: 'alert' | 'calm' }>(({ tone }) => ({
+  position: 'relative',
+  overflow: 'hidden',
+  margin: '20px 20px 0',
+  padding: 20,
+  border: `1px solid ${color.line}`,
+  borderRadius: 22,
+  background: color.surface,
+  color: color.ink,
+  ...(tone === 'alert' && {
+    '&::before': { content: '""', position: 'absolute', insetBlock: 0, insetInlineStart: 0, width: 4, background: color.coral500 },
+  }),
+  '& .k': { color: tone === 'alert' ? color.coral600 : color.ink2, font: `500 14px ${font.sans}` },
+  '& h2': { margin: '4px 0 0', font: `400 24px/1.2 ${font.display}` },
+  '& p': { margin: '8px 0 0', color: color.ink2, fontSize: 15, lineHeight: 1.5 },
+}));
+
+export const Section = styled('section')({
+  padding: '26px 20px 0',
+  '& h2': { margin: 0, font: `700 19px/1.3 ${font.sans}` },
+  '& .sub': { margin: '2px 0 0', color: color.ink2, fontSize: 15 },
+});
+
+export const List = styled('div')({
+  marginTop: 12,
+  overflow: 'hidden',
+  border: `1px solid ${color.line}`,
+  borderRadius: 18,
+  background: color.surface,
+});
+
+export const TopicRow = styled('div')<{ weak: boolean; zero: boolean }>(({ weak, zero }) => ({
+  display: 'grid',
+  gridTemplateColumns: '1fr auto',
+  alignItems: 'center',
+  gap: '8px 12px',
+  padding: '14px 16px',
+  borderBottom: `1px solid ${color.soft}`,
+  '&:last-child': { borderBottom: 0 },
+  '& .name': { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, font: `500 16px ${font.sans}` },
+  '& .score': { color: color.ink2, font: `500 14px ${font.sans}` },
+  '& .bar': { gridColumn: '1 / -1', height: 8, overflow: 'hidden', borderRadius: 4, background: color.soft },
+  '& .bar > i': {
+    display: 'block',
+    height: '100%',
+    minWidth: zero ? 0 : 8,
+    borderRadius: 4,
+    background: weak ? color.coral500 : color.mint500,
+    transition: `width ${motion.base} ${motion.standard}`,
+  },
+}));
+
+export const NewChip = styled('span')({
+  display: 'inline-flex',
+  alignItems: 'center',
+  height: 22,
+  padding: '0 8px',
+  borderRadius: 8,
+  background: 'var(--accent)',
+  color: 'var(--accent-ink)',
+  font: `600 12px ${font.sans}`,
+});
+
+export const Chip = styled('span')({
+  display: 'inline-flex',
+  alignItems: 'center',
+  height: 24,
+  padding: '0 9px',
+  borderRadius: 8,
+  background: color.coral100,
+  color: color.coral600,
+  font: `500 13px ${font.sans}`,
+});
+
+export const DoneRow = styled(Link)({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 14,
+  padding: '14px 16px',
+  borderBottom: `1px solid ${color.soft}`,
+  color: 'inherit',
+  textDecoration: 'none',
+  '&:last-child': { borderBottom: 0 },
+  '&:focus-visible': { outline: '2px solid var(--accent)', outlineOffset: -2 },
+  '& .badge': { display: 'grid', placeItems: 'center', flex: 'none', width: 40, height: 40, borderRadius: 12, background: color.mint100, color: color.mint600 },
+  '& .t': { flex: 1, minWidth: 0 },
+  '& .t b': { display: 'block', font: `500 16px/1.3 ${font.sans}` },
+  '& .t small': { color: color.ink3, fontSize: 14 },
+  '& .chev': { display: 'flex', color: color.ink3 },
+});
+
+export const ActivityRow = styled('button')<{ done: boolean }>(({ done }) => ({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 14,
+  width: '100%',
+  padding: '14px 16px',
+  border: 0,
+  borderBottom: `1px solid ${color.soft}`,
+  background: 'none',
+  color: 'inherit',
+  font: 'inherit',
+  textAlign: 'start',
+  cursor: 'pointer',
+  '&:last-child': { borderBottom: 0 },
+  '&:disabled': { cursor: 'wait', opacity: 0.6 },
+  '&:focus-visible': { outline: '2px solid var(--accent)', outlineOffset: -2 },
+  '& .badge': {
+    display: 'grid',
+    placeItems: 'center',
+    flex: 'none',
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    background: done ? color.mint100 : 'var(--accent-soft)',
+    color: done ? color.mint600 : 'var(--accent)',
+  },
+  '& .t': { flex: 1, minWidth: 0 },
+  '& .t b': { display: 'flex', alignItems: 'center', gap: 8, font: `500 16px/1.3 ${font.sans}` },
+  '& .t small': { color: color.ink3, fontSize: 14 },
+  '& .chev': { display: 'flex', color: color.ink3 },
+}));
+
+export const HowRow = styled('div')({
+  display: 'flex',
+  alignItems: 'flex-start',
+  gap: 14,
+  padding: '16px',
+  borderBottom: `1px solid ${color.soft}`,
+  '&:last-child': { borderBottom: 0 },
+  '& .n': {
+    display: 'grid',
+    placeItems: 'center',
+    flex: 'none',
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    background: 'var(--accent-soft)',
+    color: 'var(--accent)',
+    font: `400 19px ${font.display}`,
+  },
+  '& .t': { flex: 1, minWidth: 0, paddingTop: 1 },
+  '& .t b': { display: 'block', font: `700 16px/1.35 ${font.sans}` },
+  '& .t small': { display: 'block', marginTop: 2, color: color.ink2, fontSize: 14, lineHeight: 1.45 },
+});
+
+export const ErrorLine = styled('p')({ margin: '12px 0 0', color: 'var(--accent-ink)', font: `500 14px ${font.sans}` });
+
+export const Placeholder = styled('div')({
+  height: 330,
+  borderRadius: '0 0 26px 26px',
+  background: color.soft,
+});

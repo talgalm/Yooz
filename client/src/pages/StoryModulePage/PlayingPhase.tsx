@@ -46,6 +46,7 @@ import {
   StationWindow,
   StationHeadline,
   StationBodyText,
+  StationImage,
   StationContinueButton,
   GameLoadingSpinner,
   DesktopStationHeaderBand,
@@ -485,6 +486,7 @@ export default function PlayingPhase({
             />
             <CenteredWindowArea>
               <StationWindow>
+                {typeof station.settings?.imageUrl === 'string' && station.settings.imageUrl && <StationImage src={station.settings.imageUrl} alt="" />}
                 <StationBodyText>
                   {linkifyText((station.settings?.content as string) || '')}
                 </StationBodyText>

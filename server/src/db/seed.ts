@@ -137,6 +137,23 @@ export async function migrateManageLoginsToUsers(): Promise<void> {
   }
 }
 
+export async function relaxLearningReportIndex(): Promise<void> {
+  const mongoose = (await import('mongoose')).default;
+  const collection = mongoose.connection.db?.collection('learning_processes');
+  if (!collection) return;
+  try {
+    const indexes = await collection.indexes();
+    const legacy = indexes.find((i) => i.name === 'reportId_1' && !i.partialFilterExpression);
+    if (!legacy) return;
+    await collection.dropIndex('reportId_1');
+    const { LearningProcess } = await import('../models');
+    await LearningProcess.createIndexes();
+    console.log('✅ Replaced learning_processes.reportId_1 with a partial unique index');
+  } catch (err) {
+    console.warn('⚠️  Could not replace the learning report index:', (err as Error).message);
+  }
+}
+
 export async function dropManageProjectCodeIndex(): Promise<void> {
   const mongoose = (await import('mongoose')).default;
   const collection = mongoose.connection.db?.collection('mng_projects');

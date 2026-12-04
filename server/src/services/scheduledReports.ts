@@ -6,6 +6,8 @@ import { REPORT_INTERVAL_DAYS, type IScheduledReport } from '../models/Activity'
 import { RESEND_API_KEY, EMAIL_FROM } from '../config';
 import { buildAnalyticsWorkbookBuffer, type ExportActivity, type ExportReport } from '../utils/analyticsExcelExport';
 import { israelDayString, israelHour, israelDayOfWeek, israelDaysBetween } from '../utils/israelTime';
+import { runLearningSweep } from './learning/processRunner';
+import { runWeeklySweep } from './weekly/weeklyRunner';
 
 const REPORT_TYPE_LABELS: Record<string, string> = {
   executive: 'דוח מנהלים מלא',
@@ -131,7 +133,12 @@ export async function runScheduledReports(options: { verbose?: boolean } = {}): 
 }
 
 export function startScheduledReportsScheduler(): void {
-  const run = () => runScheduledReports().catch((err) => console.error('[scheduledReports] sweep crashed', err));
+  const run = () => runScheduledReports()
+    .catch((err) => console.error('[scheduledReports] sweep crashed', err))
+    .then(() => runLearningSweep())
+    .catch((err) => console.error('[learning] sweep crashed', err))
+    .then(() => runWeeklySweep())
+    .catch((err) => console.error('[weekly] sweep crashed', err));
   const scheduleNextTick = () => {
     const msUntilNextHour = ONE_HOUR_MS - (Date.now() % ONE_HOUR_MS);
     setTimeout(() => {

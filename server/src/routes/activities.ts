@@ -20,6 +20,9 @@ import { translateContent, applyTranslations } from '../services/contentTranslat
 import { withActivityGameDesign } from '../utils/gameDesign';
 import { visibleOrderedIndices, popupsForServedItems, popupVisibleTo, collageVisitRoles } from '../utils/moduleItems';
 import { onGroupMemberCompleted } from '../services/groupRewardService';
+import { onReportCompleted } from '../services/learning/processRunner';
+import { LATE_RESULT_WINDOW_MS } from '../services/learning/types';
+import { requiresWorkerLogin } from '../services/workerAccounts';
 import activityGroupsRouter from './activityGroups';
 import { comparePointsThenTime, rankGroupTotals, rankWith } from '../utils/ranking';
 
@@ -94,6 +97,7 @@ router.get('/:code', async (req: Request<{ code: string }>, res: Response<Activi
     loginFields: loginFields as ActivityConfigResponse['loginFields'],
     ...(emailGoogle && { emailGoogle: true }),
     connectionType: connectionType as ActivityConfigResponse['connectionType'],
+    ...(requiresWorkerLogin({ organizationId: activity.organizationId, connectionType }) && { workerLogin: true }),
     ...(connectionType === 'group' && activity.groupEntryMode && { groupEntryMode: activity.groupEntryMode }),
     groups: activity.groups || [],
     ...(activity.opening && { opening: { type: activity.opening.type, url: activity.opening.url } }),
@@ -338,6 +342,7 @@ router.get('/:code/module', async (req: Request<{ code: string }>, res: Response
     })),
   };
 
+  const learningTest = activity.learning?.enabled === true || Boolean(activity.learningRetestOf);
   res.setHeader('Cache-Control', 'no-store');
   res.json(await translateContent({
     code: activity.code,
@@ -350,10 +355,11 @@ router.get('/:code/module', async (req: Request<{ code: string }>, res: Response
     ...(activity.isContinuous && { isContinuous: true }),
     leaderboardMode: activity.leaderboardMode || 'points',
     ...(activity.leaderboardAsGrade && { leaderboardAsGrade: true }),
-    ...(activity.hideLeaderboardInHeader && { hideLeaderboardInHeader: true }),
+    ...((activity.hideLeaderboardInHeader || learningTest) && { hideLeaderboardInHeader: true }),
     ...(activity.leaderboardAllGroups && { leaderboardAllGroups: true }),
     ...(activity.leaderboardGroupTotalsOnly && { leaderboardGroupTotalsOnly: true }),
-    ...(activity.leaderboardAutoOpen && { leaderboardAutoOpen: true }),
+    ...(activity.leaderboardAutoOpen && !learningTest && { leaderboardAutoOpen: true }),
+    ...(learningTest && { learningTest: true }),
     ...(activity.activityDurationMinutes && { activityDurationMinutes: activity.activityDurationMinutes }),
     ...(activity.roadmapTimerMinutes && { roadmapTimerMinutes: activity.roadmapTimerMinutes }),
     lockedFromIndex: typeof activity.lockedFromIndex === 'number' ? activity.lockedFromIndex : null,
@@ -510,11 +516,22 @@ router.patch('/:code/progress', authenticateToken, async (req: Request<{ code: s
     { lastActiveItemIndex, totalItemsCompleted, runningTotal, itemResult },
     activity?.module?.type,
   );
-  const report = await Report.findOneAndUpdate(
+  let report = await Report.findOneAndUpdate(
     { ...ownReportFilter(req.participant!), completionStatus: { $ne: 'completed' } },
     updatePayload,
     { new: true, sort: { joinedAt: -1 } },
   );
+  if (!report && !progressOnly && itemResult) {
+    report = await Report.findOne(
+      {
+        ...ownReportFilter(req.participant!),
+        completionStatus: 'completed',
+        sessionCompletedAt: { $gte: new Date(Date.now() - LATE_RESULT_WINDOW_MS) },
+      },
+      null,
+      { sort: { joinedAt: -1 } },
+    );
+  }
 
   if (report && !progressOnly && itemResult) {
     const stationIndex = activity?.module
@@ -666,6 +683,9 @@ router.post('/:code/scores', authenticateToken, async (req: Request<{ code: stri
     onGroupMemberCompleted(activity, report.group).catch((err) => {
       console.error('[groupReward] Failed to process reward:', err);
     });
+  }
+  if (activity.learning?.enabled || activity.learningRetestOf || (report.employeeId && activity.organizationId)) {
+    onReportCompleted(activity, report).catch((err) => console.error('[learning] could not open a process', String(report._id), err));
   }
 
   res.json({ success: true });

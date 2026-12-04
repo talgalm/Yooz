@@ -15,6 +15,12 @@ export function startOfIsraelDay(day: string): Date {
   return new Date(naive - israelOffsetMs(firstPass));
 }
 
+export function israelTimeOn(day: string, hour: number): Date {
+  const naive = Date.parse(`${day}T${String(hour).padStart(2, '0')}:00:00Z`);
+  const firstPass = new Date(naive - israelOffsetMs(new Date(naive)));
+  return new Date(naive - israelOffsetMs(firstPass));
+}
+
 export function startOfTodayIsrael(now = new Date()): Date {
   return startOfIsraelDay(israelDayString(now));
 }
