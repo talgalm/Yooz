@@ -14,6 +14,7 @@ import AdminLoginPage from './pages/admin/AdminLoginPage';
 import AdminDashboardPage from './pages/admin/AdminDashboardPage';
 import AdminCreateActivityPage from './pages/admin/AdminCreateActivityPage';
 import AdminViewActivityPage from './pages/admin/AdminViewActivityPage';
+import AiAgentRequestRedirect from './pages/admin/AdminAiAgentTab/RequestRedirect';
 import AdminGameConfigPage from './pages/admin/AdminGameConfigPage';
 import AdminMissionConfigPage from './pages/admin/AdminMissionConfigPage';
 import AdminStationConfigPage from './pages/admin/AdminStationConfigPage';
@@ -146,6 +147,7 @@ export default function App() {
                 <Route path="/admin/activities/new" element={<AdminProtectedRoute><AdminCreateActivityPage /></AdminProtectedRoute>} />
                 <Route path="/admin/activities/:id/edit" element={<AdminProtectedRoute><AdminCreateActivityPage /></AdminProtectedRoute>} />
                 <Route path="/admin/activities/:id" element={<AdminProtectedRoute><AdminViewActivityPage /></AdminProtectedRoute>} />
+                <Route path="/admin/ai-agent/:id" element={<AdminProtectedRoute><AiAgentRequestRedirect /></AdminProtectedRoute>} />
                 <Route path="/admin/games/new" element={<AdminProtectedRoute><AdminGameConfigPage /></AdminProtectedRoute>} />
                 <Route path="/admin/games/:id" element={<AdminProtectedRoute><AdminGameConfigPage /></AdminProtectedRoute>} />
                 <Route path="/admin/missions/new" element={<AdminProtectedRoute><AdminMissionConfigPage /></AdminProtectedRoute>} />

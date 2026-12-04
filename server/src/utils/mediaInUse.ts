@@ -1,4 +1,4 @@
-import { Activity, Game, Station, Mission, CustomTheme, LibraryItem, SiteContent, Portal, Layout, Tutorial } from '../models';
+import { Activity, Game, Station, Mission, CustomTheme, LibraryItem, SiteContent, Portal, Layout, Tutorial, KnowledgeDocument } from '../models';
 
 export interface MediaUsage {
   collection: string;
@@ -22,6 +22,7 @@ const SOURCES: { collection: string; model: { find: (filter: object) => { lean: 
   { collection: 'portals', model: Portal, name: (d) => d.name || d.code },
   { collection: 'layouts', model: Layout, name: (d) => d.name },
   { collection: 'tutorials', model: Tutorial, name: (d) => d.title },
+  { collection: 'knowledge', model: KnowledgeDocument, name: (d) => d.title },
 ];
 
 export async function findMediaUsage(publicId: string): Promise<MediaUsage[]> {

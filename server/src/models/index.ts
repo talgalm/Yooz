@@ -26,3 +26,7 @@ export { DevTask, type IDevTask, type DevTaskType, type DevTaskStatus } from './
 export { CollageJob, type ICollageJob, type CollageJobPhase } from './CollageJob';
 export { SiteContent, DEFAULT_SITE_CONTENT, type ISiteContent, type LocalizedText, type IAudience, type IBooster, type IProject, type ICustomerLogo } from './SiteContent';
 export { ContactLead, type IContactLead } from './ContactLead';
+export { Organization, type IOrganization, type WebSearchLevel, WEB_SEARCH_LEVELS, GENERAL_BANK, bankKeyOf, defaultWebSearchFor } from './Organization';
+export { KnowledgeDocument, type IKnowledgeDocument, type KnowledgeDocumentKind, type KnowledgeDocumentStatus } from './KnowledgeDocument';
+export { KnowledgeChunk, type IKnowledgeChunk, KNOWLEDGE_VECTOR_INDEX } from './KnowledgeChunk';
+export { GenerationRequest, type IGenerationRequest } from './GenerationRequest';
