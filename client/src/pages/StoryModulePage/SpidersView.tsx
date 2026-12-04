@@ -266,9 +266,9 @@ const ItemLabel = styled('div')({
   color: '#fff',
   textAlign: 'center',
   maxWidth: 110,
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
+  lineHeight: 1.25,
+  whiteSpace: 'normal',
+  overflowWrap: 'anywhere',
   textShadow: '0 1px 4px rgba(0,0,0,0.7), 0 0 8px rgba(0,0,0,0.5)',
   userSelect: 'none',
 });

@@ -65,9 +65,9 @@ export default forwardRef<GameConfigHandle, OrderGameConfigProps>(
       if (s.scoring && typeof s.scoring === 'object') {
         const sc = s.scoring as Record<string, unknown>;
         setOrderScoring({
-          firstAttemptPoints: (sc.firstAttemptPoints as number) || 100,
+          firstAttemptPoints: typeof sc.firstAttemptPoints === 'number' ? sc.firstAttemptPoints : 100,
           allowRetry: sc.allowRetry === true,
-          retryPoints: (sc.retryPoints as number) || 50,
+          retryPoints: typeof sc.retryPoints === 'number' ? sc.retryPoints : 50,
           speedBonus: (sc.speedBonus as boolean) || false,
           timeLimitSeconds: (sc.timeLimitSeconds as number) || 0,
         });
@@ -288,6 +288,7 @@ export default forwardRef<GameConfigHandle, OrderGameConfigProps>(
                 <ScoringLabel>{t.firstAttemptPoints}</ScoringLabel>
                 <ScoringInput
                   type="number"
+                  min={0}
                   value={orderScoring.firstAttemptPoints}
                   onChange={(e) => setOrderScoring((s) => ({ ...s, firstAttemptPoints: Number(e.target.value) }))}
                 />
@@ -307,6 +308,8 @@ export default forwardRef<GameConfigHandle, OrderGameConfigProps>(
                   <ScoringLabel>{t.retryPoints}</ScoringLabel>
                   <ScoringInput
                     type="number"
+                    min={0}
+                    max={orderScoring.firstAttemptPoints}
                     value={orderScoring.retryPoints}
                     onChange={(e) => setOrderScoring((s) => ({ ...s, retryPoints: Number(e.target.value) }))}
                   />

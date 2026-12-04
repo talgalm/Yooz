@@ -156,7 +156,11 @@ All models live in `server/src/models/` and are re-exported from `models/index.t
 Login config: `loginFields: ('email'|'phoneNumber'|'name')[]`, `emailGoogle?`,
 `connectionType: 'single'|'group'`, `groupEntryMode?: 'preset'|'selfService'`,
 `groups: {name}[]` (preset/admin-defined static groups).
-`opening?: {type:'video'|'image', url}` (splash before login).
+`opening?: {type:'video'|'image', url}` (splash before login). `clientLogoUrl?` (the client's logo,
+"לוגו הלקוח" under the opening in the editor, with a preview on the login purple; `components/ClientLogo.tsx`
+shows it in a white rounded frame beside the YOOZ logo on the login screen, in place of the backpack
+and compass in `GuidelinesPopup`, and above the title on `FinishScreen`; a broken URL renders nothing;
+saving it empty `$unset`s it, like `opening`).
 `guidelines?`, `customInstructions?` (guidelines popup text — bilingual arrays).
 `scheduledStart?`/`scheduledEnd?` (countdown / expiry gating).
 `managerEmail?`/`managerPassword?` (bcrypt) — the manager realm login for this activity.
@@ -217,7 +221,7 @@ group activities too (participants of a story activity never see them).
 
 **Leaderboard/scoring flags**: `leaderboardMode: 'points'|'time'|'both'`,
 `leaderboardAsGrade?` (show points as 0-100 normalized grade), `hideLeaderboardInHeader?`,
-`leaderboardGroupTotalsOnly?` (group activities: participants see only each group's total),
+`leaderboardGroupTotalsOnly?` (group activities: participants see only each group's score - the per-member average),
 `leaderboardAutoOpen?` (the leaderboard opens by itself 3s after the finish screen, once, after any open popup),
 `leaderboardCurrentDayOnly?` (**default true** — only today's Israel-time reports),
 `activityDurationMinutes?` (time mode), `roadmapTimerMinutes?` (cosmetic count-up, turns red),
@@ -289,14 +293,21 @@ the Excel sheets and the AI report context, the order-survey votes), falling bac
 for older results. Resume and `lastActiveItemIndex` stay on the served position.
 
 **Automated reports**: `scheduledReport?: {enabled, reportType:AnalyticsExportType, recipients:
-string[], frequency:'daily'|'weekly', dayOfWeek? (0-6, weekly only), scheduleHour (0-23, Israel
-time, **whole hour only — no minutes field**), skipIfUnchanged, lastSentAt?, lastSentSnapshot?}`.
+string[], frequency:'daily'|'weekly'|'interval', dayOfWeek? (0-6, weekly only), intervalDays?
+(2-14, interval only, "כל כמה ימים", default 3), scheduleHour (0-23, Israel time, **whole hour only -
+no minutes field**), skipIfUnchanged, lastSentAt?, lastSentSnapshot?}`. `interval` sends at the hour
+once at least `intervalDays` Israel calendar days have passed since `lastSentAt` (a manual send
+counts, so it restarts the count; never sent = the next send hour). A send skipped by
+`skipIfUnchanged` leaves `lastSentAt`, so it is retried daily at the hour until something changes.
+GET/PUT return `nextSendAt` (null when disabled), shown under the hour field.
 Yooz-admin-only (no manager/customer self-service) — set from the "דוחות אוטומטיים" sub-tab in
 `AdminStatisticsTab/ActivityAnalytics` (`AutomatedReportSection`), `GET/PUT
-/api/admin/activities/:id/scheduled-report`. `services/scheduledReports.ts`'s 5-minute sweep
-(`runScheduledReports`, started from `index.ts`) sends when the current Israel hour/day-of-week
-matches and it hasn't already sent within this same Israel hour (the idempotency guard the 5-min
-poll needs — mirrors `dailyReset`'s stamp-comparison above), skipping when `skipIfUnchanged` and
+/api/admin/activities/:id/scheduled-report`. `services/scheduledReports.ts`'s hourly sweep
+(`runScheduledReports`, at the top of each hour, started from `index.ts`) sends when
+`scheduleSkipReason(settings, now)` is null - the Israel hour matches, the day of week (weekly) or
+the day count (interval) matches, and it hasn't already sent within this same Israel hour (mirrors
+`dailyReset`'s stamp-comparison above); `nextScheduledSend` walks the same check forward hour by
+hour (tested). It skips when `skipIfUnchanged` and
 a fresh `computeReportsSnapshot()` matches `lastSentSnapshot`. `sendScheduledReportNow(activity)`
 is the one place that actually builds (`buildAnalyticsWorkbookBuffer`) and emails (Resend) the
 report and stamps `lastSentAt`/`lastSentSnapshot` — shared by both the cron and the manual
@@ -316,7 +327,7 @@ name/description/`settings.questions.text`.
 
 ### Station (`stations`) — info/media/interactive screen
 `type: StationType` = `'text'|'video'|'image'|'narrative'|'badge'|'collage'|'feedback'|
-'riddle'|'avatar'|'avatarQuiz'|'enteringText'|'scan'|'ar'` (13 types; union lives in `models/Station.ts`). Same shape as Game (`settings`, `customer`, `theme`,
+'riddle'|'avatar'|'avatarQuiz'|'enteringText'|'scan'|'ar'|'world'` (14 types; union lives in `models/Station.ts`). Same shape as Game (`settings`, `customer`, `theme`,
 `tags`, `folderId`). See §10.
 
 ### Mission (`missions`) — 3-part recycling-style activity
@@ -387,7 +398,7 @@ participant-token ones). Global async error handler returns 500; `express-async-
 lets async handlers throw. `/api/health` (DB check) and `/api/load-status` are public gauges.
 
 ### Participant / activity — `/api/activities` (`activities.ts` + `activityGroups.ts`)
-- `GET /:code` — public activity config (login fields, connection type, groups, opening, schedule).
+- `GET /:code` — public activity config (login fields, connection type, groups, opening, clientLogoUrl, schedule).
 - `GET /:code/module` — the ordered module (games/stations/missions populated); filters items
   by the participant's group (`item.groups`) **and** reorders them by `module.groupOrders`
   (map modules) — both via `utils/moduleItems.ts::visibleOrderedIndices`. Filtering and
@@ -397,7 +408,7 @@ lets async handlers throw. `/api/health` (DB check) and `/api/load-status` are p
   (`trigger.byStep`) keeps its index as the position, dropped only past the end of the order.
 - `GET /:code/lock-stream` — SSE of `lockedFromIndex` (manager live lock).
 - `GET /:code/leaderboard` — points/time/group standings; respects `leaderboardCurrentDayOnly`
-  (forced on by `dailyReset`), `leaderboardAsGrade`; group standings = summed member scores
+  (forced on by `dailyReset`), `leaderboardAsGrade`; group standings = average points per member who started (has a `data.totalScore`; joined-only members don't count, a 0 does), to one decimal, ties share a rank (`server/src/utils/ranking.ts`, tested)
   (Borda not used here), map modules included. Row cap is 50, or 500 for group activities — the participant view
   lists every teammate of the viewer's own group, so the cap must clear all groups combined.
 - `PATCH /:code/progress` *(participant JWT)* — incremental per-item progress save.
@@ -584,12 +595,13 @@ No admin auth — the `statsShareToken` is the credential.
 - **`services/reportContext.ts`** — builds LLM context for DumbDumbBot's report answers.
 - **`services/scheduledReports.ts`** — automated reports: `sendScheduledReportNow(activity)`
   (build + Resend send + stamp `lastSentAt`/`lastSentSnapshot`), `runScheduledReports()` (the
-  hourly-by-Israel-time sweep), `startScheduledReportsScheduler()` (5-min poll, started from
+  hourly-by-Israel-time sweep), `scheduleSkipReason()` / `nextScheduledSend()` (the schedule
+  rule), `startScheduledReportsScheduler()` (once an hour at the top of the hour, started from
   `index.ts`). See Activity model §4.
 - **`utils/customerScope`** is in `middleware/customerScope.ts` (§7).
 - **`utils/israelTime.ts`** — `startOfTodayIsrael()` (UTC instant of Israel midnight),
   `israelDayString()` (`YYYY-MM-DD` in `Asia/Jerusalem`), `israelHour()` (0-23),
-  `israelDayOfWeek()` (0-6, 0=Sunday). Used for day-scoping (groups, leaderboard) and the
+  `israelDayOfWeek()` (0-6, 0=Sunday), `israelDaysBetween()` (calendar days). Used for day-scoping (groups, leaderboard) and the
   scheduled-reports cron's hour/day matching.
 - **`utils/scoreNormalization.ts`** — `normalizeScore`/`resolveCeiling`/`maxScoreForReport`/
   `clampPassThreshold` — the 0-100 grade normalization used across analytics + leaderboard grade mode.
@@ -725,7 +737,10 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   cards[] in correct order}[]`, `scoring:{firstAttemptPoints(100), allowRetry?(off), retryPoints(50),
   speedBonus, timeLimitSeconds?}`, `golfChallenge` (default on). `survey` mode = live class-ranking
   poll (no scoring; Borda aggregation driven by the manager, see `orderSurveySession`). Player:
-  `components/games/OrderGame/` (`index.tsx`, `OrderSurveyGame.tsx`, `GolfChallenge.tsx`).
+  `components/games/OrderGame/` (`index.tsx`, `OrderSurveyGame.tsx`, `GolfChallenge.tsx`). Both modes
+  always open on the intro screen; without `instructions` the card shows a default line ("גררו וסדרו
+  את הפריטים בסדר הנכון", or the ranking line in survey mode). Until 2026-11-29 a game without
+  instructions skipped the intro and went straight to the cards.
   Scoring lives in `OrderGame/orderScoring.ts` (tested): partial credit - each card in its right
   place earns `firstAttemptPoints / cards`; with `allowRetry` a wrong first check shows which cards
   are right - an amber card, "עוד ניסיון אחד!" with how many are placed and that the green ones are
@@ -758,8 +773,9 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   default - a wrong answer and a time-out too - or `correct` for only a fully right answer),
   `scoring:{correctAnswerPoints, wrongAnswerPenalty, timeLimitSeconds?}`,
   `shuffleAnswers?`, `includeHelpers?` (one-time 1/2 or 3/4 eliminations). The intro title is the game's
-  name (it was always "טריוויה"), like the order game; the card under it shows `instructions` and is left
-  out when there are none. `components/games/TriviaGame/`.
+  name (it was always "טריוויה"), like the order game; the card under it shows `instructions`, or a
+  default line when there are none ("בוחרים את התשובה הנכונה לכל שאלה...", with a time-limit
+  variant when `timeLimitSeconds` is set). `components/games/TriviaGame/`.
 - **Ball Game** (`BallGameSettings`): Phaser physics quiz — `questions:{text,answers[4] one
   correct}[]`, `scoring:{timeLimitSeconds}`. `components/games/BallGame/` (Phaser assets in
   `client/public/assets/games/ballgame/`).
@@ -815,9 +831,36 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   `components/games/TrashSortGame/`.
 
 **Scoring summary** (full table in `QA_REQUIREMENTS_AND_TESTS.md` Appendix A): each game reports
-a per-item `score` + `maxPossibleScore`; hints deduct `GAME_CONSTANTS.HINT_PENALTY` (**4**, though
-the warning copy in the game `.i18n.ts` files still says 5 — known mismatch). Cross-activity averages
-normalize every report to 0-100 against its own achievable max (`scoreNormalization.ts`).
+a per-item `score` + `maxPossibleScore`; hints deduct `GAME_CONSTANTS.HINT_PENALTY` (**4**, and the
+warning copy says 4). Cross-activity averages normalize every report to 0-100 against its own
+achievable max (`scoreNormalization.ts`).
+
+**Scoring rules (audit 2026-11-29).** The client computes every score and the server trusts it.
+- Totals never go below 0 (`client/src/utils/scoreTotals.ts` `runningTotal`, and `POST /scores`
+  clamps). Every running total, feedback included, takes the paid station hints off.
+- A paid station hint costs 4 points, except in `leaderboardMode: 'time'`, where it costs time
+  only (`stationHintPenaltyFor`); the solution hint's time penalty applies only in time mode.
+  The hint is recorded on the item result (`hintUsed`). After a reload of a finished run the hint
+  set is cleared, so the penalty isn't taken twice.
+- The first finish counts: `POST /scores` on a completed report returns `alreadyCompleted` and
+  changes nothing. `PATCH /progress` pushes an item result only if that `itemIndex` isn't there yet,
+  and resume keeps the first result per item (`firstResultPerItem`).
+- Puzzle: `basePoints` (100) + speed bonus up to `speedBonusMax` (50), shrinking linearly to 0 at
+  `timeTargetSeconds` (300); a 0 set by the admin is kept (`PuzzleGame/puzzleScoring.ts`).
+- Ball: `floor(100 / questions)` per right answer + 2 per throw, max `n * (floor(100/n) + 2)`
+  (`BallGame/ballScoring.ts`), matching `main.js`.
+- Order: a retry is worth at most a first try, negative points count as 0, and the editor keeps a
+  0 (it used to fall back to the default).
+- Trivia: a single-choice question counts at most one right answer toward the max; multi-choice
+  can't select more answers than there are right ones (the oldest pick drops,
+  `TriviaGame/triviaScoring.ts`); the finish screen shows the score after the hint penalty.
+- True/false: the running score isn't floored per question (so the order of answers doesn't
+  change the result); the floor at 0 is applied once, on the final score.
+- Mission trash sort: +10 per right bin, -1 per wrong bin, never below 0; max = items x 10
+  (`MISSION_TRASH_MAX_SCORE`, 120), not a fixed 100.
+- Riddle: 3 attempts score 100% / 50% / 25%; the attempt count is kept in sessionStorage per
+  activity, station and participant session (`utils/riddleAttempts.ts`), so a reload doesn't
+  give fresh attempts, and a reload after the third miss ends the riddle with 0.
 
 Shared game UI: `GameInstructionsScreen`, `GameCompleteScreen`, `HintButton`/`HintModals`
 (hook `useGameHint`), `MuteButton` (hook `useGameSounds`).
@@ -881,7 +924,8 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   `ConfettiOverlay` with enteringText.
 - **ar** - AR hunt: the participant physically walks with the phone to 3D targets in the camera
   view and taps them to collect (`ArStation` -> lazy `ArPlayfield`; three.js loads only for this
-  station). Two game types (`mode`): **coins** (`coinCount` gold coins floating around) and
+  station). Two game types (`mode`): **coins** (`coinCount` gold coins floating around, or gold
+  keys when `collectible` is `'key'`: same game, own model, art and wording) and
   **suitcase** (one brown leather suitcase standing on the floor, placed 2.2m to 95% of the area
   radius away in a random direction, `createSuitcaseHunt`). Hints (`arHints`, from `showMap` and
   `hotCold`): **map** (radar, distance tag and edge arrow), **hotCold** (no map; the screen edges glow
@@ -897,6 +941,19 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
     `deviceorientation` turns the view (`utils/arCamera.ts`, three.js's DeviceOrientationControls
     math) and walking is counted from `devicemotion` steps (`utils/arSteps.ts`, 0.7m a step in the
     facing direction). No sensors (desktop): arrow keys turn and walk.
+  - **Step counting** (`utils/arSteps.ts`, tested; the one detector for the AR station, the world
+    station and `/ar-demo`): `createWalkDetector` takes the user acceleration along gravity
+    (`acceleration` against `accelerationIncludingGravity`, or a low-passed gravity when the phone
+    gives only the latter), smooths it, and counts a bounce over an adaptive threshold (at least
+    0.3 m/s²) that first dipped below within 0.7s; bounces 0.28-1.6s apart are steps, and walking
+    starts only on a second one at most 1.2s after the first (then both count), so lifting the phone
+    or shaking it sideways moves nothing. While the phone turns faster than 60°/s (`rotationRate`,
+    smoothed over 0.12s, and for 0.3s after) no bounce counts and a walk in progress stops: turning
+    the phone to look around while standing used to leak into the acceleration and move the player. The
+    detector it replaced needed a 1.5 m/s² swing in the raw acceleration size, which a calm walk with
+    the phone held up never reaches: on iPhone only shaking the phone counted. `createWalkBudget`
+    spends each step's stride at the walker's own pace (stride over the step interval, faster when two
+    strides behind), so the view glides while walking instead of jumping per step.
   Collecting is a tap, never automatic. A tap on the stage picks the target under the finger
   (`arCoins3d` `pick`: projected centre, hit radius max(46px, 1.5x the on-screen radius)) and
   `tryCollect` takes it only within reach: `REACH_TRACKED_M` 1.6m with WebXR, `REACH_STEPS_M` 2.2m
@@ -909,25 +966,37 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   get, the more the screen glows.
   3D (`components/stations/arCoins3d.ts`): a 0.34m gold coin built from a cylinder, a raised rim and
   an extruded star, metallic with a RoomEnvironment reflection map, floating 1.2m above the floor; or
+  a 0.41m upright gold key (`buildKey`: a ring bow with the same star inside, two collars, a shaft and
+  a stepped bit; pick radius 0.2m) spinning and bobbing the same way; or
   the suitcase (0.56 x 0.4 x 0.2m rounded box, straps, gold buckles, lock and handle, a "47" tag).
   Both get a soft black floor shadow and a glow. Coin pictures outside the 3D scene are snapshots of
   that same 3D coin (`/images/ar-coin-3d.webp` face-on, `-tilt`, `-turned`, and `ar-coin-spin.webp`,
-  a 16-frame spin sprite), rendered once from `arCoins3d` in headless Chromium. The intro has no
+  a 16-frame spin sprite), rendered once from `arCoins3d` in headless Chromium. The key has the same
+  four (`ar-key-3d.webp`, `-turned`, `-tilt`, `ar-key-spin.webp`), rendered the same way from
+  `buildKey`, plus `ar-key-riddle.webp` for the riddle key; `AR_COLLECTIBLE_ART` in
+  `utils/arStation.ts` maps each collectible to its files (face, turned, tilt, spin, riddle),
+  and `arTarget(settings)` (`coin` | `key` | `suitcase`) picks the 3D model and the texts. The intro has no
   card: that coin art (or `ar-suitcase.svg`) floats over the activity
-  background, above a white speech bubble: the admin's `instructions` or "איך משחקים?", four numbered
-  steps per type, "N מטבעות / מזוודה אחת · N שניות" (plus "חם-קר" or "בלי מפה") and a safety line.
+  background, above a white speech bubble: the admin's `instructions` or "איך משחקים?", one line of
+  rules per type (coins, keys or the suitcase), "N מטבעות / N מפתחות / מזוודה אחת · N שניות" (plus "חם-קר" or "בלי מפה") and a safety line.
   Collecting plays a sound (`/sounds/ar-coin.wav`, or `ar-suitcase.wav`: clasp clicks and a rising
   flourish; both synthesized for this station), vibrates, bursts sparkles and pops "+N" where the
   target was. A collected coin leaves the 3D scene at once and the coin flies from the tap spot
   into the counter, spinning on the sprite (`flyCoin`, WAAPI, 620ms, one turn per 480ms), and the
   counter bumps when it lands; reduced motion skips the flight. The counter icon is the face-on
-  coin. Sounds are `HTMLAudioElement`s (`createArSound`), primed with a muted play inside the start
-  click and played inside the tap handler or the frame loop, so iPhone lets them play. HUD: timer, coin
+  coin. Sounds go through `utils/sound.ts` (`createSound`): one shared Web Audio context, created
+  and resumed inside the start click, each sound fetched and decoded into a buffer and started from
+  the tap handler or the frame loop (`play(rate)` changes the pitch with the speed). This replaced
+  `HTMLAudioElement`s primed with a muted play: iPhone ignored the mute and the found sound played out
+  loud as the station opened. The context also resumes on the next `pointerup`/`touchend`/`click`/
+  `keydown` until it runs, since iPhone unlocks Web Audio only on the end of a tap, and Web Audio
+  follows the silent switch, so a phone on silent plays no sounds. HUD: timer, coin
   counter (coins only), and with the map a radar, the nearest distance and an edge arrow when the
   nearest target is off screen. `utils/arGame.ts` (tested): coins spread around the start within
   `areaRadiusMeters`, the first one 1.4-2.6m straight ahead. Targets never move: step counting on
   iPhone is too coarse to chase a moving target. Settings (`utils/arStation.ts`, tested): `mode`
-  (`coins`), `showMap` (true), `hotCold` (true, used only without the map), `coinCount` 3-20 (10),
+  (`coins`), `collectible` (`coin` | `key`, `coin`; coins mode only, so older stations stay coins;
+  the admin form asks "מה אוספים?" under the game type, which is now labelled "איסוף"), `showMap` (true), `hotCold` (true, used only without the map), `coinCount` 3-20 (10),
   `timeLimitSeconds` 15-300 (90), `areaRadiusMeters` 2-20 (5), `pointsPerCoin` (10), `allCoinsBonus`
   (20), `findPoints` (50, suitcase), `title`, `instructions`, `finishText`, and for the suitcase
   `insideText`, `insideImageUrl`, `insideCode`. When the suitcase is found and any of those is set
@@ -937,10 +1006,93 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   opened screen never scrolls: the image shrinks to fit and the points sit at the bottom of the card,
   above the continue button (which lives outside the blurred overlay, since `backdrop-filter` would
   otherwise pin a fixed child to the overlay and let it scroll with the content).
+  **Riddle coin** (coins mode only, optional; with keys it is a riddle key: a purple key whose bow
+  holds a purple disc with the gold "?" on both faces, so it never reads mirrored while it spins,
+  titled "מפתח חידה"): `riddleQuestion`, `riddleAnswers` (up to 4 slots,
+  kept in place on save), `riddleCorrect` (slot index) and `riddleBonus` 0-1000 (30). `arRiddle`
+  makes it live only with a question, at least two filled answers and a filled right answer; it
+  drops empty slots and remaps the right one. `withRiddleCoin` marks one coin (never the first one in
+  front of the player) as `riddle`: 18% bigger, purple with a gold "?" relief and a purple glow,
+  purple sparkles and a purple radar dot (`/images/ar-coin-riddle.webp` is its snapshot, used on the
+  card and the intro). Tapping it counts as a coin (no flight) and opens `ArRiddleCard`: the phase
+  becomes `riddle`, which freezes the game clock (`stepArGame` runs only while `playing`), step
+  counting, hot-cold pings, the coach line, the bubble, the arrow and the radar; the timer pill
+  turns purple with a pause sign. Answers are shuffled per run (`shuffledOrder`). After a pick the
+  right answer turns green (the wrong pick red) with "נכון! +N נקודות" or "לא הפעם", and play
+  resumes only on "ממשיכים לאסוף". The intro adds "מטבע חידה" to the meta row and the end screen a
+  "כולל N נקודות על החידה" line.
   Score: coins x `pointsPerCoin` plus the bonus when all are
-  collected, or `findPoints` for the suitcase, reported through `onComplete` like the riddle. A
-  finished result waits in sessionStorage until "המשיכו", so a reload cannot replay for a better
-  score. No station hint.
+  collected, plus `riddleBonus` for a right riddle answer (counted in the maximum only when the
+  riddle is live), or `findPoints` for the suitcase, reported through `onComplete` like the riddle
+  station (`metadata.riddleSolved` when there is a riddle). A finished result (`{ collected,
+  riddleSolved }`, old plain counts still read) waits in sessionStorage until "המשיכו", so a reload
+  cannot replay for a better score. No station hint.
+- **world** - virtual world: a whole 3D place on the screen that the participant moves through by
+  really moving, like the AR station but with no camera, the screen is the world (`WorldStation` ->
+  lazy `WorldPlayfield`; three.js loads only here). Turning the phone turns the view
+  (`deviceorientation` through `utils/arCamera.ts`, the yaw fixed at the first reading so the player
+  starts facing the cabinet; when that reading arrives after the scene is already on screen, the view
+  glides into it over 1.2s, slow at both ends, instead of snapping down to the phone's tilt) and real steps move the player forward in the facing direction
+  (`devicemotion` through the shared step counting in `utils/arSteps.ts`, see the AR station, 0.7m a
+  step, spent through `createWalkBudget` so the view glides). No WebXR here: the
+  room does not have to line up with the real floor, so the sensor path is used on every phone. Steps
+  are scaled by `movementScale(walkMeters)` (`utils/worldLayout.ts`, tested) so that the admin's
+  `walkMeters` of real walking covers the virtual distance from the door to the cabinet, and the
+  door-to-cabinet line is straight and clear on purpose, straight ahead at the start, because people
+  are really walking. Movement goes through `stepToward`, which slides along furniture and walls and
+  never enters them. Desktop has no motion sensors: drag looks, arrow keys or WASD walk, and the
+  coach line says so. The one scene for now is an
+  abandoned police station (`components/stations/worldScene3d.ts`, textures drawn on canvas in
+  `worldTextures.ts`, so there are no model or image files): an 8 x 10m room with a checker floor,
+  peeling two-tone walls, a holding cell with an open barred door on the left, a reception counter
+  along the right wall (CRT monitor, rotary phone, bell), an officer's desk with a typewriter and a
+  knocked-over lamp, a fallen chair, a corkboard with wanted posters on the left wall, a stopped
+  clock, archive boxes, papers on the floor, a fallen ceiling tile, cobwebs in the corners, on the
+  cabinets and the bars, and a "תחנת משטרה" sign. Light:
+  moonlight through a barred window (a shadow-casting spot behind the wall, an invisible mask around
+  the window so the floor gets a sharp window-and-bars patch, and an additive light shaft), a
+  flickering ceiling bulb, and a flashlight that rides on the camera. Dust motes drift around and
+  light up only inside the moonbeam or the flashlight cone (colour per mote on the CPU). Shadows are
+  drawn once (`shadowMap.autoUpdate = false`) and again only while the drawer moves.
+  The goal is the middle of three filing cabinets at the back wall. Walking to within 1.3m of the
+  spot a meter in front of it counts as arriving: the player eases onto that spot, cannot get closer
+  than 0.35m past it while the drawer is open, and the second drawer slides open. Tapping a cabinet
+  from farther away says "רחוק מדי. מתקרבים עוד כ-X מ'" in real meters. Walking 0.8m back out
+  of the arrival zone leaves the cabinet.
+  There is no "tap me" bubble; the cues are deliberately subtle: a short vibration (18ms) when the
+  cabinet comes into the middle of the view within 6m (re-armed after looking away for 1.2s, at most
+  every 3s), a double pulse (12-70-12ms) when the drawer has opened, and a small glint that flashes
+  every 2.6s, first in the gap of the ajar drawer and then on the corner of the red folder, plus a
+  thin strip of warm light leaking from that gap, pulsing slowly until the drawer opens (iPhone
+  websites cannot vibrate, so the light is the cue there). Inside stand manila folders and one red
+  folder that sticks out, glows and pulses, with the admin's `documentLabel` on a sticker and a
+  "סודי ביותר" stamp. The player points the phone down at the drawer and taps the folder to start the
+  reveal (4.2s): the folder rises out of the drawer, flies to the camera turning to face it, the
+  cover swings open on its right hinge to an inside page (the label, a photo, lines of text and a
+  red "נמצא" stamp), with a sparkle burst, rotating light rays, `/sounds/ar-suitcase.wav` and a
+  vibration, then a "מצאתם את התיק!" stamp drops in and the end screen follows. The coach line
+  says to turn with the phone and walk until 4s after the first step, then stays quiet unless the
+  player is stuck: after 25s without reaching the cabinet it suggests checking the cabinets by the
+  back wall; at the drawer it asks to point the phone down if the folder has not been on screen, and
+  after 7s says one file stands out. There is no exit button in the world: after `skipAfterSeconds`
+  in it a "דלגו" pill fades in at the top corner on the end side (glass: dark translucent with a
+  blur and a thin light border, two chevrons from `WorldStation.icons.tsx`, mirrored in RTL), hidden
+  again once the reveal starts. Skipping goes to the same end screen with no points, no confetti and
+  no sparkles, and a skip default text ("הפעם התיק נשאר במגירה...") unless the admin wrote
+  `finishText`; `onComplete` gets score 0 and `metadata.skipped: true`. The end screen ("מסך הסיום") is
+  for telling how the activity ends: `finishTitle` (default "סוף הפעילות"), a "התיק נסגר" tab,
+  optional `finishImageUrl`, `finishText` (a default thank-you otherwise), the points and a "סיום"
+  button, over confetti and an open-file picture (`/images/world-file-open.svg`). The intro shows a
+  render of the scene (`/images/world-police-station.webp`, a screenshot of the scene itself), the
+  admin's `instructions` or a default line, four steps (stand facing open floor, turn with the
+  phone, really walk, pull the file), "כ-N מטרים הליכה · יש לכם פנס" and a safety line. The start
+  click asks iPhone for motion permission (`requestMotionAccess`). Settings
+  (`utils/worldStation.ts`, tested): `title`, `instructions`, `documentLabel` (up to 24 characters,
+  default "התיק הסודי"), `walkMeters` 3-20 (6), `skipAfterSeconds` 10-600 (90), `finishTitle`,
+  `finishText`, `finishImageUrl`, `findPoints` 0-1000 (50).
+  Score: `findPoints`, reported through `onComplete`; the outcome ("found" or "skipped") waits in sessionStorage until
+  "סיום", like the AR result. If WebGL cannot start, the station counts as found instead of
+  trapping the participant. No station hint.
 
 Shared: `StationDescriptionPopup`, floating clue button for info stations.
 
@@ -1188,8 +1340,8 @@ Five public pages sharing `MarketingLayout` (sticky `Nav`, routed `<Outlet/>`, `
 | `/` | `HomePage` - hero, sector chooser (`HomePage/SectorPicker.tsx`), logos, FAQ, testimonials, contact |
 | `/business` | `BusinessPage` |
 | `/academy` | `AcademyPage` — photo-tone hero, value + experience card rows |
-| `/tourism` | `TourismPage` — stat strip, case study with per-stage video tabs |
-| `/about` | `AboutPage` - the founder's story and the team beside his portrait (`about-eran.png`) with a name card, his "More of the Same" line pulled out as a quote. The old hero, how-it-works, boosters, toolbox, audiences, logos and contact form were cut on request, i18n keys included |
+| `/tourism` | `TourismPage` — stat strip, case study with per-stage video tabs. The hero photo carries a tilted 190px `KeepsakePhone` shaped to the video (`videoRatio="452 / 848"`) at the far inline-end edge of the photo, clear of the people (Hero `mediaCorner`), playing the University of Haifa "קודקס התקומה" walkthrough (`haifa-codex.mp4`, from `סרטון חיפה.mp4`, cropped 14px a side only to drop a scrollbar strip from the screen recording, full height kept, re-encoded with faststart; poster `haifa-codex-poster.jpg` is the caption-free "Meet Israel and Dinka" frame at 7s) with the caption "לייצר מזכרת אישית / סרטון אישי אוטומטי". On desktop half the phone hangs below the photo into the next band (the hero switches to `overflow-x: clip` so it is not cut); at 900px and below it sits in the flow under the photo, overlapping it only slightly. The customer cards open with the University of Haifa (in place of Sde Eliyahu): "אוניברסיטת חיפה" / "Haifa Challenge", both captioned with קודקס התקומה ("The Revival Codex") and the personal video; `logo-haifa-university.png` is the university's own logo from haifa.ac.il, stacked (icon over the wordmark) with transparent side margins so it sits like the other logos. The English section title is "Our projects"; the Hebrew one stays "לקוחות מרוצים" |
+| `/about` | `AboutPage` - the founder's story and the team beside his portrait (`about-eran.png`) with a name card (name plus `founderDegree` "(MA)" in a separate span: `founderName` alone feeds the JSON-LD `founder` in `pageMeta.ts`), his "More of the Same" line pulled out as a quote. The old hero, how-it-works, boosters, toolbox, audiences, logos and contact form were cut on request, i18n keys included |
 
 **Hardcoded, not CMS-driven.** Copy lives in sibling `.i18n.ts` files, *not* `SiteContent`. The
 `/api/site-content` content endpoints still back the older `PublicityPage` shape and the admin
@@ -1210,6 +1362,12 @@ Publicity tab; of that router only `POST /leads` is used by the new site (`Conta
   so `SHADOW.float` fades before the footer); every page uses `tone="purple"` and puts the
   FAQ before the form. `Testimonials` takes an optional `title`, and `dense` for longer
   quotes than the two-line pair on Home.
+- `shared/KeepsakePhone.tsx` is the tilted phone (badge, pulsing play button, native controls once
+  playing), a notch on top. The screen is 9:16 with the video covering it, or exactly `videoRatio`
+  when given, so the video fills the phone top to bottom with nothing cropped (a status bar and home
+  indicator were tried and dropped on request: the phone is just as long as the video). In full screen the video switches to `object-fit: contain`, since
+  `cover` beat the browser's own full-screen style and cropped it. No hover lift: removed on request. `MarketingEngine` and the Tourism hero both use it; the hero shrinks
+  it with `styled(KeepsakePhone)` through `className`.
 - `shared/MarketingEngine.tsx` ("מנוע שיווקי עסקי", Business + Tourism) takes
   `clipUrl`/`clipPosterUrl`: a tilted phone in the booster grid, right of the "Yooz Auto
   Clip" disc under RTL (`PhoneSlot`, row 2 col 1), playing the keepsake video on tap, with
@@ -1446,7 +1604,7 @@ so a reopened activity keeps its pins (it used to drop all three on every save).
 and `score`, `POST /map/complete`): whoever reached a station first completed it for the whole
 team, and every new login in that group landed on the team's current station, even after clearing
 the phone. Removed - each member walks and scores their own run, and the team's leaderboard score is
-its members' summed `data.totalScore`, as in every group activity.
+the average `data.totalScore` of its members who started, as in every group activity.
 
 **No other groups on the map.** The map shows the participant and the stations, nothing of other
 teams. Until 2026-10-16 every other group's last position showed as a pin labelled with the team's
@@ -1568,7 +1726,8 @@ colours via `stationPinStyle`) counter-rotated by
 the same angle and ease as the canvas (the pins effect keys on the completed list's content,
 `completedKey`, never its array identity: the parent builds a new array on every render, and
 re-creating every pin on each timer tick and GPS fix was the worst of the navigation flicker),
-with an optional name label under the circle
+with an optional name label under the circle (up to 140px wide; a long name wraps onto more lines
+instead of being cut with an ellipsis, like the labels in the spiders view)
 (`module.showStationNames`; participant map only - the admin preview keeps plain markers); on arrival the next station's pin grows 1.2x
 (`stationPinStyle(..., arrived)`), moves to `floatPane` above your arrow (you are standing on it,
 so the arrow and its white disc would hide it) and slowly grows and shrinks (`setBreathing`, a
@@ -1601,8 +1760,10 @@ deterministic, so no `Math.random` in render) and land with a pop, one after ano
 when you come back to the map; they are marked seen once they land. The reveal plays
 `/sounds/cipher-reveal.wav`, cut from a combination-lock clip so its last, loudest tick lands at 1.38s -
 as the reel stops (`SPIN_MS` 1.4s; with several tiles it is timed to the last). `utils/cipherRevealSound.ts`
-keeps one preloaded element for the app, unlocked silently by the first tap anywhere so iOS lets it play
-later without a gesture; it stops only if the reveal is interrupted, so the tail is never cut. The spin runs through the Web
+keeps one preloaded sound for the app (`createSound` from `utils/sound.ts`, see the AR station), created
+by the first tap anywhere so iOS lets it play later without a gesture. It used to be an audio element
+unlocked with a muted play, which iPhone played out loud on the first tap of the activity; Web Audio
+unlocks without playing anything. It stops only if the reveal is interrupted, so the tail is never cut. The spin runs through the Web
 Animations API with plain pixel values (an earlier CSS version ended at a `var()` inside
 `@keyframes`), and it only starts after 0.7s of the page actually being visible and drawing
 (`afterSteadyFrames` caps each frame's share at 100ms): on a slower Android phone the map's first
@@ -2518,7 +2679,9 @@ Module-level: `activityConfigCache` (Map, 30s TTL) memoizes `GET /:code`.
   (by totalScore desc). Top 50. Optional 0-100 grade (`leaderboardAsGrade`, monotonic
   `normalizeScore`). Day-scoped by default (`leaderboardCurrentDayOnly`, `startOfTodayIsrael`;
   `dailyReset` forces it). Top 50, or top 500 for group activities.
-  For group activities also returns per-group standings (aggregate: sum of member scores).
+  For group activities also returns per-group standings: average points per member who started (has a `data.totalScore`; joined-only members don't count, a 0 does), to one decimal, ties share a rank (`server/src/utils/ranking.ts`, tested). Players with
+  the same points share a rank; in **both** mode a tie goes to the faster finisher and unfinished
+  players come after finishers.
 - `PATCH /:code/progress` *(JWT)* — incremental save (`progressUpdateFor`). `$set`
   completionStatus=`in_progress`, `data.totalScore` (runningTotal); `lastActiveItemIndex` and
   `totalItemsCompleted` go through `$max`, so a save that arrives late (retried or flushed from the
@@ -2568,7 +2731,7 @@ admin routes.
 - `POST /activities` — validate + `assertModuleOwnedByCustomer` + `buildActivityData` + create
   + provision manager. Returns `{activity, managerProvision}`.
 - `PUT /activities/:id` — same, blocked if `customerEditLocked` for customers; `$unset opening`
-  when cleared.
+  and `clientLogoUrl` when cleared (`CLEARABLE_ACTIVITY_FIELDS`).
 - `GET /activities/:id` — single populated (ownership-gated).
 - `PATCH /activities/:id/status` — preview↔live. **Going live wipes** all reports +
   session/share/mission counters.
@@ -2590,7 +2753,8 @@ admin routes.
   must match `activity.managerEmail`). Issues a **4h** manager JWT `{email, activityCode,
   activityId, role:'manager'}`. 401 if no manager configured.
 - `GET /reports` *(mgr JWT)* — participant roster (name/email/phone/group/joinedAt/scores/
-  totalScore) + group standings (summed member scores, preset groups pre-seeded to 0).
+  totalScore) + group standings (`rankGroupsByAverage`: averageScore, totalScore, memberCount,
+  scoredCount, rank; preset groups pre-seeded to 0).
 - `GET /sms-notifications` *(mgr)* — `{enabled, notifications[]}` from `SmsNotification`.
 - `GET /activity` *(mgr)* — Control-Flow tab data: module items (`{index,type,name,subType,
   orderMode('quiz'|'survey' for order games),gameId}`) + `lockedFromIndex` + `orderSurveySession`.
@@ -2821,9 +2985,10 @@ duplicate copies, which silently downgraded `day:` to `year`. Each fn takes
 `(activityId, period, excludeIds?)` and reads `Report`s, honoring `excludedReportIds`:
 `getActivityAnalytics` (overview KPIs + score histogram), `getFunnel` (joined→started→halfway→
 completed), `getItems` (per-item avg score/duration/hint/completion), `getQuestions`
-(per-question correctness), `getGroups` (group comparison: `totalScore` = the sum of the members'
-`data.totalScore`, the same number the participant leaderboard ranks groups by, sorted by it;
-`avgScore` stays, normalized, for the "group gap" recommendation), `getAnomalies` (high-dropout /
+(per-question correctness), `getGroups` (group comparison: `avgPoints` = the members' raw
+`data.totalScore` averaged over those who started (`scoredCount`), the same number the participant
+leaderboard ranks groups by, sorted by it; `totalScore` is the sum, shown beside it; `avgScore`
+stays, normalized, for the "group gap" recommendation), `getAnomalies` (high-dropout /
 unusual-time flags), `getExportReports` (rows for Excel), `getCombinedReportCard` (cross-
 activity). Consumed by `routes/analytics.ts` + `routes/sharedStats.ts`.
 
@@ -2878,6 +3043,11 @@ error?}`), `StubSmsProvider` (logs only, default), `getSmsProvider()`/`setSmsPro
   imageUrl})`, `requestOrigin(req)` — the `/play/:code` OG short-circuit.
 - **`analyticsExcelExport.ts`** — ExcelJS workbook builders: `buildAnalyticsWorkbookBuffer`,
   `buildCombinedReportCardWorkbook`, `buildCombinedActivitiesWorkbook` + export type unions.
+  Every date and time is in Israel time (`formatDate` "DD/MM/YYYY HH:MM", `formatDay`; the server
+  runs in UTC, so before 2026-11-29 the times were 2-3 hours early). Every report type has a
+  "השתתפות לפי תאריך" sheet right after the summary (joined/started/completed per join day, newest
+  first, `participationByDay`), the summary subtitle gives the participation period, and the
+  participants, scores and progress sheets have a "תאריך השתתפות" column next to the name.
 - **`db/connection.ts`** — `connectDB()` (pool 5–100, 8s server-selection timeout; drops a stale
   legacy `key_1` index on `stations`).
 - **`db/seed.ts`** — `migrateActivities()` (legacy loginComponent→loginFields),
@@ -3044,7 +3214,9 @@ error?}`), `StubSmsProvider` (logs only, default), `getSmsProvider()`/`setSmsPro
     narrative/badge/etc.), or an inline mission (`MissionInlinePlayer.tsx`). Applies theme chrome,
     station description popups, floating clue button, station hint warnings.
   - **`FinishScreen.tsx`** — final score/stars/time/items + share (video collage / badge) +
-    countdown. **`LeaderboardView.tsx`** — individual + group standings (`/leaderboard`);
+    countdown. The content area scrolls when it does not fit (short phones, Safari with its
+    toolbars): it stays centred when there is room and starts from the top otherwise, so the
+    buttons at the bottom are always reachable; the header stays put. **`LeaderboardView.tsx`** — individual + group standings (`/leaderboard`);
     row selection is hoisted into `rows` so the empty state matches what actually renders.
   - **`ActivitySessionHeader.tsx`** — top bar (progress, leaderboard trophy, logout, mute). The
     button row keeps `direction: ltr` so the score reads as a number, and mirrors itself with
@@ -3098,13 +3270,13 @@ error?}`), `StubSmsProvider` (logs only, default), `getSmsProvider()`/`setSmsPro
 - **`AdminStatisticsTab/`** — `index` (view switch overview/activity/combined/audit),
   `OverviewSection` (KPIs, timeline, activities table, combined-select, audit-log button —
   hidden for customers), `ActivityAnalytics` (per-activity tabs), `FunnelChart`,
-  `ItemAnalyticsTable`, `GroupComparison` (groups ranked by total score - chart, table and mobile
-  cards; the per-member average is not shown, it read as the team's score), `GroupWinnerCard`
+  `ItemAnalyticsTable`, `GroupComparison` (groups ranked by `avgPoints`, the average per member - chart,
+  table and mobile cards, with the total beside it), `GroupWinnerCard`
   (first thing on the overview of a group activity, also on the shared `/stats/:token` page: the
   winner's name, then an Olympic podium - 2nd, 1st, 3rd, steps rising in one after another, gold/
   silver/bronze by rank, so a tie for first shares the gold step and the next group gets bronze;
   ranks past 3 get chips underneath; hidden until a group has points; `groupStandings.ts`:
-  `rankGroups`, `groupWinners`, `podiumSteps`), `ParticipantsRoster` (exclusions), `ExportSection`,
+  `rankGroups`, `groupWinners`, `podiumSteps`, all by `avgPoints`), `ParticipantsRoster` (exclusions), `ExportSection`,
   `AutomatedReportSection` (scheduled reports, admin/super_admin only — see Activity model §4),
   `CombinedReportCard`, `AuditLogView`, `analyticsSource`.
 - **`AdminViewActivityPage`** — read-only activity detail.

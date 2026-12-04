@@ -1,6 +1,7 @@
 import type { TestResult } from '../../utils/testGrade';
 import React, { useState } from 'react';
 import ActivityLogoutButton from '../../components/ActivityLogoutButton';
+import ClientLogo from '../../components/ClientLogo';
 import { HelpChatHeaderButton } from '../../components/HelpChat';
 import { styled, keyframes } from '@mui/material/styles';
 import { HeaderBar, HeaderActions, AccentText } from '../../components/styled';
@@ -156,10 +157,16 @@ const Content = styled('div')({
   position: 'relative',
   zIndex: 1,
   flex: 1,
+  minHeight: 0,
+  overflowY: 'auto',
+  overscrollBehavior: 'contain',
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'center',
-  justifyContent: 'center',
+  justifyContent: 'flex-start',
+  '& > *': { flexShrink: 0 },
+  '& > :first-child': { marginTop: 'auto' },
+  '& > :last-child': { marginBottom: 'auto' },
   padding: '24px 20px',
   textAlign: 'center',
   '@media (min-width: 768px)': {
@@ -415,6 +422,7 @@ function TrophyIcon() {
 
 interface FinishScreenProps {
   activityName: string;
+  clientLogoUrl?: string;
   totalScore: number;
   hasScores: boolean;
   itemCount: number;
@@ -445,6 +453,7 @@ function formatDuration(ms: number): string {
 
 export default function FinishScreen({
   activityName,
+  clientLogoUrl,
   totalScore,
   hasScores,
   itemCount,
@@ -483,6 +492,7 @@ export default function FinishScreen({
       </HeaderBar>
 
       <Content>
+        <ClientLogo url={clientLogoUrl} placement="finish" style={{ marginBottom: 14 }} />
         <RibbonTitle>{learningTest ? t.finishTestTitle : t.finishTitle}</RibbonTitle>
 
         {badgeShowsTime ? (

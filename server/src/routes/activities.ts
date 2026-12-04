@@ -24,6 +24,7 @@ import { onReportCompleted } from '../services/learning/processRunner';
 import { LATE_RESULT_WINDOW_MS } from '../services/learning/types';
 import { requiresWorkerLogin } from '../services/workerAccounts';
 import activityGroupsRouter from './activityGroups';
+import { comparePointsThenTime, rankGroupTotals, rankWith } from '../utils/ranking';
 
 const router = Router();
 
@@ -100,6 +101,7 @@ router.get('/:code', async (req: Request<{ code: string }>, res: Response<Activi
     ...(connectionType === 'group' && activity.groupEntryMode && { groupEntryMode: activity.groupEntryMode }),
     groups: activity.groups || [],
     ...(activity.opening && { opening: { type: activity.opening.type, url: activity.opening.url } }),
+    ...(activity.clientLogoUrl && { clientLogoUrl: activity.clientLogoUrl }),
     ...(activity.scheduledStart && { scheduledStart: activity.scheduledStart.toISOString() }),
     ...(activity.scheduledEnd && { scheduledEnd: activity.scheduledEnd.toISOString() }),
     ...(activity.module && { moduleType: activity.module.type }),
@@ -349,6 +351,7 @@ router.get('/:code/module', async (req: Request<{ code: string }>, res: Response
     ...(activity.languages?.length && { languages: activity.languages }),
     guidelines: activity.guidelines || undefined,
     customInstructions: activity.customInstructions || undefined,
+    ...(activity.clientLogoUrl && { clientLogoUrl: activity.clientLogoUrl }),
     ...(activity.isContinuous && { isContinuous: true }),
     leaderboardMode: activity.leaderboardMode || 'points',
     ...(activity.leaderboardAsGrade && { leaderboardAsGrade: true }),
@@ -419,49 +422,58 @@ router.get('/:code/leaderboard', async (req: Request<{ code: string }>, res: Res
       { activityId: activity._id, completionStatus: 'completed', sessionDurationMs: { $exists: true, $gt: 0 }, ...dateFilter },
       { participantName: 1, group: 1, sessionDurationMs: 1 }
     )
-      .sort({ sessionDurationMs: 1 })
+      .sort({ sessionDurationMs: 1, joinedAt: 1 })
       .limit(rowLimit)
       .lean();
 
-    leaderboard = reports.map((r, i) => ({
-      rank: i + 1,
-      name: r.participantName,
-      group: r.group,
-      score: 0,
-      durationMs: r.sessionDurationMs as number,
-    }));
+    leaderboard = rankWith(
+      reports.map((r) => ({ name: r.participantName, group: r.group, score: 0, durationMs: r.sessionDurationMs as number })),
+      (a, b) => a.durationMs - b.durationMs,
+    );
   } else if (isBothMode) {
     const reports = await Report.find(
       { activityId: activity._id, 'data.totalScore': { $exists: true }, ...dateFilter },
       { participantName: 1, group: 1, data: 1, sessionDurationMs: 1 }
     )
-      .sort({ 'data.totalScore': -1 })
+      .sort({ 'data.totalScore': -1, joinedAt: 1 })
       .limit(rowLimit)
       .lean();
 
     const ceiling = asGrade ? resolveCeiling(reports, reports.map((r) => (r.data as { totalScore?: number }).totalScore ?? 0)) : 0;
-    leaderboard = reports.map((r, i) => ({
-      rank: i + 1,
-      name: r.participantName,
-      group: r.group,
-      score: gradeScore((r.data as { totalScore?: number }).totalScore ?? 0, ceiling),
-      durationMs: typeof r.sessionDurationMs === 'number' ? r.sessionDurationMs : undefined,
+    const ranked = rankWith(
+      reports.map((r) => ({
+        report: r,
+        score: (r.data as { totalScore?: number }).totalScore ?? 0,
+        durationMs: typeof r.sessionDurationMs === 'number' ? r.sessionDurationMs : undefined,
+      })),
+      comparePointsThenTime,
+    );
+    leaderboard = ranked.map((row) => ({
+      rank: row.rank,
+      name: row.report.participantName,
+      group: row.report.group,
+      score: gradeScore(row.score, ceiling),
+      durationMs: row.durationMs,
     }));
   } else {
     const reports = await Report.find(
       { activityId: activity._id, 'data.totalScore': { $exists: true }, ...dateFilter },
       { participantName: 1, group: 1, data: 1 }
     )
-      .sort({ 'data.totalScore': -1 })
+      .sort({ 'data.totalScore': -1, joinedAt: 1 })
       .limit(rowLimit)
       .lean();
 
     const ceiling = asGrade ? resolveCeiling(reports, reports.map((r) => (r.data as { totalScore?: number }).totalScore ?? 0)) : 0;
-    leaderboard = reports.map((r, i) => ({
-      rank: i + 1,
-      name: r.participantName,
-      group: r.group,
-      score: gradeScore((r.data as { totalScore?: number }).totalScore ?? 0, ceiling),
+    const ranked = rankWith(
+      reports.map((r) => ({ report: r, score: (r.data as { totalScore?: number }).totalScore ?? 0 })),
+      (a, b) => b.score - a.score,
+    );
+    leaderboard = ranked.map((row) => ({
+      rank: row.rank,
+      name: row.report.participantName,
+      group: row.report.group,
+      score: gradeScore(row.score, ceiling),
     }));
   }
 
@@ -469,11 +481,13 @@ router.get('/:code/leaderboard', async (req: Request<{ code: string }>, res: Res
   if (activity.connectionType === 'group') {
     const agg = await Report.aggregate([
       { $match: { activityId: activity._id, group: { $type: 'string', $ne: '' }, 'data.totalScore': { $exists: true }, ...dateFilter } },
-      { $group: { _id: '$group', score: { $sum: '$data.totalScore' }, members: { $sum: 1 } } },
-      { $sort: { score: -1 } },
-      { $limit: 50 },
+      { $group: { _id: '$group', total: { $sum: '$data.totalScore' }, members: { $sum: 1 } } },
     ]);
-    groups = agg.map((g, i) => ({ rank: i + 1, name: g._id as string, score: g.score as number, members: g.members as number }));
+    groups = rankGroupTotals(
+      agg.map((g) => ({ name: g._id as string, total: g.total as number, scoredCount: g.members as number, memberCount: g.members as number })),
+    )
+      .slice(0, 50)
+      .map((g) => ({ rank: g.rank, name: g.name, score: g.averageScore, members: g.memberCount }));
   }
 
   res.json({ leaderboard, ...(groups && { groups }), leaderboardMode: activity.leaderboardMode || 'points', leaderboardAsGrade: asGrade });
@@ -502,30 +516,30 @@ router.patch('/:code/progress', authenticateToken, async (req: Request<{ code: s
     { lastActiveItemIndex, totalItemsCompleted, runningTotal, itemResult },
     activity?.module?.type,
   );
-  if (!progressOnly && itemResult) {
-    const stationIndex = activity?.module
-      ? stationIndexFor(activity.module, req.participant!.group, itemResult.itemIndex, itemResult.itemId)
-      : undefined;
-    updatePayload.$push = {
-      'data.itemResults': { ...itemResult, stationIndex: typeof stationIndex === 'number' ? stationIndex : undefined },
-    };
-  }
-
   let report = await Report.findOneAndUpdate(
     { ...ownReportFilter(req.participant!), completionStatus: { $ne: 'completed' } },
     updatePayload,
     { new: true, sort: { joinedAt: -1 } },
   );
-  if (!report && updatePayload.$push) {
-    report = await Report.findOneAndUpdate(
+  if (!report && !progressOnly && itemResult) {
+    report = await Report.findOne(
       {
         ...ownReportFilter(req.participant!),
         completionStatus: 'completed',
         sessionCompletedAt: { $gte: new Date(Date.now() - LATE_RESULT_WINDOW_MS) },
-        'data.itemResults.itemIndex': { $ne: itemResult.itemIndex },
       },
-      { $push: updatePayload.$push },
-      { returnDocument: 'after', sort: { joinedAt: -1 } },
+      null,
+      { sort: { joinedAt: -1 } },
+    );
+  }
+
+  if (report && !progressOnly && itemResult) {
+    const stationIndex = activity?.module
+      ? stationIndexFor(activity.module, req.participant!.group, itemResult.itemIndex, itemResult.itemId)
+      : undefined;
+    await Report.updateOne(
+      { _id: report._id, 'data.itemResults.itemIndex': { $ne: itemResult.itemIndex } },
+      { $push: { 'data.itemResults': { ...itemResult, stationIndex: typeof stationIndex === 'number' ? stationIndex : undefined } } },
     );
   }
 
@@ -624,11 +638,18 @@ router.post('/:code/scores', authenticateToken, async (req: Request<{ code: stri
     return;
   }
 
-  const totalScore = scores.reduce((sum: number, s: { score: number }) => sum + (s.score || 0), 0);
+  const totalScore = Math.max(0, scores.reduce((sum: number, s: { score: number }) => sum + (s.score || 0), 0));
 
   const activity = await Activity.findOne({ code: activityCode });
   if (!activity) {
     res.status(404).json({ error: 'Activity not found' });
+    return;
+  }
+
+  const ownFilter = ownReportFilter(req.participant!);
+  const finished = await Report.findOne(ownFilter, { completionStatus: 1 }).sort({ joinedAt: -1 }).lean();
+  if (finished?.completionStatus === 'completed') {
+    res.json({ success: true, alreadyCompleted: true });
     return;
   }
 
@@ -642,7 +663,6 @@ router.post('/:code/scores', authenticateToken, async (req: Request<{ code: stri
     updateOps.sessionDurationMs = sessionDurationMs;
   }
 
-  const ownFilter = ownReportFilter(req.participant!);
   const report = await Report.findOneAndUpdate(
     ownFilter,
     {

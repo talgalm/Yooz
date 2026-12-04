@@ -189,12 +189,16 @@ export async function buildReportContext(opts: ReportContextOptions): Promise<Re
       completionPct: it.count ? Math.round((it.completed / it.count) * 100) : 0,
     }));
 
-  const groupMap = new Map<string, { memberCount: number; scoreSum: number; durationSum: number; durationCount: number; completed: number }>();
+  const groupMap = new Map<string, { memberCount: number; scoredCount: number; scoreSum: number; durationSum: number; durationCount: number; completed: number }>();
   for (const r of reports) {
     if (!r.group) continue;
-    const cur = groupMap.get(r.group) ?? { memberCount: 0, scoreSum: 0, durationSum: 0, durationCount: 0, completed: 0 };
+    const cur = groupMap.get(r.group) ?? { memberCount: 0, scoredCount: 0, scoreSum: 0, durationSum: 0, durationCount: 0, completed: 0 };
     cur.memberCount += 1;
-    cur.scoreSum += (r.data as { totalScore?: number })?.totalScore ?? 0;
+    const memberScore = (r.data as { totalScore?: number })?.totalScore;
+    if (typeof memberScore === 'number' && Number.isFinite(memberScore)) {
+      cur.scoreSum += memberScore;
+      cur.scoredCount += 1;
+    }
     if (r.sessionDurationMs) {
       cur.durationSum += r.sessionDurationMs;
       cur.durationCount += 1;
@@ -206,7 +210,7 @@ export async function buildReportContext(opts: ReportContextOptions): Promise<Re
     .map(([group, g]) => ({
       group,
       memberCount: g.memberCount,
-      avgScore: g.memberCount ? Math.round(g.scoreSum / g.memberCount) : 0,
+      avgScore: g.scoredCount ? Math.round(g.scoreSum / g.scoredCount) : 0,
       completionRate: g.memberCount ? Math.round((g.completed / g.memberCount) * 100) : 0,
       avgDurationMs: g.durationCount ? Math.round(g.durationSum / g.durationCount) : 0,
     }))

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { israelDayRange, israelDayString, isIsraelDayString, israelDayFromDdMmYyyy, israelHour, israelDayOfWeek } from './israelTime';
+import { israelDayRange, israelDayString, isIsraelDayString, israelDayFromDdMmYyyy, israelHour, israelDayOfWeek, israelDaysBetween } from './israelTime';
 
 test('covers exactly one Israel calendar day', () => {
   const { start, end } = israelDayRange('2026-09-07');
@@ -45,4 +45,10 @@ test('israelHour reads the Israel wall-clock hour, including the midnight quirk'
 test('israelDayOfWeek matches the Israel calendar day, 0 = Sunday', () => {
   assert.equal(israelDayOfWeek(new Date('2026-01-15T10:00:00Z')), 4);
   assert.equal(israelDayOfWeek(new Date('2026-09-07T10:00:00Z')), 1);
+});
+
+test('israelDaysBetween counts Israel calendar days, not 24-hour spans', () => {
+  assert.equal(israelDaysBetween(new Date('2026-11-26T21:30:00Z'), new Date('2026-11-26T22:30:00Z')), 1);
+  assert.equal(israelDaysBetween(new Date('2026-11-26T06:00:00Z'), new Date('2026-11-29T05:59:00Z')), 3);
+  assert.equal(israelDaysBetween(new Date('2026-11-26T06:00:00Z'), new Date('2026-11-26T20:00:00Z')), 0);
 });

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useModalBlur } from '../../utils/modalBlur';
 import { styled, keyframes } from '@mui/material/styles';
 import type { CustomInstructionsData } from './types';
+import ClientLogo from '../../components/ClientLogo';
 
 const FRAME_BORDER = '#2c1537';
 const COMPASS_PINK = '#E89EAD';
@@ -267,6 +268,7 @@ function PinIcon() {
 }
 
 interface GuidelinesPopupProps {
+  clientLogoUrl?: string;
   itemCount: number;
   learningTest?: boolean;
   guidelines?: string;
@@ -275,7 +277,7 @@ interface GuidelinesPopupProps {
   t: Record<string, string>;
 }
 
-export default function GuidelinesPopup({ itemCount, learningTest, guidelines, customInstructions, onDismiss, t }: GuidelinesPopupProps) {
+export default function GuidelinesPopup({ itemCount, learningTest, guidelines, customInstructions, clientLogoUrl, onDismiss, t }: GuidelinesPopupProps) {
   const [exiting, setExiting] = useState(false);
   useModalBlur(true);
   const ci = customInstructions;
@@ -305,8 +307,14 @@ export default function GuidelinesPopup({ itemCount, learningTest, guidelines, c
         </HeaderRow>
         <ContentArea>
           <IllustrationRow>
-            <BackpackIcon />
-            <CompassIcon />
+            {clientLogoUrl ? (
+              <ClientLogo url={clientLogoUrl} placement="popup" />
+            ) : (
+              <>
+                <BackpackIcon />
+                <CompassIcon />
+              </>
+            )}
           </IllustrationRow>
 
           <SectionTitle>{missionTitle}</SectionTitle>

@@ -66,6 +66,7 @@ import LeaderboardView from './LeaderboardView';
 import PlayingPhase from './PlayingPhase';
 import { useLockStream } from '../../hooks/useLockStream';
 import { useWakeLock } from '../../hooks/useWakeLock';
+import { HINT_PENALTY_ROW, firstResultPerItem, runningTotal, stationHintPenaltyFor } from '../../utils/scoreTotals';
 
 const PageShell = styled('div')<{ shellColor?: string }>(({ shellColor }) => ({
   minHeight: '100dvh',
@@ -332,7 +333,7 @@ export default function StoryModulePage() {
   const [stationHintUsed, setStationHintUsed] = useState<Set<number>>(new Set());
   const [showStationHintWarning, setShowStationHintWarning] = useState(false);
   const [showStationHintText, setShowStationHintText] = useState(false);
-  const stationHintPenalty = GAME_CONSTANTS.HINT_PENALTY;
+  const stationHintPenalty = stationHintPenaltyFor(data?.leaderboardMode, GAME_CONSTANTS.HINT_PENALTY);
 
   const [popupQueue, setPopupQueue] = useState<PopupData[]>([]);
   const [currentPopup, setCurrentPopup] = useState<PopupData | null>(null);
@@ -490,15 +491,12 @@ export default function StoryModulePage() {
     const currentItem = data.module.items[idx];
     const now = new Date();
     const completedCount = overrides?.completedCount ?? idx + 1;
-    const runningTotal = overrides?.runningTotal ?? Math.max(
-      0,
-      scores.reduce((sum, s) => sum + s.score, 0) - stationHintUsed.size * stationHintPenalty,
-    );
+    const total = overrides?.runningTotal ?? runningTotal(scores, stationHintUsed.size, stationHintPenalty);
 
     const payload: Record<string, unknown> = {
       totalItemsCompleted: completedCount,
       lastActiveItemIndex: idx,
-      runningTotal,
+      runningTotal: total,
     };
 
     if (overrides?.progressOnly) {
@@ -514,6 +512,7 @@ export default function StoryModulePage() {
         startedAt: new Date(itemStartTime.current),
         completedAt: now,
         durationMs: now.getTime() - itemStartTime.current,
+        hintUsed: stationHintUsed.has(idx),
       };
     }
 
@@ -606,12 +605,13 @@ export default function StoryModulePage() {
       .then((progress) => {
         if (progress.completionStatus === 'completed' && progress.scores?.length) {
           setScores(progress.scores.map((s, i) => ({ itemIndex: i, gameName: s.gameName, score: s.score, answers: tallyAnswers(progress.itemResults?.[i]?.questionAnswers) })));
+          setStationHintUsed(new Set());
           scoresSaved.current = true;
           setScoresSaveStatus('saved');
           setShowGuidelines(false);
           setPhase('finish');
         } else if (progress.completionStatus === 'in_progress' && progress.totalItemsCompleted > 0) {
-          const doneOnServer = progress.itemResults ?? [];
+          const doneOnServer = firstResultPerItem(progress.itemResults ?? []);
           if (data.module.type === 'spiders' && doneOnServer.length) {
             setCompletedSpiderItems((local) => new Set([...local, ...doneOnServer.map((ir) => ir.itemIndex)]));
           } else {
@@ -1009,7 +1009,7 @@ export default function StoryModulePage() {
       startedAt: new Date(itemStartTime.current),
       completedAt: now,
       durationMs: result.durationMs,
-      hintUsed: result.hintUsed,
+      hintUsed: result.hintUsed || stationHintUsed.has(currentItemIndex),
       hintPenalty: result.hintUsed ? (result.hintPenalty ?? GAME_CONSTANTS.HINT_PENALTY) : 0,
       questionAnswers: result.questionAnswers,
       attempts: result.attempts,
@@ -1017,10 +1017,7 @@ export default function StoryModulePage() {
     };
 
     const completedCount = currentItemIndex + 1;
-    const runningTotal = Math.max(
-      0,
-      scores.reduce((sum, s) => sum + s.score, 0) + result.score - stationHintUsed.size * stationHintPenalty,
-    );
+    const total = runningTotal(scores, stationHintUsed.size, stationHintPenalty, result.score);
 
     if (code) {
       void apiFetchPersistSilent(`/api/activities/${code}/progress`, {
@@ -1029,7 +1026,7 @@ export default function StoryModulePage() {
           itemResult,
           totalItemsCompleted: completedCount,
           lastActiveItemIndex: currentItemIndex,
-          runningTotal,
+          runningTotal: total,
         }),
       });
     }
@@ -1041,10 +1038,7 @@ export default function StoryModulePage() {
     if (!data || !code || revisitReturnIndex.current !== null) return;
     const currentItem = data.module.items[currentItemIndex];
     const now = new Date();
-    const runningTotal = Math.max(
-      0,
-      scores.reduce((sum, s) => sum + s.score, 0) - stationHintUsed.size * stationHintPenalty,
-    );
+    const total = runningTotal(scores, stationHintUsed.size, stationHintPenalty);
     const itemResult = {
       itemIndex: currentItemIndex,
       itemId: currentItem._id,
@@ -1072,7 +1066,7 @@ export default function StoryModulePage() {
         itemResult,
         totalItemsCompleted: currentItemIndex,
         lastActiveItemIndex: currentItemIndex,
-        runningTotal,
+        runningTotal: total,
       }),
     });
   };
@@ -1082,10 +1076,7 @@ export default function StoryModulePage() {
     if (revisitReturnIndex.current !== null) { endRevisit(); return; }
     const currentItem = data.module.items[currentItemIndex];
     const completedCount = currentItemIndex + 1;
-    const runningTotal = Math.max(
-      0,
-      scores.reduce((sum, s) => sum + s.score, 0) - stationHintUsed.size * stationHintPenalty,
-    );
+    const total = runningTotal(scores, stationHintUsed.size, stationHintPenalty);
 
     setScores((prev) => [
       ...prev,
@@ -1099,7 +1090,7 @@ export default function StoryModulePage() {
           progressOnly: true,
           totalItemsCompleted: completedCount,
           lastActiveItemIndex: currentItemIndex,
-          runningTotal,
+          runningTotal: total,
         }),
       });
     }
@@ -1155,7 +1146,7 @@ export default function StoryModulePage() {
     };
 
     const completedCount = currentItemIndex + 1;
-    const runningTotal = scores.reduce((sum, s) => sum + s.score, 0);
+    const total = runningTotal(scores, stationHintUsed.size, stationHintPenalty);
 
     if (code) {
       void apiFetchPersistSilent(`/api/activities/${code}/progress`, {
@@ -1164,7 +1155,7 @@ export default function StoryModulePage() {
           itemResult,
           totalItemsCompleted: completedCount,
           lastActiveItemIndex: currentItemIndex,
-          runningTotal,
+          runningTotal: total,
         }),
       });
     }
@@ -1225,7 +1216,7 @@ export default function StoryModulePage() {
   };
 
   const handleEnteringTextSolutionHintUsed = () => {
-    if (isCurrentStationHintFree()) return;
+    if (isCurrentStationHintFree() || !isTimeMode) return;
     applyTimePenalty(GAME_CONSTANTS.SOLUTION_HINT_TIME_PENALTY_MS);
   };
 
@@ -1271,7 +1262,7 @@ export default function StoryModulePage() {
     const totalHintPen = stationHintUsed.size * stationHintPenalty;
     const scorePayload = scores.map((s) => ({ gameName: s.gameName, score: s.score }));
     if (totalHintPen > 0) {
-      scorePayload.push({ gameName: 'Hint Penalty', score: -totalHintPen });
+      scorePayload.push({ gameName: HINT_PENALTY_ROW, score: -totalHintPen });
     }
 
     saveScoresBodyRef.current = JSON.stringify({
@@ -1534,10 +1525,7 @@ export default function StoryModulePage() {
 
     if (isSingleItem && data.module.type !== 'spiders' && data.module.type !== 'map') return null;
 
-    const roadmapTotalPoints = Math.max(
-      0,
-      scores.reduce((sum, s) => sum + s.score, 0) - stationHintUsed.size * stationHintPenalty,
-    );
+    const roadmapTotalPoints = runningTotal(scores, stationHintUsed.size, stationHintPenalty);
 
     if (data.module.type === 'map') {
       return (
@@ -1579,6 +1567,7 @@ export default function StoryModulePage() {
               learningTest={data.learningTest}
               guidelines={data.guidelines}
               customInstructions={data.customInstructions}
+              clientLogoUrl={data.clientLogoUrl}
               onDismiss={handleGuidelinesDismiss}
               t={t}
             />
@@ -1617,6 +1606,7 @@ export default function StoryModulePage() {
               learningTest={data.learningTest}
               guidelines={data.guidelines}
               customInstructions={data.customInstructions}
+              clientLogoUrl={data.clientLogoUrl}
               onDismiss={handleGuidelinesDismiss}
               t={t}
             />
@@ -1660,6 +1650,7 @@ export default function StoryModulePage() {
             itemCount={data.module.items.length}
             guidelines={data.guidelines}
             customInstructions={data.customInstructions}
+            clientLogoUrl={data.clientLogoUrl}
             onDismiss={handleGuidelinesDismiss}
             t={t}
           />
@@ -1681,6 +1672,7 @@ export default function StoryModulePage() {
       <>
         <FinishScreen
           activityName={data.name}
+          clientLogoUrl={data.clientLogoUrl}
           totalScore={totalScore}
           hasScores={scores.length > 0}
           itemCount={data.module.items.length}
@@ -1827,10 +1819,7 @@ export default function StoryModulePage() {
     ? { ...data.module.items[currentItemIndex], name: `${currentItemIndex + 1}. ${data.module.items[currentItemIndex].name}` }
     : data.module.items[currentItemIndex];
   const currentItemHint = getStationHint(currentItem);
-  const playingTotalPoints = Math.max(
-    0,
-    scores.reduce((sum, s) => sum + s.score, 0) - stationHintUsed.size * stationHintPenalty,
-  );
+  const playingTotalPoints = runningTotal(scores, stationHintUsed.size, stationHintPenalty);
 
   return (
     <>
@@ -1882,6 +1871,7 @@ export default function StoryModulePage() {
           itemCount={data.module.items.length}
           guidelines={data.guidelines}
           customInstructions={data.customInstructions}
+          clientLogoUrl={data.clientLogoUrl}
           onDismiss={handleGuidelinesDismiss}
           t={t}
         />

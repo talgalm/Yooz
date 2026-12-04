@@ -20,6 +20,7 @@ import {
 } from '../../../context/activityPlayingHeaderContext';
 import { useThemedSceneOverlaySetter } from '../../../context/themedSceneOverlayContext';
 import { GameIntroHeaderBar, GameHeaderMuteButton } from '../styled';
+import { correctAnswerCount, toggleCapped, triviaQuestionMax } from './triviaScoring';
 import {
   IntroContainer,
   IntroContent,
@@ -430,15 +431,8 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
       });
       return;
     }
-    setSelectedAnswers((prev) => {
-      const next = new Set(prev);
-      if (next.has(index)) {
-        next.delete(index);
-      } else {
-        next.add(index);
-      }
-      return next;
-    });
+    const cap = correctAnswerCount(processedQuestions[currentQuestion]?.answers ?? []);
+    setSelectedAnswers((prev) => toggleCapped(prev, index, cap));
   };
 
   const handleCheck = () => {
@@ -538,7 +532,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
     if (!gameComplete) return;
     clearTriviaProgress(game._id);
     if (noContent) return;
-    const maxPossible = questions.reduce((sum, q) => sum + q.answers.filter(a => a.isCorrect).length * scoring.correctAnswerPoints, 0);
+    const maxPossible = questions.reduce((sum, q) => sum + triviaQuestionMax(q.answers, isMultiChoice, scoring.correctAnswerPoints), 0);
     saveCompletedResult(game._id, {
       score: gameHint.applyHintPenalty(totalScore),
       maxPossibleScore: maxPossible,
@@ -550,7 +544,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
 
   const handleFinish = () => {
     clearCompletedResult(game._id);
-    const maxPossible = questions.reduce((sum, q) => sum + q.answers.filter(a => a.isCorrect).length * scoring.correctAnswerPoints, 0);
+    const maxPossible = questions.reduce((sum, q) => sum + triviaQuestionMax(q.answers, isMultiChoice, scoring.correctAnswerPoints), 0);
     onComplete({
       score: gameHint.applyHintPenalty(totalScore),
       maxPossibleScore: maxPossible,
@@ -580,11 +574,11 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
             <IntroWelcomeMidSpacer aria-hidden />
 
             <IntroDescStack>
-              {settings.instructions?.trim() && (
-                <IntroDescCard>
-                  <IntroDescText>{settings.instructions.trim()}</IntroDescText>
-                </IntroDescCard>
-              )}
+              <IntroDescCard>
+                <IntroDescText>
+                  {settings.instructions?.trim() || ((scoring.timeLimitSeconds ?? 0) > 0 ? t.defaultInstructionsTimed : t.defaultInstructions)}
+                </IntroDescText>
+              </IntroDescCard>
               <IntroStartButton onClick={() => {
                 setShowInstructions(false);
                 sounds.startBgMusic();
@@ -629,7 +623,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
 
           <FinishStumpStage aria-hidden>
             <FinishStump>
-              <FinishScoreNumber>{totalScore}</FinishScoreNumber>
+              <FinishScoreNumber>{gameHint.applyHintPenalty(totalScore)}</FinishScoreNumber>
               <FinishScoreLabel>{t.pointsFull}</FinishScoreLabel>
             </FinishStump>
           </FinishStumpStage>

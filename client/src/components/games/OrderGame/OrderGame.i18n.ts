@@ -63,7 +63,7 @@ export const texts = {
     hintConfirm: 'השתמש ברמז',
     hintTitle: 'רמז',
     hintClose: 'הבנתי',
-    surveyInstructions: 'גררו את הפריטים לדירוג מ-1 (הכי חשוב) עד N.',
+    surveyInstructions: 'גררו את הפריטים כדי לדרג אותם, מהכי חשוב (1) ועד הכי פחות חשוב.',
     submitRanking: 'אשר ושלח דירוג',
     surveySuccess: 'הדירוג שלך נקלט בהצלחה! המתן להצגת תוצאות הכיתה על המסך הראשי.',
     yourRanking: 'הדירוג שלך',

@@ -12,6 +12,7 @@ export const texts = {
       'היום אנחנו מחברים בין Gamification, תוכן, טכנולוגיה וחוויה כדי ליצור פתרונות ייחודיים לארגונים, תיירות, עסקים ואקדמיה - פתרונות שמייצרים יותר מעורבות, יותר זכירות ובעיקר חוויה שאנשים רוצים לקחת בה חלק.',
 
     founderName: 'ערן גלמור',
+    founderDegree: '(MA)',
     founderRoles: [
       'משחקולוג ויועץ ארגוני',
       'מרצה באקדמיה בנושא Gamification',
@@ -40,6 +41,7 @@ export const texts = {
       'Today we bring together gamification, content, technology and experience to build solutions for organisations, tourism, business and academia - solutions that create more involvement, more recall, and above all an experience people want to be part of.',
 
     founderName: 'Eran Gilmor',
+    founderDegree: '(MA)',
     founderRoles: [
       'Gamification specialist and organisational consultant',
       'Lectures on gamification at academic institutions',

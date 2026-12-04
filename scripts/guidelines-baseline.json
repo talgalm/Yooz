@@ -92,7 +92,7 @@
     "client/src/components/games/OrderGame/GolfChallenge.tsx": 2,
     "client/src/components/games/OrderGame/index.tsx": 5,
     "client/src/components/games/OrderGame/OrderSurveyGame.tsx": 1,
-    "client/src/components/games/PuzzleGame/index.tsx": 8,
+    "client/src/components/games/PuzzleGame/index.tsx": 7,
     "client/src/components/games/TrashSortGame/index.tsx": 4,
     "client/src/components/games/TriviaGame/index.tsx": 10,
     "client/src/components/games/TrueFalseGame/index.tsx": 9,

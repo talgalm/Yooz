@@ -53,9 +53,12 @@ interface Participant {
 }
 
 interface GroupStanding {
+  rank: number;
   name: string;
+  averageScore: number;
   totalScore: number;
   memberCount: number;
+  scoredCount: number;
 }
 
 interface ReportsResponse {
@@ -838,20 +841,19 @@ function GroupsTab({ groupStandings, t }: { groupStandings: GroupStanding[]; t: 
               <th>{t.groupName}</th>
               <th>{t.members}</th>
               <th style={{ textAlign: 'end' }}>{t.groupTotal}</th>
+              <th style={{ textAlign: 'end' }}>{t.groupAverage}</th>
             </tr>
           </thead>
           <tbody>
-            {pageItems.map((g, i) => {
-              const rank = (page - 1) * 10 + i + 1;
-              return (
-                <tr key={g.name}>
-                  <td><RankBadge top={rank <= 3}>{rank}</RankBadge></td>
-                  <td><CellBold>{g.name}</CellBold></td>
-                  <td>{g.memberCount}</td>
-                  <td style={{ textAlign: 'end' }}><CellPrimary>{g.totalScore}</CellPrimary></td>
-                </tr>
-              );
-            })}
+            {pageItems.map((g) => (
+              <tr key={g.name}>
+                <td><RankBadge top={g.rank <= 3}>{g.rank}</RankBadge></td>
+                <td><CellBold>{g.name}</CellBold></td>
+                <td>{g.memberCount}</td>
+                <td style={{ textAlign: 'end' }}>{g.totalScore}</td>
+                <td style={{ textAlign: 'end' }}><CellPrimary>{g.averageScore}</CellPrimary></td>
+              </tr>
+            ))}
           </tbody>
         </Table>
       </AdminCardNoPadding>

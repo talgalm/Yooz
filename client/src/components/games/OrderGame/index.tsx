@@ -275,7 +275,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
       setGameComplete(true);
       return;
     }
-    if (showInstructions && settings.instructions) return;
+    if (showInstructions) return;
     if (didInitRef.current) return;
     didInitRef.current = true;
     initRound(0);
@@ -377,7 +377,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
     });
   };
 
-  if (showInstructions && settings.instructions) {
+  if (showInstructions) {
     return (
       <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} style={design.style}>
         {!activityHeaderAudio && (
@@ -399,7 +399,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
 
             <IntroDescStack>
               <IntroDescCard>
-                <IntroDescText>{settings.instructions}</IntroDescText>
+                <IntroDescText>{settings.instructions?.trim() || t.instructions}</IntroDescText>
               </IntroDescCard>
               <IntroStartButton
                 onClick={() => { setShowInstructions(false); sounds.startBgMusic(); }}

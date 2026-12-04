@@ -15,6 +15,7 @@ import {
   FinishScoreLabel,
 } from '../TrueFalseGame/styled';
 import { IntroTitle, IntroStartButton } from '../TriviaGame/styled';
+import { ballMaxScore } from './ballScoring';
 import {
   BallGameRoomBackground,
   ROOM_SIDE_WALL_COLOR,
@@ -245,7 +246,7 @@ export default function BallGame({
         const durationMs = Number(scoreReport.gameTimeSecond ?? 0) * 1000;
         onComplete({
           score: Number.isFinite(score) ? score : 0,
-          maxPossibleScore: 100 + filteredQuestions.length * 2,
+          maxPossibleScore: ballMaxScore(filteredQuestions.length),
           durationMs: Number.isFinite(durationMs) ? durationMs : 0,
           hintUsed: false,
           questionAnswers: reportsToRecords(detailedReportsRef.current),
@@ -263,7 +264,7 @@ export default function BallGame({
 
         const score = Number(scoreReport.gameScore ?? 0);
         const durationMs = Number(scoreReport.gameTimeSecond ?? 0) * 1000;
-        const maxPossibleScore = 100 + filteredQuestions.length * 2;
+        const maxPossibleScore = ballMaxScore(filteredQuestions.length);
 
         const result: GameResult = {
           score: Number.isFinite(score) ? score : 0,

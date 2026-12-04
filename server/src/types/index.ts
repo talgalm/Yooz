@@ -265,7 +265,7 @@ export interface CreatePortalRequest {
 
 export interface CreateStationRequest {
   name: string;
-  type?: 'text' | 'video' | 'image' | 'narrative' | 'badge' | 'collage' | 'feedback' | 'riddle' | 'avatar' | 'avatarQuiz' | 'enteringText' | 'scan' | 'ar';
+  type?: 'text' | 'video' | 'image' | 'narrative' | 'badge' | 'collage' | 'feedback' | 'riddle' | 'avatar' | 'avatarQuiz' | 'enteringText' | 'scan' | 'ar' | 'world';
   description?: string;
   customer?: string;
   theme?: string;
@@ -295,6 +295,7 @@ export interface CreateActivityRequest {
   groupEntryMode?: GroupEntryMode;
   groups?: GroupConfig[];
   opening?: OpeningConfig | null;
+  clientLogoUrl?: string | null;
   module?: ModuleConfigRequest;
   guidelines?: string;
   languages?: string[];
@@ -348,6 +349,7 @@ export interface ActivityConfigResponse {
   groupEntryMode?: GroupEntryMode;
   groups: GroupConfig[];
   opening?: OpeningConfig;
+  clientLogoUrl?: string;
   scheduledStart?: string;
   scheduledEnd?: string;
   isContinuous?: boolean;
