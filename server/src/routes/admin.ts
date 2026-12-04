@@ -20,14 +20,14 @@ import { sanitizeLocation, sanitizeProximityMeters, sanitizeGroupOrders, sanitiz
 import { sanitizeCipherChar, sanitizeCipherCode, sanitizeMapDesign, sanitizeMapIcon } from '../utils/mapDesign';
 import { sanitizeGameDesign } from '../utils/gameDesign';
 import { pretranslateActivity } from '../services/activityPretranslate';
-import { IActivity, IScheduledReport } from '../models/Activity';
+import { IActivity, IScheduledReport, REPORT_FREQUENCIES, REPORT_INTERVAL_DAYS, type ReportFrequency } from '../models/Activity';
 import { provisionManagerCustomer, type ManagerProvisionResult } from '../utils/provisionManagerCustomer';
 import { getSmsProvider } from '../services/sms/smsProvider';
 import { renderWinnerSms } from '../utils/groupRewardConfig';
 import { DEFAULT_SMS_TEMPLATE } from '../services/groupRewardService';
 import { wipeActivityData } from '../services/activityReset';
 import { type AnalyticsExportType } from '../utils/analyticsExcelExport';
-import { sendScheduledReportNow } from '../services/scheduledReports';
+import { nextScheduledSend, sendScheduledReportNow } from '../services/scheduledReports';
 
 const router = Router();
 
@@ -603,13 +603,17 @@ function defaultScheduledReport(): IScheduledReport {
   };
 }
 
+function withNextSend(settings: IScheduledReport) {
+  return { ...settings, nextSendAt: settings.enabled ? nextScheduledSend(settings) : null };
+}
+
 router.get('/activities/:activityId/scheduled-report', authenticateAdmin, requireRole('admin', 'super_admin'), async (req: Request<{ activityId: string }>, res: Response) => {
   const activity = await Activity.findById(req.params.activityId, { scheduledReport: 1 }).lean();
   if (!activity) {
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
-  res.json({ scheduledReport: activity.scheduledReport || defaultScheduledReport() });
+  res.json({ scheduledReport: withNextSend(activity.scheduledReport || defaultScheduledReport()) });
 });
 
 router.put('/activities/:activityId/scheduled-report', authenticateAdmin, requireRole('admin', 'super_admin'), async (
@@ -619,6 +623,7 @@ router.put('/activities/:activityId/scheduled-report', authenticateAdmin, requir
     recipients?: unknown;
     frequency?: unknown;
     dayOfWeek?: unknown;
+    intervalDays?: unknown;
     scheduleHour?: unknown;
     skipIfUnchanged?: unknown;
   }>,
@@ -637,11 +642,11 @@ router.put('/activities/:activityId/scheduled-report', authenticateAdmin, requir
   }
   const reportType = body.reportType as AnalyticsExportType;
 
-  if (body.frequency !== 'daily' && body.frequency !== 'weekly') {
-    res.status(400).json({ error: 'frequency must be "daily" or "weekly"' });
+  if (typeof body.frequency !== 'string' || !REPORT_FREQUENCIES.includes(body.frequency as ReportFrequency)) {
+    res.status(400).json({ error: `frequency must be one of: ${REPORT_FREQUENCIES.join(', ')}` });
     return;
   }
-  const frequency = body.frequency;
+  const frequency = body.frequency as ReportFrequency;
 
   let dayOfWeek: number | undefined;
   if (frequency === 'weekly') {
@@ -650,6 +655,16 @@ router.put('/activities/:activityId/scheduled-report', authenticateAdmin, requir
       return;
     }
     dayOfWeek = body.dayOfWeek;
+  }
+
+  let intervalDays: number | undefined;
+  if (frequency === 'interval') {
+    const { min, max } = REPORT_INTERVAL_DAYS;
+    if (typeof body.intervalDays !== 'number' || !Number.isInteger(body.intervalDays) || body.intervalDays < min || body.intervalDays > max) {
+      res.status(400).json({ error: `intervalDays (${min}-${max}) is required when frequency is "interval"` });
+      return;
+    }
+    intervalDays = body.intervalDays;
   }
 
   if (typeof body.scheduleHour !== 'number' || !Number.isInteger(body.scheduleHour) || body.scheduleHour < 0 || body.scheduleHour > 23) {
@@ -672,20 +687,22 @@ router.put('/activities/:activityId/scheduled-report', authenticateAdmin, requir
     return;
   }
 
-  activity.scheduledReport = {
+  const scheduledReport: IScheduledReport = {
     enabled,
     reportType,
     recipients,
     frequency,
     dayOfWeek,
+    intervalDays,
     scheduleHour,
     skipIfUnchanged: Boolean(body.skipIfUnchanged),
     lastSentAt: activity.scheduledReport?.lastSentAt,
     lastSentSnapshot: activity.scheduledReport?.lastSentSnapshot,
   };
+  activity.scheduledReport = scheduledReport;
   await activity.save();
   logAdminAction(req, 'update_scheduled_report', 'activity', activity._id.toString(), activity.name, { enabled, reportType, frequency });
-  res.json({ scheduledReport: activity.scheduledReport });
+  res.json({ scheduledReport: withNextSend(scheduledReport) });
 });
 
 router.post('/activities/:id/duplicate', authenticateAdmin, async (req: Request<{ id: string }>, res: Response) => {

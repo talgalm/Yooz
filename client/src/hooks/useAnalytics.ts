@@ -198,10 +198,12 @@ export interface ScheduledReportSettings {
   enabled: boolean;
   reportType: AnalyticsExportType;
   recipients: string[];
-  frequency: 'daily' | 'weekly';
+  frequency: 'daily' | 'weekly' | 'interval';
   dayOfWeek?: number;
+  intervalDays?: number;
   scheduleHour: number;
   skipIfUnchanged: boolean;
+  nextSendAt?: string | null;
 }
 
 export function useScheduledReport(activityId: string | null) {
