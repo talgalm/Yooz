@@ -580,11 +580,11 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
             <IntroWelcomeMidSpacer aria-hidden />
 
             <IntroDescStack>
-              {settings.instructions?.trim() && (
-                <IntroDescCard>
-                  <IntroDescText>{settings.instructions.trim()}</IntroDescText>
-                </IntroDescCard>
-              )}
+              <IntroDescCard>
+                <IntroDescText>
+                  {settings.instructions?.trim() || ((scoring.timeLimitSeconds ?? 0) > 0 ? t.defaultInstructionsTimed : t.defaultInstructions)}
+                </IntroDescText>
+              </IntroDescCard>
               <IntroStartButton onClick={() => {
                 setShowInstructions(false);
                 sounds.startBgMusic();
