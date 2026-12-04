@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAdminAuth } from '../../../context/AdminAuthContext';
 import { useTranslations } from '../../../context/LanguageContext';
 import { texts } from './AdminAiAgentTab.i18n';
 import { UiIcon } from './AdminAiAgentTab.icons';
@@ -7,9 +8,11 @@ import { BuildProgress, FoundPassages, PlanPanel } from './BuildPanels';
 import SourceConnector from './SourceConnector';
 import SourcePanel from './SourcePanel';
 import StationEditor from './StationEditor';
+import StationImagePanel from './StationImagePanel';
 import StationList, { type ListRow, type RowKey } from './StationList';
 import { SOURCELESS_KINDS, buildDuration, kindLabel, stationSummary, statusLabel, statusTone } from './agentLabels';
-import { AGENT_TAB_URL, agentHomeUrl, agentRequestUrl } from './agentRoutes';
+import { agentRequestUrl, companyUrl } from './agentRoutes';
+import CompanyCrumbs from '../AdminCompaniesTab/CompanyCrumbs';
 import {
   GENERAL_BANK,
   RUNNING_STATUSES,
@@ -29,6 +32,8 @@ import {
   type GenerationPlan,
   type GenerationRequest,
   type StationKind,
+  ILLUSTRATED_KINDS,
+  scheduleSeries,
 } from './aiAgentApi';
 import { itemReference, itemSourceIds } from './stationItems';
 import {
@@ -53,6 +58,7 @@ import {
   Segments,
   SelectInput,
   SkeletonBar,
+  Stack,
   Strip,
   StripPrompt,
   TextArea,
@@ -86,6 +92,7 @@ function draftRows(t: Texts, activity: DraftActivity, unseen: Set<number>): List
 export default function RequestView({ id }: { id: string }) {
   const t = useTranslations(texts);
   const navigate = useNavigate();
+  const canSchedule = useAdminAuth().admin?.role !== 'customer';
   const [request, setRequest] = useState<GenerationRequest | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [pollKey, setPollKey] = useState(0);
@@ -99,6 +106,8 @@ export default function RequestView({ id }: { id: string }) {
   const [regenerating, setRegenerating] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [seriesNote, setSeriesNote] = useState<string | null>(null);
+  const [scheduling, setScheduling] = useState(false);
   const [savedIds, setSavedIds] = useState<string[]>([]);
   const [playCode, setPlayCode] = useState<string | null>(null);
   const [newKind, setNewKind] = useState<StationKind>('trivia');
@@ -202,6 +211,9 @@ export default function RequestView({ id }: { id: string }) {
   const updateStation = (ai: number, si: number, station: DraftStation) =>
     setDrafts((prev) => prev?.map((a, i) => (i === ai ? { ...a, stations: a.stations.map((s, j) => (j === si ? station : s)) } : a)) ?? prev);
 
+  const setStationImage = (ai: number, si: number, imageUrl: string | undefined) =>
+    setDrafts((prev) => prev?.map((a, i) => (i === ai ? { ...a, stations: a.stations.map((s, j) => (j === si ? { ...s, imageUrl } : s)) } : a)) ?? prev);
+
   const regenerate = async (si: number, instruction: string) => {
     const ai = activityIndex;
     const key = `${ai}:${si}`;
@@ -230,6 +242,19 @@ export default function RequestView({ id }: { id: string }) {
     } finally {
       setBusy(false);
     }
+  };
+
+  const publishSeries = async () => {
+    setScheduling(true);
+    setSeriesNote(null);
+    try {
+      const { slots } = await scheduleSeries(request.bankKey, savedIds);
+      const first = slots[0] ? new Date(slots[0]).toLocaleDateString(undefined, { timeZone: 'Asia/Jerusalem', day: 'numeric', month: 'numeric' }) : '';
+      setSeriesNote(t.seriesScheduled.replace('{n}', String(slots.length)).replace('{date}', first));
+    } catch (err) {
+      setSeriesNote(err instanceof Error && err.message === 'plan_off' ? t.seriesPlanOff : t.seriesFailed);
+    }
+    setScheduling(false);
   };
 
   const approve = async () => {
@@ -353,6 +378,7 @@ export default function RequestView({ id }: { id: string }) {
 
   return (
     <>
+      <CompanyCrumbs trail={[{ label: bankName ?? t.generalBank, to: companyUrl(request.bankKey, 'agent') }]} current={t.requestCrumb} />
       <Strip>
         <StripPrompt title={request.prompt}><b>{t.requestLabel}</b>{request.prompt}</StripPrompt>
         <Chip>{bankName ?? t.generalBank}</Chip>
@@ -364,7 +390,7 @@ export default function RequestView({ id }: { id: string }) {
         )}
         {request.status === 'failed' ? (
           <>
-            <Button type="button" onClick={() => navigate(AGENT_TAB_URL)}>{t.newRequest}</Button>
+            <Button type="button" onClick={() => navigate(companyUrl(request.bankKey, 'agent'))}>{t.newRequest}</Button>
             {!noMaterial && (
               <Button type="button" $variant="primary" disabled={busy} onClick={() => resend()}>
                 <UiIcon name="refresh" size={16} />
@@ -384,10 +410,18 @@ export default function RequestView({ id }: { id: string }) {
             <Button type="button" $variant="primary" onClick={() => navigate(`/admin/activities/${savedIds[0]}`)}>
               {t.openActivity}
             </Button>
+            {canSchedule && request.settings.series && savedIds.length > 1 && request.bankKey !== 'general' && (
+              <Button type="button" disabled={scheduling} onClick={() => void publishSeries()}>
+                <UiIcon name="refresh" size={16} />
+                {scheduling ? t.seriesScheduling : t.seriesSchedule}
+              </Button>
+            )}
+            {request.settings.englishVersion && <Chip>{t.englishSaved}</Chip>}
+            {seriesNote && <Muted role="status">{seriesNote}</Muted>}
           </>
         ) : (
           <>
-            <Button type="button" onClick={() => navigate(AGENT_TAB_URL)}>{t.newRequest}</Button>
+            <Button type="button" onClick={() => navigate(companyUrl(request.bankKey, 'agent'))}>{t.newRequest}</Button>
             {drafts && (
               <Button type="button" $variant="primary" disabled={busy || regenerating !== null} onClick={save}>
                 <UiIcon name="save" size={17} />
@@ -410,7 +444,7 @@ export default function RequestView({ id }: { id: string }) {
                 {t.fillFromWeb}
               </Button>
             )}
-            <Button type="button" onClick={() => navigate(agentHomeUrl(request.bankKey))}>
+            <Button type="button" onClick={() => navigate(companyUrl(request.bankKey, 'files'))}>
               <UiIcon name="doc" size={16} />
               {t.addMaterial}
             </Button>
@@ -474,6 +508,18 @@ export default function RequestView({ id }: { id: string }) {
                 fromRef={fromRef}
               />
             ) : station && typeof selected === 'number' ? (
+              <Stack>
+              {ILLUSTRATED_KINDS.includes(station.kind) && (station.imageUrl || request.settings.images) && (
+                <StationImagePanel
+                  key={`image-${activityIndex}:${selected}`}
+                  requestId={request._id}
+                  activityIndex={activityIndex}
+                  stationIndex={selected}
+                  station={station}
+                  readOnly={saved}
+                  onImage={(imageUrl) => setStationImage(activityIndex, selected, imageUrl)}
+                />
+              )}
               <StationEditor
                 key={`${activityIndex}:${selected}`}
                 station={station}
@@ -487,6 +533,7 @@ export default function RequestView({ id }: { id: string }) {
                 onRegenerate={(instruction) => regenerate(selected, instruction)}
                 fromRef={fromRef}
               />
+              </Stack>
             ) : message && activity ? (
               <EditorCard>
                 <EditorHead>

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, FormEvent, Fragment } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { styled } from '@mui/material/styles';
 import { LANGS, useTranslations, useLang } from '../../../context/LanguageContext';
 import { texts, HELP_CATEGORIES } from './AdminCreateActivityPage.i18n';
@@ -464,6 +464,7 @@ const SubBlock = styled('div')({
 
 export default function AdminCreateActivityPage() {
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
   const isEditMode = Boolean(id);
   const navigate = useNavigate();
   const t = useTranslations(texts);
@@ -488,7 +489,7 @@ export default function AdminCreateActivityPage() {
   const [smsForCollageMessage, setSmsForCollageMessage] = useState('');
   const [smsForCollageShare, setSmsForCollageShare] = useState(false);
   const [learning, setLearning] = useState<LearningSettings>(DEFAULT_LEARNING_SETTINGS);
-  const [organizationId, setOrganizationId] = useState<string | null>(null);
+  const [organizationId, setOrganizationId] = useState<string | null>(() => (id ? null : searchParams.get('organization')));
   const [smsTestPhone, setSmsTestPhone] = useState('');
   const [smsTestSending, setSmsTestSending] = useState(false);
   const [smsTestFeedback, setSmsTestFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
@@ -1221,6 +1222,8 @@ export default function AdminCreateActivityPage() {
       payload.smsForCollageShare = payload.smsForCollage && smsForCollageShare;
       if (canManageLearning) {
         payload.learning = learning;
+        payload.organizationId = organizationId;
+      } else if (!id && organizationId) {
         payload.organizationId = organizationId;
       }
       if (connectionType === 'group') {

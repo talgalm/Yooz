@@ -1,19 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslations } from '../../../context/LanguageContext';
 import { texts } from './AdminAiAgentTab.i18n';
 import { UiIcon } from './AdminAiAgentTab.icons';
 import { kindLabel } from './agentLabels';
 import { agentRequestUrl } from './agentRoutes';
 import {
-  GENERAL_BANK,
+  MAX_ACTIVITIES,
+  MAX_SERIES_PARTS,
   STATION_KINDS,
   createRequest,
+  fetchOrganizationActivities,
+  fetchResultGaps,
+  type KnowledgeDocument,
+  type OrganizationActivity,
+  type Organization,
   type RequestMode,
   type StationKind,
   type WebSearchLevel,
 } from './aiAgentApi';
-import type { KnowledgeBank } from './useKnowledgeBank';
 import {
   BigTextArea,
   Button,
@@ -28,19 +33,27 @@ import {
   Row,
   Segment,
   Segments,
+  SelectInput,
   SettingsPanel,
   Spacer,
   TextInput,
 } from './styled';
 
+const ALL_ACTIVITIES = 'all';
+
 const MODES: RequestMode[] = ['topic', 'gaps', 'manual'];
 const WEB_LEVELS: WebSearchLevel[] = ['off', 'gaps', 'allowed'];
 
-export default function NewRequestForm({ knowledge }: { knowledge: KnowledgeBank }) {
+interface NewRequestFormProps {
+  bank: string;
+  organization: Organization | null;
+  documents: KnowledgeDocument[] | null;
+  autoFocus?: boolean;
+}
+
+export default function NewRequestForm({ bank, organization, documents, autoFocus }: NewRequestFormProps) {
   const t = useTranslations(texts);
   const navigate = useNavigate();
-  const { organizations, documents } = knowledge;
-  const bank = knowledge.bank ?? GENERAL_BANK;
   const [selectedDocs, setSelectedDocs] = useState<string[]>([]);
   const [mode, setMode] = useState<RequestMode>('topic');
   const [prompt, setPrompt] = useState('');
@@ -55,15 +68,62 @@ export default function NewRequestForm({ knowledge }: { knowledge: KnowledgeBank
   const [showSettings, setShowSettings] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [series, setSeries] = useState(false);
+  const [images, setImages] = useState(false);
+  const [englishVersion, setEnglishVersion] = useState(false);
+  const [activities, setActivities] = useState<OrganizationActivity[]>([]);
+  const [resultSource, setResultSource] = useState(ALL_ACTIVITIES);
+  const [fromActivityId, setFromActivityId] = useState<string | undefined>(undefined);
+  const [resultNote, setResultNote] = useState<string | null>(null);
+  const [filling, setFilling] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const gapsFrom = params.get('gapsFrom');
+  const maxParts = series ? MAX_SERIES_PARTS : MAX_ACTIVITIES;
 
+  const webDefault = organization ? organization.webSearchDefault : 'gaps';
   useEffect(() => {
     setSelectedDocs([]);
-    const organization = organizations.find((o) => o._id === bank);
-    setWebSearch(organization ? organization.webSearchDefault : 'gaps');
-  }, [bank, organizations]);
+    setWebSearch(webDefault);
+  }, [bank, webDefault]);
+
+  useEffect(() => {
+    if (!organization) return;
+    fetchOrganizationActivities(organization._id).then((data) => setActivities(data.activities)).catch(() => setActivities([]));
+  }, [organization]);
+
+  const fillFromResults = async (source: string) => {
+    if (!organization) return;
+    setFilling(true);
+    setResultNote(null);
+    try {
+      const activityId = source === ALL_ACTIVITIES ? null : source;
+      const result = await fetchResultGaps(organization._id, activityId, language);
+      if (!result.prompt) {
+        setResultNote(t.fromResultsEmpty);
+      } else {
+        setMode('gaps');
+        setPrompt(result.prompt);
+        setFromActivityId(activityId ?? undefined);
+        setResultNote(t.fromResultsHint.replace('{n}', String(result.gaps.participants)));
+      }
+    } catch {
+      setResultNote(t.fromResultsFailed);
+    }
+    setFilling(false);
+  };
+
+  useEffect(() => {
+    if (!gapsFrom || !organization) return;
+    setResultSource(gapsFrom);
+    void fillFromResults(gapsFrom);
+    const next = new URLSearchParams(params);
+    next.delete('gapsFrom');
+    setParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gapsFrom, organization]);
 
   const readyDocs = useMemo(() => (documents ?? []).filter((d) => d.status === 'ready'), [documents]);
-  const bankName = organizations.find((o) => o._id === bank)?.name ?? t.generalBank;
+  const bankName = organization?.name ?? t.generalBank;
   const canSend = prompt.trim().length >= 5 && (mode !== 'manual' || manualKinds.length > 0) && !sending;
 
   const toggleDoc = (id: string) => setSelectedDocs((prev) => (prev.includes(id) ? prev.filter((d) => d !== id) : [...prev, id]));
@@ -86,6 +146,10 @@ export default function NewRequestForm({ knowledge }: { knowledge: KnowledgeBank
         webSearch,
         approvePlan,
         manualKinds: mode === 'manual' ? manualKinds : [],
+        ...(series && activityCount > 1 && { series: true }),
+        ...(images && { images: true }),
+        ...(englishVersion && language === 'he' && { englishVersion: true }),
+        ...(mode === 'gaps' && fromActivityId && { fromActivityId }),
       });
       navigate(agentRequestUrl(request._id));
     } catch (err) {
@@ -99,12 +163,14 @@ export default function NewRequestForm({ knowledge }: { knowledge: KnowledgeBank
       <div>
         <ComposerTitle>{t.heroTitle}</ComposerTitle>
         <PageSub style={{ marginTop: 4 }}>{t.heroHint}</PageSub>
+        {organization && <PageSub style={{ marginTop: 4 }}>{t.heroHintResults}</PageSub>}
       </div>
       <BigTextArea
         value={prompt}
         onChange={(e) => setPrompt(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void submit(); }}
         aria-label={t.heroTitle}
+        autoFocus={autoFocus}
         rows={3}
       />
       <Row>
@@ -121,6 +187,7 @@ export default function NewRequestForm({ knowledge }: { knowledge: KnowledgeBank
         </Button>
       </Row>
       {error && <ErrorBox>{error}</ErrorBox>}
+      {resultNote && !showSettings && <Hint role="status">{resultNote}</Hint>}
 
       {showSettings && (
         <SettingsPanel>
@@ -132,8 +199,8 @@ export default function NewRequestForm({ knowledge }: { knowledge: KnowledgeBank
               </Field>
             )}
             <Field>
-              {t.activityCount}
-              <TextInput type="number" min={1} max={3} value={activityCount} onChange={(e) => setActivityCount(Math.max(1, Math.min(3, Number(e.target.value) || 1)))} />
+              {series ? t.partsCount : t.activityCount}
+              <TextInput type="number" min={1} max={maxParts} value={activityCount} onChange={(e) => setActivityCount(Math.max(1, Math.min(maxParts, Number(e.target.value) || 1)))} />
             </Field>
             <Field>
               {t.duration}
@@ -156,6 +223,20 @@ export default function NewRequestForm({ knowledge }: { knowledge: KnowledgeBank
             </Segments>
             {mode !== 'topic' && <Hint>{mode === 'gaps' ? t.modeGapsHint : t.modeManualHint}</Hint>}
           </Field>
+
+          {organization && mode === 'gaps' && (
+            <Field as="div">
+              {t.fromResults}
+              <Row>
+                <SelectInput aria-label={t.fromResults} value={resultSource} onChange={(e) => setResultSource(e.target.value)} style={{ flex: '1 1 260px', width: 'auto' }}>
+                  <option value={ALL_ACTIVITIES}>{t.fromResultsAll}</option>
+                  {activities.map((a) => <option key={a._id} value={a._id}>{a.name}</option>)}
+                </SelectInput>
+                <Button type="button" disabled={filling} onClick={() => void fillFromResults(resultSource)}>{filling ? t.fromResultsLoading : t.fromResultsFill}</Button>
+              </Row>
+              {resultNote && <Hint role="status">{resultNote}</Hint>}
+            </Field>
+          )}
 
           {mode === 'manual' && (
             <Field as="div">
@@ -223,6 +304,33 @@ export default function NewRequestForm({ knowledge }: { knowledge: KnowledgeBank
               {t.approvePlan}
             </Row>
           </Row>
+
+          <Field as="div">
+            <Row as="label" style={{ fontSize: 14, color: '#333', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={series}
+                onChange={(e) => {
+                  setSeries(e.target.checked);
+                  setActivityCount(e.target.checked ? Math.max(2, activityCount) : Math.min(MAX_ACTIVITIES, activityCount));
+                }}
+                style={{ accentColor: '#6c5ce7', width: 16, height: 16 }}
+              />
+              {t.series}
+            </Row>
+            {series && <Hint>{t.seriesHint}</Hint>}
+            <Row as="label" style={{ fontSize: 14, color: '#333', cursor: 'pointer' }}>
+              <input type="checkbox" checked={images} onChange={(e) => setImages(e.target.checked)} style={{ accentColor: '#6c5ce7', width: 16, height: 16 }} />
+              {t.images}
+            </Row>
+            {images && <Hint>{t.imagesHint}</Hint>}
+            {language === 'he' && (
+              <Row as="label" style={{ fontSize: 14, color: '#333', cursor: 'pointer' }}>
+                <input type="checkbox" checked={englishVersion} onChange={(e) => setEnglishVersion(e.target.checked)} style={{ accentColor: '#6c5ce7', width: 16, height: 16 }} />
+                {t.englishVersion}
+              </Row>
+            )}
+          </Field>
         </SettingsPanel>
       )}
     </Card>

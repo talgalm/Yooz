@@ -1,3 +1,4 @@
+import { tallyAnswers, testResultOf } from '../../utils/testGrade';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import ActivityLogoutButton from '../../components/ActivityLogoutButton';
@@ -600,11 +601,11 @@ export default function StoryModulePage() {
       lastActiveItemIndex: number;
       totalItemsCompleted: number;
       scores?: { gameName: string; score: number }[];
-      itemResults?: { itemIndex: number; itemName: string; score: number }[];
+      itemResults?: { itemIndex: number; itemName: string; score: number; questionAnswers?: unknown }[];
     }>(`/api/activities/${code}/my-progress`, { headers: { 'Cache-Control': 'no-store' } })
       .then((progress) => {
         if (progress.completionStatus === 'completed' && progress.scores?.length) {
-          setScores(progress.scores.map((s, i) => ({ itemIndex: i, gameName: s.gameName, score: s.score })));
+          setScores(progress.scores.map((s, i) => ({ itemIndex: i, gameName: s.gameName, score: s.score, answers: tallyAnswers(progress.itemResults?.[i]?.questionAnswers) })));
           scoresSaved.current = true;
           setScoresSaveStatus('saved');
           setShowGuidelines(false);
@@ -618,7 +619,7 @@ export default function StoryModulePage() {
             setCurrentItemIndex((local) => Math.max(local, resumeIndex));
           }
           if (doneOnServer.length) {
-            const serverScores = doneOnServer.map((ir) => ({ itemIndex: ir.itemIndex, gameName: ir.itemName, score: ir.score }));
+            const serverScores = doneOnServer.map((ir) => ({ itemIndex: ir.itemIndex, gameName: ir.itemName, score: ir.score, answers: tallyAnswers(ir.questionAnswers) }));
             setScores((local) => (serverScores.length >= local.length ? serverScores : local));
           }
           setShowGuidelines(false);
@@ -993,6 +994,7 @@ export default function StoryModulePage() {
         itemIndex: currentItemIndex,
         gameName: currentItem.name,
         score: result.score,
+        answers: tallyAnswers(result.questionAnswers),
       },
     ]);
 
@@ -1574,6 +1576,7 @@ export default function StoryModulePage() {
           {showGuidelines && progressChecked && !currentPopup && (
             <GuidelinesPopup
               itemCount={data.module.items.length}
+              learningTest={data.learningTest}
               guidelines={data.guidelines}
               customInstructions={data.customInstructions}
               onDismiss={handleGuidelinesDismiss}
@@ -1611,6 +1614,7 @@ export default function StoryModulePage() {
           {showGuidelines && progressChecked && !currentPopup && (
             <GuidelinesPopup
               itemCount={data.module.items.length}
+              learningTest={data.learningTest}
               guidelines={data.guidelines}
               customInstructions={data.customInstructions}
               onDismiss={handleGuidelinesDismiss}
@@ -1686,6 +1690,8 @@ export default function StoryModulePage() {
           bgStyle={bgStyle}
           leaderboardMode={data.leaderboardMode}
           hideLeaderboardInHeader={data.hideLeaderboardInHeader}
+          learningTest={data.learningTest}
+          testResult={data.learningTest ? testResultOf(scores.map((s) => s.answers)) : null}
           finalDurationMs={finalDurationMs}
           onStay={() => {
             userStayedRef.current = true;

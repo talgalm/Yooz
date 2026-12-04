@@ -51,3 +51,20 @@ export async function adminUploadFile(file: File, folder?: string): Promise<{
 
   return res.json();
 }
+
+function storedAdminToken(): string | null {
+  try {
+    return localStorage.getItem('yooz_admin_token');
+  } catch {
+    return null;
+  }
+}
+
+export function hasStaffSession(): boolean {
+  return storedAdminToken() !== null;
+}
+
+export function staffPreviewHeader(): Record<string, string> {
+  const token = storedAdminToken();
+  return token ? { 'X-Admin-Token': token } : {};
+}

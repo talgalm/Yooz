@@ -45,6 +45,8 @@ export const Spacer = styled('div')({ flex: 1 });
 
 export const Row = styled('div')({ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' });
 
+export const Stack = styled('div')({ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 });
+
 export const Grid = styled('div')({ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 });
 
 type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'quiet';
@@ -694,10 +696,6 @@ export const StepMark = styled('span', noForward)<{ $state: 'done' | 'active' | 
   background: $state === 'active' ? VIOLET_TINT : '#f1eff6',
   color: INK,
 }));
-
-export const AgentRoot = styled('div')({
-  '& ::selection': { background: '#e3defc', color: INK },
-});
 
 export const NoticePanel = styled('div')({
   display: 'flex',

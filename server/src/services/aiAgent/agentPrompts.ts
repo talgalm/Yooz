@@ -37,7 +37,17 @@ export interface AnalyzeResult extends RequestAnalysis {
   topics: string[];
 }
 
-export function analyzePrompt(mode: RequestMode, prompt: string, settings: RequestSettings): string {
+export interface CompanyTopicResult {
+  topic: string;
+  tested: number;
+  weak: number;
+  average: number;
+}
+
+const COMPANY_RESULT_TOPICS = 15;
+
+export function analyzePrompt(mode: RequestMode, prompt: string, settings: RequestSettings, companyResults: CompanyTopicResult[] = []): string {
+  const results = companyResults.slice(0, COMPANY_RESULT_TOPICS);
   const modeLine = mode === 'gaps'
     ? 'The request describes learners and what they are missing. Break it into the topics that must be taught and the learner level.'
     : mode === 'manual'
@@ -50,6 +60,8 @@ export function analyzePrompt(mode: RequestMode, prompt: string, settings: Reque
     settings.audience ? `Audience given by the admin: ${settings.audience}` : '',
     settings.durationMinutes ? `Target duration: ${settings.durationMinutes} minutes.` : '',
     `Stations per activity: ${settings.stationCount}.`,
+    results.length ? "The company's latest test results by topic: how many workers are below the pass level out of those tested, and the average score. If the request refers to what the workers are weak at, struggle with or need to refresh, take its topics from the weakest topics here. Otherwise ignore this list." : '',
+    ...results.map((t) => `- ${t.topic}: ${t.weak} of ${t.tested} weak, average ${t.average}%`),
     '',
     `Request: ${prompt}`,
   ].filter(Boolean).join('\n');
@@ -108,7 +120,7 @@ export const PLAN_SCHEMA = {
         required: ['title', 'intro', 'outro', 'stations'],
       },
     },
-    notes: { type: 'string', description: 'What could not be built and why, for the admin. Empty if all is fine.' },
+    notes: { type: 'string', description: 'What could not be built and why, for the admin, in plain words in the activity language. Empty if all is fine.' },
   },
   required: ['activities', 'notes'],
 };
@@ -132,12 +144,15 @@ export function planPrompt(input: {
   return [
     PLATFORM,
     `Plan ${settings.activityCount} activit${settings.activityCount === 1 ? 'y' : 'ies'} with ${settings.stationCount} stations each, in ${LANGUAGE_NAME[settings.language]}.`,
-    settings.activityCount > 1 ? 'The activities form a series on the same material: split the topics between them, without repeating content.' : '',
+    settings.activityCount > 1 && settings.series
+      ? `The activities are the ${settings.activityCount} consecutive parts of one series, in this order. Part 1 covers the basics, and every later part builds on the one before it and is a little harder. Split the topics between the parts without repeating content. The intro of each part says which part it is and what the learner already did. Do not number the parts in their titles, the system adds that.`
+      : settings.activityCount > 1 ? 'The activities form a series on the same material: split the topics between them, without repeating content.' : '',
     structure,
     `Audience: ${analysis.audience}. Learner level: ${analysis.learnerLevel}.`,
     settings.durationMinutes ? `Target duration: about ${settings.durationMinutes} minutes per activity.` : '',
     'Every station except feedback and photoTask must list the evidence ids it is based on, only from the covered topics below. A station may not cover a topic that has no evidence.',
     'If the material is not enough for the requested number of stations, plan fewer and explain in notes. Do not repeat the same content to fill the count.',
+    `Write the notes in ${LANGUAGE_NAME[settings.language]}, in plain words for a manager who does not know how you work. Do not copy ids or labels from these instructions, such as evidence ids or "covered" and "uncovered topics". The manager already sees the topics that were not found in the material, so do not list them again.`,
     '',
     `Request: ${input.prompt}`,
     '',

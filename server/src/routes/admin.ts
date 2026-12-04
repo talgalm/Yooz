@@ -7,6 +7,9 @@ import { authenticateAdmin, requireRole } from '../middleware/adminAuth';
 import {
   assertModuleOwnedByCustomer,
   createdByEmailForNewResource,
+  customerActivityFilter,
+  customerCanOpenActivity,
+  customerCompanyFor,
   customerMongoFilter,
   customerOwnsDoc,
   isCustomerRole,
@@ -477,7 +480,7 @@ router.post('/login/google', async (req: Request, res: Response) => {
 });
 
 router.get('/activities', authenticateAdmin, async (req: Request, res: Response) => {
-  const activities = await Activity.find({ ...customerMongoFilter(req), learningRetestOf: { $exists: false } }).sort({ createdAt: -1 }).lean();
+  const activities = await Activity.find({ ...(await customerActivityFilter(req)), learningRetestOf: { $exists: false } }).sort({ createdAt: -1 }).lean();
   const populated = await populateActivityItems(activities);
   res.json({ activities: populated.map((a) => stripManagerPassword(a)) });
 });
@@ -493,6 +496,8 @@ router.post('/activities', authenticateAdmin, async (req: Request<{}, {}, Create
   if (activityData.opening === null) delete activityData.opening;
   const learningError = await applyLearningSettings(req, req.body, activityData);
   if (learningError) { res.status(400).json({ error: learningError }); return; }
+  const customerCompany = await customerCompanyFor(req, req.body.organizationId);
+  if (customerCompany) activityData.organizationId = customerCompany;
   const activity = await Activity.create({
     ...activityData,
     createdByEmail: createdByEmailForNewResource(req),
@@ -509,7 +514,7 @@ router.put('/activities/:id', authenticateAdmin, async (req: Request<{ id: strin
 
   const existing = await Activity.findById(req.params.id);
   if (!existing) { res.status(404).json({ error: 'Activity not found' }); return; }
-  if (!customerOwnsDoc(req, existing)) { res.status(404).json({ error: 'Activity not found' }); return; }
+  if (!(await customerCanOpenActivity(req, existing))) { res.status(404).json({ error: 'Activity not found' }); return; }
   if (isCustomerRole(req) && existing.customerEditLocked) {
     res.status(403).json({ error: 'Activity is locked for customer edits' });
     return;
@@ -543,7 +548,7 @@ router.get('/activities/:id', authenticateAdmin, async (req: Request<{ id: strin
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
-  if (!customerOwnsDoc(req, activity)) {
+  if (!(await customerCanOpenActivity(req, activity))) {
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
@@ -563,7 +568,7 @@ router.patch('/activities/:id/status', authenticateAdmin, async (req: Request<{ 
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
-  if (!customerOwnsDoc(req, activity)) {
+  if (!(await customerCanOpenActivity(req, activity))) {
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
@@ -588,7 +593,7 @@ router.patch('/activities/:id/folder', authenticateAdmin, async (req: Request<{ 
   }
 
   const activity = await Activity.findById(req.params.id);
-  if (!activity || !customerOwnsDoc(req, activity)) {
+  if (!activity || !(await customerCanOpenActivity(req, activity))) {
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
@@ -713,7 +718,7 @@ router.put('/activities/:activityId/scheduled-report', authenticateAdmin, requir
 router.post('/activities/:id/duplicate', authenticateAdmin, async (req: Request<{ id: string }>, res: Response) => {
   const existing = await Activity.findById(req.params.id);
   if (!existing) { res.status(404).json({ error: 'Activity not found' }); return; }
-  if (!customerOwnsDoc(req, existing)) { res.status(404).json({ error: 'Activity not found' }); return; }
+  if (!(await customerCanOpenActivity(req, existing))) { res.status(404).json({ error: 'Activity not found' }); return; }
 
   const source = existing.toObject() as unknown as Record<string, unknown>;
   delete source._id;
@@ -743,7 +748,7 @@ router.delete('/activities/:id', authenticateAdmin, async (req: Request<{ id: st
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
-  if (!customerOwnsDoc(req, existing)) {
+  if (!(await customerCanOpenActivity(req, existing))) {
     res.status(404).json({ error: 'Activity not found' });
     return;
   }

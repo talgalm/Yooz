@@ -44,6 +44,7 @@ export interface IReport {
   participantName: string;
   email?: string;
   phoneNumber?: string;
+  employeeId?: Types.ObjectId;
   lang?: string;
   connectionType: string;
   group?: string;
@@ -64,6 +65,7 @@ const reportSchema = new Schema<IReport>({
   participantName: { type: String, required: true },
   email: { type: String },
   phoneNumber: { type: String },
+  employeeId: { type: Schema.Types.ObjectId, ref: 'Employee' },
   lang: { type: String },
   connectionType: { type: String, required: true },
   group: { type: String },

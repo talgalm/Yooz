@@ -220,6 +220,7 @@ export interface BallGameAnswer {
 
 export interface BallGameQuestion {
   text: string;
+  topic?: string;
   answers: BallGameAnswer[];
 }
 
@@ -342,6 +343,7 @@ export interface ActivityConfigResponse {
   name: string;
   loginFields: LoginField[];
   emailGoogle?: boolean;
+  workerLogin?: boolean;
   connectionType: ConnectionType;
   groupEntryMode?: GroupEntryMode;
   groups: GroupConfig[];
@@ -353,6 +355,12 @@ export interface ActivityConfigResponse {
   helpCategoriesDisabled?: string[];
   helpCategoryResponses?: Record<string, string>;
   helpOtherCategoryEnabled?: boolean;
+}
+
+export interface WorkerJwtPayload {
+  realm: 'worker';
+  employeeId: string;
+  organizationId: string;
 }
 
 export interface JwtPayload {
@@ -415,6 +423,8 @@ declare global {
       admin?: AdminJwtPayload;
       manager?: ManagerJwtPayload;
       manageUser?: ManageJwtPayload;
+      worker?: WorkerJwtPayload;
+      apiOrganization?: { id: string; name: string };
     }
   }
 }

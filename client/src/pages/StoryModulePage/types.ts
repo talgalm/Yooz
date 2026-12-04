@@ -1,5 +1,6 @@
 import type { LatLng } from '../../utils/geo';
 import type { MapDesign } from '../../utils/mapDesign';
+import type { AnswerTally } from '../../utils/testGrade';
 
 export interface GameData {
   _id: string;
@@ -175,6 +176,7 @@ export interface ActivityModuleResponse {
   leaderboardAllGroups?: boolean;
   leaderboardGroupTotalsOnly?: boolean;
   leaderboardAutoOpen?: boolean;
+  learningTest?: boolean;
   activityDurationMinutes?: number;
   roadmapTimerMinutes?: number;
   lockedFromIndex?: number | null;
@@ -203,6 +205,7 @@ export interface GameScore {
   itemIndex: number;
   gameName: string;
   score: number;
+  answers?: AnswerTally;
 }
 
 export interface ConfettiPiece {

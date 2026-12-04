@@ -5,6 +5,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useTranslations, useLang } from '../../context/LanguageContext';
 import { texts } from './PlayPage.i18n';
 import ActivityLogin from '../../components/login/ActivityLogin';
+import WorkerActivityLogin from '../../components/login/WorkerActivityLogin';
+import { hasStaffSession } from '../../utils/adminApi';
 import { apiFetchWithRetry } from '../../utils/api';
 import { participantMissionPath, participantStoryPath, rememberActivityCode } from '../../utils/participantActivity';
 import { startEarlyModulePrefetch } from '../../utils/earlyModulePrefetch';
@@ -55,6 +57,7 @@ interface ActivityConfig {
   name: string;
   loginFields: LoginField[];
   emailGoogle?: boolean;
+  workerLogin?: boolean;
   connectionType: 'single' | 'group';
   groupEntryMode?: 'preset' | 'selfService';
   groups: GroupConfig[];
@@ -604,6 +607,10 @@ export default function PlayPage() {
           </PurpleLoadingScreen>
         );
       }
+    }
+
+    if (activity.workerLogin && !hasStaffSession()) {
+      return <WorkerActivityLogin activityCode={activity.code} onLogin={login} onSuccess={handleSuccess} />;
     }
 
     return (

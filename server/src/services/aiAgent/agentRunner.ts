@@ -1,5 +1,9 @@
 import { Types, type HydratedDocument } from 'mongoose';
-import { GenerationRequest, KnowledgeChunk, type IGenerationRequest } from '../../models';
+import { Activity, GenerationRequest, KnowledgeChunk, type IGenerationRequest } from '../../models';
+import { newMediaKey } from '../../utils/mediaKeys';
+import { pretranslateActivity } from '../activityPretranslate';
+import { putMedia } from '../mediaStore';
+import { illustrates, imagePrompt, seriesTitles } from './illustrations';
 import {
   ANALYZE_SCHEMA,
   PLAN_SCHEMA,
@@ -15,8 +19,9 @@ import {
   type AnalyzeResult,
 } from './agentPrompts';
 import { noDocuments, removeDocuments, saveDraftActivity } from './draftBuilder';
-import { generate, parseJson, USD_TO_ILS, type FunctionDeclaration, type GeminiContent, type GeminiPart } from './gemini';
+import { generate, generateImage, IMAGE_PRICE_USD, parseJson, USD_TO_ILS, type FunctionDeclaration, type GeminiContent, type GeminiPart } from './gemini';
 import { readyDocuments, WHOLE_BANK_WORD_LIMIT } from './knowledgeBank';
+import { resultGaps } from './resultGaps';
 import { htmlToText, publicUrl, readPublicSite } from './siteReader';
 import { cleanContent, crossStationDuplicates, describeProblems, needsSources, validateStation, type Problem } from './stationFormats';
 import {
@@ -89,6 +94,10 @@ class RunContext {
     return this.limits.maxActions - this.req.actions;
   }
 
+  overBudget(extraUsd: number): boolean {
+    return this.req.costUsd + extraUsd > this.limits.maxCostUsd || Date.now() - this.startedAt > this.limits.maxMinutes * 60_000;
+  }
+
   checkLimits(): void {
     if (this.req.actions >= this.limits.maxActions) throw new LimitReached('actions');
     if (this.req.costUsd >= this.limits.maxCostUsd) throw new LimitReached('cost');
@@ -127,12 +136,22 @@ function urlsInText(text: string): string[] {
   return [...new Set(text.match(/https:\/\/[^\s"'<>]+/g) ?? [])].slice(0, MAX_URLS_IN_PROMPT);
 }
 
+async function companyResults(req: RequestDoc) {
+  if (!req.organizationId) return [];
+  try {
+    return (await resultGaps(String(req.organizationId), null, req.settings.language)).topics;
+  } catch (err) {
+    console.error('[aiAgent] company results for the analysis failed', String(req._id), err);
+    return [];
+  }
+}
+
 async function analyze(ctx: RunContext): Promise<AnalyzeResult> {
   ctx.checkLimits();
   await ctx.progress('analyzing');
   const { req } = ctx;
   const result = await generate({
-    contents: [{ role: 'user', parts: [{ text: analyzePrompt(req.mode, req.prompt, req.settings) }] }],
+    contents: [{ role: 'user', parts: [{ text: analyzePrompt(req.mode, req.prompt, req.settings, await companyResults(req)) }] }],
     jsonSchema: ANALYZE_SCHEMA,
     temperature: 0.2,
   });
@@ -534,6 +553,45 @@ async function writeAll(ctx: RunContext): Promise<void> {
   req.markModified('drafts');
 }
 
+async function stationImage(station: DraftStation, activityTitle: string): Promise<string> {
+  const image = await generateImage(imagePrompt(station, activityTitle));
+  const extension = image.mimeType.includes('jpeg') ? 'jpg' : image.mimeType.includes('webp') ? 'webp' : 'png';
+  const stored = await putMedia(newMediaKey('yooz/ai-images', `station.${extension}`, extension), image.bytes, image.mimeType);
+  return stored.url;
+}
+
+async function illustrate(ctx: RunContext): Promise<void> {
+  const { req } = ctx;
+  if (!req.settings.images) return;
+  const targets = req.drafts.flatMap((draft) => draft.stations.filter((station) => illustrates(station) && !station.imageUrl).map((station) => ({ draft, station })));
+  for (const [index, target] of targets.entries()) {
+    if (ctx.overBudget(IMAGE_PRICE_USD)) {
+      await ctx.record('images', 'הגענו לתקרת העלות או הזמן, ולא כל התחנות קיבלו תמונה', 0, false);
+      break;
+    }
+    await ctx.progress('images', index + 1, targets.length);
+    try {
+      target.station.imageUrl = await stationImage(target.station, target.draft.title);
+      req.markModified('drafts');
+      await ctx.record('image', `תמונה: ${target.station.title}`, IMAGE_PRICE_USD, false);
+    } catch (err) {
+      console.error('[aiAgent] image failed', String(req._id), err);
+      await ctx.record('image_failed', `לא נוצרה תמונה ל${target.station.title}`, 0, false);
+    }
+  }
+}
+
+async function addEnglish(activityIds: Types.ObjectId[]): Promise<void> {
+  for (const id of activityIds) {
+    try {
+      await Activity.updateOne({ _id: id }, { $addToSet: { languages: 'en' } });
+      await pretranslateActivity(String(id), ['en']);
+    } catch (err) {
+      console.error('[aiAgent] English version failed', String(id), err);
+    }
+  }
+}
+
 async function finishRun(req: RequestDoc, outcome: { status: 'ready' | 'awaiting_plan' | 'stopped' | 'failed'; stopReason?: string; error?: string }): Promise<void> {
   req.status = outcome.status;
   req.stopReason = outcome.stopReason;
@@ -577,21 +635,27 @@ async function guarded(requestId: string, body: (ctx: RunContext) => Promise<'re
   }
 }
 
-export function startRequest(requestId: string): void {
-  void guarded(requestId, async (ctx) => {
+export function runRequest(requestId: string): Promise<void> {
+  return guarded(requestId, async (ctx) => {
     ctx.req.startedAt = new Date();
     const analysis = await analyze(ctx);
     await research(ctx, analysis, writingReserve(stationTotal(ctx.req)));
     await plan(ctx, analysis);
     if (ctx.req.settings.approvePlan) return 'awaiting_plan';
     await writeAll(ctx);
+    await illustrate(ctx);
     return 'ready';
   });
+}
+
+export function startRequest(requestId: string): void {
+  void runRequest(requestId);
 }
 
 export function continueAfterPlan(requestId: string): void {
   void guarded(requestId, async (ctx) => {
     await writeAll(ctx);
+    await illustrate(ctx);
     return 'ready';
   });
 }
@@ -639,10 +703,38 @@ export function regenerateStation(requestId: string, activityIndex: number, stat
       req.plan.activities[activityIndex].stations[stationIndex] = station;
       req.markModified('plan');
     }
+    const previousImage = draftActivity.stations[stationIndex].imageUrl;
+    if (previousImage) draft.imageUrl = previousImage;
     draftActivity.stations[stationIndex] = draft;
     req.markModified('drafts');
     await req.save();
     return draft;
+  });
+}
+
+const MANUAL_COST_HEADROOM = 1.25;
+
+export function changeStationImage(requestId: string, activityIndex: number, stationIndex: number, action: 'remove' | 'regenerate'): Promise<DraftStation> {
+  return withLock(requestId, async () => {
+    const req = await GenerationRequest.findById(requestId);
+    if (!req) throw new RequestError('not_found');
+    if (req.saving || !SAVABLE_STATUSES.includes(req.status)) throw new RequestError('busy');
+    const draftActivity = req.drafts[activityIndex];
+    const station = draftActivity?.stations[stationIndex];
+    if (!station) throw new RequestError('not_found');
+    if (action === 'remove') {
+      delete station.imageUrl;
+    } else {
+      if (!illustrates(station)) throw new RequestError('not_supported');
+      if (req.costUsd + IMAGE_PRICE_USD > limitsFor(1).maxCostUsd * MANUAL_COST_HEADROOM) throw new RequestError('cost');
+      station.imageUrl = await stationImage(station, draftActivity.title);
+      req.costUsd += IMAGE_PRICE_USD;
+      req.log.push({ at: new Date(), step: 'image', message: `תמונה חדשה: ${station.title}`, costUsd: IMAGE_PRICE_USD });
+      req.markModified('log');
+    }
+    req.markModified('drafts');
+    await req.save();
+    return station;
   });
 }
 
@@ -657,6 +749,14 @@ export function blockingProblems(drafts: DraftActivity[], evidenceIds: Set<strin
   return found;
 }
 
+function isBlocked(station: DraftStation, evidenceIds: Set<string>): boolean {
+  return validateStation(station.kind, station.content, evidenceIds).some((p) => BLOCKING_PROBLEMS.includes(p.code));
+}
+
+export function withoutBlockingStations(drafts: DraftActivity[], evidenceIds: Set<string>): DraftActivity[] {
+  return drafts.map((activity) => ({ ...activity, stations: activity.stations.filter((station) => !isBlocked(station, evidenceIds)) }));
+}
+
 async function claimForSaving(requestId: string): Promise<RequestDoc> {
   const req = await GenerationRequest.findOneAndUpdate(
     { _id: requestId, status: { $in: SAVABLE_STATUSES }, saving: { $ne: true } },
@@ -668,17 +768,18 @@ async function claimForSaving(requestId: string): Promise<RequestDoc> {
   throw new RequestError(exists ? 'not_ready' : 'not_found');
 }
 
-export function saveRequest(requestId: string, drafts?: DraftActivity[]): Promise<Types.ObjectId[]> {
+export function saveRequest(requestId: string, drafts?: DraftActivity[], ownerEmail?: string): Promise<Types.ObjectId[]> {
   return withLock(requestId, async () => {
     const req = await claimForSaving(requestId);
     const created = noDocuments();
     try {
-      const finalDrafts = drafts ?? req.drafts;
+      const edited = (drafts ?? req.drafts).filter((d) => d.stations.length > 0);
+      const finalDrafts = req.settings.series ? seriesTitles(edited, req.settings.language) : edited;
       const problems = blockingProblems(finalDrafts, new Set(req.evidence.map((e) => e.id)));
       if (problems.length > 0) throw new RequestError(`invalid_stations: ${problems.join(' | ')}`);
       const ids: Types.ObjectId[] = [];
-      for (const draft of finalDrafts.filter((d) => d.stations.length > 0)) {
-        ids.push(await saveDraftActivity(draft, req.requestedByEmail, req.settings.language, created));
+      for (const draft of finalDrafts) {
+        ids.push(await saveDraftActivity(draft, ownerEmail ?? req.requestedByEmail, req.settings.language, created, req.organizationId));
       }
       req.drafts = finalDrafts;
       req.markModified('drafts');
@@ -686,6 +787,7 @@ export function saveRequest(requestId: string, drafts?: DraftActivity[]): Promis
       req.status = 'saved';
       req.saving = false;
       await req.save();
+      if (req.settings.englishVersion && req.settings.language === 'he') void addEnglish(ids);
       return ids;
     } catch (err) {
       await removeDocuments(created).catch((cleanupErr) => console.error('[aiAgent] could not remove a partial save', requestId, cleanupErr));

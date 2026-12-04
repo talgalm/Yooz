@@ -1,9 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { Types } from 'mongoose';
 import { authenticateAdmin, requireRole } from '../middleware/adminAuth';
-import { customerOwnsDoc } from '../middleware/customerScope';
+import { customerCanOpenActivity } from '../middleware/customerScope';
 import { Activity, Employee, LearningProcess } from '../models';
-import { approveProcess, cancelProcess, LearningActionError } from '../services/learning/processRunner';
+import { approveProcess, cancelProcess, LearningActionError, startExtraRound } from '../services/learning/processRunner';
 import { learningReport, learningWorkbook } from '../services/learning/report';
 import { learningBlockers, sanitizeLearningSettings } from '../services/learning/settings';
 import { logAdminAction } from './admin';
@@ -17,7 +17,7 @@ const OWNER_FIELDS = { name: 1, createdByEmail: 1, managerEmail: 1, learning: 1,
 async function ownedActivity(req: Request, id: string) {
   if (!Types.ObjectId.isValid(id)) return null;
   const activity = await Activity.findById(id, OWNER_FIELDS).lean();
-  return activity && customerOwnsDoc(req, activity) ? activity : null;
+  return activity && (await customerCanOpenActivity(req, activity)) ? activity : null;
 }
 
 async function ownedProcess(req: Request, id: string) {
@@ -77,7 +77,7 @@ router.get('/processes/:id', async (req: Request<{ id: string }>, res: Response)
   res.json({ process: owned.proc, employee });
 });
 
-router.post('/processes/:id/approve', async (req: Request<{ id: string }, {}, { title?: unknown; text?: unknown }>, res: Response) => {
+router.post('/processes/:id/approve', async (req: Request<{ id: string }, {}, { title?: unknown; text?: unknown; media?: unknown }>, res: Response) => {
   const owned = await ownedProcess(req, req.params.id);
   if (!owned) {
     res.status(404).json({ error: 'not_found' });
@@ -101,6 +101,21 @@ router.post('/processes/:id/cancel', async (req: Request<{ id: string }>, res: R
   try {
     const proc = await cancelProcess(req.params.id, req.admin?.email ?? '');
     logAdminAction(req, 'learning_cancel', 'learning_process', req.params.id, owned.activity.name);
+    res.json({ process: proc });
+  } catch (err) {
+    actionError(res, err);
+  }
+});
+
+router.post('/processes/:id/round', async (req: Request<{ id: string }>, res: Response) => {
+  const owned = await ownedProcess(req, req.params.id);
+  if (!owned) {
+    res.status(404).json({ error: 'not_found' });
+    return;
+  }
+  try {
+    const proc = await startExtraRound(req.params.id, req.admin?.email ?? '');
+    logAdminAction(req, 'learning_round', 'learning_process', req.params.id, owned.activity.name);
     res.json({ process: proc });
   } catch (err) {
     actionError(res, err);

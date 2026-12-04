@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { authenticateAdmin } from '../middleware/adminAuth';
-import { createdByEmailForNewResource, customerMongoFilter, customerOwnsDoc } from '../middleware/customerScope';
+import { createdByEmailForNewResource, customerCanOpenItem, customerMongoFilter, customerOwnsDoc } from '../middleware/customerScope';
 import { CreateStationRequest } from '../types';
 import { Station, StationFolder } from '../models';
 
@@ -39,7 +39,7 @@ router.post('/', authenticateAdmin, async (req: Request<{}, {}, CreateStationReq
 router.get('/:id', authenticateAdmin, async (req: Request<{ id: string }>, res: Response) => {
   const station = await Station.findById(req.params.id);
   if (!station) { res.status(404).json({ error: 'Station not found' }); return; }
-  if (!customerOwnsDoc(req, station)) { res.status(404).json({ error: 'Station not found' }); return; }
+  if (!(await customerCanOpenItem(req, station))) { res.status(404).json({ error: 'Station not found' }); return; }
   res.json({ station });
 });
 
@@ -53,7 +53,7 @@ router.put('/:id', authenticateAdmin, async (req: Request<{ id: string }, {}, Cr
 
   const existing = await Station.findById(req.params.id);
   if (!existing) { res.status(404).json({ error: 'Station not found' }); return; }
-  if (!customerOwnsDoc(req, existing)) { res.status(404).json({ error: 'Station not found' }); return; }
+  if (!(await customerCanOpenItem(req, existing))) { res.status(404).json({ error: 'Station not found' }); return; }
 
   const stationType = type && ['text', 'video', 'image', 'narrative', 'badge', 'collage', 'feedback', 'riddle', 'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar'].includes(type) ? type : 'text';
 

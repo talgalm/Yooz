@@ -55,6 +55,7 @@ export interface PuzzleScoring {
 
 export interface TrueFalseStatement {
   text: string;
+  topic?: string;
   instruction: string;
   media: string;
   isTrue: boolean;
@@ -73,6 +74,7 @@ export interface BallGameAnswer {
 
 export interface BallGameQuestion {
   text: string;
+  topic?: string;
   answers: BallGameAnswer[];
 }
 
@@ -92,6 +94,7 @@ export interface TrashSortItem {
   label: string;
   imageUrl: string;
   correctBinId: string;
+  topic?: string;
 }
 
 export interface TrashSortScoring {
