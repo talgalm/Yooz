@@ -8,6 +8,7 @@ import { Activity, Report, Game, Station, Mission } from '../models';
 import { SmsNotification } from '../models/SmsNotification';
 import { broadcastLock } from '../utils/lockBroadcaster';
 import { closeOrderSurveyVoting, getOrderSurveyLiveState } from '../utils/orderSurveySession';
+import { rankGroupsByAverage, type GroupStanding } from '../utils/ranking';
 
 const router = Router();
 
@@ -119,26 +120,13 @@ router.get('/reports', authenticateManager, async (req: Request, res: Response) 
     totalScore: (r.data as unknown as Record<string, unknown>)?.totalScore || 0,
   }));
 
-  let groupStandings: { name: string; totalScore: number; memberCount: number }[] = [];
+  let groupStandings: GroupStanding[] = [];
   if (activity.connectionType === 'group') {
-    const groupMap = new Map<string, { totalScore: number; memberCount: number }>();
-    if (activity.groupEntryMode !== 'selfService' && activity.groups.length > 0) {
-      for (const g of activity.groups) {
-        groupMap.set(g.name, { totalScore: 0, memberCount: 0 });
-      }
-    }
-    for (const p of participants) {
-      if (!p.group) continue;
-      if (!groupMap.has(p.group)) {
-        groupMap.set(p.group, { totalScore: 0, memberCount: 0 });
-      }
-      const entry = groupMap.get(p.group)!;
-      entry.totalScore += Number(p.totalScore) || 0;
-      entry.memberCount += 1;
-    }
-    groupStandings = Array.from(groupMap.entries())
-      .map(([name, data]) => ({ name, ...data }))
-      .sort((a, b) => b.totalScore - a.totalScore);
+    const presetGroups = activity.groupEntryMode !== 'selfService' ? activity.groups.map((g) => g.name) : [];
+    groupStandings = rankGroupsByAverage(
+      reports.map((r) => ({ group: r.group, totalScore: (r.data as unknown as Record<string, unknown>)?.totalScore })),
+      presetGroups,
+    );
   }
 
   res.json({

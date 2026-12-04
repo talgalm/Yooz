@@ -569,6 +569,7 @@ export default function PlayingPhase({
           <MediaGateWrapper urls={[riddleMediaUrl]} t={t}>
             <RiddleStation
               station={station}
+              code={code}
               onComplete={onGameComplete}
               textColor={customTheme?.textColor}
               stationHintText={stationHintText}

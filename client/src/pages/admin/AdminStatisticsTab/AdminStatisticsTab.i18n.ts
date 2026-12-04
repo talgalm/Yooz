@@ -97,7 +97,8 @@ export const texts = {
     groupWinner: 'Winning group',
     groupWinnerTie: 'Tie for first place',
     groupTotalScore: 'Total score',
-    groupPointsUnit: 'points',
+    groupAvgPoints: 'Average per member',
+    groupAvgUnit: 'points per member',
 
     exportExecutive: 'Export Executive Report',
     exportParticipants: 'Export Participants',
@@ -316,7 +317,8 @@ export const texts = {
     groupWinner: 'הקבוצה המנצחת',
     groupWinnerTie: 'תיקו במקום הראשון',
     groupTotalScore: 'ניקוד כולל',
-    groupPointsUnit: 'נקודות',
+    groupAvgPoints: 'ממוצע לחבר',
+    groupAvgUnit: 'נק׳ לחבר בממוצע',
 
     exportExecutive: 'ייצוא דוח מנהלים מלא',
     exportParticipants: 'ייצוא משתתפים',

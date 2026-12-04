@@ -16,8 +16,9 @@ export function placedCorrectly(cards: string[], correctOrder: string[]): boolea
 
 export function roundPoints(rules: OrderScoringRules, firstTry: boolean[], secondTry?: boolean[]): number {
   if (firstTry.length === 0) return 0;
-  const firstValue = rules.firstAttemptPoints / firstTry.length;
-  const retryValue = rules.retryPoints / firstTry.length;
+  const firstPoints = Math.max(0, rules.firstAttemptPoints);
+  const firstValue = firstPoints / firstTry.length;
+  const retryValue = Math.min(firstPoints, Math.max(0, rules.retryPoints)) / firstTry.length;
   const earned = firstTry.reduce((sum, placed, i) => {
     if (placed) return sum + firstValue;
     return secondTry?.[i] ? sum + retryValue : sum;

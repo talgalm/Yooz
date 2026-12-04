@@ -40,20 +40,20 @@ export default function GroupComparison({ activityId, period, data }: Props) {
   const ranked = rankGroups(groups);
   const chartData = ranked.map((g) => ({
     name: g.group || '-',
-    score: g.totalScore,
+    score: g.avgPoints,
   }));
 
   return (
     <>
       <ChartCard>
-        <ChartTitle>{t.groupsTab} - {t.groupTotalScore}</ChartTitle>
+        <ChartTitle>{t.groupsTab} - {t.groupAvgPoints}</ChartTitle>
         <ResponsiveContainer width="100%" height={260}>
           <BarChart data={chartData}>
             <CartesianGrid strokeDasharray="3 3" stroke="#ececf3" />
             <XAxis dataKey="name" fontSize={12} tick={{ fill: '#888' }} />
             <YAxis fontSize={12} tick={{ fill: '#888' }} />
             <Tooltip />
-            <Bar dataKey="score" fill="#6c5ce7" radius={[6, 6, 0, 0]} name={t.groupTotalScore} />
+            <Bar dataKey="score" fill="#6c5ce7" radius={[6, 6, 0, 0]} name={t.groupAvgPoints} />
           </BarChart>
         </ResponsiveContainer>
       </ChartCard>
@@ -65,6 +65,7 @@ export default function GroupComparison({ activityId, period, data }: Props) {
               <tr>
                 <th>#</th>
                 <th>{t.group}</th>
+                <th>{t.groupAvgPoints}</th>
                 <th>{t.groupTotalScore}</th>
                 <th>{t.members}</th>
                 <th>{t.completionRate}</th>
@@ -76,7 +77,8 @@ export default function GroupComparison({ activityId, period, data }: Props) {
                 <tr key={g.group} style={{ cursor: 'default' }}>
                   <td style={{ fontWeight: 700 }}>{g.rank}</td>
                   <td style={{ fontWeight: 600 }}>{g.group || '-'}</td>
-                  <td style={{ fontWeight: 700 }}>{g.totalScore.toLocaleString()}</td>
+                  <td style={{ fontWeight: 700 }}>{g.avgPoints.toLocaleString()}</td>
+                  <td>{g.totalScore.toLocaleString()}</td>
                   <td>{g.memberCount}</td>
                   <td>{Math.round(g.completionRate)}%</td>
                   <td>{formatDuration(g.avgDurationMs)}</td>
@@ -93,6 +95,10 @@ export default function GroupComparison({ activityId, period, data }: Props) {
             <StatsMobileRow>
               <StatsMobileValue>{`${g.rank}. ${g.group || '-'}`}</StatsMobileValue>
               <StatsMobileLabel>{g.memberCount} {t.members}</StatsMobileLabel>
+            </StatsMobileRow>
+            <StatsMobileRow>
+              <StatsMobileLabel>{t.groupAvgPoints}</StatsMobileLabel>
+              <StatsMobileValue>{g.avgPoints.toLocaleString()}</StatsMobileValue>
             </StatsMobileRow>
             <StatsMobileRow>
               <StatsMobileLabel>{t.groupTotalScore}</StatsMobileLabel>

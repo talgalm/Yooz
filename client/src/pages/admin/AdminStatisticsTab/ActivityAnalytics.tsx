@@ -608,11 +608,11 @@ export default function ActivityAnalytics({ activityId }: Props) {
                         {group.memberCount} {t.members} / {t.avgDuration}: {formatDuration(group.avgDurationMs)}
                       </InsightMeta>
                       <ProgressTrack>
-                        <ProgressFill pct={percent(group.totalScore, ranked[0].totalScore)} tone={group.rank === 1 ? 'green' : 'blue'} />
+                        <ProgressFill pct={percent(group.avgPoints, ranked[0].avgPoints)} tone={group.rank === 1 ? 'green' : 'blue'} />
                       </ProgressTrack>
                     </InsightMain>
                     <ValueBadge tone={group.rank === 1 ? 'green' : 'neutral'}>
-                      {group.totalScore.toLocaleString()} {t.groupPointsUnit} / {Math.round(group.completionRate)}%
+                      {group.avgPoints.toLocaleString()} {t.groupAvgUnit} / {Math.round(group.completionRate)}%
                     </ValueBadge>
                   </InsightItem>
                 ))}

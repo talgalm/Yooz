@@ -38,3 +38,13 @@ test('a hint costs a quarter of a round', () => {
   assert.equal(hintPenaltyPoints(rules), 25);
   assert.equal(hintPenaltyPoints({ ...rules, firstAttemptPoints: 10 }), 3);
 });
+
+test('a card fixed on the retry is never worth more than one placed on the first try', () => {
+  const generous = { firstAttemptPoints: 60, retryPoints: 200, speedBonus: false };
+  assert.equal(roundPoints(generous, [false, false, false], [true, true, true]), 60);
+  assert.ok(roundPoints(generous, [false, false, false], [true, true, true]) <= maxOrderScore(generous, 1, false));
+});
+
+test('negative points from the admin count as zero', () => {
+  assert.equal(roundPoints({ firstAttemptPoints: -40, retryPoints: -10, speedBonus: false }, [true, false], [true, true]), 0);
+});

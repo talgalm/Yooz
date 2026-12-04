@@ -216,7 +216,7 @@ group activities too (participants of a story activity never see them).
 
 **Leaderboard/scoring flags**: `leaderboardMode: 'points'|'time'|'both'`,
 `leaderboardAsGrade?` (show points as 0-100 normalized grade), `hideLeaderboardInHeader?`,
-`leaderboardGroupTotalsOnly?` (group activities: participants see only each group's total),
+`leaderboardGroupTotalsOnly?` (group activities: participants see only each group's score - the per-member average),
 `leaderboardAutoOpen?` (the leaderboard opens by itself 3s after the finish screen, once, after any open popup),
 `leaderboardCurrentDayOnly?` (**default true** — only today's Israel-time reports),
 `activityDurationMinutes?` (time mode), `roadmapTimerMinutes?` (cosmetic count-up, turns red),
@@ -402,7 +402,7 @@ lets async handlers throw. `/api/health` (DB check) and `/api/load-status` are p
   (`trigger.byStep`) keeps its index as the position, dropped only past the end of the order.
 - `GET /:code/lock-stream` — SSE of `lockedFromIndex` (manager live lock).
 - `GET /:code/leaderboard` — points/time/group standings; respects `leaderboardCurrentDayOnly`
-  (forced on by `dailyReset`), `leaderboardAsGrade`; group standings = summed member scores
+  (forced on by `dailyReset`), `leaderboardAsGrade`; group standings = average points per member who started (has a `data.totalScore`; joined-only members don't count, a 0 does), to one decimal, ties share a rank (`server/src/utils/ranking.ts`, tested)
   (Borda not used here), map modules included. Row cap is 50, or 500 for group activities — the participant view
   lists every teammate of the viewer's own group, so the cap must clear all groups combined.
 - `PATCH /:code/progress` *(participant JWT)* — incremental per-item progress save.
@@ -812,9 +812,36 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   `components/games/TrashSortGame/`.
 
 **Scoring summary** (full table in `QA_REQUIREMENTS_AND_TESTS.md` Appendix A): each game reports
-a per-item `score` + `maxPossibleScore`; hints deduct `GAME_CONSTANTS.HINT_PENALTY` (**4**, though
-the warning copy in the game `.i18n.ts` files still says 5 — known mismatch). Cross-activity averages
-normalize every report to 0-100 against its own achievable max (`scoreNormalization.ts`).
+a per-item `score` + `maxPossibleScore`; hints deduct `GAME_CONSTANTS.HINT_PENALTY` (**4**, and the
+warning copy says 4). Cross-activity averages normalize every report to 0-100 against its own
+achievable max (`scoreNormalization.ts`).
+
+**Scoring rules (audit 2026-11-29).** The client computes every score and the server trusts it.
+- Totals never go below 0 (`client/src/utils/scoreTotals.ts` `runningTotal`, and `POST /scores`
+  clamps). Every running total, feedback included, takes the paid station hints off.
+- A paid station hint costs 4 points, except in `leaderboardMode: 'time'`, where it costs time
+  only (`stationHintPenaltyFor`); the solution hint's time penalty applies only in time mode.
+  The hint is recorded on the item result (`hintUsed`). After a reload of a finished run the hint
+  set is cleared, so the penalty isn't taken twice.
+- The first finish counts: `POST /scores` on a completed report returns `alreadyCompleted` and
+  changes nothing. `PATCH /progress` pushes an item result only if that `itemIndex` isn't there yet,
+  and resume keeps the first result per item (`firstResultPerItem`).
+- Puzzle: `basePoints` (100) + speed bonus up to `speedBonusMax` (50), shrinking linearly to 0 at
+  `timeTargetSeconds` (300); a 0 set by the admin is kept (`PuzzleGame/puzzleScoring.ts`).
+- Ball: `floor(100 / questions)` per right answer + 2 per throw, max `n * (floor(100/n) + 2)`
+  (`BallGame/ballScoring.ts`), matching `main.js`.
+- Order: a retry is worth at most a first try, negative points count as 0, and the editor keeps a
+  0 (it used to fall back to the default).
+- Trivia: a single-choice question counts at most one right answer toward the max; multi-choice
+  can't select more answers than there are right ones (the oldest pick drops,
+  `TriviaGame/triviaScoring.ts`); the finish screen shows the score after the hint penalty.
+- True/false: the running score isn't floored per question (so the order of answers doesn't
+  change the result); the floor at 0 is applied once, on the final score.
+- Mission trash sort: +10 per right bin, -1 per wrong bin, never below 0; max = items x 10
+  (`MISSION_TRASH_MAX_SCORE`, 120), not a fixed 100.
+- Riddle: 3 attempts score 100% / 50% / 25%; the attempt count is kept in sessionStorage per
+  activity, station and participant session (`utils/riddleAttempts.ts`), so a reload doesn't
+  give fresh attempts, and a reload after the third miss ends the riddle with 0.
 
 Shared game UI: `GameInstructionsScreen`, `GameCompleteScreen`, `HintButton`/`HintModals`
 (hook `useGameHint`), `MuteButton` (hook `useGameSounds`).
@@ -1558,7 +1585,7 @@ so a reopened activity keeps its pins (it used to drop all three on every save).
 and `score`, `POST /map/complete`): whoever reached a station first completed it for the whole
 team, and every new login in that group landed on the team's current station, even after clearing
 the phone. Removed - each member walks and scores their own run, and the team's leaderboard score is
-its members' summed `data.totalScore`, as in every group activity.
+the average `data.totalScore` of its members who started, as in every group activity.
 
 **No other groups on the map.** The map shows the participant and the stations, nothing of other
 teams. Until 2026-10-16 every other group's last position showed as a pin labelled with the team's
@@ -1966,7 +1993,9 @@ Module-level: `activityConfigCache` (Map, 30s TTL) memoizes `GET /:code`.
   (by totalScore desc). Top 50. Optional 0-100 grade (`leaderboardAsGrade`, monotonic
   `normalizeScore`). Day-scoped by default (`leaderboardCurrentDayOnly`, `startOfTodayIsrael`;
   `dailyReset` forces it). Top 50, or top 500 for group activities.
-  For group activities also returns per-group standings (aggregate: sum of member scores).
+  For group activities also returns per-group standings: average points per member who started (has a `data.totalScore`; joined-only members don't count, a 0 does), to one decimal, ties share a rank (`server/src/utils/ranking.ts`, tested). Players with
+  the same points share a rank; in **both** mode a tie goes to the faster finisher and unfinished
+  players come after finishers.
 - `PATCH /:code/progress` *(JWT)* — incremental save (`progressUpdateFor`). `$set`
   completionStatus=`in_progress`, `data.totalScore` (runningTotal); `lastActiveItemIndex` and
   `totalItemsCompleted` go through `$max`, so a save that arrives late (retried or flushed from the
@@ -2038,7 +2067,8 @@ admin routes.
   must match `activity.managerEmail`). Issues a **4h** manager JWT `{email, activityCode,
   activityId, role:'manager'}`. 401 if no manager configured.
 - `GET /reports` *(mgr JWT)* — participant roster (name/email/phone/group/joinedAt/scores/
-  totalScore) + group standings (summed member scores, preset groups pre-seeded to 0).
+  totalScore) + group standings (`rankGroupsByAverage`: averageScore, totalScore, memberCount,
+  scoredCount, rank; preset groups pre-seeded to 0).
 - `GET /sms-notifications` *(mgr)* — `{enabled, notifications[]}` from `SmsNotification`.
 - `GET /activity` *(mgr)* — Control-Flow tab data: module items (`{index,type,name,subType,
   orderMode('quiz'|'survey' for order games),gameId}`) + `lockedFromIndex` + `orderSurveySession`.
@@ -2269,9 +2299,10 @@ duplicate copies, which silently downgraded `day:` to `year`. Each fn takes
 `(activityId, period, excludeIds?)` and reads `Report`s, honoring `excludedReportIds`:
 `getActivityAnalytics` (overview KPIs + score histogram), `getFunnel` (joined→started→halfway→
 completed), `getItems` (per-item avg score/duration/hint/completion), `getQuestions`
-(per-question correctness), `getGroups` (group comparison: `totalScore` = the sum of the members'
-`data.totalScore`, the same number the participant leaderboard ranks groups by, sorted by it;
-`avgScore` stays, normalized, for the "group gap" recommendation), `getAnomalies` (high-dropout /
+(per-question correctness), `getGroups` (group comparison: `avgPoints` = the members' raw
+`data.totalScore` averaged over those who started (`scoredCount`), the same number the participant
+leaderboard ranks groups by, sorted by it; `totalScore` is the sum, shown beside it; `avgScore`
+stays, normalized, for the "group gap" recommendation), `getAnomalies` (high-dropout /
 unusual-time flags), `getExportReports` (rows for Excel), `getCombinedReportCard` (cross-
 activity). Consumed by `routes/analytics.ts` + `routes/sharedStats.ts`.
 
@@ -2551,13 +2582,13 @@ error?}`), `StubSmsProvider` (logs only, default), `getSmsProvider()`/`setSmsPro
 - **`AdminStatisticsTab/`** — `index` (view switch overview/activity/combined/audit),
   `OverviewSection` (KPIs, timeline, activities table, combined-select, audit-log button —
   hidden for customers), `ActivityAnalytics` (per-activity tabs), `FunnelChart`,
-  `ItemAnalyticsTable`, `GroupComparison` (groups ranked by total score - chart, table and mobile
-  cards; the per-member average is not shown, it read as the team's score), `GroupWinnerCard`
+  `ItemAnalyticsTable`, `GroupComparison` (groups ranked by `avgPoints`, the average per member - chart,
+  table and mobile cards, with the total beside it), `GroupWinnerCard`
   (first thing on the overview of a group activity, also on the shared `/stats/:token` page: the
   winner's name, then an Olympic podium - 2nd, 1st, 3rd, steps rising in one after another, gold/
   silver/bronze by rank, so a tie for first shares the gold step and the next group gets bronze;
   ranks past 3 get chips underneath; hidden until a group has points; `groupStandings.ts`:
-  `rankGroups`, `groupWinners`, `podiumSteps`), `ParticipantsRoster` (exclusions), `ExportSection`,
+  `rankGroups`, `groupWinners`, `podiumSteps`, all by `avgPoints`), `ParticipantsRoster` (exclusions), `ExportSection`,
   `AutomatedReportSection` (scheduled reports, admin/super_admin only — see Activity model §4),
   `CombinedReportCard`, `AuditLogView`, `analyticsSource`.
 - **`AdminViewActivityPage`** — read-only activity detail.
