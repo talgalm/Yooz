@@ -40,3 +40,31 @@ test('page text drops scripts, keeps lines and decodes Hebrew entities', () => {
   assert.equal(htmlToText(html, 1000), 'נוהל & בטיחות Product & service\nיוז');
   assert.equal(htmlToText('<p>abcdef</p>', 3), 'abc');
 });
+
+const LONG = 'מבצע לא יעסיק עובד בעבודה בגובה אלא בהתקיים התנאים האלה. '.repeat(6);
+
+test('menus, search and print-only lines around the main text are left out', () => {
+  const html = `<body><a class="mw-jump-link" href="#x">לדלג לתוכן</a><header><h1>אתר</h1><div role="search">חיפוש</div></header>
+    <main><header><h1>תקנות</h1><button>הוספת שפות</button></header><div class="noprint">מתוך ויקיטקסט</div>
+    <div><nav><div>דף</div><nav>שיחה</nav></nav><p>${LONG}</p></div><div class="printfooter">אוחזר מתוך</div></main><footer>זכויות</footer></body>`;
+  const text = htmlToText(html, 10000);
+  assert.match(text, /^תקנות\nמבצע/);
+  for (const noise of ['לדלג', 'חיפוש', 'שפות', 'ויקיטקסט', 'דף', 'שיחה', 'אוחזר', 'זכויות']) assert.doesNotMatch(text, new RegExp(noise));
+});
+
+test('a page wrapped in one form, and answers that are folded away, keep their text', () => {
+  const html = `<body><form id="aspnetForm"><nav>תפריט</nav><div aria-hidden="true">${LONG}</div></form></body>`;
+  assert.equal(htmlToText(html, 10000), LONG.trim());
+});
+
+test('an unclosed menu or a nearly empty main part does not swallow the page', () => {
+  assert.equal(htmlToText('<nav>תפריט<p>נוהל עבודה</p>', 1000), 'תפריט נוהל עבודה');
+  assert.match(htmlToText(`<main><p>טוען</p></main><div>${LONG}</div>`, 10000), /מבצע לא יעסיק/);
+  assert.equal(htmlToText('<!-- <nav> --><p>נוהל</p>', 1000), 'נוהל');
+});
+
+test('thousands of unclosed menus are read quickly', () => {
+  const started = Date.now();
+  assert.match(htmlToText(`${'<nav>'.repeat(50000)}<p>נוהל</p>`, 1000), /נוהל/);
+  assert.ok(Date.now() - started < 5000);
+});

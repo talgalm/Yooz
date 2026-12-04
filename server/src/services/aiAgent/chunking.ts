@@ -1,4 +1,5 @@
 import type { TextSection } from './extraction';
+import { isSectioned, sectionChunks } from './sectionChunks';
 
 export interface Chunk {
   index: number;
@@ -15,6 +16,7 @@ function words(text: string): string[] {
 }
 
 export function chunkSections(sections: TextSection[], chunkWords = CHUNK_WORDS, overlapWords = OVERLAP_WORDS): Chunk[] {
+  if (isSectioned(sections)) return sectionChunks(sections).map((chunk, index) => ({ index, ...chunk }));
   const chunks: Chunk[] = [];
   let buffer: string[] = [];
   let freshWords = 0;

@@ -1763,11 +1763,19 @@ Adaptive learning (remedial tests) will use the same engine and is not built yet
   (actions|cost|time), error.
 
 **Ingest** (`services/aiAgent/knowledgeBank.ts`): text from the file (`extraction.ts`: PDF through
-`pdf-parse` with words re-ordered per line, right to left for Hebrew lines, since PDFs store Hebrew in
-visual order; Word and PowerPoint read from their XML with `jszip`), a link (`siteReader.ts`, ported
+`unpdf` (a dependency-free pdf.js build) with pieces re-ordered per line, right to left for Hebrew
+lines. Pieces are joined by the real gap between them, since government PDFs carry no space
+characters, and brackets a Hebrew line stores backwards are turned. Running heads and feet (a line of
+8+ letters at the top or bottom of 40% or more of the pages, compared by letters only, so a page
+number or spacing does not matter), lone page numbers and rule lines are dropped
+(`withoutPageFurniture`); Word and PowerPoint read from their XML with `jszip`), a link (`siteReader.ts`, ported
 from the parked Facebook branch: public HTTPS only, every resolved address and redirect checked, size
-cap) or pasted text. Chunks of about 400 words with a 40-word overlap and the page/heading they start
-on (`chunking.ts`), embeddings in batches of 100, AI topic suggestions, then ready. Uploads go
+cap; `pageContent.ts` reads the page's main part and drops menus, headers, search and print-only
+lines, but never forms or folded-away answers) or pasted text. Chunks of about 400 words with a
+40-word overlap and the page/heading they start on (`chunking.ts`). Text with numbered sections,
+definitions or questions (regulations, procedures, Q&A) is cut there instead (`sectionChunks.ts`): up
+to 150 words, one definition per chunk, headed by its section title. Documents keep the chunks of
+their last ingest. Embeddings in batches of 100, AI topic suggestions, then ready. Uploads go
 through `FileUploadButton` to S3 first; the server downloads them back only from our media URL
 (`isMediaUrl`). `mediaInUse` lists knowledge documents so the 30-day cleanup keeps their files.
 
@@ -1827,7 +1835,10 @@ restart clears a stuck `saving`.
 has documents). `/api/admin/knowledge/documents` (GET `?bank=`, POST `/file` {bank, fileUrl,
 fileName, title?}, POST `/link`, POST `/text` (3 MB body), PATCH title/topics/tags, DELETE removes the
 chunks too). `/api/admin/ai-agent/requests` (GET list, GET `:id`, POST, PUT `:id/plan`, POST
-`:id/stations/:activity/:station/regenerate` {instruction}, POST `:id/save`). POST refuses with
+`:id/stations/:activity/:station/regenerate` {instruction}, POST `:id/save`). A regenerate with an
+instruction first adds to that station's evidence (plan and draft) the passages its topic was covered
+with in research, plus up to 3 passages a bank search on the instruction text finds, so whatever the
+instruction brings in is still written from, and shown beside, a real source. POST refuses with
 `empty_bank` when there is no ready document, internet is off and the request has no link.
 
 **Client.** A dashboard tab of its own, "סוכן AI" (`aiAgent`, admin and super_admin only, icon in

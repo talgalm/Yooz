@@ -36,6 +36,7 @@ import { searchChunks } from './vectorSearch';
 
 const MAX_REWRITES = 2;
 const SEARCH_LIMIT = 6;
+const INSTRUCTION_PASSAGES = 3;
 const MAX_WEB_SEARCHES = 5;
 const MAX_URLS_IN_PROMPT = 3;
 const MAX_SITE_BYTES = 2 * 1024 * 1024;
@@ -605,6 +606,21 @@ async function withLock<T>(requestId: string, work: () => Promise<T>): Promise<T
   }
 }
 
+export function withExtraEvidence(station: PlannedStation, evidenceIds: string[]): PlannedStation {
+  const added = evidenceIds.filter((id) => !station.evidenceIds.includes(id));
+  return added.length ? { ...station, evidenceIds: [...station.evidenceIds, ...added] } : station;
+}
+
+async function instructionEvidence(ctx: RunContext, instruction: string): Promise<string[]> {
+  const { req } = ctx;
+  const docs = await readyDocuments(req.bankKey, req.settings.documentIds);
+  if (docs.length === 0) return [];
+  const titles = new Map(docs.map((d) => [String(d._id), d.title]));
+  const { chunks, costUsd } = await searchChunks({ bankKey: req.bankKey, documentIds: [...titles.keys()], query: instruction, limit: INSTRUCTION_PASSAGES });
+  await ctx.record('search_bank', `חיפוש בבנק לפי ההוראה: ${instruction.slice(0, 80)}`, costUsd);
+  return chunks.map((c) => chunkEvidence(ctx, c, titles).id);
+}
+
 export function regenerateStation(requestId: string, activityIndex: number, stationIndex: number, instruction?: string): Promise<DraftStation> {
   return withLock(requestId, async () => {
     const req = await GenerationRequest.findById(requestId);
@@ -614,8 +630,15 @@ export function regenerateStation(requestId: string, activityIndex: number, stat
     const draftActivity = req.drafts[activityIndex];
     if (!planned || !draftActivity?.stations[stationIndex]) throw new RequestError('not_found');
     const limits = limitsFor(1);
-    const ctx = new RunContext(req, { ...limits, maxActions: req.actions + MAX_REWRITES + 1, maxCostUsd: req.costUsd + limits.maxCostUsd / 4 });
-    const draft = await writeStation(ctx, draftActivity.title, planned, instruction?.slice(0, 500));
+    const ctx = new RunContext(req, { ...limits, maxActions: req.actions + MAX_REWRITES + 2, maxCostUsd: req.costUsd + limits.maxCostUsd / 4 });
+    const extra = instruction?.trim().slice(0, 500) ?? '';
+    const topicEvidence = req.coverage.find((c) => c.topic === planned.topic)?.evidenceIds ?? [];
+    const station = extra ? withExtraEvidence(planned, [...topicEvidence, ...(await instructionEvidence(ctx, extra))]) : planned;
+    const draft = await writeStation(ctx, draftActivity.title, station, extra || undefined);
+    if (station !== planned) {
+      req.plan.activities[activityIndex].stations[stationIndex] = station;
+      req.markModified('plan');
+    }
     draftActivity.stations[stationIndex] = draft;
     req.markModified('drafts');
     await req.save();

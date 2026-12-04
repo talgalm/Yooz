@@ -1,6 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { request } from 'node:https';
 import { isIP } from 'node:net';
+import { mainPart, withoutFurniture } from './pageContent';
 
 export interface SiteResponse {
   status: number;
@@ -139,15 +140,25 @@ export function htmlTitle(html: string): string {
   return match ? decodeEntities(match[1]).replace(/\s+/g, ' ').trim().slice(0, 200) : '';
 }
 
-export function htmlToText(html: string, maxChars: number): string {
+const MIN_MAIN_CHARS = 200;
+
+function plainText(html: string): string {
   const withBreaks = html
-    .replace(/<(script|style|svg|nav|footer|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
     .replace(/<\/(p|div|li|h[1-6]|tr|section|article|br)\s*>|<br\s*\/?>/gi, '\n')
     .replace(/<[^>]*>/g, ' ');
   return decodeEntities(withBreaks)
     .split('\n')
     .map((line) => line.replace(/\s+/g, ' ').trim())
     .filter(Boolean)
-    .join('\n')
-    .slice(0, maxChars);
+    .join('\n');
+}
+
+export function htmlToText(html: string, maxChars: number): string {
+  const page = html
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<(script|style|svg|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ');
+  const main = mainPart(page);
+  const mainText = main === null ? '' : plainText(withoutFurniture(main));
+  if (mainText.replace(/\s/g, '').length >= MIN_MAIN_CHARS) return mainText.slice(0, maxChars);
+  return plainText(withoutFurniture(page)).slice(0, maxChars);
 }
