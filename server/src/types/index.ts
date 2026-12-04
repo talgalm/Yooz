@@ -293,6 +293,7 @@ export interface CreateActivityRequest {
   groupEntryMode?: GroupEntryMode;
   groups?: GroupConfig[];
   opening?: OpeningConfig | null;
+  clientLogoUrl?: string | null;
   module?: ModuleConfigRequest;
   guidelines?: string;
   languages?: string[];
@@ -343,6 +344,7 @@ export interface ActivityConfigResponse {
   groupEntryMode?: GroupEntryMode;
   groups: GroupConfig[];
   opening?: OpeningConfig;
+  clientLogoUrl?: string;
   scheduledStart?: string;
   scheduledEnd?: string;
   isContinuous?: boolean;

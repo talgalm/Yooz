@@ -5,6 +5,7 @@ import { LANGS, useTranslations, useLang } from '../../../context/LanguageContex
 import { texts, HELP_CATEGORIES } from './AdminCreateActivityPage.i18n';
 import { adminApiFetch } from '../../../utils/adminApi';
 import FileUploadButton from '../../../components/FileUploadButton';
+import ClientLogo from '../../../components/ClientLogo';
 import {
   AdminPage,
   AdminHeader,
@@ -30,6 +31,9 @@ import {
   CounterButton,
   CounterDisplay,
   VerticalStack,
+  LoginBrandRow,
+  LoginLogo,
+  LogoPreviewStage,
 } from '../styled';
 import { isWizardModule } from './types';
 import MapDesignSection from './MapDesignSection';
@@ -509,6 +513,7 @@ export default function AdminCreateActivityPage() {
 
   const [openingType, setOpeningType] = useState<OpeningType>('none');
   const [openingUrl, setOpeningUrl] = useState('');
+  const [clientLogoUrl, setClientLogoUrl] = useState('');
 
   const [managerEmail, setManagerEmail] = useState('');
   const [managerPassword, setManagerPassword] = useState('');
@@ -647,6 +652,7 @@ export default function AdminCreateActivityPage() {
           setOpeningType(a.opening.type as OpeningType);
           setOpeningUrl(a.opening.url || '');
         }
+        setClientLogoUrl(a.clientLogoUrl || '');
         let loadedItems: ModuleItem[] = [];
         if (a.module) {
           const mType = a.module.type === 'mission' ? 'story' : a.module.type;
@@ -1235,6 +1241,7 @@ export default function AdminCreateActivityPage() {
       } else if (openingUrl.trim()) {
         payload.opening = { type: openingType, url: openingUrl.trim() };
       }
+      payload.clientLogoUrl = clientLogoUrl.trim() || null;
       if (isWizardModule(moduleType)) {
         const modulePayload: Record<string, unknown> = {
           type: moduleType,
@@ -1631,6 +1638,33 @@ export default function AdminCreateActivityPage() {
                       />
                       <FlexInput placeholder={t.openingUrl} value={openingUrl} onChange={(e) => setOpeningUrl(e.target.value)} />
                     </InlineRowMt8>
+                  )}
+                </SectionCardWide>
+
+                <SectionCardWide>
+                  <SectionHeader>
+                    <SectionHeaderTitle>{t.clientLogoSection}</SectionHeaderTitle>
+                  </SectionHeader>
+                  <SectionDescription style={{ margin: 0 }}>{t.clientLogoDesc}</SectionDescription>
+                  <InlineRowMt8>
+                    <FileUploadButton
+                      accept="image/*"
+                      onUploaded={(url) => setClientLogoUrl(url)}
+                      label={t.upload}
+                      uploadingLabel={t.uploading}
+                    />
+                    <FlexInput placeholder={t.clientLogoUrl} value={clientLogoUrl} onChange={(e) => setClientLogoUrl(e.target.value)} />
+                    {clientLogoUrl.trim() && (
+                      <OutlineButton type="button" onClick={() => setClientLogoUrl('')}>{t.clientLogoRemove}</OutlineButton>
+                    )}
+                  </InlineRowMt8>
+                  {clientLogoUrl.trim() && (
+                    <LogoPreviewStage>
+                      <LoginBrandRow style={{ marginBottom: 0 }}>
+                        <ClientLogo url={clientLogoUrl.trim()} placement="login" />
+                        <LoginLogo src="/images/logo-white.png" alt="Yooz" />
+                      </LoginBrandRow>
+                    </LogoPreviewStage>
                   )}
                 </SectionCardWide>
 

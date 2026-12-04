@@ -124,6 +124,7 @@ async function buildActivityData(
   } else if (opening && opening.url && opening.url.trim() && ['video', 'image'].includes(opening.type)) {
     data.opening = { type: opening.type, url: opening.url.trim() };
   }
+  if (body.clientLogoUrl !== undefined) data.clientLogoUrl = body.clientLogoUrl?.trim() || null;
   if (moduleConfig) {
     if (moduleConfig.type === 'mission') {
       data.module = {
@@ -464,6 +465,8 @@ router.get('/activities', authenticateAdmin, async (req: Request, res: Response)
   res.json({ activities: populated.map((a) => stripManagerPassword(a)) });
 });
 
+const CLEARABLE_ACTIVITY_FIELDS = ['opening', 'clientLogoUrl'] as const;
+
 router.post('/activities', authenticateAdmin, async (req: Request<{}, {}, CreateActivityRequest>, res: Response) => {
   const error = validateActivityPayload(req.body, { isCreate: true });
   if (error) { res.status(400).json({ error }); return; }
@@ -472,7 +475,9 @@ router.post('/activities', authenticateAdmin, async (req: Request<{}, {}, Create
   if (moduleErr) { res.status(403).json({ error: moduleErr }); return; }
 
   const activityData = await buildActivityData(req.body);
-  if (activityData.opening === null) delete activityData.opening;
+  for (const field of CLEARABLE_ACTIVITY_FIELDS) {
+    if (activityData[field] === null) delete activityData[field];
+  }
   const activity = await Activity.create({
     ...activityData,
     createdByEmail: createdByEmailForNewResource(req),
@@ -500,9 +505,10 @@ router.put('/activities/:id', authenticateAdmin, async (req: Request<{ id: strin
 
   const activityData = await buildActivityData(req.body, existing.managerPassword, existing);
   const unset: Record<string, 1> = {};
-  if (activityData.opening === null) {
-    unset.opening = 1;
-    delete activityData.opening;
+  for (const field of CLEARABLE_ACTIVITY_FIELDS) {
+    if (activityData[field] !== null) continue;
+    unset[field] = 1;
+    delete activityData[field];
   }
   const activity = await Activity.findByIdAndUpdate(
     req.params.id,

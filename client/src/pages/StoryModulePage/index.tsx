@@ -1564,6 +1564,7 @@ export default function StoryModulePage() {
               itemCount={data.module.items.length}
               guidelines={data.guidelines}
               customInstructions={data.customInstructions}
+              clientLogoUrl={data.clientLogoUrl}
               onDismiss={handleGuidelinesDismiss}
               t={t}
             />
@@ -1601,6 +1602,7 @@ export default function StoryModulePage() {
               itemCount={data.module.items.length}
               guidelines={data.guidelines}
               customInstructions={data.customInstructions}
+              clientLogoUrl={data.clientLogoUrl}
               onDismiss={handleGuidelinesDismiss}
               t={t}
             />
@@ -1644,6 +1646,7 @@ export default function StoryModulePage() {
             itemCount={data.module.items.length}
             guidelines={data.guidelines}
             customInstructions={data.customInstructions}
+            clientLogoUrl={data.clientLogoUrl}
             onDismiss={handleGuidelinesDismiss}
             t={t}
           />
@@ -1665,6 +1668,7 @@ export default function StoryModulePage() {
       <>
         <FinishScreen
           activityName={data.name}
+          clientLogoUrl={data.clientLogoUrl}
           totalScore={totalScore}
           hasScores={scores.length > 0}
           itemCount={data.module.items.length}
@@ -1861,6 +1865,7 @@ export default function StoryModulePage() {
           itemCount={data.module.items.length}
           guidelines={data.guidelines}
           customInstructions={data.customInstructions}
+          clientLogoUrl={data.clientLogoUrl}
           onDismiss={handleGuidelinesDismiss}
           t={t}
         />
