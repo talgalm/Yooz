@@ -62,11 +62,11 @@ const DEV_DOC_ACCEPT =
 
 export default function AdminHelpChat() {
   const t = useTranslations(texts);
-  const { lang } = useLang();
+  const { lang, dir } = useLang();
   const { admin } = useAdminAuth();
   const location = useLocation();
 
-  const { pos, viewport, dragging, didDrag, dragHandlers } = useFabPosition();
+  const { pos, viewport, dragging, didDrag, dragHandlers } = useFabPosition(dir);
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputValue, setInputValue] = useState('');
