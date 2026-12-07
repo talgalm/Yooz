@@ -73,7 +73,8 @@ export function learningBlockers(input: { connectionType: string; loginFields: I
   const fields = new Set(input.loginFields);
   const blockers: LearningBlocker[] = [];
   if (input.connectionType === 'group') blockers.push('group_activity');
-  if (!fields.has('email') && !fields.has('phoneNumber')) blockers.push('no_contact_field');
+  const workerLogin = Boolean(input.organizationId) && input.connectionType !== 'group';
+  if (!workerLogin && !fields.has('email') && !fields.has('phoneNumber')) blockers.push('no_contact_field');
   if (!input.organizationId) blockers.push('no_organization');
   return blockers;
 }

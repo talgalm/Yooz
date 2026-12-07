@@ -113,3 +113,11 @@ export function chooseMaterial(input: { topic?: string; language: Language; docs
   if (rotation.length > 0) return { source: 'bank', mode: 'topic', prompt: prompts.bank([], rotation), documentIds: [], topics: rotation };
   return null;
 }
+
+export function topicsToPlan(docs: MaterialDoc[], covered: string[], limit: number): string[] {
+  const skip = new Set(covered.map((topic) => topic.trim()));
+  const lists = [...docs]
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+    .map((doc) => (doc.topics.length > 0 ? doc.topics : [doc.title]).filter((topic) => !skip.has(topic.trim())));
+  return topicsInTurn(lists, limit);
+}

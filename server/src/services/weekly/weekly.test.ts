@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { israelDayOfWeek, israelHour } from '../../utils/israelTime';
-import { chooseMaterial, topicsInTurn, type MaterialDoc } from './material';
+import { chooseMaterial, topicsInTurn, topicsToPlan, type MaterialDoc } from './material';
+import { planOf, weeklyLearning } from './weeklyRunner';
 import { newWeeklyMessage } from './messages';
 import { dueSlot, isDue, publishTimeFor, shiftSlot, upcomingSlots } from './slots';
 
@@ -125,4 +126,22 @@ test('new files share the week topics in turn, so a big file is not crowded out 
   assert.deepEqual(topicsInTurn([['x1', 'x2', 'x3', 'x4'], ['y1', 'y2', 'y3'], ['z1']], 6), ['x1', 'y1', 'z1', 'x2', 'y2', 'x3']);
   assert.deepEqual(topicsInTurn([['t1', 't2'], ['t1', 't2', 't3'], []], 6), ['t1', 't2', 't3']);
   assert.deepEqual(topicsInTurn([[' גובה ', ''], ['גובה']], 6), ['גובה']);
+});
+
+test('planning the weeks gives one topic a week, the files in turn, oldest file first, leaving out topics already covered', () => {
+  const docs = [doc('b', '2026-12-02', ['first aid kit', 'calling for help']), doc('a', '2026-12-01', ['harness', 'ladders', 'scaffolds'])];
+  assert.deepEqual(topicsToPlan(docs, [], 10), ['harness', 'first aid kit', 'ladders', 'calling for help', 'scaffolds']);
+  assert.deepEqual(topicsToPlan(docs, ['ladders', ' first aid kit '], 10), ['harness', 'calling for help', 'scaffolds']);
+  assert.deepEqual(topicsToPlan(docs, [], 2), ['harness', 'first aid kit']);
+  assert.deepEqual(topicsToPlan([doc('c', '2026-12-03')], [], 5), ['file c']);
+});
+
+test('weekly activities get remedial learning by default, also for a plan saved before the setting existed', () => {
+  const old = planOf({ weeklyPlan: { enabled: true, dayOfWeek: 0, hour: 8, stationCount: 5, language: 'he', notifyWorkers: true } as never });
+  assert.deepEqual(old.learning, { enabled: true, passMark: 60 });
+  const learning = weeklyLearning({ ...old, learning: { enabled: true, passMark: 80 } }, 'Safety@Site.co.il');
+  assert.equal(learning?.enabled, true);
+  assert.equal(learning?.passMark, 80);
+  assert.equal(learning?.contactEmail, 'safety@site.co.il');
+  assert.equal(weeklyLearning({ ...old, learning: { enabled: false, passMark: 80 } }), null);
 });
