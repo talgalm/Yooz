@@ -104,10 +104,6 @@ const he = {
   colLastLogin: 'כניסה אחרונה',
   colLearning: 'למידה מתקנת',
   noStatus: 'אין תהליך',
-  resetPassword: 'שליחת מייל לאיפוס',
-  confirmReset: (name: string) => `לשלוח ל-${name} מייל עם קישור לבחירת סיסמה חדשה?`,
-  resetSent: (name: string) => `נשלח מייל לאיפוס אל ${name}.`,
-  resetRecent: (name: string) => `ל-${name} כבר נשלח מייל כזה בחמש הדקות האחרונות.`,
 };
 
 export const texts: Texts<typeof he> = {
@@ -216,9 +212,5 @@ export const texts: Texts<typeof he> = {
     colLastLogin: 'Last sign-in',
     colLearning: 'Remedial learning',
     noStatus: 'None',
-    resetPassword: 'Send a reset email',
-    confirmReset: (name: string) => `Send ${name} an email with a link to choose a new password?`,
-    resetSent: (name: string) => `A reset email went to ${name}.`,
-    resetRecent: (name: string) => `${name} already got such an email in the last five minutes.`,
   },
 };

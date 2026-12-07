@@ -238,8 +238,6 @@ export interface OrganizationWorker {
 export const fetchOrganizationWorkers = (id: string) =>
   adminApiFetch<{ workers: OrganizationWorker[] }>(`/api/admin/organizations/${encodeURIComponent(id)}/workers`);
 
-export const sendWorkerReset = (id: string, workerId: string) =>
-  adminApiFetch<{ sent: boolean }>(`/api/admin/organizations/${encodeURIComponent(id)}/workers/${encodeURIComponent(workerId)}/reset-email`, { method: 'POST' });
 
 export const resetOrganizationInvite = (id: string) =>
   adminApiFetch<{ inviteToken: string }>(`/api/admin/organizations/${encodeURIComponent(id)}/invite`, { method: 'POST' });
