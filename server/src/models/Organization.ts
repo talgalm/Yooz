@@ -5,6 +5,11 @@ export type WebSearchLevel = typeof WEB_SEARCH_LEVELS[number];
 
 export const GENERAL_BANK = 'general';
 
+export interface IWeeklyLearning {
+  enabled: boolean;
+  passMark: number;
+}
+
 export interface IWeeklyPlan {
   enabled: boolean;
   dayOfWeek: number;
@@ -12,6 +17,7 @@ export interface IWeeklyPlan {
   stationCount: number;
   language: 'he' | 'en';
   notifyWorkers: boolean;
+  learning: IWeeklyLearning;
   ownerEmail?: string;
   enabledAt?: Date;
 }
@@ -64,6 +70,10 @@ const organizationSchema = new Schema<IOrganization>(
           stationCount: { type: Number, min: 3, max: 12, default: 5 },
           language: { type: String, enum: ['he', 'en'], default: 'he' },
           notifyWorkers: { type: Boolean, default: true },
+          learning: {
+            enabled: { type: Boolean, default: true },
+            passMark: { type: Number, min: 1, max: 100, default: 60 },
+          },
           ownerEmail: { type: String, trim: true, lowercase: true },
           enabledAt: { type: Date },
         },

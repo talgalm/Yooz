@@ -3,14 +3,14 @@ import { Types } from 'mongoose';
 import { authenticateAdmin, requireRole } from '../middleware/adminAuth';
 import { createdByEmailForNewResource } from '../middleware/customerScope';
 import { Organization, type IOrganization } from '../models';
-import { buildNow, movePublication, planWeek, retryWeek, savePlan, scheduleFor, scheduleSeries, WeeklyError, type PlanInput } from '../services/weekly/weeklyRunner';
+import { buildNow, DEFAULT_PLAN, movePublication, planTopics, planWeek, retryWeek, savePlan, scheduleFor, scheduleSeries, WeeklyError, type PlanInput } from '../services/weekly/weeklyRunner';
 import { logAdminAction } from './admin';
 
 const router = Router();
 
 router.use(authenticateAdmin, requireRole('admin', 'super_admin'));
 
-const WEEKLY_STATUS: Record<string, number> = { not_found: 404, not_upcoming: 409, busy: 409, invalid: 400, invalid_time: 400, plan_off: 409 };
+const WEEKLY_STATUS: Record<string, number> = { not_found: 404, not_upcoming: 409, busy: 409, invalid: 400, invalid_time: 400, plan_off: 409, no_topics: 409 };
 
 type WithOrganization = Request<{ organizationId: string; slot?: string; weeklyId?: string }> & { organization?: IOrganization };
 
@@ -43,6 +43,7 @@ function parsePlan(body: Record<string, unknown>): PlanInput | null {
   const hour = intIn(body.hour, 0, 23);
   const stationCount = intIn(body.stationCount, 3, 12);
   if (dayOfWeek === null || hour === null || stationCount === null) return null;
+  const learning = (body.learning && typeof body.learning === 'object' ? body.learning : {}) as Record<string, unknown>;
   return {
     enabled: body.enabled === true,
     dayOfWeek,
@@ -50,6 +51,7 @@ function parsePlan(body: Record<string, unknown>): PlanInput | null {
     stationCount,
     language: body.language === 'en' ? 'en' : 'he',
     notifyWorkers: body.notifyWorkers !== false,
+    learning: { enabled: learning.enabled !== false, passMark: intIn(learning.passMark, 1, 100) ?? DEFAULT_PLAN.learning.passMark },
   };
 }
 
@@ -110,6 +112,16 @@ router.post('/:organizationId/series', loadOrganization, async (req: WithOrganiz
   try {
     const slots = await scheduleSeries(req.organization!, activityIds);
     res.json({ slots, ...(await scheduleFor(req.organization!)) });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+router.post('/:organizationId/topics', loadOrganization, async (req: WithOrganization, res: Response) => {
+  try {
+    const planned = await planTopics(req.organization!);
+    logAdminAction(req, 'weekly_topics_planned', 'organization', req.params.organizationId, req.organization!.name, { planned });
+    res.json({ planned, ...(await scheduleFor(req.organization!)) });
   } catch (err) {
     fail(res, err);
   }
