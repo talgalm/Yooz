@@ -5,8 +5,11 @@ import {
   type LearningLogEntry,
   type LearningSettings,
   type LearningStatus,
+  type ExternalAnswer,
   type Lesson,
+  type ProcessKind,
   type RetestState,
+  type RoundRecord,
   type TopicScore,
 } from '../services/learning/types';
 
@@ -14,8 +17,14 @@ export interface ILearningProcess {
   _id: Types.ObjectId;
   organizationId: Types.ObjectId;
   activityId: Types.ObjectId;
-  reportId: Types.ObjectId;
+  reportId?: Types.ObjectId;
   employeeId?: Types.ObjectId;
+  kind: ProcessKind;
+  round: number;
+  rounds: RoundRecord[];
+  refreshOf?: Types.ObjectId;
+  externalId?: string;
+  external?: { answers: ExternalAnswer[]; completedAt: Date } | null;
   status: LearningStatus;
   analyzeAfter: Date;
   lockedUntil?: Date;
@@ -28,6 +37,7 @@ export interface ILearningProcess {
   lesson: Lesson | null;
   lessonSentAt?: Date;
   lessonOpenedAt?: Date;
+  lessonReadAt?: Date;
   retest: RetestState;
   approvedAt?: Date;
   approvedByEmail?: string;
@@ -48,8 +58,14 @@ const learningProcessSchema = new Schema<ILearningProcess>(
   {
     organizationId: { type: Schema.Types.ObjectId, ref: 'Organization', required: true },
     activityId: { type: Schema.Types.ObjectId, ref: 'Activity', required: true, index: true },
-    reportId: { type: Schema.Types.ObjectId, ref: 'Report', required: true, unique: true },
+    reportId: { type: Schema.Types.ObjectId, ref: 'Report' },
     employeeId: { type: Schema.Types.ObjectId, ref: 'Employee', index: true },
+    kind: { type: String, enum: ['remedial', 'refresh'], default: 'remedial' },
+    round: { type: Number, default: 1 },
+    rounds: { type: Schema.Types.Mixed, default: () => [] },
+    refreshOf: { type: Schema.Types.ObjectId, ref: 'LearningProcess' },
+    externalId: { type: String },
+    external: { type: Schema.Types.Mixed, default: null },
     status: { type: String, enum: LEARNING_STATUSES, default: 'pending', index: true },
     analyzeAfter: { type: Date, required: true },
     lockedUntil: { type: Date },
@@ -62,6 +78,7 @@ const learningProcessSchema = new Schema<ILearningProcess>(
     lesson: { type: Schema.Types.Mixed, default: null },
     lessonSentAt: { type: Date },
     lessonOpenedAt: { type: Date },
+    lessonReadAt: { type: Date },
     retest: { type: Schema.Types.Mixed, default: () => ({ questions: [] }) },
     approvedAt: { type: Date },
     approvedByEmail: { type: String },
@@ -79,5 +96,9 @@ const learningProcessSchema = new Schema<ILearningProcess>(
 );
 
 learningProcessSchema.index({ 'retest.activityId': 1 }, { sparse: true });
+learningProcessSchema.index({ reportId: 1 }, { unique: true, partialFilterExpression: { reportId: { $type: 'objectId' } } });
+learningProcessSchema.index({ refreshOf: 1 }, { unique: true, partialFilterExpression: { refreshOf: { $type: 'objectId' } } });
+learningProcessSchema.index({ organizationId: 1, externalId: 1 }, { unique: true, partialFilterExpression: { externalId: { $type: 'string' } } });
+learningProcessSchema.index({ activityId: 1, employeeId: 1, createdAt: -1 });
 
 export const LearningProcess = model<ILearningProcess>('LearningProcess', learningProcessSchema, 'learning_processes');

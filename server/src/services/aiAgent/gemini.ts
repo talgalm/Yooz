@@ -3,6 +3,9 @@ import { GEMINI_API_KEY } from '../../config';
 export const AGENT_MODEL = process.env.GEMINI_AGENT_MODEL || 'gemini-3.8-flash';
 export const EMBEDDING_MODEL = process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-2';
 export const EMBEDDING_DIMENSIONS = 768;
+export const IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image';
+export const IMAGE_PRICE_USD = 0.04;
+const IMAGE_TIMEOUT_MS = 120_000;
 export const USD_TO_ILS = 3.12;
 
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
@@ -183,6 +186,37 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
   );
   return parseGenerateResponse(data, model, Boolean(options.googleSearch));
+}
+
+export interface GeneratedImage {
+  bytes: Buffer;
+  mimeType: string;
+  costUsd: number;
+}
+
+interface ImagePart {
+  text?: string;
+  inlineData?: { mimeType?: string; data?: string };
+}
+
+export function imageRequestBody(prompt: string, aspectRatio = '4:3'): Record<string, unknown> {
+  return {
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio } },
+  };
+}
+
+export function imageFromResponse(data: { candidates?: { content?: { parts?: ImagePart[] } }[] }): { bytes: Buffer; mimeType: string } | null {
+  const part = (data.candidates?.[0]?.content?.parts ?? []).find((p) => p.inlineData?.data);
+  if (!part?.inlineData?.data) return null;
+  return { bytes: Buffer.from(part.inlineData.data, 'base64'), mimeType: part.inlineData.mimeType || 'image/png' };
+}
+
+export async function generateImage(prompt: string): Promise<GeneratedImage> {
+  const data = await postJson<{ candidates?: { content?: { parts?: ImagePart[] } }[] }>(`${API_BASE}/${IMAGE_MODEL}:generateContent`, imageRequestBody(prompt), IMAGE_TIMEOUT_MS);
+  const image = imageFromResponse(data);
+  if (!image) throw new GeminiError('Gemini returned no image', 0);
+  return { ...image, costUsd: IMAGE_PRICE_USD };
 }
 
 export function parseJson<T>(text: string): T | null {

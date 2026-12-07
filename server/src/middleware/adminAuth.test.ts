@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import jwt from 'jsonwebtoken';
 import type { NextFunction, Request, Response } from 'express';
 import { JWT_SECRET } from '../config';
-import { authenticateAdmin, authenticateAdminAllowViewerWrites } from './adminAuth';
+import { authenticateAdmin, authenticateAdminAllowViewerWrites, isStaffToken } from './adminAuth';
 
 type Middleware = (req: Request, res: Response, next: NextFunction) => void;
 
@@ -57,4 +57,14 @@ test('missing, forged and unknown-role tokens are refused', () => {
   const forged = `Bearer ${jwt.sign({ email: 'x@example.com', role: 'admin' }, 'not-the-secret')}`;
   assert.deepStrictEqual(run(authenticateAdmin, 'GET', forged), { status: 401, passed: false });
   assert.deepStrictEqual(run(authenticateAdmin, 'GET', bearer('manager')), { status: 403, passed: false });
+});
+
+test('a staff token opens a company activity for a try-out, anything else does not', () => {
+  for (const role of ['viewer', 'customer', 'admin', 'super_admin']) {
+    assert.strictEqual(isStaffToken(jwt.sign({ email: `${role}@example.com`, role }, JWT_SECRET)), true, role);
+  }
+  assert.strictEqual(isStaffToken(jwt.sign({ email: 'x@example.com', role: 'manager' }, JWT_SECRET)), false);
+  assert.strictEqual(isStaffToken(jwt.sign({ email: 'x@example.com', role: 'admin' }, 'not-the-secret')), false);
+  assert.strictEqual(isStaffToken(undefined), false);
+  assert.strictEqual(isStaffToken(''), false);
 });

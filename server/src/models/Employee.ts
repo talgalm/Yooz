@@ -8,6 +8,14 @@ export interface IEmployee {
   phone?: string;
   language: 'he' | 'en';
   accessToken: string;
+  linkSentAt?: Date;
+  username?: string;
+  passwordHash?: string;
+  registeredAt?: Date;
+  lastLoginAt?: Date;
+  resetTokenHash?: string;
+  resetExpiresAt?: Date;
+  resetSentAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -20,11 +28,22 @@ const employeeSchema = new Schema<IEmployee>(
     phone: { type: String, trim: true },
     language: { type: String, enum: ['he', 'en'], default: 'he' },
     accessToken: { type: String, required: true, unique: true },
+    linkSentAt: { type: Date },
+    username: { type: String, lowercase: true, trim: true },
+    passwordHash: { type: String },
+    registeredAt: { type: Date },
+    lastLoginAt: { type: Date },
+    resetTokenHash: { type: String },
+    resetExpiresAt: { type: Date },
+    resetSentAt: { type: Date },
   },
   { timestamps: true },
 );
 
 employeeSchema.index({ organizationId: 1, email: 1 }, { unique: true, partialFilterExpression: { email: { $type: 'string' } } });
 employeeSchema.index({ organizationId: 1, phone: 1 }, { unique: true, partialFilterExpression: { phone: { $type: 'string' } } });
+employeeSchema.index({ email: 1 }, { partialFilterExpression: { email: { $type: 'string' } } });
+employeeSchema.index({ username: 1 }, { unique: true, partialFilterExpression: { username: { $type: 'string' } } });
+employeeSchema.index({ resetTokenHash: 1 }, { partialFilterExpression: { resetTokenHash: { $type: 'string' } } });
 
 export const Employee = model<IEmployee>('Employee', employeeSchema, 'employees');

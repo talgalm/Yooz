@@ -1,5 +1,5 @@
 import { Types } from 'mongoose';
-import { LEARNING_CHANNELS, type LearningChannel, type LearningSettings } from './types';
+import { LEARNING_CHANNELS, MAX_ROUNDS, MAX_TOPIC_MEDIA, RETEST_FORMATS, type DeliveryChannel, type LearningChannel, type LearningSettings, type RetestFormat, type TopicMedia } from './types';
 
 export const DEFAULT_LEARNING_SETTINGS: LearningSettings = {
   enabled: false,
@@ -15,9 +15,31 @@ export const DEFAULT_LEARNING_SETTINGS: LearningSettings = {
   webSearch: false,
   contactEmail: '',
   documentIds: [],
+  retestFormat: 'trivia',
+  rounds: 1,
+  lessonMedia: true,
+  topicMedia: [],
+  refresh: { enabled: false, afterDays: 60, questions: 5 },
 };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const MEDIA_URL = /^https?:\/\/[^\s]+$/i;
+
+export function sanitizeTopicMedia(raw: unknown): TopicMedia[] {
+  if (!Array.isArray(raw)) return [];
+  const items: TopicMedia[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const item = entry as Record<string, unknown>;
+    const topic = typeof item.topic === 'string' ? item.topic.trim().slice(0, 80) : '';
+    const url = typeof item.url === 'string' ? item.url.trim() : '';
+    if (!topic || url.length > 1000 || !MEDIA_URL.test(url)) continue;
+    items.push({ topic, url, kind: item.kind === 'video' ? 'video' : 'image', caption: typeof item.caption === 'string' ? item.caption.trim().slice(0, 140) : '' });
+    if (items.length >= MAX_TOPIC_MEDIA) break;
+  }
+  return items;
+}
 
 function intIn(raw: unknown, min: number, max: number, fallback: number): number {
   const value = Number(raw);
@@ -28,6 +50,7 @@ export function sanitizeLearningSettings(raw: unknown): LearningSettings {
   const input = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const d = DEFAULT_LEARNING_SETTINGS;
   const contactEmail = typeof input.contactEmail === 'string' ? input.contactEmail.trim().toLowerCase() : '';
+  const refresh = (input.refresh && typeof input.refresh === 'object' ? input.refresh : {}) as Record<string, unknown>;
   return {
     enabled: input.enabled === true,
     passMark: intIn(input.passMark, 1, 100, d.passMark),
@@ -44,6 +67,15 @@ export function sanitizeLearningSettings(raw: unknown): LearningSettings {
     documentIds: Array.isArray(input.documentIds)
       ? [...new Set(input.documentIds.map(String).filter((id) => Types.ObjectId.isValid(id)))].slice(0, 50)
       : [],
+    retestFormat: (RETEST_FORMATS as readonly string[]).includes(String(input.retestFormat)) ? input.retestFormat as RetestFormat : d.retestFormat,
+    rounds: intIn(input.rounds, 1, MAX_ROUNDS, d.rounds),
+    lessonMedia: input.lessonMedia !== false,
+    topicMedia: sanitizeTopicMedia(input.topicMedia),
+    refresh: {
+      enabled: refresh.enabled === true,
+      afterDays: intIn(refresh.afterDays, 7, 365, d.refresh.afterDays),
+      questions: intIn(refresh.questions, 3, 8, d.refresh.questions),
+    },
   };
 }
 
@@ -58,11 +90,20 @@ export function learningBlockers(activity: { connectionType?: string; loginField
   return blockers;
 }
 
-export function channelsFor(channel: LearningChannel, contact: { email?: string; phone?: string }): ('email' | 'sms')[] {
-  const wanted: ('email' | 'sms')[] = channel === 'both' ? ['email', 'sms'] : [channel];
+export function channelsFor(channel: LearningChannel, contact: { email?: string; phone?: string }): DeliveryChannel[] {
+  const wanted: DeliveryChannel[] = channel === 'both' ? ['email', 'sms'] : [channel];
   const possible = wanted.filter((c) => (c === 'email' ? Boolean(contact.email) : Boolean(contact.phone)));
   if (possible.length > 0) return possible;
   if (contact.email) return ['email'];
-  if (contact.phone) return ['sms'];
+  if (contact.phone) return [channel === 'whatsapp' ? 'whatsapp' : 'sms'];
   return [];
+}
+
+export function retestItemCounts(format: RetestFormat, total: number): { questions: number; statements: number } {
+  if (format === 'trueFalse') return { questions: 0, statements: Math.max(4, total) };
+  if (format === 'mixed') {
+    const statements = Math.max(2, Math.floor(total / 2));
+    return { questions: Math.max(3, total - statements), statements };
+  }
+  return { questions: total, statements: 0 };
 }

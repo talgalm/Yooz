@@ -16,9 +16,12 @@ export interface GameForGrading {
   settings: Record<string, unknown>;
 }
 
+const QUESTION_LISTS: Record<string, string> = { trivia: 'questions', ballGame: 'questions', trueFalse: 'statements', trashSort: 'items' };
+
 function topicOf(game: GameForGrading | undefined, questionIndex: number): string | undefined {
-  if (!game || game.type !== 'trivia') return undefined;
-  const questions = Array.isArray(game.settings.questions) ? game.settings.questions as Record<string, unknown>[] : [];
+  const listKey = game ? QUESTION_LISTS[game.type] : undefined;
+  if (!game || !listKey) return undefined;
+  const questions = Array.isArray(game.settings[listKey]) ? game.settings[listKey] as Record<string, unknown>[] : [];
   const topic = questions[questionIndex]?.topic;
   return typeof topic === 'string' && topic.trim() ? topic.trim() : undefined;
 }
