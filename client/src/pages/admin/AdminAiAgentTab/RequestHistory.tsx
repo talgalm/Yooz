@@ -10,15 +10,15 @@ import { CardTitle, Chip, ClickableRow, Muted, Table, TableCard } from './styled
 
 const SHOWN = 12;
 
-export default function RequestHistory() {
+export default function RequestHistory({ bank }: { bank: string }) {
   const t = useTranslations(texts);
   const { lang } = useLang();
   const navigate = useNavigate();
   const [requests, setRequests] = useState<GenerationRequestSummary[] | null>(null);
 
   useEffect(() => {
-    fetchRequests().then((data) => setRequests(data.requests)).catch(() => setRequests([]));
-  }, []);
+    fetchRequests(bank).then((data) => setRequests(data.requests)).catch(() => setRequests([]));
+  }, [bank]);
 
   if (!requests) return null;
 

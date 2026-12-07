@@ -12,8 +12,28 @@ export interface Organization {
   _id: string;
   name: string;
   contactEmail?: string;
+  customerEmails?: string[];
   webSearchDefault: WebSearchLevel;
   documentCount: number;
+  requestCount: number;
+  activityCount: number;
+  workerCount: number;
+  learningOpen: number;
+  learningAttention: number;
+  logoUrl?: string;
+  inviteToken?: string;
+  color?: string;
+  industry?: string;
+  createdAt: string;
+}
+
+export interface OrganizationInput {
+  name: string;
+  contactEmail?: string;
+  customerEmails?: string[];
+  webSearchDefault: WebSearchLevel;
+  color?: string;
+  industry?: string;
 }
 
 export interface KnowledgeDocument {
@@ -77,6 +97,7 @@ export interface DraftStation {
   evidenceIds: string[];
   problems: string[];
   attempts: number;
+  imageUrl?: string;
 }
 
 export interface DraftActivity {
@@ -118,6 +139,10 @@ export interface GenerationRequest extends GenerationRequestSummary {
     webSearch: WebSearchLevel;
     approvePlan: boolean;
     manualKinds: StationKind[];
+    series?: boolean;
+    images?: boolean;
+    englishVersion?: boolean;
+    fromActivityId?: string;
   };
   topics: string[];
   evidence: Evidence[];
@@ -144,7 +169,28 @@ export interface NewRequest {
   webSearch: WebSearchLevel;
   approvePlan: boolean;
   manualKinds: StationKind[];
+  series?: boolean;
+  images?: boolean;
+  englishVersion?: boolean;
+  fromActivityId?: string;
 }
+
+export interface ResultTopic {
+  topic: string;
+  tested: number;
+  weak: number;
+  average: number;
+}
+
+export interface ResultGaps {
+  activityName: string | null;
+  participants: number;
+  topics: ResultTopic[];
+}
+
+export const MAX_ACTIVITIES = 3;
+export const MAX_SERIES_PARTS = 6;
+export const ILLUSTRATED_KINDS: StationKind[] = ['text', 'trivia'];
 
 export const USD_TO_ILS = 3.12;
 
@@ -153,10 +199,50 @@ export function shekels(usd: number): string {
 }
 
 export const fetchOrganizations = () =>
-  adminApiFetch<{ organizations: Organization[]; generalDocumentCount: number }>('/api/admin/organizations');
+  adminApiFetch<{ organizations: Organization[]; generalDocumentCount: number; generalRequestCount: number }>('/api/admin/organizations');
 
-export const createOrganization = (body: { name: string; contactEmail?: string; webSearchDefault: WebSearchLevel }) =>
+export const createOrganization = (body: OrganizationInput) =>
   adminApiFetch<{ organization: Organization }>('/api/admin/organizations', { method: 'POST', body: JSON.stringify(body) });
+
+export const updateOrganization = (id: string, body: OrganizationInput) =>
+  adminApiFetch<{ organization: Organization }>(`/api/admin/organizations/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(body) });
+
+export const deleteOrganization = (id: string) =>
+  adminApiFetch<{ ok: true }>(`/api/admin/organizations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+export interface OrganizationActivity {
+  _id: string;
+  name: string;
+  code: string;
+  status: 'preview' | 'live';
+  createdAt: string;
+  learning: boolean;
+  fromAgent: boolean;
+  players: number;
+}
+
+export const fetchOrganizationActivities = (id: string) =>
+  adminApiFetch<{ activities: OrganizationActivity[] }>(`/api/admin/organizations/${encodeURIComponent(id)}/activities`);
+
+export const setOrganizationLogo = (id: string, logoUrl: string) =>
+  adminApiFetch<{ logoUrl: string | null }>(`/api/admin/organizations/${encodeURIComponent(id)}/logo`, { method: 'PUT', body: JSON.stringify({ logoUrl }) });
+
+export interface OrganizationWorker {
+  _id: string;
+  username: string;
+  registeredAt?: string;
+  lastLoginAt?: string;
+  status: string | null;
+}
+
+export const fetchOrganizationWorkers = (id: string) =>
+  adminApiFetch<{ workers: OrganizationWorker[] }>(`/api/admin/organizations/${encodeURIComponent(id)}/workers`);
+
+export const sendWorkerReset = (id: string, workerId: string) =>
+  adminApiFetch<{ sent: boolean }>(`/api/admin/organizations/${encodeURIComponent(id)}/workers/${encodeURIComponent(workerId)}/reset-email`, { method: 'POST' });
+
+export const resetOrganizationInvite = (id: string) =>
+  adminApiFetch<{ inviteToken: string }>(`/api/admin/organizations/${encodeURIComponent(id)}/invite`, { method: 'POST' });
 
 export const fetchDocuments = (bank: string) =>
   adminApiFetch<{ documents: KnowledgeDocument[] }>(`/api/admin/knowledge/documents?bank=${encodeURIComponent(bank)}`);
@@ -173,8 +259,8 @@ export const addTextDocument = (body: { bank: string; title?: string; text: stri
 export const deleteDocument = (id: string) =>
   adminApiFetch<{ ok: true }>(`/api/admin/knowledge/documents/${id}`, { method: 'DELETE' });
 
-export const fetchRequests = () =>
-  adminApiFetch<{ requests: GenerationRequestSummary[] }>('/api/admin/ai-agent/requests');
+export const fetchRequests = (bank: string) =>
+  adminApiFetch<{ requests: GenerationRequestSummary[] }>(`/api/admin/ai-agent/requests?bank=${encodeURIComponent(bank)}`);
 
 export const fetchRequest = (id: string) =>
   adminApiFetch<{ request: GenerationRequest }>(`/api/admin/ai-agent/requests/${id}`);
@@ -215,3 +301,12 @@ export const fetchActivityCode = async (id: string) =>
 
 export const saveRequest = (id: string, drafts: DraftActivity[]) =>
   adminApiFetch<{ activityIds: string[] }>(`/api/admin/ai-agent/requests/${id}/save`, { method: 'POST', body: JSON.stringify({ drafts }) });
+
+export const fetchResultGaps = (bank: string, activityId: string | null, language: 'he' | 'en') =>
+  adminApiFetch<{ gaps: ResultGaps; prompt: string }>(`/api/admin/ai-agent/gaps?bank=${encodeURIComponent(bank)}${activityId ? `&activityId=${encodeURIComponent(activityId)}` : ''}&language=${language}`);
+
+export const changeStationImage = (id: string, activity: number, station: number, action: 'remove' | 'regenerate') =>
+  adminApiFetch<{ draft: DraftStation }>(`/api/admin/ai-agent/requests/${id}/stations/${activity}/${station}/image`, { method: 'POST', body: JSON.stringify({ action }) });
+
+export const scheduleSeries = (organizationId: string, activityIds: string[]) =>
+  adminApiFetch<{ slots: string[] }>(`/api/admin/weekly/${encodeURIComponent(organizationId)}/series`, { method: 'POST', body: JSON.stringify({ activityIds }) });
