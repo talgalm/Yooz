@@ -8,12 +8,13 @@ import { CheckLine, FormFoot, LiveDot, OrderList, OrderTitle, PlanCard, PlanForm
 import { hourLabel, weekdayName } from './scheduleFormat';
 import ScheduleTimeline from './ScheduleTimeline';
 import { Pill } from './styled';
-import { buildWeekNow, fetchSchedule, moveWeekTime, planWeek, retryWeek, saveWeeklyPlan, type WeeklyPlan, type WeeklySchedule } from './weeklyApi';
+import { buildWeekNow, fetchSchedule, moveWeekTime, planWeek, planWeekTopics, retryWeek, saveWeeklyPlan, type WeeklyPlan, type WeeklySchedule } from './weeklyApi';
 
 const POLL_MS = 5000;
 const DAYS = [0, 1, 2, 3, 4, 5, 6];
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const STATIONS = [3, 4, 5, 6, 7, 8, 9, 10];
+const PASS_MARKS = [50, 60, 70, 80, 90, 100];
 
 function inProgress(schedule: WeeklySchedule, now: number): boolean {
   return schedule.past.some((week) => week.status === 'building' || (week.status === 'planned' && new Date(week.slot).getTime() <= now));
@@ -49,6 +50,12 @@ function PlanFields({ value, locale, t, onChange }: { value: WeeklyPlan; locale:
           <option value="en">{t.english}</option>
         </SelectInput>
       </Field>
+      <Field>
+        {t.passMark}
+        <SelectInput value={value.learning.passMark} disabled={!value.learning.enabled} onChange={(event) => onChange({ learning: { ...value.learning, passMark: Number(event.target.value) } })}>
+          {PASS_MARKS.map((mark) => <option key={mark} value={mark}>{mark}</option>)}
+        </SelectInput>
+      </Field>
     </PlanForm>
   );
 }
@@ -62,6 +69,7 @@ export default function CompanySchedule({ companyId, onOpenFiles }: { companyId:
   const [draft, setDraft] = useState<WeeklyPlan | null>(null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(() => fetchSchedule(companyId).then(setSchedule), [companyId]);
 
@@ -82,12 +90,14 @@ export default function CompanySchedule({ companyId, onOpenFiles }: { companyId:
   const run = async (action: () => Promise<WeeklySchedule>): Promise<boolean> => {
     setWorking(true);
     setError(null);
+    setNotice(null);
     try {
       setSchedule(await action());
       return true;
     } catch (err) {
       const code = err instanceof Error ? err.message : '';
-      setError(code === 'busy' ? t.busy : code === 'invalid_time' ? t.timeInvalid : t.actionFailed);
+      if (code === 'no_topics') setNotice(t.noTopics);
+      else setError(code === 'busy' ? t.busy : code === 'invalid_time' ? t.timeInvalid : t.actionFailed);
       return false;
     } finally {
       setWorking(false);
@@ -111,7 +121,15 @@ export default function CompanySchedule({ companyId, onOpenFiles }: { companyId:
     if (window.confirm(t.buildNowConfirm)) void run(() => buildWeekNow(companyId));
   };
 
-  const facts = [t.stationCount(plan.stationCount), plan.language === 'en' ? t.inEnglish : '', t.noApproval, plan.notifyWorkers ? t.emailsOn : t.emailsOff].filter(Boolean).join(' · ');
+  const planTopics = () =>
+    void run(async () => {
+      const result = await planWeekTopics(companyId);
+      setNotice(t.topicsPlanned(result.planned));
+      return result;
+    });
+
+  const learningFact = plan.learning.enabled ? t.learningOn(plan.learning.passMark) : t.learningOff;
+  const facts = [t.stationCount(plan.stationCount), plan.language === 'en' ? t.inEnglish : '', t.noApproval, learningFact, plan.notifyWorkers ? t.emailsOn : t.emailsOff].filter(Boolean).join(' · ');
 
   return (
     <ScheduleRoot>
@@ -148,6 +166,10 @@ export default function CompanySchedule({ companyId, onOpenFiles }: { companyId:
                 <CompanyIcon name="pause" size={15} />
                 {t.pause}
               </Button>
+              <Button type="button" disabled={working} onClick={planTopics}>
+                <CompanyIcon name="calendar" size={15} />
+                {t.planTopics}
+              </Button>
               <Button type="button" $variant="primary" disabled={working || building} onClick={buildNow}>
                 <CompanyIcon name="spark" size={16} />
                 {t.buildNow}
@@ -164,6 +186,10 @@ export default function CompanySchedule({ companyId, onOpenFiles }: { companyId:
             </OrderList>
             <FormFoot>
               <CheckLine>
+                <input type="checkbox" checked={value.learning.enabled} onChange={(event) => change({ learning: { ...value.learning, enabled: event.target.checked } })} />
+                {t.learning}
+              </CheckLine>
+              <CheckLine>
                 <input type="checkbox" checked={value.notifyWorkers} onChange={(event) => change({ notifyWorkers: event.target.checked })} />
                 {t.notify}
               </CheckLine>
@@ -178,6 +204,7 @@ export default function CompanySchedule({ companyId, onOpenFiles }: { companyId:
       </PlanCard>
 
       {error && <ErrorBox role="alert">{error}</ErrorBox>}
+      {notice && <InfoBox role="status">{notice}</InfoBox>}
       {plan.enabled && schedule.workers === 0 && <InfoBox>{t.noWorkers}</InfoBox>}
 
       <ScheduleTimeline

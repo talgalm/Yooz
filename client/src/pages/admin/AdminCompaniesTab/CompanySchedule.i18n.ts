@@ -2,7 +2,7 @@ import type { Texts } from '../../../context/LanguageContext';
 
 const he = {
   introTitle: 'פעילות חדשה כל שבוע, בלי שמישהו יכין אותה',
-  introBody: 'ביום ובשעה שתבחרו, הסוכן בונה פעילות מהקבצים של החברה ומפרסם אותה ישר לעובדים. אין אישור לפני פרסום.',
+  introBody: 'בוחרים יום ושעה, והמערכת שמה על כל שבוע נושא מהקבצים של החברה. בכל שבוע הסוכן בונה את הפעילות ומפרסם אותה ישר לעובדים, ומי שלא עובר מקבל למידה מתקנת. אין אישור לפני פרסום.',
   orderTitle: 'על מה היא נבנית',
   order: [
     'נושא שקבעתם לאותו שבוע',
@@ -17,6 +17,13 @@ const he = {
   hebrew: 'עברית',
   english: 'English',
   notify: 'לשלוח מייל לעובדים כשעולה פעילות',
+  learning: 'למידה מתקנת למי שלא עובר',
+  passMark: 'ציון עובר',
+  learningOn: (mark: number) => `למידה מתקנת מתחת ל-${mark}`,
+  learningOff: 'בלי למידה מתקנת',
+  planTopics: 'תכנון נושאים לשבועות',
+  topicsPlanned: (count: number) => (count === 1 ? 'נקבע נושא לשבוע אחד מתוך הקבצים. אפשר לשנות אותו או לדלג עליו ברשימה.' : `נקבע נושא ל-${count} שבועות מתוך הקבצים. אפשר לשנות או לדלג על כל שבוע ברשימה.`),
+  noTopics: 'אין נושאים חדשים לתכנן: כל הנושאים מהקבצים כבר בלוז, או שאין קבצים מוכנים.',
   turnOn: 'הפעלת הלוז',
   save: 'שמירה',
   cancel: 'ביטול',
@@ -105,7 +112,7 @@ export const texts: Texts<typeof he> = {
   he,
   en: {
     introTitle: 'A new activity every week, with nobody preparing it',
-    introBody: 'On the day and hour you choose, the agent builds an activity from the company files and publishes it straight to the workers. There is no approval before publishing.',
+    introBody: 'Pick a day and an hour, and the system puts a topic from the company files on every week. Each week the agent builds the activity and publishes it straight to the workers, and whoever does not pass gets remedial learning. There is no approval before publishing.',
     orderTitle: 'What it is built from',
     order: [
       'A topic you set for that week',
@@ -120,6 +127,13 @@ export const texts: Texts<typeof he> = {
     hebrew: 'עברית',
     english: 'English',
     notify: 'Email the workers when an activity goes up',
+    learning: 'Remedial learning for whoever does not pass',
+    passMark: 'Pass mark',
+    learningOn: (mark: number) => `remedial learning below ${mark}`,
+    learningOff: 'no remedial learning',
+    planTopics: 'Plan topics for the weeks',
+    topicsPlanned: (count: number) => (count === 1 ? 'One week got a topic from the files. You can change or skip it in the list.' : `${count} weeks got a topic from the files. You can change or skip any week in the list.`),
+    noTopics: 'No new topics to plan: every topic from the files is already on the schedule, or there are no ready files.',
     turnOn: 'Turn on the schedule',
     save: 'Save',
     cancel: 'Cancel',

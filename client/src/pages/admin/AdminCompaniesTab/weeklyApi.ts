@@ -10,6 +10,7 @@ export interface WeeklyPlan {
   stationCount: number;
   language: 'he' | 'en';
   notifyWorkers: boolean;
+  learning: { enabled: boolean; passMark: number };
 }
 
 export interface UpcomingWeek {
@@ -64,6 +65,9 @@ export const planWeek = (companyId: string, slot: string, change: { topic: strin
 
 export const moveWeekTime = (companyId: string, slot: string, time: { day: string; hour: number } | null) =>
   adminApiFetch<WeeklySchedule>(`${base(companyId)}/weeks/${encodeURIComponent(slot)}/time`, { method: 'PUT', body: JSON.stringify(time ?? { reset: true }) });
+
+export const planWeekTopics = (companyId: string) =>
+  adminApiFetch<WeeklySchedule & { planned: number }>(`${base(companyId)}/topics`, { method: 'POST', body: '{}' });
 
 export const buildWeekNow = (companyId: string) => adminApiFetch<WeeklySchedule>(`${base(companyId)}/build`, { method: 'POST', body: '{}' });
 
