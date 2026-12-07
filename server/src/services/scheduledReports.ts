@@ -2,9 +2,10 @@ import type { HydratedDocument } from 'mongoose';
 import crypto from 'crypto';
 import { Resend } from 'resend';
 import { Activity, Report, type IActivity } from '../models';
+import { REPORT_INTERVAL_DAYS, type IScheduledReport } from '../models/Activity';
 import { RESEND_API_KEY, EMAIL_FROM } from '../config';
 import { buildAnalyticsWorkbookBuffer, type ExportActivity, type ExportReport } from '../utils/analyticsExcelExport';
-import { israelDayString, israelHour, israelDayOfWeek } from '../utils/israelTime';
+import { israelDayString, israelHour, israelDayOfWeek, israelDaysBetween } from '../utils/israelTime';
 import { runLearningSweep } from './learning/processRunner';
 
 const REPORT_TYPE_LABELS: Record<string, string> = {
@@ -24,6 +25,39 @@ export function computeReportsSnapshot(reports: ExportReport[]): string {
 
 export function sameIsraelHour(a: Date, b: Date): boolean {
   return israelDayString(a) === israelDayString(b) && israelHour(a) === israelHour(b);
+}
+
+type ScheduleFields = Pick<IScheduledReport, 'frequency' | 'dayOfWeek' | 'intervalDays' | 'scheduleHour' | 'lastSentAt'>;
+
+const ONE_HOUR_MS = 60 * 60_000;
+const LOOKAHEAD_HOURS = 24 * (REPORT_INTERVAL_DAYS.max + 1);
+
+export function scheduleSkipReason(settings: ScheduleFields, now: Date): string | null {
+  const currentHour = israelHour(now);
+  if (settings.scheduleHour !== currentHour) {
+    return `scheduled for hour ${settings.scheduleHour}, current Israel hour is ${currentHour}`;
+  }
+  if (settings.lastSentAt && sameIsraelHour(settings.lastSentAt, now)) {
+    return `already sent within this Israel hour (lastSentAt=${settings.lastSentAt.toISOString()})`;
+  }
+  if (settings.frequency === 'weekly' && settings.dayOfWeek !== israelDayOfWeek(now)) {
+    return `scheduled for day-of-week ${settings.dayOfWeek}, today is ${israelDayOfWeek(now)}`;
+  }
+  if (settings.frequency === 'interval' && settings.lastSentAt) {
+    const everyDays = settings.intervalDays ?? REPORT_INTERVAL_DAYS.default;
+    const daysSinceLast = israelDaysBetween(settings.lastSentAt, now);
+    if (daysSinceLast < everyDays) return `sent every ${everyDays} days, last sent ${daysSinceLast} day(s) ago`;
+  }
+  return null;
+}
+
+export function nextScheduledSend(settings: ScheduleFields, now = new Date()): Date | null {
+  const nextHour = now.getTime() - (now.getTime() % ONE_HOUR_MS) + ONE_HOUR_MS;
+  for (let hour = 0; hour < LOOKAHEAD_HOURS; hour += 1) {
+    const at = new Date(nextHour + hour * ONE_HOUR_MS);
+    if (scheduleSkipReason(settings, at) === null) return at;
+  }
+  return null;
 }
 
 export async function sendScheduledReportNow(activity: HydratedDocument<IActivity>): Promise<{ resendId?: string }> {
@@ -62,8 +96,6 @@ export async function sendScheduledReportNow(activity: HydratedDocument<IActivit
 export async function runScheduledReports(options: { verbose?: boolean } = {}): Promise<number> {
   const { verbose = false } = options;
   const now = new Date();
-  const currentHour = israelHour(now);
-  const currentDayOfWeek = israelDayOfWeek(now);
   let sent = 0;
 
   const candidates = await Activity.find({ 'scheduledReport.enabled': true });
@@ -73,16 +105,9 @@ export async function runScheduledReports(options: { verbose?: boolean } = {}): 
     const settings = activity.scheduledReport;
     if (!settings) continue;
     try {
-      if (settings.lastSentAt && sameIsraelHour(settings.lastSentAt, now)) {
-        if (verbose) console.log(`[scheduledReports] skip ${activity.code}: already sent within this Israel hour (lastSentAt=${settings.lastSentAt.toISOString()})`);
-        continue;
-      }
-      if (settings.scheduleHour !== currentHour) {
-        if (verbose) console.log(`[scheduledReports] skip ${activity.code}: scheduled for hour ${settings.scheduleHour}, current Israel hour is ${currentHour}`);
-        continue;
-      }
-      if (settings.frequency === 'weekly' && settings.dayOfWeek !== currentDayOfWeek) {
-        if (verbose) console.log(`[scheduledReports] skip ${activity.code}: scheduled for day-of-week ${settings.dayOfWeek}, today is ${currentDayOfWeek}`);
+      const skipReason = scheduleSkipReason(settings, now);
+      if (skipReason) {
+        if (verbose) console.log(`[scheduledReports] skip ${activity.code}: ${skipReason}`);
         continue;
       }
 
@@ -105,8 +130,6 @@ export async function runScheduledReports(options: { verbose?: boolean } = {}): 
   if (sent > 0 || verbose) console.log(`[scheduledReports] sweep complete: checked ${candidates.length}, sent ${sent} report(s)`);
   return sent;
 }
-
-const ONE_HOUR_MS = 60 * 60_000;
 
 export function startScheduledReportsScheduler(): void {
   const run = () => runScheduledReports()

@@ -296,6 +296,7 @@ export function attachUprightPin(
       top: `${style.diameterPx + 4}px`,
       left: '50%',
       transform: 'translateX(-50%)',
+      width: 'max-content',
       maxWidth: '140px',
       padding: '3px 8px',
       borderRadius: '8px',
@@ -306,9 +307,9 @@ export function attachUprightPin(
       fontSize: '12px',
       fontWeight: '700',
       lineHeight: '1.3',
-      whiteSpace: 'nowrap',
-      overflow: 'hidden',
-      textOverflow: 'ellipsis',
+      textAlign: 'center',
+      whiteSpace: 'normal',
+      overflowWrap: 'anywhere',
       pointerEvents: 'none',
     });
     spinner.appendChild(label);

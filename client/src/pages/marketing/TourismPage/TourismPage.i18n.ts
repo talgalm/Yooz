@@ -6,6 +6,11 @@ export const texts = {
     heroLead:
       'פתרונות גיימיפיקציה מתקדמים לאתרי תיירות, פארקים, מוזיאונים ומסלולי בטבע לשיפור החוויה והמעורבות.',
     heroMediaAlt: 'מטיילים מצלמים סלפי בעיר העתיקה',
+    heroClipBadge: 'אוניברסיטת חיפה',
+    heroClipTitle: 'לייצר מזכרת אישית',
+    heroClipText: 'סרטון אישי אוטומטי',
+    heroClipAlt: 'סרטון מתוך הפעילות קודקס התקומה באוניברסיטת חיפה',
+    heroClipPlay: 'הפעלת הסרטון מאוניברסיטת חיפה',
     stats: [
       { value: '1.5x', label: 'זמן שהייה ממוצע באתר' },
       { value: '+50%', label: 'השתתפות פעילה' },
@@ -76,7 +81,7 @@ export const texts = {
 
     customersTitle: 'לקוחות מרוצים',
     customers: [
-      { name: 'שדה אליהו', caption: 'פעילות במרכז המבקרים', logoUrl: '/images/marketing/logo-sde-eliyahu.png' },
+      { name: 'אוניברסיטת חיפה', caption: 'קודקס התקומה, עם סרטון אישי לכל משתתף', logoUrl: '/images/marketing/logo-haifa-university.png' },
       { name: 'גני יהושוע', caption: 'פעילות למשפחות (פתוחה כל השנה)', logoUrl: '/images/marketing/logo-ganei-yehoshua.png' },
       { name: 'תל קאקון', caption: 'תעלומת האוצר הממלוכי', logoUrl: '/images/marketing/logo-tel-qaqun.png' },
       { name: 'קופ״ח כללית', caption: 'פעילות גיבוש של מאות עובדים ב-40 סניפים', logoUrl: '/images/marketing/logo-clalit.svg' },
@@ -116,6 +121,11 @@ export const texts = {
     heroLead:
       'Advanced gamification for tourist sites, parks, museums and nature trails, to lift both the experience and involvement.',
     heroMediaAlt: 'Travellers taking a selfie in the old city',
+    heroClipBadge: 'University of Haifa',
+    heroClipTitle: 'Create a personal keepsake',
+    heroClipText: 'An automatic personal video',
+    heroClipAlt: 'A video from the Codex of the Rebirth activity at the University of Haifa',
+    heroClipPlay: 'Play the University of Haifa video',
     stats: [
       { value: '1.5x', label: 'Average dwell time on site' },
       { value: '+50%', label: 'Active participation' },
@@ -184,9 +194,9 @@ export const texts = {
       },
     ],
 
-    customersTitle: 'Who we work with',
+    customersTitle: 'Our projects',
     customers: [
-      { name: 'Sde Eliyahu', caption: 'An activity at the visitor centre', logoUrl: '/images/marketing/logo-sde-eliyahu.png' },
+      { name: 'Haifa Challenge', caption: 'The Revival Codex, with a personal video for every player', logoUrl: '/images/marketing/logo-haifa-university.png' },
       { name: 'Ganei Yehoshua', caption: 'A family activity, open all year round', logoUrl: '/images/marketing/logo-ganei-yehoshua.png' },
       { name: 'Tel Qaqun', caption: 'The Mamluk treasure mystery', logoUrl: '/images/marketing/logo-tel-qaqun.png' },
       { name: 'Clalit Health', caption: 'Team-building for hundreds of employees across 40 branches', logoUrl: '/images/marketing/logo-clalit.svg' },

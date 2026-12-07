@@ -53,7 +53,7 @@ export interface GameOption {
 export interface StationOption {
   _id: string;
   name: string;
-  type: 'text' | 'video' | 'image' | 'narrative' | 'badge' | 'collage' | 'feedback' | 'riddle' | 'avatar' | 'avatarQuiz' | 'enteringText' | 'scan' | 'ar';
+  type: 'text' | 'video' | 'image' | 'narrative' | 'badge' | 'collage' | 'feedback' | 'riddle' | 'avatar' | 'avatarQuiz' | 'enteringText' | 'scan' | 'ar' | 'world';
   description?: string;
   customer?: string;
   theme?: string;
@@ -124,6 +124,7 @@ export interface Activity {
   learning?: unknown;
   organizationId?: string | null;
   opening?: { type: 'video' | 'image'; url: string };
+  clientLogoUrl?: string;
   module?: {
     type: string;
     theme?: string;

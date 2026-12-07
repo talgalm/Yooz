@@ -134,7 +134,7 @@ export default function GroupWinnerCard({ groups }: { groups: GroupStats[] }) {
   if (winners.length === 0) return null;
   const steps = podiumSteps(groups);
   const onStage = steps.flat().length;
-  const more = rankGroups(groups).filter((group) => group.totalScore > 0).slice(onStage, onStage + MORE_GROUPS_SHOWN);
+  const more = rankGroups(groups).filter((group) => group.avgPoints > 0).slice(onStage, onStage + MORE_GROUPS_SHOWN);
 
   return (
     <Card aria-label={t.groupWinner}>
@@ -150,7 +150,7 @@ export default function GroupWinnerCard({ groups }: { groups: GroupStats[] }) {
               <Label $delay={STEP_DELAY_S[place] + 0.35}>
                 <Medal aria-hidden>{MEDALS[rank - 1]}</Medal>
                 <StepNames>{steps[place].map((group) => group.group || '-').join(' / ')}</StepNames>
-                <StepPoints>{`${steps[place][0].totalScore.toLocaleString()} ${t.groupPointsUnit}`}</StepPoints>
+                <StepPoints>{`${steps[place][0].avgPoints.toLocaleString()} ${t.groupAvgUnit}`}</StepPoints>
               </Label>
               <Step $place={place} $rank={rank} $delay={STEP_DELAY_S[place]}>{rank}</Step>
             </Column>
@@ -160,7 +160,7 @@ export default function GroupWinnerCard({ groups }: { groups: GroupStats[] }) {
       {more.length > 0 && (
         <More>
           {more.map((group) => (
-            <MoreChip key={group.group}>{`${group.rank}. ${group.group || '-'} · ${group.totalScore.toLocaleString()}`}</MoreChip>
+            <MoreChip key={group.group}>{`${group.rank}. ${group.group || '-'} · ${group.avgPoints.toLocaleString()}`}</MoreChip>
           ))}
         </More>
       )}

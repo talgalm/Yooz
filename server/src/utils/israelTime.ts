@@ -36,6 +36,10 @@ export function israelHour(date = new Date()): number {
   return hour === 24 ? 0 : hour;
 }
 
+export function israelDaysBetween(from: Date, to: Date): number {
+  return Math.round((Date.parse(israelDayString(to)) - Date.parse(israelDayString(from))) / 86_400_000);
+}
+
 export function israelDayOfWeek(date = new Date()): number {
   return new Date(`${israelDayString(date)}T12:00:00Z`).getUTCDay();
 }

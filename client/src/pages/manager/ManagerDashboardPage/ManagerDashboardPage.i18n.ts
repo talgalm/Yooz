@@ -58,6 +58,7 @@ export const texts = {
     scores: 'Game Scores',
     groupName: 'Group',
     groupTotal: 'Total Score',
+    groupAverage: 'Average per member',
     members: 'Members',
 
     noParticipants: 'No participants yet.',
@@ -127,6 +128,7 @@ export const texts = {
     scores: 'ניקוד משחקים',
     groupName: 'קבוצה',
     groupTotal: 'ניקוד כולל',
+    groupAverage: 'ממוצע לחבר',
     members: 'חברים',
 
     noParticipants: 'אין משתתפים עדיין.',

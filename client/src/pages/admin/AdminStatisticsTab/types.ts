@@ -118,7 +118,9 @@ export interface QuestionStats {
 export interface GroupStats {
   group: string;
   memberCount: number;
+  scoredCount: number;
   avgScore: number;
+  avgPoints: number;
   totalScore: number;
   completionRate: number;
   avgDurationMs: number;

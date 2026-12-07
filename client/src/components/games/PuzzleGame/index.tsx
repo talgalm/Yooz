@@ -14,6 +14,7 @@ import {
   type ActivityGameHeaderPhase,
 } from '../../../context/activityPlayingHeaderContext';
 import { useThemedSceneOverlaySetter } from '../../../context/themedSceneOverlayContext';
+import { puzzleMaxScore, puzzleRules, puzzleScore } from './puzzleScoring';
 import {
   IntroFullScreenSceneBackdrop,
   PlayFullScreenSceneBackdrop,
@@ -157,7 +158,7 @@ export default function PuzzleGame({ game, onComplete }: GameProps) {
   });
 
   const totalPieces = settings.gridCols * settings.gridRows;
-  const scoring = settings.scoring || { basePoints: 100, speedBonusMax: 50, timeLimitSeconds: 0 };
+  const rules = useMemo(() => puzzleRules(settings.scoring), [settings.scoring]);
 
   const allQuestions = settings.questions || [];
 
@@ -423,13 +424,7 @@ export default function PuzzleGame({ game, onComplete }: GameProps) {
     setRevealedPieces(newRevealed);
 
     if (newRevealed.size >= totalPieces) {
-      const timeLimit = scoring.timeLimitSeconds || GAME_CONSTANTS.PUZZLE_DEFAULT_TIME_LIMIT;
-      const currentElapsed = elapsedSecondsRef.current;
-      const timeRatio = Math.max(0, 1 - currentElapsed / timeLimit);
-      const speedBonus = Math.round(timeRatio * (scoring.speedBonusMax || 50));
-      const baseScore = scoring.basePoints || 100;
-      const finalBase = baseScore + speedBonus;
-      setTotalScore(finalBase);
+      setTotalScore(puzzleScore(rules, elapsedSecondsRef.current));
       pendingTimeouts.current.push(setTimeout(() => {
         setGameComplete(true);
         if (timerRef.current) clearInterval(timerRef.current);
@@ -439,7 +434,7 @@ export default function PuzzleGame({ game, onComplete }: GameProps) {
         advanceToNextQuestion();
       }, 1200));
     }
-  }, [totalPieces, scoring, advanceToNextQuestion, playCorrect]);
+  }, [totalPieces, rules, advanceToNextQuestion, playCorrect]);
 
   const handleWrongPlacement = useCallback((cellIdx: number) => {
     playWrong();
@@ -603,7 +598,7 @@ export default function PuzzleGame({ game, onComplete }: GameProps) {
   }, [timeLeft, checked, handleCheck]);
 
   const handleFinish = () => {
-    const maxPossibleScore = (scoring.basePoints || 100) + (scoring.speedBonusMax || 50);
+    const maxPossibleScore = puzzleMaxScore(rules);
     onComplete({
       score: gameHint.applyHintPenalty(totalScore),
       maxPossibleScore,

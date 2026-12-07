@@ -830,7 +830,7 @@ export interface Game {
 export interface Station {
   _id: string;
   name: string;
-  type?: 'text' | 'video' | 'image' | 'narrative' | 'badge' | 'collage' | 'feedback' | 'riddle' | 'avatar' | 'avatarQuiz' | 'enteringText' | 'scan' | 'ar';
+  type?: 'text' | 'video' | 'image' | 'narrative' | 'badge' | 'collage' | 'feedback' | 'riddle' | 'avatar' | 'avatarQuiz' | 'enteringText' | 'scan' | 'ar' | 'world';
   description?: string;
   customer?: string;
   theme?: string;
@@ -1308,6 +1308,7 @@ export default function AdminDashboardPage() {
                   { type: 'enteringText', emoji: '⌨️', label: t.createTypeEnteringText },
                   { type: 'scan', emoji: '📷', label: t.createTypeScan },
                   { type: 'ar', emoji: '🪙', label: t.createTypeAr },
+                  { type: 'world', emoji: '🏚️', label: t.createTypeWorld },
                 ].map(({ type, emoji, label }) => (
                   <TypeTile
                     key={type}

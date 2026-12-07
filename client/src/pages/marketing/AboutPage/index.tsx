@@ -112,6 +112,8 @@ const Name = styled('div')({
   marginBottom: 8,
 });
 
+const Degree = styled('span')({ fontSize: '0.84em' });
+
 const Rule = styled('span')({
   display: 'block',
   width: 34,
@@ -253,7 +255,9 @@ export default function AboutPage() {
               <Portrait src="/images/marketing/about-eran.png" alt={t.founderPhotoAlt} />
               <NameCard>
                 <Name>
-                  <GradientText>{t.founderName}</GradientText>
+                  <GradientText>
+                    {t.founderName} <Degree>{t.founderDegree}</Degree>
+                  </GradientText>
                 </Name>
                 <Rule aria-hidden />
                 {t.founderRoles.map((role) => (

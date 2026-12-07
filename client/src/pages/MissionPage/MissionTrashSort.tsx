@@ -455,6 +455,9 @@ const FALL_PX_PER_TICK = 4;
 const CORRECT_BIN_SOUND_SRC = '/sounds/correct-bin-sound.wav';
 const WRONG_BIN_SOUND_SRC = '/sounds/wrong-bin-sound.mp3';
 const TOTAL_TRASH_ITEMS = FUNNEL_TRASH_ITEMS.length;
+const CORRECT_BIN_POINTS = 10;
+const WRONG_BIN_PENALTY = 1;
+export const MISSION_TRASH_MAX_SCORE = TOTAL_TRASH_ITEMS * CORRECT_BIN_POINTS;
 function userFingerprint(): string {
   try { return (localStorage.getItem('yooz_token') ?? '').slice(-10); } catch { return ''; }
 }
@@ -967,12 +970,12 @@ export default function MissionTrashSort({
     const correctBin = ITEM_BIN_MAP[itemName];
     if (correctBin !== binColor) {
       playFx(WRONG_BIN_SOUND_SRC);
-      setGameScore((prev) => prev - 1);
+      setGameScore((prev) => Math.max(0, prev - WRONG_BIN_PENALTY));
       triggerScoreFlash('negative');
       return;
     }
     playFx(CORRECT_BIN_SOUND_SRC);
-    setGameScore((prev) => prev + 10);
+    setGameScore((prev) => prev + CORRECT_BIN_POINTS);
     triggerScoreFlash('positive');
 
     const binRef = binColor === 'brown' ? brownBinRef : binColor === 'orange' ? orangeBinRef : blueBinRef;

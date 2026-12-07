@@ -980,6 +980,25 @@ export const LoginLogo = styled('img')({
   marginBottom: 32,
 });
 
+export const LogoPreviewStage = styled('div')({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: '18px 16px',
+  borderRadius: 12,
+  background: '#8B2FC9',
+});
+
+export const LoginBrandRow = styled('div')({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 18,
+  maxWidth: '100%',
+  marginBottom: 32,
+  '& > img': { width: 110, maxWidth: '40%', marginBottom: 0 },
+});
+
 export const LoginHeading = styled('h1')({
   fontSize: 32,
   fontWeight: 800,

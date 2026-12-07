@@ -45,7 +45,7 @@ export interface StationItemData {
   stationIndex?: number;
   _id: string;
   name: string;
-  stationType: 'text' | 'video' | 'image' | 'narrative' | 'badge' | 'collage' | 'feedback' | 'riddle' | 'avatar' | 'avatarQuiz' | 'enteringText' | 'scan' | 'ar';
+  stationType: 'text' | 'video' | 'image' | 'narrative' | 'badge' | 'collage' | 'feedback' | 'riddle' | 'avatar' | 'avatarQuiz' | 'enteringText' | 'scan' | 'ar' | 'world';
   description?: string;
   settings?: Record<string, unknown>;
   spiderSvg?: string;
@@ -168,6 +168,7 @@ export interface ActivityModuleResponse {
   languages?: string[];
   guidelines?: string;
   customInstructions?: CustomInstructionsData;
+  clientLogoUrl?: string;
   isContinuous?: boolean;
   leaderboardMode?: 'points' | 'time' | 'both';
   leaderboardAsGrade?: boolean;

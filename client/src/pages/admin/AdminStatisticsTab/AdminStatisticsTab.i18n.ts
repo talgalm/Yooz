@@ -98,7 +98,8 @@ export const texts = {
     groupWinner: 'Winning group',
     groupWinnerTie: 'Tie for first place',
     groupTotalScore: 'Total score',
-    groupPointsUnit: 'points',
+    groupAvgPoints: 'Average per member',
+    groupAvgUnit: 'points per member',
 
     exportExecutive: 'Export Executive Report',
     exportParticipants: 'Export Participants',
@@ -128,6 +129,11 @@ export const texts = {
     frequencyLabel: 'Frequency',
     frequencyDaily: 'Daily',
     frequencyWeekly: 'Weekly',
+    frequencyInterval: 'Every few days',
+    intervalDaysLabel: 'How often',
+    everyDays: 'Every {days} days',
+    intervalDaysHint: 'Counted from the last report sent, including one sent manually.',
+    nextSendAt: 'Next report: {when} (by the saved settings)',
     dayOfWeekLabel: 'Day of week',
     daySunday: 'Sunday',
     dayMonday: 'Monday',
@@ -136,7 +142,7 @@ export const texts = {
     dayThursday: 'Thursday',
     dayFriday: 'Friday',
     daySaturday: 'Saturday',
-    scheduleHourLabel: 'Daily send time',
+    scheduleHourLabel: 'Send time',
     skipIfUnchangedLabel: 'Send only if something changed',
     skipIfUnchangedHint: 'Skip sending when nothing changed since the last report.',
     automatedReportsLoading: 'Loading…',
@@ -313,7 +319,8 @@ export const texts = {
     groupWinner: 'הקבוצה המנצחת',
     groupWinnerTie: 'תיקו במקום הראשון',
     groupTotalScore: 'ניקוד כולל',
-    groupPointsUnit: 'נקודות',
+    groupAvgPoints: 'ממוצע לחבר',
+    groupAvgUnit: 'נק׳ לחבר בממוצע',
 
     exportExecutive: 'ייצוא דוח מנהלים מלא',
     exportParticipants: 'ייצוא משתתפים',
@@ -343,6 +350,11 @@ export const texts = {
     frequencyLabel: 'תדירות',
     frequencyDaily: 'יומי',
     frequencyWeekly: 'שבועי',
+    frequencyInterval: 'כל כמה ימים',
+    intervalDaysLabel: 'כל כמה ימים לשלוח',
+    everyDays: 'כל {days} ימים',
+    intervalDaysHint: 'הספירה מתחילה מהדוח האחרון שנשלח, גם אם נשלח ידנית.',
+    nextSendAt: 'הדוח הבא יישלח: {when} (לפי ההגדרות השמורות)',
     dayOfWeekLabel: 'יום בשבוע',
     daySunday: 'ראשון',
     dayMonday: 'שני',
@@ -351,7 +363,7 @@ export const texts = {
     dayThursday: 'חמישי',
     dayFriday: 'שישי',
     daySaturday: 'שבת',
-    scheduleHourLabel: 'שעת שליחה יומית',
+    scheduleHourLabel: 'שעת שליחה',
     skipIfUnchangedLabel: 'שלח רק אם יש שינוי',
     skipIfUnchangedHint: 'דילוג על שליחה כשאין שינוי מאז הדוח הקודם.',
     automatedReportsLoading: 'טוען...',
@@ -446,33 +458,42 @@ const previewSummary: ReportPreviewSection = {
   ],
 };
 
+const previewParticipationDays: ReportPreviewSection = {
+  sheetName: 'השתתפות לפי תאריך',
+  columns: ['תאריך', 'יום', 'נכנסו', 'התחילו', 'סיימו', 'אחוז סיום'],
+  rows: [
+    ['29/11/2026', 'יום ראשון', '14', '12', '11', '79%'],
+    ['26/11/2026', 'יום חמישי', '9', '9', '8', '89%'],
+  ],
+};
+
 const previewParticipants: ReportPreviewSection = {
   sheetName: 'משתתפים',
   columns: [
-    '#', 'דירוג', 'שם', 'אימייל', 'טלפון', 'קבוצה', 'סטטוס', 'ציון (0-100)',
+    '#', 'דירוג', 'שם', 'תאריך השתתפות', 'אימייל', 'טלפון', 'קבוצה', 'סטטוס', 'ציון (0-100)',
     'עבר/לא עבר', 'התקדמות %', 'תחנות שהושלמו', 'סה"כ תחנות', 'תחנה אחרונה', 'משך', 'הצטרפות', 'סיום',
   ],
   rows: [
-    ['1', '1', 'נועה כהן', 'noa@example.com', '050-1234567', 'קבוצה א', 'הושלם', '92', 'עבר', '100%', '6', '6', 'חדר בריחה', '18:24', '10:02', '10:20'],
-    ['2', '2', 'איתי לוי', 'itai@example.com', '052-7654321', 'קבוצה ב', 'בתהליך', '68', 'לא עבר', '65%', '4', '6', 'חידת פתיחה', '—', '10:05', '—'],
+    ['1', '1', 'נועה כהן', '29/11/2026', 'noa@example.com', '050-1234567', 'קבוצה א', 'הושלם', '92', 'עבר', '100%', '6', '6', 'חדר בריחה', '18:24', '29/11/2026 10:02', '29/11/2026 10:20'],
+    ['2', '2', 'איתי לוי', '26/11/2026', 'itai@example.com', '052-7654321', 'קבוצה ב', 'בתהליך', '68', 'לא עבר', '65%', '4', '6', 'חידת פתיחה', '-', '26/11/2026 10:05', '-'],
   ],
 };
 
 const previewScores: ReportPreviewSection = {
   sheetName: 'ציונים',
-  columns: ['דירוג', 'שם', 'קבוצה', 'סטטוס', 'ציון (0-100)', 'עבר/לא עבר', 'משך', '1. חידת פתיחה (0-100)', '2. חדר בריחה (0-100)'],
+  columns: ['דירוג', 'שם', 'תאריך השתתפות', 'קבוצה', 'סטטוס', 'ציון (0-100)', 'עבר/לא עבר', 'משך', '1. חידת פתיחה (0-100)', '2. חדר בריחה (0-100)'],
   rows: [
-    ['1', 'נועה כהן', 'קבוצה א', 'הושלם', '92', 'עבר', '18:24', '95', '88'],
-    ['2', 'איתי לוי', 'קבוצה ב', 'בתהליך', '68', 'לא עבר', '—', '72', '—'],
+    ['1', 'נועה כהן', '29/11/2026', 'קבוצה א', 'הושלם', '92', 'עבר', '18:24', '95', '88'],
+    ['2', 'איתי לוי', '26/11/2026', 'קבוצה ב', 'בתהליך', '68', 'לא עבר', '-', '72', '-'],
   ],
 };
 
 const previewProgress: ReportPreviewSection = {
   sheetName: 'התקדמות',
-  columns: ['שם', 'קבוצה', 'סטטוס', 'התקדמות %', 'תחנות שהושלמו', 'תחנה אחרונה', 'משך', '1. חידת פתיחה', '2. חדר בריחה'],
+  columns: ['שם', 'תאריך השתתפות', 'קבוצה', 'סטטוס', 'התקדמות %', 'תחנות שהושלמו', 'תחנה אחרונה', 'משך', '1. חידת פתיחה', '2. חדר בריחה'],
   rows: [
-    ['נועה כהן', 'קבוצה א', 'הושלם', '100%', '6', 'חדר בריחה', '18:24', 'הושלם', 'הושלם'],
-    ['איתי לוי', 'קבוצה ב', 'בתהליך', '65%', '4', 'חידת פתיחה', '—', 'הושלם', 'התחיל'],
+    ['נועה כהן', '29/11/2026', 'קבוצה א', 'הושלם', '100%', '6', 'חדר בריחה', '18:24', 'הושלם', 'הושלם'],
+    ['איתי לוי', '26/11/2026', 'קבוצה ב', 'בתהליך', '65%', '4', 'חידת פתיחה', '-', 'הושלם', 'התחיל'],
   ],
 };
 
@@ -523,10 +544,10 @@ const previewRecommendations: ReportPreviewSection = {
 
 export const reportTypePreview: Record<'executive' | 'participants' | 'scores' | 'progress', ReportPreviewSection[]> = {
   executive: [
-    previewSummary, previewParticipants, previewScores, previewProgress,
+    previewSummary, previewParticipationDays, previewParticipants, previewScores, previewProgress,
     previewItems, previewQuestions, previewGroups, previewDistribution, previewRecommendations,
   ],
-  participants: [previewSummary, previewParticipants, previewGroups, previewProgress],
-  scores: [previewSummary, previewScores, previewItems, previewQuestions, previewDistribution],
-  progress: [previewSummary, previewProgress, previewParticipants, previewItems, previewRecommendations],
+  participants: [previewSummary, previewParticipationDays, previewParticipants, previewGroups, previewProgress],
+  scores: [previewSummary, previewParticipationDays, previewScores, previewItems, previewQuestions, previewDistribution],
+  progress: [previewSummary, previewParticipationDays, previewProgress, previewParticipants, previewItems, previewRecommendations],
 };

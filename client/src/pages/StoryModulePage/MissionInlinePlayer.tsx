@@ -12,7 +12,7 @@ import {
   MissionButton,
 } from '../MissionPage/MissionFrame';
 import MissionPuzzle from '../MissionPage/MissionPuzzle';
-import MissionTrashSort from '../MissionPage/MissionTrashSort';
+import MissionTrashSort, { MISSION_TRASH_MAX_SCORE } from '../MissionPage/MissionTrashSort';
 import MissionTopMenu from '../MissionPage/MissionTopMenu';
 import { useMissionSounds } from '../MissionPage/useMissionSounds';
 import { useAuth } from '../../context/AuthContext';
@@ -129,7 +129,7 @@ export default function MissionInlinePlayer({ mission, onComplete, code, onLogou
     if (code) try { sessionStorage.removeItem(missionPhaseKey(code)); } catch { }
     onComplete({
       score: trashSortScoreRef.current,
-      maxPossibleScore: 100,
+      maxPossibleScore: MISSION_TRASH_MAX_SCORE,
       durationMs: Date.now() - startTime,
       hintUsed: false,
     });

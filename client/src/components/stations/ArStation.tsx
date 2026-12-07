@@ -8,8 +8,9 @@ import { useTranslations } from '../../context/LanguageContext';
 import { texts } from './ArStation.i18n';
 import { themedTitleInk } from '../../utils/themeInk';
 import { participantSessionId } from '../../utils/participantActivity';
-import { arHints, arScore, arSettingsFrom, arTargetCount, hasSuitcaseInside, type ArHuntMode } from '../../utils/arStation';
-import { createArSound, immersiveArSupported, requestMotionAccess, startImmersiveAr, type ArSound } from '../../utils/arSensors';
+import { AR_COLLECTIBLE_ART, arHints, arRiddle, arScore, arSettingsFrom, arTarget, arTargetCount, hasSuitcaseInside, type ArHuntMode, type ArRunResult } from '../../utils/arStation';
+import { immersiveArSupported, requestMotionAccess, startImmersiveAr } from '../../utils/arSensors';
+import { createSound, type Sound } from '../../utils/sound';
 import ConfettiOverlay from './ConfettiOverlay';
 
 const loadPlayfield = () => import('./ArPlayfield');
@@ -196,38 +197,13 @@ const BubbleText = styled('p')({
   },
 });
 
-const StepList = styled('ol')({
+const RulesText = styled('p')({
   position: 'relative',
-  margin: '12px 0 0',
-  padding: 0,
-  listStyle: 'none',
-  display: 'grid',
-  gap: 7,
-  textAlign: 'right',
-});
-
-const StepItem = styled('li')({
-  display: 'flex',
-  alignItems: 'flex-start',
-  gap: 9,
-  fontSize: 14.5,
-  fontWeight: 700,
-  lineHeight: 1.35,
+  margin: '8px 0 0',
+  fontSize: 15,
+  fontWeight: 600,
+  lineHeight: 1.45,
   color: '#2c3a22',
-});
-
-const StepNumber = styled('span')({
-  flex: 'none',
-  width: 22,
-  height: 22,
-  borderRadius: '50%',
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  background: '#ffcf33',
-  color: '#3b2a0a',
-  fontSize: 13,
-  fontWeight: 900,
 });
 
 const SafetyLine = styled('div')({
@@ -250,7 +226,9 @@ const MetaRow = styled('div')({
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
+  flexWrap: 'wrap',
   gap: 7,
+  rowGap: 4,
   fontSize: 14,
   fontWeight: 700,
   color: '#5b6b4e',
@@ -273,7 +251,9 @@ const MetaDivider = styled('span')({
 const CoinDot = styled('span')({
   width: 17,
   height: 17,
-  background: 'url(/images/ar-coin-3d.webp) center / contain no-repeat',
+  backgroundPosition: 'center',
+  backgroundSize: 'contain',
+  backgroundRepeat: 'no-repeat',
 });
 
 const ClockFace = styled('span')({
@@ -567,22 +547,26 @@ const ResultActions = styled('div')({
   },
 });
 
-function readStoredResult(key: string | undefined): number | null {
+function readStoredResult(key: string | undefined): ArRunResult | null {
   if (!key) return null;
   try {
     const raw = window.sessionStorage.getItem(key);
-    const value = raw === null ? Number.NaN : Number(raw);
-    return Number.isInteger(value) && value >= 0 ? value : null;
+    if (raw === null) return null;
+    const parsed: unknown = JSON.parse(raw);
+    const stored = typeof parsed === 'number' ? { collected: parsed, riddleSolved: false } : (parsed as Partial<ArRunResult> | null);
+    const collected = stored?.collected;
+    if (typeof collected !== 'number' || !Number.isInteger(collected) || collected < 0) return null;
+    return { collected, riddleSolved: stored?.riddleSolved === true };
   } catch {
     return null;
   }
 }
 
-function writeStoredResult(key: string | undefined, collected: number | null) {
+function writeStoredResult(key: string | undefined, run: ArRunResult | null) {
   if (!key) return;
   try {
-    if (collected === null) window.sessionStorage.removeItem(key);
-    else window.sessionStorage.setItem(key, String(collected));
+    if (run === null) window.sessionStorage.removeItem(key);
+    else window.sessionStorage.setItem(key, JSON.stringify(run));
   } catch {
     return;
   }
@@ -601,15 +585,15 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
   const t = useTranslations(texts);
   const settings = useMemo(() => arSettingsFrom(station.settings), [station.settings]);
   const resultKey = code ? `yooz_ar_${code}_${station._id}_${participantSessionId()}` : undefined;
-  const [collected, setCollected] = useState<number | null>(() => readStoredResult(resultKey));
-  const [phase, setPhase] = useState<StationPhase>(() => (collected === null ? 'intro' : 'done'));
+  const [run, setRun] = useState<ArRunResult | null>(() => readStoredResult(resultKey));
+  const [phase, setPhase] = useState<StationPhase>(() => (run === null ? 'intro' : 'done'));
   const [seed, setSeed] = useState(0);
   const [playedNow, setPlayedNow] = useState(false);
   const [xrSupported, setXrSupported] = useState(false);
   const [session, setSession] = useState<XRSession | null>(null);
   const [overlay, setOverlay] = useState<HTMLElement | null>(null);
-  const [sound, setSound] = useState<ArSound | null>(null);
-  const [ping, setPing] = useState<ArSound | null>(null);
+  const [sound, setSound] = useState<Sound | null>(null);
+  const [ping, setPing] = useState<Sound | null>(null);
   const startedAtRef = useRef(0);
 
   useEffect(() => {
@@ -631,8 +615,8 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
     requestMotionAccess();
     const root = overlay ?? document.body.appendChild(document.createElement('div'));
     setOverlay(root);
-    if (!sound) setSound(createArSound(COLLECT_SOUND[settings.mode]));
-    if (!ping && arHints(settings) === 'hotCold') setPing(createArSound(PING_SOUND));
+    if (!sound) setSound(createSound(COLLECT_SOUND[settings.mode]));
+    if (!ping && arHints(settings) === 'hotCold') setPing(createSound(PING_SOUND));
     startedAtRef.current = Date.now();
     setSeed(Math.floor(Math.random() * 2 ** 31));
     setPlayedNow(true);
@@ -648,9 +632,9 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
     });
   };
 
-  const handleFinish = (total: number) => {
-    writeStoredResult(resultKey, total);
-    setCollected(total);
+  const handleFinish = (finished: ArRunResult) => {
+    writeStoredResult(resultKey, finished);
+    setRun(finished);
     setPhase('done');
   };
 
@@ -660,28 +644,46 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
     setPhase('intro');
   };
 
+  const riddle = arRiddle(settings);
+
   const handleContinue = () => {
-    const total = collected ?? 0;
-    const { score, maxPossibleScore } = arScore(total, settings);
+    const total = run?.collected ?? 0;
+    const riddleSolved = run?.riddleSolved === true;
+    const { score, maxPossibleScore } = arScore(total, settings, riddleSolved);
     writeStoredResult(resultKey, null);
     onComplete({
       score,
       maxPossibleScore,
       durationMs: startedAtRef.current ? Date.now() - startedAtRef.current : 0,
       hintUsed: false,
-      metadata: { mode: settings.mode, collected: total, targets: arTargetCount(settings), hints: arHints(settings) },
+      metadata: {
+        mode: settings.mode,
+        target: arTarget(settings),
+        collected: total,
+        targets: arTargetCount(settings),
+        hints: arHints(settings),
+        ...(riddle ? { riddleSolved } : {}),
+      },
     });
   };
 
-  const suitcase = settings.mode === 'suitcase';
+  const target = arTarget(settings);
+  const suitcase = target === 'suitcase';
+  const keys = target === 'key';
+  const art = AR_COLLECTIBLE_ART[settings.collectible];
   const targetTotal = arTargetCount(settings);
-  const result = collected === null ? null : arScore(collected, settings);
+  const collected = run?.collected ?? null;
+  const result = run === null ? null : arScore(run.collected, settings, run.riddleSolved);
   const allCollected = collected !== null && collected >= targetTotal;
-  const steps = suitcase ? t.stepsSuitcase : t.stepsCoins;
+  const rules = { coin: t.rulesCoins, key: t.rulesKeys, suitcase: t.rulesSuitcase }[target];
+  const defaultTitle = { coin: t.title, key: t.keysTitle, suitcase: t.suitcaseTitle }[target];
   const resultTitle = allCollected ? (suitcase ? t.foundTitle : t.allTitle) : t.timeUpTitle;
+  const collectedAllLine = keys ? t.keysCollectedAllLine : t.collectedAllLine;
+  const collectedLine = keys ? t.keysCollectedLine : t.collectedLine;
+  const bonusLine = keys ? t.keysBonusLine : t.bonusLine;
   const resultLine = suitcase
     ? (allCollected ? t.foundLine : t.notFoundLine)
-    : allCollected ? t.collectedAllLine(targetTotal) : t.collectedLine(collected ?? 0, targetTotal);
+    : allCollected ? collectedAllLine(targetTotal) : collectedLine(collected ?? 0, targetTotal);
   const showPlayfield = overlay && (phase === 'playing' || (phase === 'done' && playedNow && !session));
   const hints = arHints(settings);
   const opened = suitcase && allCollected && hasSuitcaseInside(settings);
@@ -690,7 +692,7 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
   return (
     <Wrap>
       <DesktopStationHeaderBand>
-        <Title style={themedTitleInk(textColor)}>{settings.title || (suitcase ? t.suitcaseTitle : t.title)}</Title>
+        <Title style={themedTitleInk(textColor)}>{settings.title || defaultTitle}</Title>
       </DesktopStationHeaderBand>
       <Scene aria-hidden="true" style={{ height: 176 }}>
         <BigShadow style={{ top: 168 }} />
@@ -700,9 +702,9 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
           <>
             <SideShadow style={{ top: 158 }} />
             <SmallShadow style={{ top: 150 }} />
-            <HeroCoin src="/images/ar-coin-3d.webp" alt="" style={{ top: 16, width: 116, height: 116, marginLeft: -58 }} />
-            <SideCoin src="/images/ar-coin-3d-turned.webp" alt="" style={{ top: 70, width: 56, height: 56 }} />
-            <SmallCoin src="/images/ar-coin-3d-tilt.webp" alt="" style={{ top: 60, width: 48, height: 48 }} />
+            <HeroCoin src={art.face} alt="" style={{ top: 16, width: 116, height: 116, marginLeft: -58 }} />
+            <SideCoin src={art.turned} alt="" style={{ top: 70, width: 56, height: 56 }} />
+            <SmallCoin src={art.tilt} alt="" style={{ top: 60, width: 48, height: 48 }} />
           </>
         )}
         <Sparkle style={{ left: '22%', top: 14, width: 20, height: 20 }} />
@@ -712,18 +714,11 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
       </Scene>
       <Bubble>
         <BubbleText>{settings.instructions || t.howToPlay}</BubbleText>
-        <StepList>
-          {steps.map((step, index) => (
-            <StepItem key={step}>
-              <StepNumber>{index + 1}</StepNumber>
-              <span>{step}</span>
-            </StepItem>
-          ))}
-        </StepList>
+        <RulesText>{rules}</RulesText>
         <MetaRow>
           <MetaItem>
-            <CoinDot />
-            {suitcase ? t.suitcaseMeta : t.coinsMeta(settings.coinCount)}
+            {!suitcase && <CoinDot style={{ backgroundImage: `url(${art.face})` }} />}
+            {suitcase ? t.suitcaseMeta : (keys ? t.keysMeta : t.coinsMeta)(settings.coinCount)}
           </MetaItem>
           <MetaDivider />
           <MetaItem>
@@ -734,6 +729,15 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
             <>
               <MetaDivider />
               <MetaItem>{hints === 'hotCold' ? t.hotColdMeta : t.noMapMeta}</MetaItem>
+            </>
+          )}
+          {riddle && (
+            <>
+              <MetaDivider />
+              <MetaItem>
+                <CoinDot style={{ backgroundImage: `url(${art.riddle})` }} />
+                {keys ? t.keysRiddleKicker : t.riddleKicker}
+              </MetaItem>
             </>
           )}
         </MetaRow>
@@ -773,9 +777,9 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
                 <SuitcaseHero src="/images/ar-suitcase.svg" alt="" style={{ top: 44 }} />
               ) : (
                 <>
-                  <HeroCoin src="/images/ar-coin-3d.webp" alt="" style={{ top: 40, width: 120, height: 120, marginLeft: -60 }} />
-                  <SideCoin src="/images/ar-coin-3d-turned.webp" alt="" style={{ top: 92, width: 64, height: 64 }} />
-                  <SmallCoin src="/images/ar-coin-3d-tilt.webp" alt="" style={{ top: 84 }} />
+                  <HeroCoin src={art.face} alt="" style={{ top: 40, width: 120, height: 120, marginLeft: -60 }} />
+                  <SideCoin src={art.turned} alt="" style={{ top: 92, width: 64, height: 64 }} />
+                  <SmallCoin src={art.tilt} alt="" style={{ top: 84 }} />
                 </>
               )}
               <Sparkle style={{ left: '26%', top: 34, width: 20, height: 20 }} />
@@ -821,7 +825,8 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
                     <SignedNumber>+{result.score}</SignedNumber> {t.pointsWord}
                   </ResultPoints>
                 )}
-                {result.bonus > 0 && <ResultBonus>{t.bonusLine(result.bonus)}</ResultBonus>}
+                {result.bonus > 0 && <ResultBonus>{bonusLine(result.bonus)}</ResultBonus>}
+                {result.riddleBonus > 0 && <ResultBonus>{t.riddleBonusLine(result.riddleBonus)}</ResultBonus>}
                 {settings.finishText && <ResultFinishText>{settings.finishText}</ResultFinishText>}
               </ResultBox>
             )}

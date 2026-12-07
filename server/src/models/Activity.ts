@@ -126,6 +126,7 @@ export interface IActivity {
   groupEntryMode?: 'preset' | 'selfService';
   groups: { name: string }[];
   opening?: IOpening;
+  clientLogoUrl?: string;
   module?: IModuleConfig;
   guidelines?: string;
   languages?: string[];
@@ -200,12 +201,17 @@ export interface IActivity {
   learningRetestOf?: Types.ObjectId;
 }
 
+export const REPORT_FREQUENCIES = ['daily', 'weekly', 'interval'] as const;
+export type ReportFrequency = typeof REPORT_FREQUENCIES[number];
+export const REPORT_INTERVAL_DAYS = { min: 2, max: 14, default: 3 };
+
 export interface IScheduledReport {
   enabled: boolean;
   reportType: AnalyticsExportType;
   recipients: string[];
-  frequency: 'daily' | 'weekly';
+  frequency: ReportFrequency;
   dayOfWeek?: number;
+  intervalDays?: number;
   scheduleHour: number;
   skipIfUnchanged: boolean;
   lastSentAt?: Date;
@@ -335,6 +341,7 @@ const activitySchema = new Schema<IActivity>({
   groupEntryMode: { type: String, enum: ['preset', 'selfService'] },
   groups: { type: [{ name: { type: String, required: true } }], default: [] },
   opening: { type: openingSchema },
+  clientLogoUrl: { type: String, trim: true },
   module: { type: moduleConfigSchema },
   guidelines: { type: String },
   languages: { type: [String], default: undefined },
@@ -403,8 +410,9 @@ const activitySchema = new Schema<IActivity>({
       enabled: { type: Boolean, default: false },
       reportType: { type: String, enum: ['executive', 'participants', 'scores', 'progress'], default: 'executive' },
       recipients: { type: [String], default: [] },
-      frequency: { type: String, enum: ['daily', 'weekly'], default: 'daily' },
+      frequency: { type: String, enum: REPORT_FREQUENCIES, default: 'daily' },
       dayOfWeek: { type: Number, min: 0, max: 6 },
+      intervalDays: { type: Number, min: REPORT_INTERVAL_DAYS.min, max: REPORT_INTERVAL_DAYS.max },
       scheduleHour: { type: Number, min: 0, max: 23, default: 8 },
       skipIfUnchanged: { type: Boolean, default: false },
       lastSentAt: { type: Date },

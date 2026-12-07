@@ -6,6 +6,7 @@ import Hero from "../shared/Hero";
 import StatStrip from "../shared/StatStrip";
 import IconCardRow from "../shared/IconCardRow";
 import MarketingEngine from "../shared/MarketingEngine";
+import KeepsakePhone from "../shared/KeepsakePhone";
 import CustomerLogos from "../shared/CustomerLogos";
 import ContactForm from "../shared/ContactForm";
 import Testimonials from "../shared/Testimonials";
@@ -14,6 +15,38 @@ import Reveal from "../shared/Reveal";
 import useStopWhenUnseen from "../shared/useStopWhenUnseen";
 import { Band, Container, H2, H3, Body, SectionIntro } from "../shared/styled";
 import { C, SHADOW, RADIUS, BP, REDUCED_MOTION } from "../shared/tokens";
+
+const HeroPhone = styled(KeepsakePhone)({
+  width: 190,
+  flexShrink: 0,
+  marginTop: -170,
+  [BP.tablet]: { width: 190 },
+  "@media (max-width: 900px)": { width: 180, marginTop: -36 },
+  [BP.mobile]: { width: "min(160px, 42vw)", marginTop: -20 },
+});
+
+const HeroClipCaption = styled("div")({
+  marginTop: 24,
+  maxWidth: 260,
+  [BP.mobile]: { marginTop: 20, maxWidth: 170 },
+});
+
+const HeroClipTitle = styled("div")({
+  fontSize: 19,
+  fontWeight: 800,
+  lineHeight: 1.3,
+  color: C.heading,
+  [BP.mobile]: { fontSize: 17 },
+});
+
+const HeroClipText = styled("div")({
+  fontSize: 15,
+  fontWeight: 600,
+  lineHeight: 1.4,
+  marginTop: 3,
+  color: C.purple,
+  [BP.mobile]: { fontSize: 14 },
+});
 
 const BottomLine = styled("p")({
   maxWidth: 940,
@@ -309,6 +342,22 @@ export default function TourismPage() {
         mediaUrl="/images/marketing/hero-tourism.jpg"
         mediaAlt={t.heroMediaAlt}
         pinkFrame
+        mediaCorner={
+          <>
+            <HeroClipCaption>
+              <HeroClipTitle>{t.heroClipTitle}</HeroClipTitle>
+              <HeroClipText>{t.heroClipText}</HeroClipText>
+            </HeroClipCaption>
+            <HeroPhone
+              src="/images/marketing/haifa-codex.mp4"
+              poster="/images/marketing/haifa-codex-poster.jpg"
+              label={t.heroClipBadge}
+              alt={t.heroClipAlt}
+              playLabel={t.heroClipPlay}
+              videoRatio="452 / 848"
+            />
+          </>
+        }
       >
         <StatStrip items={t.stats} />
       </Hero>
