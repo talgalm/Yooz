@@ -2304,9 +2304,8 @@ avatar opens a menu with "sign out" (`forgetWorkerToken`). **In the admin**, a c
 settings tab holds its logo (`Organization.logoUrl`, `FileUploadButton`, `PUT
 /api/admin/organizations/:id/logo` {logoUrl: https or '' to remove}) and its workers tab
 (`CompanyWorkers`) the invitation link (create, copy, replace) and the registered workers (`GET
-.../workers`: email, signed up, last sign-in, the latest learning status) with "send a reset email"
-(`POST .../workers/:workerId/reset-email` -> `sendResetForWorker`, the same email and limit as
-`/forgot`). Every learning email links an account holder to `/my` (`personalAreaLink(employee)`,
+.../workers`: email, signed up, last sign-in, the latest learning status). There is no admin reset:
+a worker who forgot the password uses `/my/forgot` (the user's decision). Every learning email links an account holder to `/my` (`personalAreaLink(employee)`,
 `lessonLink(employee, id)`), everyone else to `/learn/:token`. The notice pages (bad link, `/learn`,
 load errors) use the same look through `LearningAreaPage/styled.ts`. **How a test reaches the
 account:** a company activity (`organizationId`, single connection, `requiresWorkerLogin`) is entered
