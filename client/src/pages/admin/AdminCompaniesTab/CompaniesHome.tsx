@@ -33,7 +33,7 @@ type Texts = typeof texts.he;
 const YOOZ_LOGO = '/images/logo-purple.png';
 
 function emptyDraft(companies: Organization[]): CompanyDraft {
-  return { name: '', industry: '', contactEmail: '', webSearchDefault: 'off', color: nextCompanyColor(companies) };
+  return { name: '', industry: '', contactEmail: '', webSearchDefault: 'off', color: nextCompanyColor(companies), managers: '' };
 }
 
 function CompanyCard({ company, t, onOpen }: { company: Organization; t: Texts; onOpen: () => void }) {

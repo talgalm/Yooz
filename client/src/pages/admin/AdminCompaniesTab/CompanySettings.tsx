@@ -36,7 +36,7 @@ export default function CompanySettings({ company, onChanged }: { company: Organ
     setBusy(true);
     setError(null);
     try {
-      await updateOrganization(company._id, inputOf(draft, company.customerEmails ?? []));
+      await updateOrganization(company._id, inputOf(draft));
       await onChanged();
       setSaved(true);
     } catch {

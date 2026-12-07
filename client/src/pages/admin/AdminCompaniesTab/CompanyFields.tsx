@@ -4,6 +4,7 @@ import { Field, Hint, Segment, Segments, TextInput } from '../AdminAiAgentTab/st
 import { texts } from './AdminCompaniesTab.i18n';
 import ColorPicker from './ColorPicker';
 import { companyColor } from './companyColors';
+import { hasBadManagerEmail, managerEmails } from './companyManagers';
 import { FieldBlock, FieldTitle, FormGrid } from './styled';
 
 const WEB_LEVELS: WebSearchLevel[] = ['off', 'gaps', 'allowed'];
@@ -15,6 +16,7 @@ export interface CompanyDraft {
   contactEmail: string;
   webSearchDefault: WebSearchLevel;
   color: string;
+  managers: string;
 }
 
 export function draftOf(company: Organization): CompanyDraft {
@@ -24,23 +26,25 @@ export function draftOf(company: Organization): CompanyDraft {
     contactEmail: company.contactEmail ?? '',
     webSearchDefault: company.webSearchDefault,
     color: companyColor(company),
+    managers: (company.customerEmails ?? []).join(', '),
   };
 }
 
-export function inputOf(draft: CompanyDraft, customerEmails?: string[]): OrganizationInput {
+export function inputOf(draft: CompanyDraft): OrganizationInput {
   return {
     name: draft.name.trim(),
     industry: draft.industry.trim() || undefined,
     contactEmail: draft.contactEmail.trim() || undefined,
     webSearchDefault: draft.webSearchDefault,
     color: draft.color,
-    ...(customerEmails && { customerEmails }),
+    customerEmails: managerEmails(draft.managers),
   };
 }
 
-export function draftProblem(draft: CompanyDraft): 'nameTooShort' | 'badEmail' | null {
+export function draftProblem(draft: CompanyDraft): 'nameTooShort' | 'badEmail' | 'badManagerEmail' | null {
   if (draft.name.trim().length < 2) return 'nameTooShort';
   if (draft.contactEmail.trim() && !EMAIL_RE.test(draft.contactEmail.trim())) return 'badEmail';
+  if (hasBadManagerEmail(draft.managers)) return 'badManagerEmail';
   return null;
 }
 
@@ -65,6 +69,13 @@ export default function CompanyFields({ draft, onChange, autoFocus }: { draft: C
           <TextInput type="email" dir="ltr" value={draft.contactEmail} onChange={(e) => set('contactEmail', e.target.value)} />
         </Field>
       </FormGrid>
+      <FieldBlock>
+        <Field>
+          {t.managers}
+          <TextInput dir="ltr" value={draft.managers} placeholder="manager@company.co.il" onChange={(e) => set('managers', e.target.value)} />
+        </Field>
+        <Hint>{t.managersHint}</Hint>
+      </FieldBlock>
       <FieldBlock>
         <FieldTitle>{t.color}</FieldTitle>
         <ColorPicker value={draft.color} onChange={(color) => set('color', color)} />
