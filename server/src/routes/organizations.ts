@@ -5,7 +5,7 @@ import { createdByEmailForNewResource } from '../middleware/customerScope';
 import { Activity, Employee, GenerationRequest, KnowledgeDocument, LearningProcess, Organization, Report, WEB_SEARCH_LEVELS, type WebSearchLevel } from '../models';
 import { NEEDS_ATTENTION_STATUSES, OPEN_STATUSES } from '../services/learning/types';
 import { logAdminAction } from './admin';
-import { newInviteToken, sendResetForWorker } from '../services/workerAccounts';
+import { newInviteToken } from '../services/workerAccounts';
 import { bankAllowed, customerOrganizationIds } from '../services/aiAgent/access';
 import { isMediaUrl } from '../services/mediaStore';
 
@@ -154,16 +154,6 @@ router.get('/:id/workers', adminOnly, async (req: Request<{ id: string }>, res: 
   res.json({
     workers: workers.map((w) => ({ _id: w._id, username: w.username, registeredAt: w.registeredAt, lastLoginAt: w.lastLoginAt, status: statusOf.get(String(w._id)) ?? null })),
   });
-});
-
-router.post('/:id/workers/:workerId/reset-email', adminOnly, async (req: Request<{ id: string; workerId: string }>, res: Response) => {
-  const sent = await sendResetForWorker(req.params.id, req.params.workerId);
-  if (sent === null) {
-    res.status(404).json({ error: 'Worker not found' });
-    return;
-  }
-  if (sent) logAdminAction(req, 'send_worker_password_reset', 'employee', req.params.workerId);
-  res.json({ sent });
 });
 
 router.put('/:id/logo', adminOnly, async (req: Request<{ id: string }, {}, { logoUrl?: unknown }>, res: Response) => {

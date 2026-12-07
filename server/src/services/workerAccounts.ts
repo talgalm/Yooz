@@ -139,13 +139,6 @@ export async function requestPasswordReset(rawEmail: unknown, now = new Date()):
   if (employee) await sendReset(employee._id, now);
 }
 
-export async function sendResetForWorker(organizationId: string, employeeId: string, now = new Date()): Promise<boolean | null> {
-  if (!Types.ObjectId.isValid(organizationId) || !Types.ObjectId.isValid(employeeId)) return null;
-  const exists = await Employee.exists({ _id: employeeId, organizationId, username: { $type: 'string' } });
-  if (!exists) return null;
-  return sendReset(employeeId, now);
-}
-
 export async function resetPassword(input: { token: unknown; password: unknown }, now = new Date()) {
   const token = typeof input.token === 'string' ? input.token : '';
   if (!token || token.length < 20) throw new WorkerAccountError('invalid_reset');
