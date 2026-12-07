@@ -7,6 +7,7 @@ import { NEEDS_ATTENTION_STATUSES, OPEN_STATUSES } from '../services/learning/ty
 import { logAdminAction } from './admin';
 import { newInviteToken, sendResetForWorker } from '../services/workerAccounts';
 import { bankAllowed, customerOrganizationIds } from '../services/aiAgent/access';
+import { isMediaUrl } from '../services/mediaStore';
 
 const router = Router();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -167,7 +168,8 @@ router.post('/:id/workers/:workerId/reset-email', adminOnly, async (req: Request
 
 router.put('/:id/logo', adminOnly, async (req: Request<{ id: string }, {}, { logoUrl?: unknown }>, res: Response) => {
   const logoUrl = typeof req.body?.logoUrl === 'string' ? req.body.logoUrl.trim() : '';
-  if (!Types.ObjectId.isValid(req.params.id) || (logoUrl && !/^https:\/\/\S+$/.test(logoUrl)) || logoUrl.length > 1000) {
+  const allowedUrl = !logoUrl || isMediaUrl(logoUrl) || /^https:\/\/\S+$/.test(logoUrl);
+  if (!Types.ObjectId.isValid(req.params.id) || !allowedUrl || logoUrl.length > 1000) {
     res.status(400).json({ error: 'logoUrl must be an https address' });
     return;
   }
