@@ -5,6 +5,8 @@ import { newParticipantSessionId, rememberActivityCode, rememberParticipantActiv
 import { deleteCollageDatabases } from '../components/stations/collageSplitStorage';
 import { forgetAllStorySessions } from '../utils/storySession';
 import { decodeJwtPayload, isStaleDailyResetToken } from '../utils/jwt';
+import { workerHeader } from '../utils/workerSession';
+import { staffPreviewHeader } from '../utils/adminApi';
 
 type ConnectionType = 'single' | 'group';
 
@@ -119,10 +121,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = async (data: LoginData) => {
     const res = await apiFetchWithRetry<{ token: string; participant: Participant }>('/api/auth/login', {
       method: 'POST',
+      headers: { ...workerHeader(), ...staffPreviewHeader() },
       body: JSON.stringify(data),
     });
     const newUserId =
-      data.email?.trim().toLowerCase()
+      res.participant?.email?.trim().toLowerCase()
+      || data.email?.trim().toLowerCase()
       || data.phoneNumber?.trim()
       || data.participantName?.trim().toLowerCase()
       || '';

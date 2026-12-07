@@ -1,93 +1,97 @@
 import { styled } from '@mui/material/styles';
-import { Link } from 'react-router-dom';
-import { PRIMARY, PRIMARY_DISABLED } from '../../components/styled';
+import { color, font, motion } from '../../utils/designTokens';
+import { DEFAULT_ACCENT } from '../../utils/themeFromActivity';
 
-const INK = '#241f38';
-const MUTED = '#6f6886';
-const LINE = '#ecebf4';
+const grape = DEFAULT_ACCENT.accent;
+const grapePress = DEFAULT_ACCENT.accentPress;
+const grapeSoft = DEFAULT_ACCENT.accentSoft;
 
 export const Page = styled('main')({
-  minHeight: '100dvh',
   display: 'flex',
   flexDirection: 'column',
   gap: 18,
-  padding: '18px 18px 40px',
-  boxSizing: 'border-box',
-  background: '#f6f6fb',
-  color: INK,
+  minHeight: '100dvh',
+  maxWidth: 480,
+  margin: '0 auto',
+  padding: '18px 20px 40px',
+  background: 'linear-gradient(180deg, #EFE2F9 0%, #F6F1FA 140px)',
+  color: color.ink,
+  fontFamily: font.sans,
+  WebkitFontSmoothing: 'antialiased',
+  '& ::selection': { background: grapeSoft, color: color.ink },
 });
 
-export const Logo = styled('img')({ height: 26, alignSelf: 'flex-start' });
+export const Logo = styled('img')({ height: 34, alignSelf: 'flex-start', mixBlendMode: 'multiply' });
 
-export const Heading = styled('h1')({ margin: '6px 0 0', fontSize: 26, fontWeight: 800, lineHeight: 1.25 });
+export const Heading = styled('h1')({ margin: '22px 0 0', font: `400 30px/1.2 ${font.display}` });
 
-export const Lead = styled('p')({ margin: 0, fontSize: 15, lineHeight: 1.6, color: MUTED });
+export const Lead = styled('p')({ margin: '8px 0 0', color: color.ink2, fontSize: 16, lineHeight: 1.6 });
 
-export const SectionTitle = styled('h2')({ margin: '6px 0 -6px', fontSize: 14, fontWeight: 800, color: MUTED });
+export const Message = styled('p')({
+  margin: '22px 0 0',
+  padding: '18px 20px',
+  border: `1px solid ${color.line}`,
+  borderRadius: 18,
+  background: color.surface,
+  color: color.ink2,
+  fontSize: 16,
+  lineHeight: 1.6,
+});
 
-export const Card = styled('section')<{ highlight?: boolean }>(({ highlight }) => ({
-  display: 'flex',
-  flexDirection: 'column',
+export const FormCard = styled('form')({
+  display: 'grid',
   gap: 10,
-  padding: 18,
-  borderRadius: 16,
-  background: '#fff',
-  border: `1px solid ${highlight ? '#d9d3fb' : LINE}`,
-  boxShadow: highlight ? '0 10px 30px rgba(108,92,231,0.12)' : '0 1px 2px rgba(16,12,40,0.04)',
-}));
+  padding: 20,
+  border: `1px solid ${color.line}`,
+  borderRadius: 22,
+  background: color.surface,
+});
 
-export const CardTitle = styled('h3')({ margin: 0, fontSize: 17, fontWeight: 800, lineHeight: 1.35 });
+export const CardTitle = styled('h2')({ margin: 0, font: `700 18px/1.35 ${font.sans}` });
 
-export const Meta = styled('div')({ fontSize: 14, color: MUTED, lineHeight: 1.5 });
+export const Meta = styled('p')({ margin: 0, color: color.ink2, fontSize: 15, lineHeight: 1.55 });
 
-export const Row = styled('div')({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 });
+export const FieldLabel = styled('label')({ marginTop: 6, font: `700 16px ${font.sans}` });
 
-export const Topics = styled('div')({ display: 'flex', flexWrap: 'wrap', gap: 6 });
-
-export const Topic = styled('span')({ padding: '4px 10px', borderRadius: 999, background: '#f1eefe', color: '#5a4bd6', fontSize: 13, fontWeight: 700 });
+export const EmailInput = styled('input')({
+  height: 56,
+  padding: '0 16px',
+  border: 0,
+  borderRadius: 14,
+  background: color.surface,
+  boxShadow: `inset 0 0 0 1.5px ${color.line}`,
+  color: color.ink,
+  caretColor: grape,
+  font: `400 18px ${font.sans}`,
+  outline: 'none',
+  transition: `box-shadow ${motion.quick} ${motion.standard}`,
+  '&:focus': { boxShadow: `inset 0 0 0 2px ${grape}, 0 0 0 4px ${grapeSoft}` },
+});
 
 export const Primary = styled('button')({
-  width: '100%',
-  minHeight: 50,
-  border: 'none',
-  borderRadius: 12,
-  background: PRIMARY,
-  color: '#fff',
-  fontSize: 17,
-  fontWeight: 800,
-  fontFamily: 'inherit',
+  height: 56,
+  marginTop: 8,
+  border: 0,
+  borderRadius: 14,
+  background: grape,
+  color: '#FFFFFF',
+  font: `700 17px ${font.sans}`,
+  boxShadow: `0 4px 0 ${grapePress}`,
   cursor: 'pointer',
-  '&:disabled': { background: PRIMARY_DISABLED, cursor: 'default' },
+  transition: `transform ${motion.instant} ${motion.standard}, box-shadow ${motion.instant} ${motion.standard}`,
+  '&:active:not(:disabled)': { transform: 'translateY(4px)', boxShadow: 'none' },
+  '&:focus-visible': { outline: `2px solid ${grape}`, outlineOffset: 3 },
+  '&:disabled': { cursor: 'default', opacity: 0.85 },
 });
 
-export const LinkButton = styled(Link)({
-  flexShrink: 0,
-  padding: '9px 16px',
-  borderRadius: 10,
-  border: `1px solid ${LINE}`,
-  color: PRIMARY,
-  fontSize: 14,
-  fontWeight: 800,
-  textDecoration: 'none',
-  background: '#fff',
+export const ErrorLine = styled('p')({ margin: 0, color: color.coral600, fontSize: 14 });
+
+export const SentNote = styled('p')({
+  margin: '8px 0 0',
+  padding: '12px 14px',
+  borderRadius: 12,
+  background: color.mint100,
+  color: color.mint600,
+  fontSize: 15,
+  lineHeight: 1.5,
 });
-
-export const Badge = styled('span')<{ tone: 'green' | 'red' | 'grey' }>(({ tone }) => {
-  const tones = { green: ['#edf8f2', '#1f7a4d'], red: ['#fff1f0', '#b42318'], grey: ['#f4f2f9', MUTED] };
-  return { flexShrink: 0, padding: '4px 10px', borderRadius: 8, background: tones[tone][0], color: tones[tone][1], fontSize: 13, fontWeight: 800 };
-});
-
-export const Message = styled('div')({ padding: '28px 18px', textAlign: 'center', fontSize: 15, lineHeight: 1.6, color: MUTED });
-
-export const ErrorLine = styled('div')({ fontSize: 14, color: '#b42318' });
-
-export const Prose = styled('div')({
-  fontSize: 17,
-  lineHeight: 1.8,
-  '& p': { margin: '0 0 14px' },
-  '& p:last-child': { marginBottom: 0 },
-});
-
-export const Points = styled('ul')({ margin: 0, paddingInlineStart: 20, fontSize: 16, lineHeight: 1.7 });
-
-export const BackLink = styled(Link)({ alignSelf: 'flex-start', color: PRIMARY, fontSize: 15, fontWeight: 700, textDecoration: 'none' });

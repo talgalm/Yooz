@@ -1,3 +1,4 @@
+import type { TestResult } from '../../utils/testGrade';
 import React, { useState } from 'react';
 import ActivityLogoutButton from '../../components/ActivityLogoutButton';
 import ClientLogo from '../../components/ClientLogo';
@@ -431,6 +432,8 @@ interface FinishScreenProps {
   bgStyle: React.CSSProperties;
   leaderboardMode?: 'points' | 'time' | 'both';
   hideLeaderboardInHeader?: boolean;
+  learningTest?: boolean;
+  testResult?: TestResult | null;
   finalDurationMs?: number | null;
   scoresSaveStatus?: 'pending' | 'saved' | 'queued';
   onRetrySaveScores?: () => void;
@@ -458,6 +461,8 @@ export default function FinishScreen({
   countdown,
   leaderboardMode,
   hideLeaderboardInHeader,
+  learningTest,
+  testResult,
   finalDurationMs,
   scoresSaveStatus = 'saved',
   onRetrySaveScores,
@@ -471,6 +476,9 @@ export default function FinishScreen({
   const isBothMode = leaderboardMode === 'both';
   const timeDisplay = (isTimeMode || isBothMode) && finalDurationMs != null ? formatDuration(finalDurationMs) : null;
   const badgeShowsTime = isTimeMode && timeDisplay !== null;
+  const grade = learningTest && !badgeShowsTime ? testResult ?? null : null;
+  const pointsValue = grade ? `${grade.correct}/${grade.answered}` : totalScore;
+  const pointsLabel = grade ? t.finishCorrect : t.finishStars;
   return (
     <PageRoot>
       <SparklesBg />
@@ -485,13 +493,20 @@ export default function FinishScreen({
 
       <Content>
         <ClientLogo url={clientLogoUrl} placement="finish" style={{ marginBottom: 14 }} />
-        <RibbonTitle>{t.finishTitle}</RibbonTitle>
+        <RibbonTitle>{learningTest ? t.finishTestTitle : t.finishTitle}</RibbonTitle>
 
         {badgeShowsTime ? (
           <Badge>
             <ScoreInBadge>
               <ScoreNumber>{timeDisplay}</ScoreNumber>
               <ScoreLabel>{t.finishTime || 'Time'}</ScoreLabel>
+            </ScoreInBadge>
+          </Badge>
+        ) : grade ? (
+          <Badge>
+            <ScoreInBadge>
+              <ScoreNumber>{grade.grade}</ScoreNumber>
+              <ScoreLabel>{t.finishGrade}</ScoreLabel>
             </ScoreInBadge>
           </Badge>
         ) : hasScores ? (
@@ -527,8 +542,8 @@ export default function FinishScreen({
                       <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
                     </svg>
                   </StatIcon>
-                  <StatValue>{totalScore}</StatValue>
-                  <StatLabel>{t.finishStars}</StatLabel>
+                  <StatValue>{pointsValue}</StatValue>
+                  <StatLabel>{pointsLabel}</StatLabel>
                 </StatCard>
               )}
               {timeDisplay !== null && (
@@ -560,8 +575,8 @@ export default function FinishScreen({
                   <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
                 </svg>
               </StatIcon>
-              <StatValue>{totalScore}</StatValue>
-              <StatLabel>{t.finishStars}</StatLabel>
+              <StatValue>{pointsValue}</StatValue>
+              <StatLabel>{pointsLabel}</StatLabel>
             </StatCard>
           )}
 

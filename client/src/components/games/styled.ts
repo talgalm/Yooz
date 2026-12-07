@@ -819,6 +819,15 @@ export const StationBodyText = styled('p')({
   },
 });
 
+export const StationImage = styled('img')({
+  display: 'block',
+  width: '100%',
+  maxHeight: 260,
+  objectFit: 'cover',
+  borderRadius: 14,
+  margin: '0 0 16px',
+});
+
 export const StationContinueButton = styled('button')({
   width: '100%',
   maxWidth: 280,

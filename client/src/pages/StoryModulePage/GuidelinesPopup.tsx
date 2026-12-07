@@ -270,13 +270,14 @@ function PinIcon() {
 interface GuidelinesPopupProps {
   clientLogoUrl?: string;
   itemCount: number;
+  learningTest?: boolean;
   guidelines?: string;
   customInstructions?: CustomInstructionsData;
   onDismiss: () => void;
   t: Record<string, string>;
 }
 
-export default function GuidelinesPopup({ itemCount, guidelines, customInstructions, clientLogoUrl, onDismiss, t }: GuidelinesPopupProps) {
+export default function GuidelinesPopup({ itemCount, learningTest, guidelines, customInstructions, clientLogoUrl, onDismiss, t }: GuidelinesPopupProps) {
   const [exiting, setExiting] = useState(false);
   useModalBlur(true);
   const ci = customInstructions;
@@ -290,7 +291,7 @@ export default function GuidelinesPopup({ itemCount, guidelines, customInstructi
   const missionTitle = ci?.missionTitle || t.guidelinesMissionTitle;
   const missionItems = ci?.missionItems?.length
     ? ci.missionItems
-    : [t.guidelineMission1.replace('{count}', String(itemCount)), t.guidelineMission2];
+    : [t.guidelineMission1.replace('{count}', String(itemCount)), learningTest ? t.guidelineMissionTest : t.guidelineMission2];
   const ruleSectionTitle = ci?.guidelinesTitle || t.guidelinesRulesTitle;
   const ruleItems = ci?.guidelineItems?.length
     ? ci.guidelineItems
