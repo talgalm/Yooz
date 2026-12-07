@@ -2012,7 +2012,8 @@ restart clears a stuck `saving`.
 **Routes.** `/api/admin/organizations` (GET with per company documentCount, requestCount,
 activityCount (retests left out), workerCount (registered accounts), learningOpen and
 learningAttention, plus generalDocumentCount and generalRequestCount; POST; PUT replaces every field,
-so the client sends customerEmails back unchanged; DELETE refused with `organization_has_documents`
+including customerEmails, which the company settings edit as "מנהלי לקוח" (comma-separated,
+`companyManagers.ts`; each also needs a user with the customer role); DELETE refused with `organization_has_documents`
 or `organization_in_use` while it has files, activities or workers). `GET
 /api/admin/organizations/:id/activities`: the company's activities (name, code, status, createdAt,
 `learning`, `fromAgent` when a GenerationRequest saved it, `players` = report count). `/api/admin/knowledge/documents` (GET `?bank=`, POST `/file` {bank, fileUrl,
@@ -2134,7 +2135,8 @@ reminderHoursBefore (24, 0 = none), sendHour (9, Israel time), channel email|sms
 (150, "up to a paragraph" as asked; the spec said 300), requireApproval, webSearch (off),
 contactEmail ('' = the activity's `managerEmail`, then the organization's `contactEmail`, then
 `ADMIN_EMAIL`), documentIds ([] = all ready documents of the organization). `learningBlockers`:
-single-player only, the login must ask email or phone, an organization is chosen. Edited in step 5
+single-player only, the login must ask email or phone (not needed for a company activity, where the
+worker logs in with their account), an organization is chosen. Edited in step 5
 of the activity editor (`LearningSection`, admin and super_admin only; `PUT /api/admin/activities/:id`
 takes `learning` + `organizationId` through `applyLearningSettings` and ignores them from customers).
 A trivia question has an optional `topic` (admin form field; skipped by machine translation).
@@ -2339,9 +2341,24 @@ schedule and it goes **straight to the workers, with no approval** (the user's c
 `weekly.test.ts`), `routes/weeklyActivities.ts`.
 
 **Plan.** `Organization.weeklyPlan` {enabled, dayOfWeek 0-6 (0 = Sunday), hour 0-23 (both Israel
-time), stationCount 3-12 (default 5), language he|en, notifyWorkers (default true), ownerEmail (the
-admin who turned it on; the request and activity are created as them), enabledAt}. Missing means
-off; `planOf` fills the defaults.
+time), stationCount 3-12 (default 5), language he|en, notifyWorkers (default true), learning
+{enabled (default true), passMark 1-100 (default 60)}, ownerEmail (the admin who turned it on; the
+request and activity are created as them), enabledAt}. Missing means off; `planOf` fills the
+defaults, including `learning` for a plan saved before it existed.
+
+**Remedial learning on every weekly activity.** With `learning.enabled`, `buildWeekly` publishes the
+activity with `learning` = `weeklyLearning(plan, organization.contactEmail)` (the learning defaults
+plus enabled, the plan's pass mark and the company contact email), so a worker below the pass mark
+gets the lesson and the retest like on any learning activity. A series part keeps learning settings
+it already has; one without gets the plan's.
+
+**Planning the topics** (`fillTopics`): when the plan is turned on (or resumed), and on `POST
+/:organizationId/topics` ("תכנון נושאים לשבועות"), every free week of the next 26 (`freeSlotsFor`)
+gets one topic as its `topic`, from the files' `topics` (titles when a file has none), the files in
+turn, oldest file first (`topicsToPlan`, pure), leaving out topics already set on a coming week or
+used by a published week. The admin edits or skips any week as before. The route returns
+{planned, ...schedule}, or 409 `no_topics` when nothing is left to plan (`plan_off` while off).
+`scheduleFor` shows the coming weeks up to the last one with a topic, a skip or a series part.
 
 **Model.** `WeeklyActivity` (`weekly_activities`), unique per {organizationId, slot}: slot (the
 publish time), extra (built on demand outside the plan), topic? (set by an admin for that week),

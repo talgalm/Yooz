@@ -18,7 +18,9 @@ import {
 import { createParticipantSession } from '../../utils/participantAuth';
 import { runRequest, saveRequest, withoutBlockingStations } from '../aiAgent/agentRunner';
 import { appBaseUrl, sendEmail } from '../email';
-import { chooseMaterial, type Material, type MaterialDoc, type PastWeek, type WeakTopic } from './material';
+import { sanitizeLearningSettings } from '../learning/settings';
+import type { LearningSettings } from '../learning/types';
+import { chooseMaterial, topicsToPlan, type Material, type MaterialDoc, type PastWeek, type WeakTopic } from './material';
 import { newWeeklyMessage } from './messages';
 import { dueSlot, isDue, LATE_LIMIT_MS, publishTimeFor, shiftSlot, upcomingSlots } from './slots';
 
@@ -30,7 +32,7 @@ const PAST_WEEKS_SHOWN = 20;
 const WORKER_WEEKS_SHOWN = 4;
 export const TOPIC_MAX = 200;
 
-export const DEFAULT_PLAN: IWeeklyPlan = { enabled: false, dayOfWeek: 0, hour: 8, stationCount: 5, language: 'he', notifyWorkers: true };
+export const DEFAULT_PLAN: IWeeklyPlan = { enabled: false, dayOfWeek: 0, hour: 8, stationCount: 5, language: 'he', notifyWorkers: true, learning: { enabled: true, passMark: 60 } };
 
 export class WeeklyError extends Error {
   constructor(readonly code: string) {
@@ -39,8 +41,15 @@ export class WeeklyError extends Error {
 }
 
 export function planOf(organization: Pick<IOrganization, 'weeklyPlan'>): IWeeklyPlan {
-  return { ...DEFAULT_PLAN, ...(organization.weeklyPlan ?? {}) };
+  const stored = organization.weeklyPlan;
+  return { ...DEFAULT_PLAN, ...(stored ?? {}), learning: { ...DEFAULT_PLAN.learning, ...(stored?.learning ?? {}) } };
 }
+
+export function weeklyLearning(plan: IWeeklyPlan, contactEmail?: string): LearningSettings | null {
+  return plan.learning.enabled ? sanitizeLearningSettings({ enabled: true, passMark: plan.learning.passMark, contactEmail }) : null;
+}
+
+const toMaterialDoc = (d: { _id: unknown; title: string; topics?: string[]; createdAt: Date }): MaterialDoc => ({ _id: String(d._id), title: d.title, topics: d.topics ?? [], createdAt: new Date(d.createdAt) });
 
 const registered = (organizationId: Types.ObjectId) => ({ organizationId, username: { $type: 'string' as const } });
 
@@ -60,7 +69,7 @@ async function materialInput(organization: Pick<IOrganization, '_id'>, now: Date
     WeeklyActivity.findOne({ organizationId: organization._id, status: 'published', materialUpTo: { $exists: true } }, { materialUpTo: 1 }).sort({ materialUpTo: -1 }).lean(),
   ]);
   return {
-    docs: docs.map((d): MaterialDoc => ({ _id: String(d._id), title: d.title, topics: d.topics ?? [], createdAt: new Date(d.createdAt) })),
+    docs: docs.map(toMaterialDoc),
     weak: weak.filter((w) => w._id).map((w): WeakTopic => ({ topic: String(w._id), count: w.count })),
     past: past.map((w): PastWeek => ({ slot: new Date(w.slot), topics: w.topics ?? [] })),
     since: lastPublished?.materialUpTo ? new Date(lastPublished.materialUpTo) : null,
@@ -98,9 +107,11 @@ export async function buildWeekly(weeklyId: string, now = new Date()): Promise<v
     const organization = await Organization.findById(weekly.organizationId).lean();
     if (!organization) throw new WeeklyError('not_found');
     const plan = planOf(organization);
+    const learning = weeklyLearning(plan, organization.contactEmail);
     if (weekly.source === 'series' && weekly.activityId) {
-      const ready = await Activity.findOneAndUpdate({ _id: weekly.activityId, organizationId: organization._id }, { $set: { status: 'live' } }, { new: true, projection: { name: 1 } }).lean();
+      const ready = await Activity.findOneAndUpdate({ _id: weekly.activityId, organizationId: organization._id }, { $set: { status: 'live' } }, { new: true, projection: { name: 1, learning: 1 } }).lean();
       if (!ready) throw new WeeklyError('not_found');
+      if (learning && !ready.learning?.enabled) await Activity.updateOne({ _id: ready._id }, { $set: { learning } });
       weekly.status = 'published';
       weekly.publishedAt = new Date();
       await weekly.save();
@@ -134,7 +145,7 @@ export async function buildWeekly(weeklyId: string, now = new Date()): Promise<v
     const drafts = withoutBlockingStations(finished.drafts, new Set(finished.evidence.map((e) => e.id))).filter((d) => d.stations.length >= MIN_STATIONS);
     if (drafts.length === 0) throw new WeeklyError('no_valid_stations');
     const [activityId] = await saveRequest(String(request._id), drafts.slice(0, 1));
-    const activity = await Activity.findByIdAndUpdate(activityId, { $set: { status: 'live' } }, { new: true, projection: { name: 1 } }).lean();
+    const activity = await Activity.findByIdAndUpdate(activityId, { $set: { status: 'live', ...(learning && { learning }) } }, { new: true, projection: { name: 1 } }).lean();
 
     weekly.status = 'published';
     weekly.activityId = activityId;
@@ -223,6 +234,7 @@ export interface PlanInput {
   stationCount: number;
   language: 'he' | 'en';
   notifyWorkers: boolean;
+  learning: IWeeklyPlan['learning'];
 }
 
 export async function savePlan(organization: IOrganization, input: PlanInput, ownerEmail: string, now = new Date()): Promise<IWeeklyPlan> {
@@ -242,6 +254,7 @@ export async function savePlan(organization: IOrganization, input: PlanInput, ow
       else await WeeklyActivity.updateOne({ _id: row._id }, { $set: { slot: moved }, $unset: { publishAt: 1 } });
     }
   }
+  if (turnedOn) await fillTopics(organization, plan, now);
   return plan;
 }
 
@@ -276,6 +289,33 @@ export async function planWeek(organization: IOrganization, slot: Date, change: 
 export function freeSlotsFor(slots: Date[], taken: { slot: Date; status: string; topic?: string; activityId?: unknown }[], count: number): Date[] {
   const busy = new Set(taken.filter((row) => row.status !== 'planned' || row.topic || row.activityId).map((row) => new Date(row.slot).getTime()));
   return slots.filter((slot) => !busy.has(slot.getTime())).slice(0, count);
+}
+
+async function fillTopics(organization: Pick<IOrganization, '_id'>, plan: IWeeklyPlan, now: Date): Promise<number> {
+  const slots = upcomingSlots(plan, now, SERIES_LOOKAHEAD);
+  const [docs, rows] = await Promise.all([
+    KnowledgeDocument.find({ bankKey: String(organization._id), status: 'ready' }, { title: 1, topics: 1, createdAt: 1 }).lean(),
+    WeeklyActivity.find({ organizationId: organization._id, $or: [{ status: 'published' }, { slot: { $in: slots } }] }, { slot: 1, status: 1, topic: 1, topics: 1, activityId: 1 }).lean(),
+  ]);
+  const covered = rows.flatMap((row) => [row.topic ?? '', ...(row.topics ?? [])]).filter(Boolean);
+  const free = freeSlotsFor(slots, rows, slots.length);
+  const topics = topicsToPlan(docs.map(toMaterialDoc), covered, free.length);
+  for (const [index, topic] of topics.entries()) {
+    await WeeklyActivity.updateOne(
+      { organizationId: organization._id, slot: free[index] },
+      { $set: { status: 'planned', topic, extra: false }, $unset: { activityId: 1, source: 1 } },
+      { upsert: true },
+    );
+  }
+  return topics.length;
+}
+
+export async function planTopics(organization: IOrganization, now = new Date()): Promise<number> {
+  const plan = planOf(organization);
+  if (!plan.enabled) throw new WeeklyError('plan_off');
+  const planned = await fillTopics(organization, plan, now);
+  if (planned === 0) throw new WeeklyError('no_topics');
+  return planned;
 }
 
 async function placeSeries(organization: IOrganization, parts: Types.ObjectId[], slots: Date[]): Promise<Date[]> {
@@ -321,13 +361,14 @@ type PastRow = Pick<IWeeklyActivity, '_id' | 'slot' | 'extra' | 'status' | 'sour
 
 export async function scheduleFor(organization: IOrganization, now = new Date()) {
   const plan = planOf(organization);
-  const rows = await WeeklyActivity.find({ organizationId: organization._id }).sort({ slot: -1 }).limit(PAST_WEEKS_SHOWN + 20).lean();
+  const rows = await WeeklyActivity.find({ organizationId: organization._id }).sort({ slot: -1 }).limit(PAST_WEEKS_SHOWN + SERIES_LOOKAHEAD + 4).lean();
   const bySlot = new Map(rows.map((row) => [row.slot.getTime(), row]));
   const slots = plan.enabled ? upcomingSlots(plan, now) : [];
   const seriesRows = rows.filter((row) => row.source === 'series' && row.status === 'planned' && row.activityId && row.slot > now);
   const seriesNames = new Map((await Activity.find({ _id: { $in: seriesRows.map((row) => row.activityId).filter((id): id is Types.ObjectId => Boolean(id)) } }, { name: 1 }).lean()).map((a) => [String(a._id), a.name]));
-  const lastSeries = Math.max(0, ...seriesRows.map((row) => row.slot.getTime()));
-  const extended = plan.enabled && lastSeries > 0 ? upcomingSlots(plan, now, SERIES_LOOKAHEAD).filter((slot) => slot.getTime() <= lastSeries) : [];
+  const plannedAhead = rows.filter((row) => !row.extra && row.slot > now && (row.status === 'skipped' || (row.status === 'planned' && (row.topic || row.activityId))));
+  const lastPlanned = Math.max(0, ...plannedAhead.map((row) => row.slot.getTime()));
+  const extended = plan.enabled && lastPlanned > 0 ? upcomingSlots(plan, now, SERIES_LOOKAHEAD).filter((slot) => slot.getTime() <= lastPlanned) : [];
   const waiting = (row: (typeof rows)[number]) => row.status === 'planned' && Boolean(row.publishAt && row.publishAt > now);
   const movedAhead = rows.filter((row) => row.slot <= now && waiting(row)).map((row) => row.slot).reverse();
   const upcoming = [...movedAhead, ...(extended.length > slots.length ? extended : slots)].map((slot) => {
@@ -353,7 +394,7 @@ export async function scheduleFor(organization: IOrganization, now = new Date())
   const titleById = new Map(documents.map((d) => [String(d._id), d.title]));
   const doneById = new Map(done.map((d) => [String(d._id), d.workers]));
   return {
-    plan: { enabled: plan.enabled, dayOfWeek: plan.dayOfWeek, hour: plan.hour, stationCount: plan.stationCount, language: plan.language, notifyWorkers: plan.notifyWorkers },
+    plan: { enabled: plan.enabled, dayOfWeek: plan.dayOfWeek, hour: plan.hour, stationCount: plan.stationCount, language: plan.language, notifyWorkers: plan.notifyWorkers, learning: plan.learning },
     configured: Boolean(organization.weeklyPlan),
     workers,
     next: next ? { source: next.source, topics: next.topics, documents: next.documents } : null,

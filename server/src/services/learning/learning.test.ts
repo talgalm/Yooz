@@ -94,6 +94,8 @@ test('settings are clamped to safe ranges and an activity needs one player, emai
   assert.deepEqual(settings.documentIds, ['6b0d759c040d4fbea792a247']);
   assert.deepEqual(learningBlockers({ connectionType: 'group', loginFields: ['name'] }), ['group_activity', 'no_contact_field', 'no_organization']);
   assert.deepEqual(learningBlockers({ connectionType: 'single', loginFields: ['name', 'phoneNumber'], organizationId: 'o' }), []);
+  assert.deepEqual(learningBlockers({ connectionType: 'single', loginFields: ['name'], organizationId: 'o' }), []);
+  assert.deepEqual(learningBlockers({ connectionType: 'single', loginFields: ['name'] }), ['no_contact_field', 'no_organization']);
 });
 
 test('the channel falls back to what the employee has', () => {
