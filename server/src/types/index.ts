@@ -1,3 +1,5 @@
+import type { StationType } from '../models/Station';
+
 export type LoginField = 'email' | 'phoneNumber' | 'name';
 
 export type ConnectionType = 'single' | 'group';
@@ -263,7 +265,7 @@ export interface CreatePortalRequest {
 
 export interface CreateStationRequest {
   name: string;
-  type?: 'text' | 'video' | 'image' | 'narrative' | 'badge' | 'collage' | 'feedback' | 'riddle' | 'avatar' | 'avatarQuiz' | 'enteringText' | 'scan' | 'ar' | 'world';
+  type?: StationType;
   description?: string;
   customer?: string;
   theme?: string;
