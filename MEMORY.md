@@ -2792,7 +2792,8 @@ rendered inline in `PlayingPhase.tsx`.)
   in `server/src/routes/help.ts`. The facilitator-voiced copy of the same sheet is in
   `server/src/routes/adminHelpAssistant.ts`
   → `/api/help`. **`AdminHelpChat/`** — admin how-to chat (DumbDumbBot; FAB defaults
-  bottom-left, draggable via `useFabPosition`, position kept in `yooz_bot_pos`, panel anchors
+  in the bottom corner away from the sidebar (left in Hebrew, right in English), draggable via
+  `useFabPosition(dir)`; only a position the admin dragged to is kept, in `yooz_bot_position`; panel anchors
   to the FAB's corner) + `DevTasksPanel` → `/api/admin/help-
   assistant`. Analytics Q&A lives here too: `reportScope.ts` holds the activity id the admin
   stats view is showing (module variable, read at send time) and it rides along as
