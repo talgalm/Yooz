@@ -2,13 +2,15 @@ import { Fragment, useEffect, useState } from 'react';
 import { styled } from '@mui/material/styles';
 import { useLang, useTranslations } from '../../../context/LanguageContext';
 import { languageOf } from '../../../utils/languages';
-import { CLOSABLE_STATUSES, type LearningStatus } from '../../../utils/learning';
+import FileUploadButton from '../../../components/FileUploadButton';
+import { CLOSABLE_STATUSES, MAX_LESSON_MEDIA, mediaKindOfUrl, type LearningStatus, type LessonMedia } from '../../../utils/learning';
 import { shekels } from '../AdminAiAgentTab/aiAgentApi';
 import {
   approveLearningProcess,
   cancelLearningProcess,
   downloadLearningExcel,
   fetchLearningProcess,
+  startLearningRound,
   type LearningProcessDetail,
   type LearningReport,
   type LearningRow,
@@ -102,6 +104,28 @@ const Correct = styled('span')({ color: '#1f7a4d', fontWeight: 700 });
 
 const Actions = styled('div')({ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 });
 
+const Tags = styled('div')({ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 });
+
+const Thumbs = styled('ul')({ listStyle: 'none', margin: 0, padding: 0, display: 'flex', gap: 10, flexWrap: 'wrap' });
+
+const Thumb = styled('li')({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 4,
+  width: 132,
+  fontSize: 12,
+  color: '#697586',
+  '& .media': { width: 132, height: 88, borderRadius: 10, overflow: 'hidden', background: '#ecebf4', display: 'grid', placeItems: 'center', fontWeight: 700, color: '#5f5c75' },
+  '& img': { width: '100%', height: '100%', objectFit: 'cover', display: 'block' },
+  '& button': { alignSelf: 'flex-start', border: 'none', background: 'none', color: '#b42318', fontFamily: 'inherit', fontSize: 12, fontWeight: 700, padding: '2px 0', cursor: 'pointer' },
+});
+
+const ROUND_TAG_TONE = 'neutral' as const;
+
+function itemsOf(detail: LearningProcessDetail): number {
+  return detail.retest.questions.length + (detail.retest.statements?.length ?? 0);
+}
+
 function formatDate(value: string | undefined, locale: string): string {
   if (!value) return '';
   return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
@@ -151,6 +175,9 @@ export default function LearningReportSection({ activityId, report, onChanged }:
           <MetricCard tone="green"><MetricLabel>{t.passedAfter}</MetricLabel><MetricValue>{counters.passedAfter}</MetricValue></MetricCard>
           <MetricCard tone="red"><MetricLabel>{t.needsAttention}</MetricLabel><MetricValue>{counters.needsAttention}</MetricValue></MetricCard>
           <MetricCard tone="blue"><MetricLabel>{t.inProgress}</MetricLabel><MetricValue>{counters.inProgress}</MetricValue></MetricCard>
+          {(counters.refreshes ?? 0) > 0 && (
+            <MetricCard tone="purple"><MetricLabel>{t.refreshes(counters.refreshPassed ?? 0)}</MetricLabel><MetricValue>{counters.refreshes}</MetricValue></MetricCard>
+          )}
         </MetricGrid>
       </FullPanel>
 
@@ -200,7 +227,7 @@ export default function LearningReportSection({ activityId, report, onChanged }:
 function EmployeeRow({ row, t, locale, open, onToggle }: { row: LearningRow; t: Texts; locale: string; open: boolean; onToggle: () => void }) {
   const lesson = !row.lessonSentAt ? t.notSent : row.lessonOpenedAt ? t.opened : t.notOpened;
   const retest = row.retestScore !== undefined
-    ? `${row.retestScore}%`
+    ? `${Math.round(row.retestScore)}%`
     : row.retestSentAt ? t.dueBy(formatDate(row.retestDueAt, locale))
       : row.retestScheduledAt ? t.scheduledFor(formatDate(row.retestScheduledAt, locale)) : '';
   return (
@@ -208,8 +235,15 @@ function EmployeeRow({ row, t, locale, open, onToggle }: { row: LearningRow; t: 
       <td>
         <div style={{ fontWeight: 700 }}>{row.employee.name}</div>
         <Muted dir="ltr">{row.employee.email || row.employee.phone}</Muted>
+        {(row.kind === 'refresh' || (row.round ?? 1) > 1 || row.external) && (
+          <Tags>
+            {row.kind === 'refresh' && <ValueBadge tone="blue">{t.refreshTag}</ValueBadge>}
+            {(row.round ?? 1) > 1 && <ValueBadge tone={ROUND_TAG_TONE}>{t.roundTag(row.round ?? 1)}</ValueBadge>}
+            {row.external && <ValueBadge tone={ROUND_TAG_TONE}>{t.externalTag}</ValueBadge>}
+          </Tags>
+        )}
       </td>
-      <td>{row.firstScore !== undefined ? `${row.firstScore}%` : ''}</td>
+      <td>{row.firstScore !== undefined ? `${Math.round(row.firstScore)}%` : ''}</td>
       <td>{row.weakTopics.join(', ')}</td>
       <td>{lesson}</td>
       <td>{retest}</td>
@@ -226,6 +260,7 @@ function ProcessDetail({ id, t, locale, onChanged }: { id: string; t: Texts; loc
   const [detail, setDetail] = useState<LearningProcessDetail | null>(null);
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
+  const [media, setMedia] = useState<LessonMedia[]>([]);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -235,6 +270,7 @@ function ProcessDetail({ id, t, locale, onChanged }: { id: string; t: Texts; loc
         setDetail(process);
         setTitle(process.lesson?.title ?? '');
         setText(process.lesson?.text ?? '');
+        setMedia(process.lesson?.media ?? []);
       })
       .catch(() => setFailed(true));
   }, [id]);
@@ -256,6 +292,9 @@ function ProcessDetail({ id, t, locale, onChanged }: { id: string; t: Texts; loc
   if (!detail) return failed ? <Note>{t.loadFailed}</Note> : null;
   const awaiting = detail.status === 'awaiting_approval';
   const closable = CLOSABLE_STATUSES.includes(detail.status);
+  const canAddRound = detail.status === 'failed_again' || detail.status === 'no_response';
+  const shownMedia = awaiting ? media : detail.lesson?.media ?? [];
+  const pastRounds = detail.rounds ?? [];
 
   return (
     <DetailGrid>
@@ -264,7 +303,7 @@ function ProcessDetail({ id, t, locale, onChanged }: { id: string; t: Texts; loc
         <List>
           {detail.topics.map((topic) => (
             <li key={topic.topic}>
-              {topic.topic}: {t.topicLine(topic.correct, topic.total)} ({topic.percent}%) <ValueBadge tone={topic.weak ? 'red' : 'green'}>{topic.weak ? t.weak : t.ok}</ValueBadge>
+              {topic.topic}: {t.topicLine(topic.correct, topic.total)} ({Math.round(topic.percent)}%) <ValueBadge tone={topic.weak ? 'red' : 'green'}>{topic.weak ? t.weak : t.ok}</ValueBadge>
             </li>
           ))}
         </List>
@@ -289,19 +328,71 @@ function ProcessDetail({ id, t, locale, onChanged }: { id: string; t: Texts; loc
               </>
             )}
             {detail.lesson.sources.length > 0 && <Muted>{t.sources}: {detail.lesson.sources.map((s) => s.title).join(', ')}</Muted>}
+            {(shownMedia.length > 0 || awaiting) && (
+              <>
+                <BlockTitle>{t.mediaTitle}</BlockTitle>
+                {shownMedia.length > 0 && (
+                  <Thumbs>
+                    {shownMedia.map((item) => (
+                      <Thumb key={item.url}>
+                        <a className="media" href={item.url} target="_blank" rel="noreferrer">{item.kind === 'image' ? <img src={item.url} alt={item.caption ?? ''} /> : t.video}</a>
+                        {item.caption && <span dir="auto">{item.caption}</span>}
+                        {awaiting && <button type="button" onClick={() => setMedia(media.filter((m) => m.url !== item.url))}>{t.removeMedia}</button>}
+                      </Thumb>
+                    ))}
+                  </Thumbs>
+                )}
+                {awaiting && media.length < MAX_LESSON_MEDIA && (
+                  <div>
+                    <FileUploadButton accept="image/*,video/*" folder="learning" label={t.addMedia} uploadingLabel={t.uploading} onUploaded={(url, file) => setMedia([...media, { kind: mediaKindOfUrl(url, file?.type), url }])} />
+                  </div>
+                )}
+              </>
+            )}
+          </>
+        )}
+        {pastRounds.length > 0 && (
+          <>
+            <BlockTitle style={{ marginTop: 8 }}>{t.roundsTitle}</BlockTitle>
+            <List>
+              {pastRounds.map((past) => (
+                <li key={past.round}>
+                  {past.round === 0 ? t.refreshRound : t.roundLine(past.round)}
+                  {': '}
+                  {past.round > 0 && `${past.lessonReadAt ? t.lessonWasRead : t.lessonNotRead}, `}
+                  {past.outcome === 'no_response' ? t.noAnswer : past.retest.score !== undefined ? t.scoreWas(Math.round(past.retest.score)) : ''}
+                  {past.topics.length > 0 && <Muted>{` · ${past.topics.filter((topic) => topic.weak).map((topic) => topic.topic).join(', ')}`}</Muted>}
+                </li>
+              ))}
+            </List>
           </>
         )}
       </Block>
       <Block>
+        {itemsOf(detail) > 0 && (detail.round ?? 1) > 1 && <Muted>{t.roundLine(detail.round ?? 1)}</Muted>}
         {detail.retest.questions.length > 0 && (
           <>
-            <BlockTitle>{t.questionsTitle}</BlockTitle>
+            <BlockTitle>{detail.kind === 'refresh' && detail.round === 0 ? t.refreshQuestionsTitle : t.questionsTitle}</BlockTitle>
             <List as="ol">
               {detail.retest.questions.map((q) => (
                 <Question key={q.text}>
                   <div style={{ fontWeight: 700 }}>{q.text}</div>
                   <div>{q.answers.map((a, i) => <Fragment key={a}>{i > 0 && ' · '}{i === q.correctIndex ? <Correct>{a}</Correct> : a}</Fragment>)}</div>
                   <Muted>{q.topic}</Muted>
+                </Question>
+              ))}
+            </List>
+          </>
+        )}
+        {(detail.retest.statements ?? []).length > 0 && (
+          <>
+            <BlockTitle>{t.statementsTitle}</BlockTitle>
+            <List as="ol">
+              {(detail.retest.statements ?? []).map((s) => (
+                <Question key={s.text}>
+                  <div style={{ fontWeight: 700 }}>{s.text}</div>
+                  <Correct>{s.isTrue ? t.statementTrue : t.statementFalse}</Correct>
+                  <div><Muted>{s.topic}</Muted></div>
                 </Question>
               ))}
             </List>
@@ -318,8 +409,13 @@ function ProcessDetail({ id, t, locale, onChanged }: { id: string; t: Texts; loc
         {failed && <Note style={{ color: '#b42318' }}>{t.actionFailed}</Note>}
         <Actions>
           {awaiting && (
-            <ActionButton type="button" variant="primary" disabled={busy || !title.trim() || !text.trim()} onClick={() => act(() => approveLearningProcess(id, { title, text }))}>
+            <ActionButton type="button" variant="primary" disabled={busy || (detail.lesson !== null && (!title.trim() || !text.trim()))} onClick={() => act(() => approveLearningProcess(id, detail.lesson ? { title, text, media } : {}))}>
               {busy ? t.approving : t.approve}
+            </ActionButton>
+          )}
+          {canAddRound && (
+            <ActionButton type="button" variant="primary" disabled={busy} onClick={() => { if (window.confirm(t.roundConfirm)) void act(() => startLearningRound(id)); }}>
+              {t.addRound}
             </ActionButton>
           )}
           {closable && (

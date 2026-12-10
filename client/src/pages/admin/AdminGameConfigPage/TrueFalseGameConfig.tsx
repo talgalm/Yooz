@@ -58,8 +58,9 @@ export default forwardRef<GameConfigHandle, TrueFalseGameConfigProps>(
       const s = initialSettings;
       if (Array.isArray(s.statements)) {
         setTfStatements(
-          (s.statements as { text: string; instruction?: string; media?: string; isTrue: boolean }[]).map((st) => ({
+          (s.statements as { text: string; topic?: string; instruction?: string; media?: string; isTrue: boolean }[]).map((st) => ({
             text: st.text || '',
+            topic: st.topic || '',
             instruction: st.instruction || '',
             media: st.media || '',
             isTrue: st.isTrue ?? true,
@@ -94,6 +95,7 @@ export default forwardRef<GameConfigHandle, TrueFalseGameConfigProps>(
             .filter((s) => s.text.trim())
             .map((s) => ({
               text: s.text.trim(),
+              topic: s.topic?.trim() || undefined,
               instruction: s.instruction.trim() || undefined,
               isTrue: s.isTrue,
               media: s.media.trim() || undefined,
@@ -130,7 +132,7 @@ export default forwardRef<GameConfigHandle, TrueFalseGameConfigProps>(
       setTfStatements((prev) => prev.filter((_, i) => i !== si));
     };
 
-    const updateTfStatement = (si: number, field: 'text' | 'instruction' | 'media', value: string) => {
+    const updateTfStatement = (si: number, field: 'text' | 'topic' | 'instruction' | 'media', value: string) => {
       setTfStatements((prev) => prev.map((s, i) => (i === si ? { ...s, [field]: value } : s)));
     };
 
@@ -173,6 +175,11 @@ export default forwardRef<GameConfigHandle, TrueFalseGameConfigProps>(
                 placeholder={t.statementInstruction}
                 value={stmt.instruction}
                 onChange={(e) => updateTfStatement(si, 'instruction', e.target.value)}
+              />
+              <InputMb8
+                placeholder={t.questionTopic}
+                value={stmt.topic ?? ''}
+                onChange={(e) => updateTfStatement(si, 'topic', e.target.value)}
               />
 
               <MediaUploadRow>

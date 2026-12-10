@@ -51,8 +51,8 @@ export function UiIcon({ name, size = 17, stroke = 1.9 }: { name: UiIconName; si
 const CONNECTOR_MOTION = '220ms cubic-bezier(0.16, 1, 0.3, 1)';
 
 export function ConnectorPath({ width, height, fromX, fromY, toX, toY }: { width: number; height: number; fromX: number; fromY: number; toX: number; toY: number }) {
-  const mid = width / 2;
-  const d = `M${fromX} ${fromY} H${mid + (fromX > toX ? 6 : -6)} C${mid} ${fromY} ${mid} ${toY} ${mid + (fromX > toX ? -6 : 6)} ${toY} H${toX}`;
+  const bend = (fromX + toX) / 2;
+  const d = `M${fromX} ${fromY} C${bend} ${fromY} ${bend} ${toY} ${toX} ${toY}`;
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{ display: 'block', overflow: 'visible' }} aria-hidden>
       <path d={d} fill="none" stroke="#6c5ce7" strokeWidth={2} strokeLinecap="round" style={{ transition: `d ${CONNECTOR_MOTION}` }} />

@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { adminApiFetch } from '../../../utils/adminApi';
 import { authHeaders, triggerBlobDownload } from '../../../hooks/useAnalytics';
-import type { LearningSettings, LearningStatus } from '../../../utils/learning';
+import type { LearningSettings, LearningStatus, LessonMedia } from '../../../utils/learning';
 
 export interface LearningRow {
   _id: string;
   employee: { name: string; email?: string; phone?: string };
   status: LearningStatus;
+  kind?: 'remedial' | 'refresh';
+  round?: number;
+  external?: boolean;
   createdAt: string;
   firstScore?: number;
   passMark: number;
@@ -28,6 +31,8 @@ export interface LearningCounters {
   passedAfter: number;
   needsAttention: number;
   inProgress: number;
+  refreshes?: number;
+  refreshPassed?: number;
 }
 
 export interface LearningReport {
@@ -45,14 +50,29 @@ export interface TopicScore {
   weak: boolean;
 }
 
+export interface RoundRecord {
+  round: number;
+  topics: TopicScore[];
+  lessonTitle?: string;
+  lessonReadAt?: string;
+  retest: { score?: number; finishedAt?: string; itemCount?: number };
+  outcome: 'failed' | 'no_response';
+  closedAt: string;
+}
+
 export interface LearningProcessDetail {
   _id: string;
   status: LearningStatus;
+  kind?: 'remedial' | 'refresh';
+  round?: number;
+  rounds?: RoundRecord[];
+  externalId?: string;
   firstScore?: number;
   topics: TopicScore[];
-  lesson: { title: string; text: string; keyPoints: string[]; sources: { title: string }[] } | null;
+  lesson: { title: string; text: string; keyPoints: string[]; sources: { title: string }[]; media?: LessonMedia[] } | null;
   retest: {
     questions: { text: string; answers: string[]; correctIndex: number; explanation: string; topic: string }[];
+    statements?: { text: string; isTrue: boolean; topic: string }[];
     score?: number;
     topics?: TopicScore[];
   };
@@ -66,8 +86,11 @@ export const fetchLearningReport = (activityId: string) => adminApiFetch<Learnin
 
 export const fetchLearningProcess = (id: string) => adminApiFetch<{ process: LearningProcessDetail }>(`/api/admin/learning/processes/${id}`);
 
-export const approveLearningProcess = (id: string, lesson: { title: string; text: string }) =>
+export const approveLearningProcess = (id: string, lesson: { title?: string; text?: string; media?: LessonMedia[] }) =>
   adminApiFetch<{ process: LearningProcessDetail }>(`/api/admin/learning/processes/${id}/approve`, { method: 'POST', body: JSON.stringify(lesson) });
+
+export const startLearningRound = (id: string) =>
+  adminApiFetch<{ process: LearningProcessDetail }>(`/api/admin/learning/processes/${id}/round`, { method: 'POST' });
 
 export const cancelLearningProcess = (id: string) =>
   adminApiFetch<{ process: LearningProcessDetail }>(`/api/admin/learning/processes/${id}/cancel`, { method: 'POST' });

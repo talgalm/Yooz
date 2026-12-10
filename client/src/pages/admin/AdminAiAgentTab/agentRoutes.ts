@@ -1,9 +1,11 @@
-export const AGENT_TAB_URL = '/admin/dashboard?tab=aiAgent';
+export const COMPANIES_URL = '/admin/dashboard?tab=companies';
 
-export function agentHomeUrl(bank: string): string {
-  return `${AGENT_TAB_URL}&bank=${encodeURIComponent(bank)}`;
+export type CompanySection = 'activities' | 'schedule' | 'knowledge' | 'files' | 'workers' | 'agent' | 'settings';
+
+export function companyUrl(bank: string, section?: CompanySection): string {
+  return `${COMPANIES_URL}&company=${encodeURIComponent(bank)}${section ? `&section=${section}` : ''}`;
 }
 
 export function agentRequestUrl(id: string): string {
-  return `${AGENT_TAB_URL}&request=${encodeURIComponent(id)}`;
+  return `${COMPANIES_URL}&request=${encodeURIComponent(id)}`;
 }

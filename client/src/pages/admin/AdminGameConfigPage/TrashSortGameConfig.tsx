@@ -75,7 +75,8 @@ const TrashSortGameConfig = forwardRef<GameConfigHandle, TrashSortGameConfigProp
         return null;
       },
       getSettings() {
-        return { bins, items, scoring, countdownSeconds, fallSpeedMs };
+        const cleanItems = items.map(({ topic, ...item }) => ({ ...item, ...(topic?.trim() && { topic: topic.trim() }) }));
+        return { bins, items: cleanItems, scoring, countdownSeconds, fallSpeedMs };
       },
       fillRandom() {
         const defaultBins: TrashSortBin[] = [
@@ -145,6 +146,12 @@ const TrashSortGameConfig = forwardRef<GameConfigHandle, TrashSortGameConfigProp
                 value={item.imageUrl}
                 onChange={(e) => updateItem(i, 'imageUrl', e.target.value)}
                 style={{ flex: 2 }}
+              />
+              <Input
+                placeholder={t.itemTopic}
+                value={item.topic ?? ''}
+                onChange={(e) => updateItem(i, 'topic', e.target.value)}
+                style={{ flex: 1 }}
               />
               <select
                 value={item.correctBinId}

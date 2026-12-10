@@ -26,6 +26,7 @@ interface BallGameConfigProps {
 
 const emptyQuestion = (): BallGameQuestion => ({
   text: '',
+  topic: '',
   answers: [
     { text: '', isCorrect: true },
     { text: '', isCorrect: false },
@@ -44,8 +45,9 @@ export default forwardRef<GameConfigHandle, BallGameConfigProps>(
       const s = initialSettings;
       if (Array.isArray(s.questions)) {
         setQuestions(
-          (s.questions as { text: string; answers: { text: string; isCorrect: boolean }[] }[]).map((q) => ({
+          (s.questions as { text: string; topic?: string; answers: { text: string; isCorrect: boolean }[] }[]).map((q) => ({
             text: q.text || '',
+            topic: q.topic || '',
             answers: (q.answers || []).slice(0, 4).map((a) => ({
               text: a.text || '',
               isCorrect: a.isCorrect || false,
@@ -79,6 +81,7 @@ export default forwardRef<GameConfigHandle, BallGameConfigProps>(
             .filter((q) => q.text.trim() && q.answers.filter((a) => a.text.trim()).length >= 2)
             .map((q) => ({
               text: q.text.trim(),
+              topic: q.topic?.trim() || undefined,
               answers: q.answers
                 .filter((a) => a.text.trim())
                 .map((a) => ({
@@ -138,6 +141,10 @@ export default forwardRef<GameConfigHandle, BallGameConfigProps>(
       setQuestions((prev) => prev.map((q, i) => (i === qi ? { ...q, text: value } : q)));
     };
 
+    const updateQuestionTopic = (qi: number, value: string) => {
+      setQuestions((prev) => prev.map((q, i) => (i === qi ? { ...q, topic: value } : q)));
+    };
+
     const updateAnswer = (qi: number, ai: number, field: keyof BallGameAnswer, value: string | boolean) => {
       setQuestions((prev) =>
         prev.map((q, i) => {
@@ -183,6 +190,11 @@ export default forwardRef<GameConfigHandle, BallGameConfigProps>(
                 placeholder={t.questionText}
                 value={question.text}
                 onChange={(e) => updateQuestionText(qi, e.target.value)}
+              />
+              <InputMb8
+                placeholder={t.questionTopic}
+                value={question.topic ?? ''}
+                onChange={(e) => updateQuestionTopic(qi, e.target.value)}
               />
 
               {question.answers.map((answer, ai) => (
