@@ -372,6 +372,7 @@ hashed via a `pre('validate')` hook.
 - **User** (`users`): admin accounts — email (unique), bcrypt password?, `role`, googleId?, name?.
 - **CustomTheme** (`custom_themes`): mainColor + roadmap/stations images + text/bg/node/path/
   header-icon colors. Applied to a module via `module.theme`.
+- **Organization**, **KnowledgeDocument**, **KnowledgeChunk**, **GenerationRequest**: the AI agent and its knowledge bank (§18).
 - **LibraryItem** (`library_items`): reusable game/station templates (`kind`, `type`, `lang`,
   `settings`) — copied into an activity's own Game/Station via `POST /admin/library/:id/copy`.
 - **Tutorial** (`tutorials`): AI-generated walkthrough videos (status pipeline + S3).
@@ -477,6 +478,7 @@ No admin auth — the `statsShareToken` is the credential.
   `/api/avatar-quiz` (avatarQuiz station answer grading + follow-ups),
   `/api/check-answer` (AI answer grading), `/api/tts` (Azure TTS),
   `/api/admin/help-assistant` (`/chat`, admin how-to + analytics Q&A + dev-task creation).
+- `/api/admin/organizations`, `/api/admin/knowledge`, `/api/admin/ai-agent` - the AI activity agent (§18).
 - `/api/collage` — collage upload/encode/progress/share/SMS (§12; some routes `loadShed`-gated).
 - `/api/reward-download/:token`, `/api/site-content` (+ `/leads`), `/api/alerts/history`.
 
@@ -1293,7 +1295,7 @@ is a normal custom video. The station logos are not carried over (custom videos 
 
 ### Routes (`App.tsx`)
 - **Admin** (`/admin/*`, desktop): login, dashboard, activities new/`:id`/edit/view, games,
-  missions, stations, portals config.
+  missions, stations, portals config, `ai-agent/:id` (redirects to a request of the AI agent, §18).
 - **Manager** (`/manager`, `/manager/dashboard`, `/manager/present`, desktop).
 - **Participant** (mobile, wrapped in `MobileContainer` max-width 480, `ParticipantActivityScope`
   + `HelpChatProvider`): `/play/:code`, `/play/:code/join/:inviteToken`, `/home`, `/story/:code`,
@@ -1892,6 +1894,145 @@ outside the repo); "spec ch.NN" comments in the code point into it.
   session for the current admin email (also after a 401), which returns a session for the admin's
   linked `manageUserId`. No admin session → `/admin/login`; not an employee (404) → `/admin/dashboard`.
   The Employees page edits profiles only; adding people and passwords are in admin → Users.
+
+## 18. AI activity agent and knowledge bank
+
+An agent in the admin that builds whole activities from a knowledge bank and, when allowed, the
+internet. Spec: the combined "AI agent and adaptive learning" doc (outside the repo). Phase 1 is
+for YOOZ staff only: every route is `authenticateAdmin` + `requireRole('admin','super_admin')`.
+Adaptive learning (remedial tests) will use the same engine and is not built yet.
+
+**Models.**
+- `Organization` (`organizations`): name, contactEmail?, customerEmails[], `webSearchDefault`
+  `off|gaps|allowed` (default off).
+- `KnowledgeDocument` (`knowledge_documents`): `bankKey` (an organization id, or `general` for the
+  YOOZ general bank), organizationId|null, title, `kind` pdf|docx|pptx|text|url, fileUrl/fileName or
+  sourceUrl, `text` (select: false), wordCount, chunkCount, topics[] (AI suggested), tags[],
+  `status` processing|ready|failed, `error` (a reason code: no_text, unsupported, unreadable,
+  site_unavailable, ai_failed, interrupted), costUsd.
+- `KnowledgeChunk` (`knowledge_chunks`): bankKey, documentId, index, text, page, heading,
+  `embedding` (768 numbers, `gemini-embedding-2`). Atlas vector index `knowledge_chunks_vector`
+  (cosine, filters bankKey and documentId) is created at startup by `ensureVectorIndex()`.
+- `GenerationRequest` (`generation_requests`): requestedByEmail, bankKey, mode `topic|gaps|manual`,
+  prompt, settings {stationCount, activityCount, durationMinutes?, audience?, language he|en,
+  documentIds (empty = all ready docs), webSearch, approvePlan, manualKinds}, `status`
+  pending|searching|awaiting_plan|writing|checking|ready|saved|stopped|failed, progress {step,
+  current?, total?}, topics, `analysis` {title, audience, learnerLevel} (kept for the writing step
+  and for a station rewrite), `evidence[]` (P# bank passages, W# web summaries, U# read links),
+  `coverage[]` (topic, covered|partly_web|web|missing, evidenceIds), plan, drafts, `log[]` (every
+  step with its cost), actions, costUsd, activityIds, `saving` (the save lock), stopReason
+  (actions|cost|time), error.
+
+**Ingest** (`services/aiAgent/knowledgeBank.ts`): text from the file (`extraction.ts`: PDF through
+`unpdf` (a dependency-free pdf.js build) with pieces re-ordered per line, right to left for Hebrew
+lines. Pieces are joined by the real gap between them, since government PDFs carry no space
+characters, and brackets a Hebrew line stores backwards are turned. Running heads and feet (a line of
+8+ letters at the top or bottom of 40% or more of the pages, compared by letters only, so a page
+number or spacing does not matter), lone page numbers and rule lines are dropped
+(`withoutPageFurniture`); Word and PowerPoint read from their XML with `jszip`), a link (`siteReader.ts`, ported
+from the parked Facebook branch: public HTTPS only, every resolved address and redirect checked, size
+cap; `pageContent.ts` reads the page's main part and drops menus, headers, search and print-only
+lines, but never forms or folded-away answers) or pasted text. Chunks of about 400 words with a
+40-word overlap and the page/heading they start on (`chunking.ts`). Text with numbered sections,
+definitions or questions (regulations, procedures, Q&A) is cut there instead (`sectionChunks.ts`): up
+to 150 words, one definition per chunk, headed by its section title. Documents keep the chunks of
+their last ingest. Embeddings in batches of 100, AI topic suggestions, then ready. Uploads go
+through `FileUploadButton` to S3 first; the server downloads them back only from our media URL
+(`isMediaUrl`). `mediaInUse` lists knowledge documents so the 30-day cleanup keeps their files.
+
+**Search** (`vectorSearch.ts`): `$vectorSearch` when the Atlas index is queryable (rechecked every 10
+minutes), otherwise an in-server similarity over up to 6000 chunks of the bank, so it also works on a
+cluster tier without Vector Search and on a local mongod.
+
+**Run** (`agentRunner.ts`, in the server process, one at a time per request):
+1. Analyze: topics, audience and learner level from the request (JSON schema).
+2. Research, bank phase, agentic: a small bank (12,000 words or less) is given whole; a larger one is
+   searched per topic first. Then a Gemini function-calling loop (`search_bank`, `read_document`,
+   `read_url` for links in the request, `finish_research`) maps every topic to evidence ids.
+   `finish_research` takes the topic only from the analyzed list (an enum). If the loop ends without
+   it (the model answered in text, or the research budget ran out), one last call requires it
+   (`requiredFunction`, Gemini `toolConfig` mode ANY). A topic still not closed falls back to its
+   per-topic search hits, so found passages are never thrown away. Research stops while there are
+   enough actions left for writing every station 3 times plus the internet phase. Passages reach the
+   model whole (`PASSAGE_CHARS`: 4000 for bank and web, 12,000 for a read link).
+3. Research, internet phase, in code: `webTargets` = uncovered topics for `gaps`, all topics for
+   `allowed`, none for `off` (at most 5). Each is a Gemini call with the Google Search tool; the
+   summary and its source links become a W# evidence.
+4. Plan (JSON schema), cleaned by `sanitizePlan`: only real evidence ids, a station kind that needs
+   sources is dropped without one, manual kinds win (a kind the model left out is built on a covered
+   topic), station count respected. No covered topic, no
+   plan (`no_material`). With approvePlan it stops at `awaiting_plan`; `PUT /requests/:id/plan`
+   continues.
+5. Write each station (JSON schema per kind, `stationFormats.ts`), validate, rewrite up to 2 times
+   with the failed checks, keep the best attempt with its problems for review. Duplicate questions
+   across stations are flagged. The station name and subtitle come back as `stationTitle` and
+   `stationDescription`, so they never take the place of a format's own `title` (enteringText) or
+   `description` (photoTask).
+Limits per request (`limitsFor`): 24 actions plus 3 per station, a cost cap of
+`AI_AGENT_COST_CAP_ILS` (default 5 ILS) and 10 minutes plus half a minute per station; reaching one
+stops with `stopped` and keeps what was built. A station rewrite takes the same in-process lock as a
+run and is refused (409 `busy`) while the request runs, saves or is saved. A restart marks running
+requests and processing documents as failed (`interrupted`). Models: `GEMINI_AGENT_MODEL` (default
+`gemini-3.8-flash`), `GEMINI_EMBEDDING_MODEL` (default `gemini-embedding-2`), through the shared
+client `services/aiAgent/gemini.ts` (tools, JSON schema, Google Search sources, retries on 429/5xx,
+cost per call). Measured on a local run: about 0.2 ILS and 2-3 minutes for 5 stations, 0.45 ILS
+with internet search.
+
+**Station kinds** (`STATION_FORMATS`): trivia (4 answers, one correct, explanation on the correct
+one), trueFalse (needs both values), order (cards stored in the correct order, golf off), ballGame
+(answers of 1-3 words, max 24 chars), text, riddle (answer of up to 3 words that is not in the clue),
+enteringText, feedback and photoTask (collage, template default); the last two need no source.
+Every other item carries `sourceIds`, checked against the evidence of its station. Model text goes
+through `plainDashes`.
+
+**Save** (`POST /requests/:id/save`, optional edited drafts): blocked only by problems that would
+break a game (`blockingProblems`); creates the games and stations (tagged `ai`) and a `preview`
+activity (single, name login, story module, a welcome popup after login and a closing popup). The
+request is claimed first (`saving` set atomically on a ready or stopped request), so a double click
+saves once; if anything fails, everything created so far is deleted and the request stays ready. A
+restart clears a stuck `saving`.
+
+**Routes.** `/api/admin/organizations` (GET with document counts, POST, PUT, DELETE refused while it
+has documents). `/api/admin/knowledge/documents` (GET `?bank=`, POST `/file` {bank, fileUrl,
+fileName, title?}, POST `/link`, POST `/text` (3 MB body), PATCH title/topics/tags, DELETE removes the
+chunks too). `/api/admin/ai-agent/requests` (GET list, GET `:id`, POST, PUT `:id/plan`, POST
+`:id/stations/:activity/:station/regenerate` {instruction}, POST `:id/save`). A regenerate with an
+instruction first adds to that station's evidence (plan and draft) the passages its topic was covered
+with in research, plus up to 3 passages a bank search on the instruction text finds, so whatever the
+instruction brings in is still written from, and shown beside, a real source. POST refuses with
+`empty_bank` when there is no ready document, internet is off and the request has no link.
+
+**Client.** A dashboard tab of its own, "סוכן AI" (`aiAgent`, admin and super_admin only, icon in
+`AdminDashboardPage.icons.tsx`), rendered by `pages/admin/AdminAiAgentTab`. Everything stays inside
+the dashboard (sidebar and topbar), addressed by query. `?tab=aiAgent` is the home, top to bottom: the
+knowledge bank (`KnowledgeBankPanel`: bank chips for the general bank and each organization, a new
+organization form, upload / link / text, and the documents table of the chosen bank), then the "איזו
+פעילות לבנות?" box (no example chips on purpose) that builds from the bank chosen above, with a
+collapsed "הגדרות נוספות", then a recent requests table. The user asked for the bank to be the first
+thing on the page, not a separate section. Bank data lives in `useKnowledgeBank`, shared by both.
+`&bank=<id>` opens the home on that bank; `&request=<id>` is one request. The old route
+`/admin/ai-agent/:id` only redirects (`RequestRedirect`). URLs live in `agentRoutes.ts`.
+
+The request screen is the "source trail" the user picked from a board of four (direction contract in
+`.impeccable/surfaces/`): a request strip (prompt, bank, new request / save), the editable activity
+title with stations, build time and cost, then three columns: the station list (welcome and closing
+messages as rows; an amber "לבדיקה" when the checks found problems, "שונה" when a rewrite finished
+while another station was open), the editor of the selected station, and the source card, joined by a
+violet line (`SourceConnector`, measured with ResizeObserver, edge to edge, hidden at 1100px and below where the source
+drops below the editor). The source card shows the evidence of the current item: a question's own
+`sourceIds` when it has them, else the station's `evidenceIds` (`stationItems.ts`), and highlights the
+sentence sharing the most words with the item (`sourceHighlight.ts`, one-letter Hebrew prefixes
+folded, numbering like "1." kept with its sentence), with one sentence of context and "הקטע המלא".
+`StationEditor` has real editors for trivia and ball game (one question at a time with a pager, the
+correct answer as a green radio), true/false, ordering, text and riddle, and the generic
+`ContentEditor` for the rest; a rewrite with an instruction sits at the bottom. While running, the
+list fills in place from the plan (written, "נכתבת..." with a pulse, "בתור" dimmed; skeleton rows
+before the plan exists), the middle shows the five steps and the left the passages found so far. With
+approvePlan, the list gets remove buttons and an add row, and the middle shows the selected planned
+station (joined to its sources), the agent notes, coverage and "המשך לכתיבה". Missing topics show as one
+amber note under the list; when internet was off it offers "בנייה מחדש עם השלמה מהאינטרנט", which sends
+the same request with `webSearch: 'gaps'` (`repeatRequest`). A `no_material` failure with internet off
+makes that the primary action. After saving: "נשמרה כטיוטה", play it, open the activity.
 
 ---
 

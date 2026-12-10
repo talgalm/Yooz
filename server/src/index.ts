@@ -73,6 +73,12 @@ import manageSettingsRouter from './routes/manageSettings';
 import { startManageScheduler } from './services/manageScheduler';
 import { startDailyResetScheduler } from './services/activityReset';
 import { startScheduledReportsScheduler } from './services/scheduledReports';
+import organizationsRouter from './routes/organizations';
+import knowledgeBankRouter from './routes/knowledgeBank';
+import aiAgentRouter from './routes/aiAgent';
+import { recoverInterruptedRequests } from './services/aiAgent/agentRunner';
+import { recoverInterruptedIngests } from './services/aiAgent/knowledgeBank';
+import { ensureVectorIndex } from './services/aiAgent/vectorSearch';
 
 const app = express();
 
@@ -152,6 +158,9 @@ app.use('/api/admin/activity-folders', activityFoldersRouter);
 app.use('/api/admin/station-folders', stationFoldersRouter);
 app.use('/api/admin/game-folders', gameFoldersRouter);
 app.use('/api/admin/mission-folders', missionFoldersRouter);
+app.use('/api/admin/organizations', organizationsRouter);
+app.use('/api/admin/knowledge', knowledgeBankRouter);
+app.use('/api/admin/ai-agent', aiAgentRouter);
 app.use('/api/check-answer', checkAnswerRouter);
 app.use('/api/tts', ttsRouter);
 app.use('/api/site-content', siteContentRouter);
@@ -218,6 +227,9 @@ async function start() {
   startDailyResetScheduler();
   startScheduledReportsScheduler();
   await seedBuiltInMission();
+  await recoverInterruptedRequests();
+  await recoverInterruptedIngests();
+  void ensureVectorIndex().then((ready) => console.log(`[aiAgent] knowledge vector index ${ready ? 'ready' : 'not ready, using in-server search'}`));
 
   if (TEXTME_API_TOKEN && TEXTME_USERNAME) {
     setSmsProvider(new TextmeSmsProvider(TEXTME_API_TOKEN, TEXTME_USERNAME, TEXTME_SOURCE));

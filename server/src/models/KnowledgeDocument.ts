@@ -1,0 +1,51 @@
+import { Schema, model, Types } from 'mongoose';
+
+export const DOCUMENT_KINDS = ['pdf', 'docx', 'pptx', 'text', 'url'] as const;
+export type KnowledgeDocumentKind = typeof DOCUMENT_KINDS[number];
+export type KnowledgeDocumentStatus = 'processing' | 'ready' | 'failed';
+
+export interface IKnowledgeDocument {
+  _id: Types.ObjectId;
+  bankKey: string;
+  organizationId: Types.ObjectId | null;
+  title: string;
+  kind: KnowledgeDocumentKind;
+  fileName?: string;
+  fileUrl?: string;
+  sourceUrl?: string;
+  text: string;
+  wordCount: number;
+  chunkCount: number;
+  topics: string[];
+  tags: string[];
+  status: KnowledgeDocumentStatus;
+  error?: string;
+  costUsd: number;
+  uploadedByEmail?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const knowledgeDocumentSchema = new Schema<IKnowledgeDocument>(
+  {
+    bankKey: { type: String, required: true, index: true },
+    organizationId: { type: Schema.Types.ObjectId, ref: 'Organization', default: null },
+    title: { type: String, required: true, trim: true },
+    kind: { type: String, enum: DOCUMENT_KINDS, required: true },
+    fileName: { type: String },
+    fileUrl: { type: String },
+    sourceUrl: { type: String },
+    text: { type: String, default: '', select: false },
+    wordCount: { type: Number, default: 0 },
+    chunkCount: { type: Number, default: 0 },
+    topics: { type: [String], default: [] },
+    tags: { type: [String], default: [] },
+    status: { type: String, enum: ['processing', 'ready', 'failed'], default: 'processing' },
+    error: { type: String },
+    costUsd: { type: Number, default: 0 },
+    uploadedByEmail: { type: String, trim: true, lowercase: true },
+  },
+  { timestamps: true },
+);
+
+export const KnowledgeDocument = model<IKnowledgeDocument>('KnowledgeDocument', knowledgeDocumentSchema, 'knowledge_documents');
