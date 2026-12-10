@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { Types } from 'mongoose';
 import { israelDayOfWeek, israelHour } from '../../utils/israelTime';
-import { chooseMaterial, topicsInTurn, topicsToPlan, type MaterialDoc } from './material';
-import { planOf, weeklyLearning } from './weeklyRunner';
+import { chooseMaterial, topicsInTurn, topicsToPlan, withBrief, type MaterialDoc } from './material';
+import { buildOrphaned, planOf, pointsOf, stationsDone, weeklyLearning, writtenLanguage } from './weeklyRunner';
 import { newWeeklyMessage } from './messages';
-import { dueSlot, isDue, publishTimeFor, shiftSlot, upcomingSlots } from './slots';
+import { dueSlot, isDue, lastSlot, nextPublication, publishTimeFor, shiftSlot, upcomingSlots } from './slots';
 
 const SUNDAY_8 = { dayOfWeek: 0, hour: 8 };
 
@@ -100,15 +101,14 @@ test('the worker email names the activity and links to the personal area', () =>
   assert.equal(message.dir, 'rtl');
 });
 
-test('a week can move to any future hour within a week of its slot, in Israel time', () => {
-  const slot = new Date('2026-12-06T06:00:00Z');
+test('a week can move to any future date and hour, in Israel time', () => {
   const now = new Date('2026-12-03T10:00:00Z');
-  assert.equal(publishTimeFor(slot, '2026-12-08', 10, now)?.toISOString(), '2026-12-08T08:00:00.000Z');
-  assert.equal(publishTimeFor(slot, '2026-12-04', 9, now)?.toISOString(), '2026-12-04T07:00:00.000Z');
-  assert.equal(publishTimeFor(slot, '2026-12-03', 9, now), null);
-  assert.equal(publishTimeFor(slot, '2026-12-13', 8, now), null);
-  assert.equal(publishTimeFor(slot, '2026-12-08', 24, now), null);
-  assert.equal(publishTimeFor(slot, '8.12.2026', 10, now), null);
+  assert.equal(publishTimeFor('2026-12-08', 10, now)?.toISOString(), '2026-12-08T08:00:00.000Z');
+  assert.equal(publishTimeFor('2026-12-04', 9, now)?.toISOString(), '2026-12-04T07:00:00.000Z');
+  assert.equal(publishTimeFor('2027-01-20', 8, now)?.toISOString(), '2027-01-20T06:00:00.000Z');
+  assert.equal(publishTimeFor('2026-12-03', 9, now), null);
+  assert.equal(publishTimeFor('2026-12-08', 24, now), null);
+  assert.equal(publishTimeFor('8.12.2026', 10, now), null);
 });
 
 test('a moved week is due from its hour until the late limit', () => {
@@ -130,18 +130,90 @@ test('new files share the week topics in turn, so a big file is not crowded out 
 
 test('planning the weeks gives one topic a week, the files in turn, oldest file first, leaving out topics already covered', () => {
   const docs = [doc('b', '2026-12-02', ['first aid kit', 'calling for help']), doc('a', '2026-12-01', ['harness', 'ladders', 'scaffolds'])];
-  assert.deepEqual(topicsToPlan(docs, [], 10), ['harness', 'first aid kit', 'ladders', 'calling for help', 'scaffolds']);
-  assert.deepEqual(topicsToPlan(docs, ['ladders', ' first aid kit '], 10), ['harness', 'calling for help', 'scaffolds']);
-  assert.deepEqual(topicsToPlan(docs, [], 2), ['harness', 'first aid kit']);
-  assert.deepEqual(topicsToPlan([doc('c', '2026-12-03')], [], 5), ['file c']);
+  const names = (planned: { topic: string }[]) => planned.map((entry) => entry.topic);
+  assert.deepEqual(names(topicsToPlan(docs, [], 10)), ['harness', 'first aid kit', 'ladders', 'calling for help', 'scaffolds']);
+  assert.deepEqual(names(topicsToPlan(docs, ['ladders', ' first aid kit '], 10)), ['harness', 'calling for help', 'scaffolds']);
+  assert.deepEqual(names(topicsToPlan(docs, [], 2)), ['harness', 'first aid kit']);
+  assert.deepEqual(topicsToPlan([doc('c', '2026-12-03')], [], 5), [{ topic: 'file c', source: 'file c' }]);
+  assert.deepEqual(topicsToPlan(docs, [], 2).map((entry) => entry.source), ['file a', 'file b']);
 });
 
 test('weekly activities get remedial learning by default, also for a plan saved before the setting existed', () => {
-  const old = planOf({ weeklyPlan: { enabled: true, dayOfWeek: 0, hour: 8, stationCount: 5, language: 'he', notifyWorkers: true } as never });
-  assert.deepEqual(old.learning, { enabled: true, passMark: 60 });
-  const learning = weeklyLearning({ ...old, learning: { enabled: true, passMark: 80 } }, 'Safety@Site.co.il');
+  const old = planOf({ weeklyPlan: { enabled: true, dayOfWeek: 0, hour: 8, stationCount: 5, language: 'he', notifyWorkers: true } as never }, '');
+  assert.deepEqual(old.learning, { enabled: true, passMark: 60, daysUntilRetest: 2 });
+  const learning = weeklyLearning({ ...old, learning: { enabled: true, passMark: 80, daysUntilRetest: 1 } }, 'Safety@Site.co.il');
   assert.equal(learning?.enabled, true);
   assert.equal(learning?.passMark, 80);
+  assert.equal(learning?.daysUntilRetest, 1);
   assert.equal(learning?.contactEmail, 'safety@site.co.il');
-  assert.equal(weeklyLearning({ ...old, learning: { enabled: false, passMark: 80 } }), null);
+  assert.equal(weeklyLearning({ ...old, learning: { enabled: false, passMark: 80, daysUntilRetest: 2 } }), null);
+});
+
+test('a stopped week counts each finished station once, and not the one still open', () => {
+  const at = new Date('2026-12-01T08:00:00Z');
+  assert.equal(stationsDone([{ itemIndex: 0, completedAt: at }, { itemIndex: 0, completedAt: at }, { itemIndex: 1, completedAt: at }, { itemIndex: 2 }]), 2);
+  assert.equal(stationsDone(undefined), 0);
+});
+
+test('points count the first score of each station, so a replayed station is not counted twice', () => {
+  assert.equal(pointsOf([{ itemIndex: 0, score: 10 }, { itemIndex: 0, score: 30 }, { itemIndex: 1, score: 15 }, { itemIndex: 2 }]), 25);
+  assert.equal(pointsOf(undefined), 0);
+});
+
+test('the next publication skips a skipped week and takes a week moved earlier', () => {
+  const now = new Date('2026-12-07T12:00:00Z');
+  const first = new Date('2026-12-13T08:00:00Z');
+  const second = new Date('2026-12-20T08:00:00Z');
+  assert.equal(nextPublication([first, second], [], now)?.toISOString(), first.toISOString());
+  assert.equal(nextPublication([first, second], [{ slot: first, status: 'skipped' }], now)?.toISOString(), second.toISOString());
+  const moved = new Date('2026-12-10T09:00:00Z');
+  assert.equal(nextPublication([first, second], [{ slot: first, status: 'planned', publishAt: moved }], now)?.toISOString(), moved.toISOString());
+  assert.equal(nextPublication([], [], now), null);
+});
+
+test('a plan offers several languages: written in Hebrew whenever Hebrew is in, in English only without it', () => {
+  assert.equal(writtenLanguage(['he']), 'he');
+  assert.equal(writtenLanguage(['he', 'en']), 'he');
+  assert.equal(writtenLanguage(['en']), 'en');
+  const old = planOf({ weeklyPlan: { enabled: true, dayOfWeek: 0, hour: 8, stationCount: 5, language: 'en', notifyWorkers: true } as never }, '');
+  assert.deepEqual(old.languages, ['en']);
+  assert.equal(old.language, 'en');
+  const both = planOf({ weeklyPlans: [{ audience: 'dept:x', enabled: true, dayOfWeek: 0, hour: 8, stationCount: 5, language: 'en', languages: ['he', 'en'], notifyWorkers: true }] as never }, 'dept:x');
+  assert.deepEqual(both.languages, ['he', 'en']);
+  assert.equal(both.language, 'he');
+  assert.deepEqual(planOf({}, '').languages, ['he']);
+});
+
+test('what the company wrote for the plan reaches every weekly request, and an empty note changes nothing', () => {
+  assert.equal(withBrief('פעילות שבועית על: גובה', '  שאלות קצרות  ', 'he'), 'פעילות שבועית על: גובה\nמה שהחברה ביקשה לשים לב אליו: שאלות קצרות');
+  assert.equal(withBrief('A weekly activity', 'short questions', 'en'), 'A weekly activity\nWhat the company asked to keep in mind: short questions');
+  assert.equal(withBrief('פעילות', '   ', 'he'), 'פעילות');
+  assert.equal(withBrief('פעילות', undefined, 'he'), 'פעילות');
+});
+
+test('a plan for a number of weeks ends on its last week: no slot and no build after it, and no end without a number', () => {
+  const enabledAt = new Date('2026-10-14T09:00:00Z');
+  const plan = { ...SUNDAY_8, weeks: 3, enabledAt };
+  const end = lastSlot(plan);
+  assert.deepEqual(upcomingSlots(plan, enabledAt, 10).map((s) => s.getTime()), upcomingSlots(SUNDAY_8, enabledAt, 3).map((s) => s.getTime()));
+  assert.equal(end?.getTime(), upcomingSlots(SUNDAY_8, enabledAt, 3)[2].getTime());
+  assert.equal(dueSlot(plan, end!)?.getTime(), end!.getTime());
+  const weekAfter = new Date(end!.getTime() + 7 * 24 * 3600 * 1000);
+  assert.equal(dueSlot(plan, weekAfter), null);
+  assert.equal(dueSlot({ ...SUNDAY_8, enabledAt }, weekAfter)?.getTime(), weekAfter.getTime());
+  assert.equal(lastSlot({ ...SUNDAY_8, weeks: null, enabledAt }), null);
+});
+
+test('a build whose own agent request already failed is released at once, a running one waits for the stale limit', () => {
+  const stale = new Date('2026-12-10T12:00:00Z');
+  const startedAt = new Date('2026-12-10T12:30:00Z');
+  const dead = new Types.ObjectId();
+  const earlierAttempt = new Types.ObjectId();
+  const running = new Types.ObjectId();
+  const failed = new Map([[String(dead), new Date('2026-12-10T12:30:05Z')], [String(earlierAttempt), new Date('2026-12-10T12:10:00Z')]]);
+  assert.equal(buildOrphaned({ requestId: dead, startedAt }, failed, stale), true);
+  assert.equal(buildOrphaned({ requestId: earlierAttempt, startedAt }, failed, stale), false);
+  assert.equal(buildOrphaned({ requestId: running, startedAt }, failed, stale), false);
+  assert.equal(buildOrphaned({ startedAt }, failed, stale), false);
+  assert.equal(buildOrphaned({ requestId: running, startedAt: new Date('2026-12-10T11:00:00Z') }, failed, stale), true);
 });

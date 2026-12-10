@@ -2351,13 +2351,34 @@ plus enabled, the plan's pass mark and the company contact email), so a worker b
 gets the lesson and the retest like on any learning activity. A series part keeps learning settings
 it already has; one without gets the plan's.
 
-**Planning the topics** (`fillTopics`): when the plan is turned on (or resumed), and on `POST
-/:organizationId/topics` ("תכנון נושאים לשבועות"), every free week of the next 26 (`freeSlotsFor`)
-gets one topic as its `topic`, from the files' `topics` (titles when a file has none), the files in
-turn, oldest file first (`topicsToPlan`, pure), leaving out topics already set on a coming week or
-used by a published week. The admin edits or skips any week as before. The route returns
-{planned, ...schedule}, or 409 `no_topics` when nothing is left to plan (`plan_off` while off).
-`scheduleFor` shows the coming weeks up to the last one with a topic, a skip or a series part.
+**Planning the topics, then building every week in advance** (the user's decision: see each week
+before it goes out). Turning the plan on (or resuming it) and "תכנון נושאים לשבועות" open a
+proposal; nothing is saved until the admin approves it. `GET /:organizationId/topics`
+(`proposeTopics`) returns {weeks: [{slot, topic, source}]}: every free week of the next 26
+(`freeSlotsFor`) gets one topic from the files' `topics` (titles when a file has none), the files in
+turn, oldest file first, with the file it came from (`topicsToPlan`, pure), leaving out topics
+already set on a coming week or used by a published week; 409 `no_topics` when nothing is left,
+`plan_off` while off. The admin edits a topic or removes a week in the proposal (`TopicProposal`),
+then `PUT /:organizationId/topics` {weeks: [{slot, topic}]} (`saveTopics`) saves the weeks that are
+still free and queues each for **preparation**; it returns {planned, ...schedule}.
+
+**Preparation** (`prepareWeek`, its own in-process queue, one at a time): a planned week with a topic
+gets `prepare` {status queued | building | ready | failed, error, startedAt}. The agent builds the
+activity as on the day (`startBuild` + `finishBuild`, shared with `buildWeekly`) but saves it as a
+preview, and the week gets `activityId`, `requestId`, source, topics and documents. If the week
+changed meanwhile (topic edited, skipped, published), the new activity is deleted
+(`discardPrepared`). Setting or changing a week's topic through `PUT /weeks/:slot` queues a new
+preparation and deletes the old prepared activity; skipping or clearing deletes it too. `POST
+/weeks/:slot/rebuild` builds the same topic again; `PUT /weeks/:slot/approval` {approved} sets or
+clears `approvedAt` (409 `not_ready` before it is built). **Approval is optional** (the user's
+decision): on the day `buildWeekly` publishes whatever `activityId` the week holds (prepared or a
+series part) as is, approved or not; a week still waiting or failed is built on the day as before.
+`recoverInterruptedWeeklies` (boot and the hourly sweep) puts a preparation stuck in building for 45
+minutes back in the queue and queues every waiting one. In `scheduleFor` a coming week has
+`activity` {id, name, code, stations} and `prep` {status, error, requestId, approved}; the card shows
+the state, "לצפייה בתחנות ובשאלות" (the agent request page, with every station and question),
+"אישור" / "ביטול האישור" and "לבנות מחדש". `scheduleFor` shows the coming weeks up to the last one
+with a topic, a skip or a series part.
 
 **Model.** `WeeklyActivity` (`weekly_activities`), unique per {organizationId, slot}: slot (the
 publish time), extra (built on demand outside the plan), topic? (set by an admin for that week),

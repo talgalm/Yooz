@@ -8,6 +8,8 @@ export interface IKnowledgeDocument {
   _id: Types.ObjectId;
   bankKey: string;
   organizationId: Types.ObjectId | null;
+  audience: string;
+  hiddenIn: string[];
   title: string;
   kind: KnowledgeDocumentKind;
   fileName?: string;
@@ -30,6 +32,8 @@ const knowledgeDocumentSchema = new Schema<IKnowledgeDocument>(
   {
     bankKey: { type: String, required: true, index: true },
     organizationId: { type: Schema.Types.ObjectId, ref: 'Organization', default: null },
+    audience: { type: String, default: '' },
+    hiddenIn: { type: [String], default: [] },
     title: { type: String, required: true, trim: true },
     kind: { type: String, enum: DOCUMENT_KINDS, required: true },
     fileName: { type: String },

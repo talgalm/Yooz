@@ -6,9 +6,19 @@ export type WeeklyStatus = typeof WEEKLY_STATUSES[number];
 export const WEEKLY_SOURCES = ['topic', 'new_files', 'gaps', 'bank', 'series'] as const;
 export type WeeklySource = typeof WEEKLY_SOURCES[number];
 
+export const PREPARE_STATUSES = ['queued', 'building', 'ready', 'failed'] as const;
+export type PrepareStatus = typeof PREPARE_STATUSES[number];
+
+export interface IWeeklyPrepare {
+  status: PrepareStatus;
+  error?: string;
+  startedAt?: Date;
+}
+
 export interface IWeeklyActivity {
   _id: Types.ObjectId;
   organizationId: Types.ObjectId;
+  audience: string;
   slot: Date;
   publishAt?: Date;
   extra: boolean;
@@ -20,6 +30,7 @@ export interface IWeeklyActivity {
   materialUpTo?: Date;
   requestId?: Types.ObjectId;
   activityId?: Types.ObjectId;
+  prepare?: IWeeklyPrepare;
   error?: string;
   notified: number;
   startedAt?: Date;
@@ -31,6 +42,7 @@ export interface IWeeklyActivity {
 const weeklyActivitySchema = new Schema<IWeeklyActivity>(
   {
     organizationId: { type: Schema.Types.ObjectId, ref: 'Organization', required: true },
+    audience: { type: String, default: '' },
     slot: { type: Date, required: true },
     publishAt: { type: Date },
     extra: { type: Boolean, default: false },
@@ -42,6 +54,17 @@ const weeklyActivitySchema = new Schema<IWeeklyActivity>(
     materialUpTo: { type: Date },
     requestId: { type: Schema.Types.ObjectId, ref: 'GenerationRequest' },
     activityId: { type: Schema.Types.ObjectId, ref: 'Activity' },
+    prepare: {
+      type: new Schema<IWeeklyPrepare>(
+        {
+          status: { type: String, enum: PREPARE_STATUSES, required: true },
+          error: { type: String },
+          startedAt: { type: Date },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
     error: { type: String },
     notified: { type: Number, default: 0 },
     startedAt: { type: Date },
@@ -50,6 +73,6 @@ const weeklyActivitySchema = new Schema<IWeeklyActivity>(
   { timestamps: true },
 );
 
-weeklyActivitySchema.index({ organizationId: 1, slot: 1 }, { unique: true });
+weeklyActivitySchema.index({ organizationId: 1, audience: 1, slot: 1 }, { unique: true });
 
 export const WeeklyActivity = model<IWeeklyActivity>('WeeklyActivity', weeklyActivitySchema, 'weekly_activities');

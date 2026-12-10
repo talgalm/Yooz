@@ -15,6 +15,7 @@ export function israelDayAt(base: Date, daysAhead: number, hour: number): Date {
 }
 
 export function retestSendAt(lessonAt: Date, settings: Pick<LearningSettings, 'daysUntilRetest' | 'sendHour'>): Date {
+  if (settings.daysUntilRetest === 0) return lessonAt;
   return israelDayAt(lessonAt, settings.daysUntilRetest, settings.sendHour);
 }
 

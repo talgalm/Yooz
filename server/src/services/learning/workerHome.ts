@@ -74,6 +74,7 @@ export interface WorkerHome {
   current: WorkerProcessView | null;
   history: WorkerHistoryItem[];
   weekly: WorkerWeeklyItem[];
+  nextWeekly: { at: Date; notify: boolean } | null;
 }
 
 export function stageOf(proc: Pick<HomeProcess, 'status' | 'retest'>, now = new Date()): WorkerStage | null {

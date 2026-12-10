@@ -197,6 +197,7 @@ export interface IActivity {
   };
   scheduledReport?: IScheduledReport;
   organizationId?: Types.ObjectId | null;
+  audience?: string;
   learning?: LearningSettings;
   learningRetestOf?: Types.ObjectId;
 }
@@ -421,6 +422,7 @@ const activitySchema = new Schema<IActivity>({
     default: undefined,
   },
   organizationId: { type: Schema.Types.ObjectId, ref: 'Organization', default: undefined },
+  audience: { type: String, default: undefined },
   learning: { type: Schema.Types.Mixed, default: undefined },
   learningRetestOf: { type: Schema.Types.ObjectId, ref: 'LearningProcess', default: undefined, index: { sparse: true } },
 });

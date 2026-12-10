@@ -1,13 +1,19 @@
 import { Router, Request, Response } from 'express';
+import multer from 'multer';
 import { Types } from 'mongoose';
 import { authenticateAdmin, requireRole } from '../middleware/adminAuth';
 import { createdByEmailForNewResource } from '../middleware/customerScope';
-import { Activity, Employee, GenerationRequest, KnowledgeDocument, LearningProcess, Organization, Report, WEB_SEARCH_LEVELS, type WebSearchLevel } from '../models';
+import { Activity, ActivityGroup, Employee, GenerationRequest, KnowledgeChunk, KnowledgeDocument, KnowledgeRecord, LearningProcess, Organization, Report, WeeklyActivity, WEB_SEARCH_LEVELS, WORKER_LOGINS, type WebSearchLevel } from '../models';
 import { NEEDS_ATTENTION_STATUSES, OPEN_STATUSES } from '../services/learning/types';
 import { logAdminAction } from './admin';
 import { newInviteToken } from '../services/workerAccounts';
 import { bankAllowed, customerOrganizationIds } from '../services/aiAgent/access';
 import { isMediaUrl } from '../services/mediaStore';
+import { departmentAudience, parseStructure, placementFor, siteAudience } from '../services/audience';
+import { importWorkers } from '../services/workerImport';
+import { companyReportOf, parseCompanyReport, sendCompanyReport } from '../services/companyReports';
+import { adoptCompanyWide, groupSummaries, LISTED_WORKER } from '../services/companyGroups';
+import { removeLearningData } from '../services/learning/processRunner';
 
 const router = Router();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -15,6 +21,7 @@ const COLOR_RE = /^#[0-9a-f]{6}$/;
 
 router.use(authenticateAdmin, requireRole('admin', 'super_admin', 'customer'));
 const adminOnly = requireRole('admin', 'super_admin');
+const workerFile = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 
 interface OrganizationBody {
   name?: unknown;
@@ -52,7 +59,7 @@ function countMap(rows: Count[]): Map<string, number> {
 
 router.get('/', async (req: Request, res: Response) => {
   const allowed = await customerOrganizationIds(req);
-  const organizations = await Organization.find(allowed ? { _id: { $in: allowed } } : {}, allowed ? { name: 1, industry: 1, color: 1, logoUrl: 1, createdAt: 1, webSearchDefault: 1 } : { 'apiKeys.hash': 0, webhookSecret: 0 }).sort({ name: 1 }).lean();
+  const organizations = await Organization.find(allowed ? { _id: { $in: allowed } } : {}, allowed ? { name: 1, industry: 1, color: 1, logoUrl: 1, createdAt: 1, webSearchDefault: 1, sites: 1, workerLogin: 1 } : { 'apiKeys.hash': 0, webhookSecret: 0 }).sort({ name: 1 }).lean();
   const [documents, requests, activities, workers, open, attention] = await Promise.all([
     KnowledgeDocument.aggregate<Count>([{ $group: { _id: '$bankKey', count: { $sum: 1 } } }]),
     GenerationRequest.aggregate<Count>([{ $group: { _id: '$bankKey', count: { $sum: 1 } } }]),
@@ -85,7 +92,7 @@ router.get('/:id/activities', async (req: Request<{ id: string }>, res: Response
     return;
   }
   const activities = await Activity.find(
-    { organizationId: req.params.id, learningRetestOf: { $exists: false } },
+    { organizationId: req.params.id, learningRetestOf: { $exists: false }, ...(typeof req.query.audience === 'string' && { audience: req.query.audience }) },
     { name: 1, code: 1, status: 1, createdAt: 1, 'learning.enabled': 1 },
   ).sort({ createdAt: -1 }).lean();
   const ids = activities.map((a) => a._id);
@@ -144,7 +151,7 @@ router.get('/:id/workers', adminOnly, async (req: Request<{ id: string }>, res: 
     res.status(404).json({ error: 'Organization not found' });
     return;
   }
-  const workers = await Employee.find({ organizationId: req.params.id, username: { $type: 'string' } }, { username: 1, registeredAt: 1, lastLoginAt: 1 }).sort({ registeredAt: -1 }).lean();
+  const workers = await Employee.find({ organizationId: req.params.id, ...LISTED_WORKER }, { name: 1, email: 1, phone: 1, username: 1, siteId: 1, departmentId: 1, registeredAt: 1, lastLoginAt: 1, importedAt: 1 }).sort({ registeredAt: -1, name: 1 }).lean();
   const latest = await LearningProcess.aggregate<{ _id: unknown; status: string }>([
     { $match: { employeeId: { $in: workers.map((w) => w._id) }, status: { $ne: 'cancelled' } } },
     { $sort: { createdAt: -1 } },
@@ -152,8 +159,159 @@ router.get('/:id/workers', adminOnly, async (req: Request<{ id: string }>, res: 
   ]);
   const statusOf = new Map(latest.map((l) => [String(l._id), l.status]));
   res.json({
-    workers: workers.map((w) => ({ _id: w._id, username: w.username, registeredAt: w.registeredAt, lastLoginAt: w.lastLoginAt, status: statusOf.get(String(w._id)) ?? null })),
+    workers: workers.map((w) => ({
+      _id: w._id,
+      name: w.name,
+      username: w.username ?? null,
+      email: w.email ?? null,
+      phone: w.phone ?? null,
+      siteId: w.siteId ?? null,
+      departmentId: w.departmentId ?? null,
+      registeredAt: w.registeredAt,
+      lastLoginAt: w.lastLoginAt,
+      importedAt: w.importedAt,
+      status: statusOf.get(String(w._id)) ?? null,
+    })),
   });
+});
+
+router.get('/:id/groups', async (req: Request<{ id: string }>, res: Response) => {
+  const organization = Types.ObjectId.isValid(req.params.id) && bankAllowed(req.params.id, await customerOrganizationIds(req))
+    ? await Organization.findById(req.params.id, { sites: 1, weeklyPlan: 1, weeklyPlans: 1 }).lean()
+    : null;
+  if (!organization) {
+    res.status(404).json({ error: 'Organization not found' });
+    return;
+  }
+  res.json(await groupSummaries(organization));
+});
+
+router.put('/:id/structure', adminOnly, async (req: Request<{ id: string }, {}, { sites?: unknown }>, res: Response) => {
+  const organization = Types.ObjectId.isValid(req.params.id) ? await Organization.findById(req.params.id, { name: 1, sites: 1 }).lean() : null;
+  if (!organization) {
+    res.status(404).json({ error: 'Organization not found' });
+    return;
+  }
+  const parsed = parseStructure(organization, req.body?.sites);
+  if (!parsed) {
+    res.status(400).json({ error: 'invalid' });
+    return;
+  }
+  const removedAudiences = [...parsed.removedSites.map(siteAudience), ...parsed.removedDepartments.map(departmentAudience)];
+  const inUse = removedAudiences.length > 0 && Boolean(
+    await Employee.exists({ organizationId: organization._id, $or: [{ siteId: { $in: parsed.removedSites } }, { departmentId: { $in: parsed.removedDepartments } }] })
+    || await KnowledgeDocument.exists({ bankKey: String(organization._id), audience: { $in: removedAudiences } })
+    || await WeeklyActivity.exists({ organizationId: organization._id, audience: { $in: removedAudiences } }),
+  );
+  if (inUse) {
+    res.status(409).json({ error: 'structure_in_use' });
+    return;
+  }
+  const saved = await Organization.findByIdAndUpdate(organization._id, { $set: { sites: parsed.sites } }, { new: true, projection: { sites: 1 } }).lean();
+  if ((organization.sites ?? []).length === 0 && parsed.sites.length > 0) await adoptCompanyWide(organization._id, parsed.sites[0]._id);
+  logAdminAction(req, 'update_organization_structure', 'organization', String(organization._id), organization.name, { sites: parsed.sites.length });
+  res.json({ sites: saved?.sites ?? [] });
+});
+
+router.put('/:id/login', adminOnly, async (req: Request<{ id: string }, {}, { workerLogin?: unknown }>, res: Response) => {
+  const workerLogin = WORKER_LOGINS.find((login) => login === req.body?.workerLogin);
+  if (!Types.ObjectId.isValid(req.params.id) || !workerLogin) {
+    res.status(400).json({ error: 'invalid' });
+    return;
+  }
+  const organization = await Organization.findByIdAndUpdate(req.params.id, { $set: { workerLogin } }, { new: true, projection: { name: 1, workerLogin: 1 } }).lean();
+  if (!organization) {
+    res.status(404).json({ error: 'Organization not found' });
+    return;
+  }
+  logAdminAction(req, 'update_organization_login', 'organization', String(organization._id), organization.name, { workerLogin });
+  res.json({ workerLogin: organization.workerLogin });
+});
+
+router.put('/:id/workers/:workerId/placement', adminOnly, async (req: Request<{ id: string; workerId: string }, {}, { siteId?: unknown; departmentId?: unknown }>, res: Response) => {
+  const organization = Types.ObjectId.isValid(req.params.id) && Types.ObjectId.isValid(req.params.workerId) ? await Organization.findById(req.params.id, { sites: 1 }).lean() : null;
+  if (!organization) {
+    res.status(404).json({ error: 'Organization not found' });
+    return;
+  }
+  const placement = placementFor(organization, req.body?.siteId, req.body?.departmentId);
+  if (!placement) {
+    res.status(400).json({ error: 'invalid' });
+    return;
+  }
+  const update = placement.siteId
+    ? { $set: placement, ...(!placement.departmentId && { $unset: { departmentId: 1 } }) }
+    : { $unset: { siteId: 1, departmentId: 1 } };
+  const result = await Employee.updateOne({ _id: req.params.workerId, organizationId: organization._id }, update);
+  if (result.matchedCount === 0) {
+    res.status(404).json({ error: 'Worker not found' });
+    return;
+  }
+  res.json({ ok: true });
+});
+
+router.post('/:id/workers/import', adminOnly, workerFile.single('file'), async (req: Request<{ id: string }>, res: Response) => {
+  const organization = Types.ObjectId.isValid(req.params.id) ? await Organization.findById(req.params.id, { name: 1, sites: 1 }).lean() : null;
+  if (!organization) {
+    res.status(404).json({ error: 'Organization not found' });
+    return;
+  }
+  if (!req.file) {
+    res.status(400).json({ error: 'no_file' });
+    return;
+  }
+  const commit = req.body?.commit === 'true';
+  const siteId = typeof req.body?.siteId === 'string' ? req.body.siteId : undefined;
+  const departmentId = typeof req.body?.departmentId === 'string' ? req.body.departmentId : undefined;
+  try {
+    const result = await importWorkers(organization, req.file.buffer, { commit, siteId, departmentId });
+    if (commit) logAdminAction(req, 'import_organization_workers', 'organization', String(organization._id), organization.name, { ...result.counts });
+    res.json(result);
+  } catch (err) {
+    console.error('[workers] import failed', err instanceof Error ? err.message : err);
+    res.status(400).json({ error: 'unreadable' });
+  }
+});
+
+const REPORT_FIELDS = { name: 1, workerReport: 1, contactEmail: 1, customerEmails: 1 };
+
+router.get('/:id/report', adminOnly, async (req: Request<{ id: string }>, res: Response) => {
+  const organization = Types.ObjectId.isValid(req.params.id) ? await Organization.findById(req.params.id, REPORT_FIELDS).lean() : null;
+  if (!organization) {
+    res.status(404).json({ error: 'Organization not found' });
+    return;
+  }
+  res.json({ report: companyReportOf(organization) });
+});
+
+router.put('/:id/report', adminOnly, async (req: Request<{ id: string }>, res: Response) => {
+  const organization = Types.ObjectId.isValid(req.params.id) ? await Organization.findById(req.params.id, REPORT_FIELDS).lean() : null;
+  if (!organization) {
+    res.status(404).json({ error: 'Organization not found' });
+    return;
+  }
+  const workerReport = parseCompanyReport(req.body ?? {}, organization.workerReport);
+  if (!workerReport) {
+    res.status(400).json({ error: 'invalid' });
+    return;
+  }
+  await Organization.updateOne({ _id: organization._id }, { $set: { workerReport } });
+  logAdminAction(req, 'update_company_report', 'organization', String(organization._id), organization.name, { enabled: workerReport.enabled, frequency: workerReport.frequency });
+  res.json({ report: companyReportOf({ ...organization, workerReport }) });
+});
+
+router.post('/:id/report/send', adminOnly, async (req: Request<{ id: string }>, res: Response) => {
+  const organization = Types.ObjectId.isValid(req.params.id) ? await Organization.findById(req.params.id, REPORT_FIELDS).lean() : null;
+  if (!organization) {
+    res.status(404).json({ error: 'Organization not found' });
+    return;
+  }
+  if (!(await sendCompanyReport(organization))) {
+    res.status(502).json({ error: 'send_failed' });
+    return;
+  }
+  logAdminAction(req, 'send_company_report', 'organization', String(organization._id), organization.name);
+  res.json({ report: companyReportOf((await Organization.findById(organization._id, REPORT_FIELDS).lean()) ?? organization) });
 });
 
 router.put('/:id/logo', adminOnly, async (req: Request<{ id: string }, {}, { logoUrl?: unknown }>, res: Response) => {
@@ -191,22 +349,29 @@ router.delete('/:id', adminOnly, async (req: Request<{ id: string }>, res: Respo
     res.status(404).json({ error: 'Organization not found' });
     return;
   }
-  const documents = await KnowledgeDocument.countDocuments({ bankKey: req.params.id });
-  if (documents > 0) {
-    res.status(409).json({ error: 'organization_has_documents' });
-    return;
-  }
-  const inUse = await Activity.exists({ organizationId: req.params.id, learningRetestOf: { $exists: false } }) || await Employee.exists({ organizationId: req.params.id });
-  if (inUse) {
-    res.status(409).json({ error: 'organization_in_use' });
-    return;
-  }
-  const organization = await Organization.findByIdAndDelete(req.params.id);
+  const organizationId = new Types.ObjectId(req.params.id);
+  const organization = await Organization.findById(organizationId, { name: 1 }).lean();
   if (!organization) {
     res.status(404).json({ error: 'Organization not found' });
     return;
   }
-  logAdminAction(req, 'delete_organization', 'organization', req.params.id, organization.name);
+  const activityIds = (await Activity.find({ organizationId }, { _id: 1 }).lean()).map((a) => a._id);
+  for (const activityId of activityIds) await removeLearningData(activityId);
+  await Report.deleteMany({ activityId: { $in: activityIds } });
+  await ActivityGroup.deleteMany({ activityId: { $in: activityIds } });
+  await Activity.deleteMany({ _id: { $in: activityIds } });
+  const documentIds = (await KnowledgeDocument.find({ bankKey: req.params.id }, { _id: 1 }).lean()).map((d) => d._id);
+  await KnowledgeChunk.deleteMany({ documentId: { $in: documentIds } });
+  await KnowledgeDocument.deleteMany({ _id: { $in: documentIds } });
+  const workers = await Employee.deleteMany({ organizationId });
+  await Promise.all([
+    LearningProcess.deleteMany({ organizationId }),
+    KnowledgeRecord.deleteMany({ organizationId }),
+    WeeklyActivity.deleteMany({ organizationId }),
+    GenerationRequest.deleteMany({ $or: [{ organizationId }, { bankKey: req.params.id }] }),
+  ]);
+  await Organization.deleteOne({ _id: organizationId });
+  logAdminAction(req, 'delete_organization', 'organization', req.params.id, organization.name, { activities: activityIds.length, documents: documentIds.length, workers: workers.deletedCount });
   res.json({ ok: true });
 });
 

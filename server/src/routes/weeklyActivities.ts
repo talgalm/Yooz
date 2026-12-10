@@ -3,8 +3,11 @@ import { Types } from 'mongoose';
 import { authenticateAdmin, requireRole } from '../middleware/adminAuth';
 import { createdByEmailForNewResource } from '../middleware/customerScope';
 import { Organization, type IOrganization } from '../models';
-import { buildNow, DEFAULT_PLAN, movePublication, planTopics, planWeek, retryWeek, savePlan, scheduleFor, scheduleSeries, WeeklyError, type PlanInput } from '../services/weekly/weeklyRunner';
+import { validAudience } from '../services/audience';
+import { buildNow, DEFAULT_PLAN, movePublication, planWeek, proposeTopics, rebuildWeek, retryWeek, savePlan, saveTopics, scheduleFor, scheduleSeries, SERIES_LOOKAHEAD, WeeklyError, type PlanInput } from '../services/weekly/weeklyRunner';
+import { MAX_BRIEF } from '../services/weekly/material';
 import { logAdminAction } from './admin';
+import { LANGUAGE_CODES } from '../utils/languages';
 
 const router = Router();
 
@@ -12,7 +15,7 @@ router.use(authenticateAdmin, requireRole('admin', 'super_admin'));
 
 const WEEKLY_STATUS: Record<string, number> = { not_found: 404, not_upcoming: 409, busy: 409, invalid: 400, invalid_time: 400, plan_off: 409, no_topics: 409 };
 
-type WithOrganization = Request<{ organizationId: string; slot?: string; weeklyId?: string }> & { organization?: IOrganization };
+type WithOrganization = Request<{ organizationId: string; slot?: string; weeklyId?: string }> & { organization?: IOrganization; audience?: string };
 
 async function loadOrganization(req: WithOrganization, res: Response, next: NextFunction): Promise<void> {
   const organization = Types.ObjectId.isValid(req.params.organizationId) ? await Organization.findById(req.params.organizationId).lean() : null;
@@ -20,7 +23,13 @@ async function loadOrganization(req: WithOrganization, res: Response, next: Next
     res.status(404).json({ error: 'not_found' });
     return;
   }
+  const audience = validAudience(organization, req.query.audience);
+  if (audience === null || audience.startsWith('site:')) {
+    res.status(400).json({ error: 'invalid' });
+    return;
+  }
   req.organization = organization;
+  req.audience = audience;
   next();
 }
 
@@ -38,6 +47,11 @@ function intIn(raw: unknown, min: number, max: number): number | null {
   return Number.isInteger(value) && value >= min && value <= max ? value : null;
 }
 
+function chosenLanguages(body: Record<string, unknown>): string[] {
+  const picked = Array.isArray(body.languages) ? LANGUAGE_CODES.filter((code) => (body.languages as unknown[]).includes(code)) : [];
+  return picked.length > 0 ? picked : [body.language === 'en' ? 'en' : 'he'];
+}
+
 function parsePlan(body: Record<string, unknown>): PlanInput | null {
   const dayOfWeek = intIn(body.dayOfWeek, 0, 6);
   const hour = intIn(body.hour, 0, 23);
@@ -49,15 +63,21 @@ function parsePlan(body: Record<string, unknown>): PlanInput | null {
     dayOfWeek,
     hour,
     stationCount,
-    language: body.language === 'en' ? 'en' : 'he',
+    languages: chosenLanguages(body),
     notifyWorkers: body.notifyWorkers !== false,
-    learning: { enabled: learning.enabled !== false, passMark: intIn(learning.passMark, 1, 100) ?? DEFAULT_PLAN.learning.passMark },
+    brief: typeof body.brief === 'string' ? body.brief.trim().slice(0, MAX_BRIEF) : '',
+    weeks: intIn(body.weeks, 1, SERIES_LOOKAHEAD),
+    learning: {
+      enabled: learning.enabled !== false,
+      passMark: intIn(learning.passMark, 1, 100) ?? DEFAULT_PLAN.learning.passMark,
+      daysUntilRetest: intIn(learning.daysUntilRetest, 0, 14) ?? DEFAULT_PLAN.learning.daysUntilRetest,
+    },
   };
 }
 
 router.get('/:organizationId', loadOrganization, async (req: WithOrganization, res: Response) => {
   try {
-    res.json(await scheduleFor(req.organization!));
+    res.json(await scheduleFor(req.organization!, req.audience!));
   } catch (err) {
     fail(res, err);
   }
@@ -70,9 +90,9 @@ router.put('/:organizationId/plan', loadOrganization, async (req: WithOrganizati
     return;
   }
   try {
-    await savePlan(req.organization!, input, createdByEmailForNewResource(req));
+    await savePlan(req.organization!, req.audience!, input, createdByEmailForNewResource(req));
     logAdminAction(req, input.enabled ? 'weekly_plan_saved' : 'weekly_plan_paused', 'organization', req.params.organizationId, req.organization!.name, { ...input });
-    res.json(await scheduleFor((await Organization.findById(req.params.organizationId).lean())!));
+    res.json(await scheduleFor((await Organization.findById(req.params.organizationId).lean())!, req.audience!));
   } catch (err) {
     fail(res, err);
   }
@@ -85,8 +105,27 @@ router.put('/:organizationId/weeks/:slot', loadOrganization, async (req: WithOrg
     return;
   }
   try {
-    await planWeek(req.organization!, slot, { topic: typeof req.body?.topic === 'string' ? req.body.topic : '', skipped: req.body?.skipped === true });
-    res.json(await scheduleFor(req.organization!));
+    await planWeek(req.organization!, req.audience!, slot, { topic: typeof req.body?.topic === 'string' ? req.body.topic : '', skipped: req.body?.skipped === true });
+    res.json(await scheduleFor(req.organization!, req.audience!));
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+function slotOf(req: WithOrganization, res: Response): Date | null {
+  const slot = new Date(String(req.params.slot));
+  if (!Number.isNaN(slot.getTime())) return slot;
+  res.status(400).json({ error: 'invalid' });
+  return null;
+}
+
+router.post('/:organizationId/weeks/:slot/rebuild', loadOrganization, async (req: WithOrganization, res: Response) => {
+  const slot = slotOf(req, res);
+  if (!slot) return;
+  try {
+    await rebuildWeek(req.organization!, req.audience!, slot);
+    logAdminAction(req, 'weekly_week_rebuilt', 'organization', req.params.organizationId, req.organization!.name, { slot });
+    res.json(await scheduleFor(req.organization!, req.audience!));
   } catch (err) {
     fail(res, err);
   }
@@ -100,8 +139,8 @@ router.put('/:organizationId/weeks/:slot/time', loadOrganization, async (req: Wi
   }
   try {
     const time = req.body?.reset === true ? null : { day: req.body?.day, hour: req.body?.hour };
-    await movePublication(req.organization!, slot, time);
-    res.json(await scheduleFor(req.organization!));
+    await movePublication(req.organization!, req.audience!, slot, time);
+    res.json(await scheduleFor(req.organization!, req.audience!));
   } catch (err) {
     fail(res, err);
   }
@@ -110,18 +149,38 @@ router.put('/:organizationId/weeks/:slot/time', loadOrganization, async (req: Wi
 router.post('/:organizationId/series', loadOrganization, async (req: WithOrganization, res: Response) => {
   const activityIds = Array.isArray(req.body?.activityIds) ? req.body.activityIds.map(String).slice(0, 12) : [];
   try {
-    const slots = await scheduleSeries(req.organization!, activityIds);
-    res.json({ slots, ...(await scheduleFor(req.organization!)) });
+    const slots = await scheduleSeries(req.organization!, req.audience!, activityIds);
+    res.json({ slots, ...(await scheduleFor(req.organization!, req.audience!)) });
   } catch (err) {
     fail(res, err);
   }
 });
 
-router.post('/:organizationId/topics', loadOrganization, async (req: WithOrganization, res: Response) => {
+router.get('/:organizationId/topics', loadOrganization, async (req: WithOrganization, res: Response) => {
   try {
-    const planned = await planTopics(req.organization!);
+    res.json({ weeks: await proposeTopics(req.organization!, req.audience!) });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+function parseApprovedWeeks(body: unknown): { slot: Date; topic: string }[] | null {
+  const weeks = (body as { weeks?: unknown } | null)?.weeks;
+  if (!Array.isArray(weeks) || weeks.length === 0 || weeks.length > SERIES_LOOKAHEAD) return null;
+  const parsed = weeks.map((week) => ({ slot: new Date(String(week?.slot)), topic: typeof week?.topic === 'string' ? week.topic : '' }));
+  return parsed.every((week) => !Number.isNaN(week.slot.getTime()) && week.topic.trim()) ? parsed : null;
+}
+
+router.put('/:organizationId/topics', loadOrganization, async (req: WithOrganization, res: Response) => {
+  const weeks = parseApprovedWeeks(req.body);
+  if (!weeks) {
+    res.status(400).json({ error: 'invalid' });
+    return;
+  }
+  try {
+    const planned = await saveTopics(req.organization!, req.audience!, weeks);
     logAdminAction(req, 'weekly_topics_planned', 'organization', req.params.organizationId, req.organization!.name, { planned });
-    res.json({ planned, ...(await scheduleFor(req.organization!)) });
+    res.json({ planned, ...(await scheduleFor(req.organization!, req.audience!)) });
   } catch (err) {
     fail(res, err);
   }
@@ -129,9 +188,9 @@ router.post('/:organizationId/topics', loadOrganization, async (req: WithOrganiz
 
 router.post('/:organizationId/build', loadOrganization, async (req: WithOrganization, res: Response) => {
   try {
-    const id = await buildNow(req.organization!, typeof req.body?.topic === 'string' ? req.body.topic : '');
+    const id = await buildNow(req.organization!, req.audience!, typeof req.body?.topic === 'string' ? req.body.topic : '');
     logAdminAction(req, 'weekly_build_now', 'organization', req.params.organizationId, req.organization!.name, { weeklyId: id });
-    res.status(201).json(await scheduleFor(req.organization!));
+    res.status(201).json(await scheduleFor(req.organization!, req.audience!));
   } catch (err) {
     fail(res, err);
   }
@@ -140,7 +199,7 @@ router.post('/:organizationId/build', loadOrganization, async (req: WithOrganiza
 router.post('/:organizationId/weeks/:weeklyId/retry', loadOrganization, async (req: WithOrganization, res: Response) => {
   try {
     await retryWeek(req.organization!, String(req.params.weeklyId));
-    res.json(await scheduleFor(req.organization!));
+    res.json(await scheduleFor(req.organization!, req.audience!));
   } catch (err) {
     fail(res, err);
   }

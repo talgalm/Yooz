@@ -13,9 +13,9 @@ const settings: RequestSettings = {
   manualKinds: [],
 };
 
-function plan(language: RequestSettings['language']): string {
+function plan(language: RequestSettings['language'], mode: 'topic' | 'gaps' | 'manual' = 'topic'): string {
   return planPrompt({
-    mode: 'topic',
+    mode,
     prompt: 'עזרה ראשונה באתר',
     settings: { ...settings, language },
     analysis: { title: 'עזרה ראשונה', audience: 'עובדים חדשים', learnerLevel: 'מתחילים', topics: ['ארגז עזרה ראשונה', 'דיווח'] },
@@ -26,6 +26,14 @@ function plan(language: RequestSettings['language']): string {
     evidence: [],
   });
 }
+
+test('ordered content becomes an order station in every planned mode, but a manual list of kinds is kept as given', () => {
+  for (const mode of ['topic', 'gaps'] as const) {
+    assert.match(plan('he', mode), /any list that has a right order: order\. Never turn an ordered list into a trivia/);
+    assert.match(plan('he', mode), /that topic gets an order station/);
+  }
+  assert.doesNotMatch(plan('he', 'manual'), /Pick the kind of every station from the shape/);
+});
 
 test('the plan notes are asked for in the activity language, without the prompt\'s own labels', () => {
   assert.match(plan('he'), /Write the notes in Hebrew, in plain words/);

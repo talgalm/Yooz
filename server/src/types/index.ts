@@ -329,6 +329,7 @@ export interface CreateActivityRequest {
   passThreshold?: number | null;
   learning?: unknown;
   organizationId?: string | null;
+  audience?: string;
   groupMinMembers?: number;
   groupMaxMembers?: number;
   groupReward?: GroupRewardConfig;
@@ -338,6 +339,7 @@ export interface CreateActivityRequest {
 }
 
 export interface ActivityConfigResponse {
+  preview?: boolean;
   languages?: string[];
   defaultLanguage?: string;
   code: string;

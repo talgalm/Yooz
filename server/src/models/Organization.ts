@@ -5,9 +5,24 @@ export type WebSearchLevel = typeof WEB_SEARCH_LEVELS[number];
 
 export const GENERAL_BANK = 'general';
 
+export const WORKER_LOGINS = ['email', 'phone'] as const;
+export type WorkerLogin = typeof WORKER_LOGINS[number];
+
+export interface IDepartment {
+  _id: Types.ObjectId;
+  name: string;
+}
+
+export interface ISite {
+  _id: Types.ObjectId;
+  name: string;
+  departments: IDepartment[];
+}
+
 export interface IWeeklyLearning {
   enabled: boolean;
   passMark: number;
+  daysUntilRetest: number;
 }
 
 export interface IWeeklyPlan {
@@ -16,10 +31,23 @@ export interface IWeeklyPlan {
   hour: number;
   stationCount: number;
   language: 'he' | 'en';
+  languages?: string[];
   notifyWorkers: boolean;
   learning: IWeeklyLearning;
+  brief?: string;
+  weeks?: number | null;
   ownerEmail?: string;
   enabledAt?: Date;
+}
+
+export interface ICompanyReport {
+  enabled: boolean;
+  recipients: string[];
+  frequency: 'daily' | 'weekly' | 'interval';
+  dayOfWeek?: number;
+  intervalDays?: number;
+  scheduleHour: number;
+  lastSentAt?: Date;
 }
 
 export interface IApiKey {
@@ -43,6 +71,10 @@ export interface IOrganization {
   color?: string;
   industry?: string;
   weeklyPlan?: IWeeklyPlan;
+  weeklyPlans?: (IWeeklyPlan & { audience: string })[];
+  sites: ISite[];
+  workerLogin: WorkerLogin;
+  workerReport?: ICompanyReport;
   apiKeys: IApiKey[];
   webhookUrl?: string;
   webhookSecret?: string;
@@ -50,6 +82,25 @@ export interface IOrganization {
   createdAt: Date;
   updatedAt: Date;
 }
+
+const weeklyPlanFields = {
+  enabled: { type: Boolean, default: false },
+  dayOfWeek: { type: Number, min: 0, max: 6, default: 0 },
+  hour: { type: Number, min: 0, max: 23, default: 8 },
+  stationCount: { type: Number, min: 3, max: 12, default: 3 },
+  language: { type: String, enum: ['he', 'en'], default: 'he' as const },
+  languages: { type: [String], default: undefined },
+  notifyWorkers: { type: Boolean, default: true },
+  learning: {
+    enabled: { type: Boolean, default: true },
+    passMark: { type: Number, min: 1, max: 100, default: 60 },
+    daysUntilRetest: { type: Number, min: 0, max: 14, default: 2 },
+  },
+  brief: { type: String, trim: true, default: '' },
+  weeks: { type: Number, min: 1, max: 26, default: null },
+  ownerEmail: { type: String, trim: true, lowercase: true },
+  enabledAt: { type: Date },
+};
 
 const organizationSchema = new Schema<IOrganization>(
   {
@@ -61,21 +112,26 @@ const organizationSchema = new Schema<IOrganization>(
     logoUrl: { type: String, trim: true },
     color: { type: String, trim: true, lowercase: true },
     industry: { type: String, trim: true },
-    weeklyPlan: {
-      type: new Schema<IWeeklyPlan>(
+    weeklyPlan: { type: new Schema<IWeeklyPlan>(weeklyPlanFields, { _id: false }), default: undefined },
+    weeklyPlans: { type: [new Schema<IWeeklyPlan & { audience: string }>({ audience: { type: String, required: true }, ...weeklyPlanFields }, { _id: false })], default: [] },
+    sites: {
+      type: [new Schema<ISite>({
+        name: { type: String, required: true, trim: true },
+        departments: { type: [new Schema<IDepartment>({ name: { type: String, required: true, trim: true } })], default: [] },
+      })],
+      default: [],
+    },
+    workerLogin: { type: String, enum: WORKER_LOGINS, default: 'email' },
+    workerReport: {
+      type: new Schema<ICompanyReport>(
         {
           enabled: { type: Boolean, default: false },
-          dayOfWeek: { type: Number, min: 0, max: 6, default: 0 },
-          hour: { type: Number, min: 0, max: 23, default: 8 },
-          stationCount: { type: Number, min: 3, max: 12, default: 5 },
-          language: { type: String, enum: ['he', 'en'], default: 'he' },
-          notifyWorkers: { type: Boolean, default: true },
-          learning: {
-            enabled: { type: Boolean, default: true },
-            passMark: { type: Number, min: 1, max: 100, default: 60 },
-          },
-          ownerEmail: { type: String, trim: true, lowercase: true },
-          enabledAt: { type: Date },
+          recipients: { type: [String], default: [] },
+          frequency: { type: String, enum: ['daily', 'weekly', 'interval'], default: 'weekly' },
+          dayOfWeek: { type: Number, min: 0, max: 6 },
+          intervalDays: { type: Number, min: 2, max: 14 },
+          scheduleHour: { type: Number, min: 0, max: 23, default: 8 },
+          lastSentAt: { type: Date },
         },
         { _id: false },
       ),

@@ -7,6 +7,7 @@ export interface EmailMessage {
   text: string;
   html?: string;
   fromName?: string;
+  attachments?: { filename: string; content: Buffer }[];
 }
 
 export interface EmailResult {
@@ -39,6 +40,7 @@ export async function sendEmail(message: EmailMessage): Promise<EmailResult> {
       subject: message.subject,
       text: message.text,
       ...(message.html && { html: message.html }),
+      ...(message.attachments && { attachments: message.attachments }),
     });
     if (error) return { success: false, error: error.message || 'resend_failed' };
     return { success: true, id: data?.id };
