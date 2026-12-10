@@ -349,3 +349,13 @@ export const What = styled('div')({
 });
 
 export const EmptyBox = styled('div')({ padding: '18px 4px', fontSize: 14, color: SOFT });
+
+export const NoScores = styled('div')({
+  display: 'flex',
+  alignItems: 'flex-start',
+  gap: 20,
+  padding: '6px 6px 4px',
+  '& .icon': { display: 'grid', placeItems: 'center', flexShrink: 0, width: 48, height: 48, borderRadius: 14, background: VIOLET_SOFT, color: '#6c5ce7' },
+  '& h4': { margin: '2px 0 6px', fontSize: 17, fontWeight: 700, color: INK },
+  '& p': { margin: '0 0 16px', maxWidth: 640, fontSize: 14, lineHeight: 1.6, color: SOFT },
+});

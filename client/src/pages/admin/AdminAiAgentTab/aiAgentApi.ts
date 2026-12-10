@@ -8,6 +8,19 @@ export type RequestMode = 'topic' | 'gaps' | 'manual';
 export type RequestStatus = 'pending' | 'searching' | 'awaiting_plan' | 'writing' | 'checking' | 'ready' | 'saved' | 'stopped' | 'failed';
 export const RUNNING_STATUSES: RequestStatus[] = ['pending', 'searching', 'writing', 'checking'];
 
+export interface CompanyDepartment {
+  _id: string;
+  name: string;
+}
+
+export interface CompanySite {
+  _id: string;
+  name: string;
+  departments: CompanyDepartment[];
+}
+
+export type WorkerLogin = 'email' | 'phone';
+
 export interface Organization {
   _id: string;
   name: string;
@@ -24,6 +37,8 @@ export interface Organization {
   inviteToken?: string;
   color?: string;
   industry?: string;
+  sites?: CompanySite[];
+  workerLogin?: WorkerLogin;
   createdAt: string;
 }
 
@@ -47,6 +62,8 @@ export interface KnowledgeDocument {
   topics: string[];
   status: 'processing' | 'ready' | 'failed';
   error?: string;
+  audience?: string;
+  hiddenIn?: string[];
   createdAt: string;
 }
 
@@ -221,15 +238,21 @@ export interface OrganizationActivity {
   players: number;
 }
 
-export const fetchOrganizationActivities = (id: string) =>
-  adminApiFetch<{ activities: OrganizationActivity[] }>(`/api/admin/organizations/${encodeURIComponent(id)}/activities`);
+export const fetchOrganizationActivities = (id: string, audience?: string) =>
+  adminApiFetch<{ activities: OrganizationActivity[] }>(`/api/admin/organizations/${encodeURIComponent(id)}/activities${audience ? `?audience=${encodeURIComponent(audience)}` : ''}`);
 
 export const setOrganizationLogo = (id: string, logoUrl: string) =>
   adminApiFetch<{ logoUrl: string | null }>(`/api/admin/organizations/${encodeURIComponent(id)}/logo`, { method: 'PUT', body: JSON.stringify({ logoUrl }) });
 
 export interface OrganizationWorker {
   _id: string;
-  username: string;
+  name: string;
+  username: string | null;
+  email: string | null;
+  phone: string | null;
+  siteId: string | null;
+  departmentId: string | null;
+  importedAt?: string;
   registeredAt?: string;
   lastLoginAt?: string;
   status: string | null;
@@ -245,17 +268,17 @@ export const resetOrganizationInvite = (id: string) =>
 export const fetchDocuments = (bank: string) =>
   adminApiFetch<{ documents: KnowledgeDocument[] }>(`/api/admin/knowledge/documents?bank=${encodeURIComponent(bank)}`);
 
-export const addFileDocument = (body: { bank: string; fileUrl: string; fileName: string; title?: string }) =>
+export const addFileDocument = (body: { bank: string; audience?: string; fileUrl: string; fileName: string; title?: string }) =>
   adminApiFetch<{ document: KnowledgeDocument }>('/api/admin/knowledge/documents/file', { method: 'POST', body: JSON.stringify(body) });
 
-export const addLinkDocument = (body: { bank: string; url: string; title?: string }) =>
+export const addLinkDocument = (body: { bank: string; audience?: string; url: string; title?: string }) =>
   adminApiFetch<{ document: KnowledgeDocument }>('/api/admin/knowledge/documents/link', { method: 'POST', body: JSON.stringify(body) });
 
-export const addTextDocument = (body: { bank: string; title?: string; text: string }) =>
+export const addTextDocument = (body: { bank: string; audience?: string; title?: string; text: string }) =>
   adminApiFetch<{ document: KnowledgeDocument }>('/api/admin/knowledge/documents/text', { method: 'POST', body: JSON.stringify(body) });
 
-export const deleteDocument = (id: string) =>
-  adminApiFetch<{ ok: true }>(`/api/admin/knowledge/documents/${id}`, { method: 'DELETE' });
+export const deleteDocument = (id: string, fromAudience?: string) =>
+  adminApiFetch<{ ok: true }>(`/api/admin/knowledge/documents/${id}${fromAudience ? `?audience=${encodeURIComponent(fromAudience)}` : ''}`, { method: 'DELETE' });
 
 export const fetchRequests = (bank: string) =>
   adminApiFetch<{ requests: GenerationRequestSummary[] }>(`/api/admin/ai-agent/requests?bank=${encodeURIComponent(bank)}`);

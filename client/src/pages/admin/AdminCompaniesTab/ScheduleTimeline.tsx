@@ -4,15 +4,17 @@ import { agentRequestUrl } from '../AdminAiAgentTab/agentRoutes';
 import { Button, SelectInput, TextInput } from '../AdminAiAgentTab/styled';
 import { CompanyIcon } from './AdminCompaniesTab.icons';
 import type { texts } from './CompanySchedule.i18n';
-import { Dot, EarlierItem, LinkButton, NodeCard, TimeEditor, Timeline, TimelineNode, TodayMark, TopicEditor, VisuallyHidden } from './CompanySchedule.styled';
+import { BuildBar, Dot, EarlierItem, FileTag, LinkButton, NodeCard, StatusPill, TailItem, TimeEditor, Timeline, TimelineNode, TodayMark, TopicEditor, VisuallyHidden } from './CompanySchedule.styled';
 import { dayMonthOf, daysUntil, hourLabel, israelDayOf, israelHourOf, timeOf, weekdayOf } from './scheduleFormat';
-import { PAST_SHOWN, timelineEntries, type TimelineSide } from './timelineEntries';
+import type { WeekDecision } from './agentPlan';
+import { PAST_SHOWN, timelineEntries } from './timelineEntries';
 import type { NextMaterial, PastWeek, UpcomingWeek, WeeklySchedule, WeeklySource } from './weeklyApi';
 
 type Texts = typeof texts.he;
 type WeekChange = { topic: string; skipped: boolean };
 type WeekTime = { day: string; hour: number } | null;
-type DotKind = 'done' | 'next' | 'plan' | 'skip' | 'live' | 'failed' | 'alert';
+type DotKind = 'done' | 'ready' | 'next' | 'plan' | 'skip' | 'live' | 'failed' | 'alert';
+type Pill = { kind: 'ok' | 'live' | 'muted' | 'auto' | 'alert'; label: string };
 
 const TOPIC_MAX = 200;
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
@@ -72,8 +74,16 @@ function When({ iso, locale, t, after }: { iso: string; locale: string; t: Texts
   );
 }
 
+function Top({ when, pill }: { when: ReactNode; pill: Pill }) {
+  return (
+    <span className="top">
+      {when}
+      <StatusPill $kind={pill.kind} aria-hidden>{pill.label}</StatusPill>
+    </span>
+  );
+}
+
 interface NodeProps {
-  side: TimelineSide;
   dot: DotKind;
   status: string;
   tone?: 'next' | 'dim' | 'alert';
@@ -81,9 +91,9 @@ interface NodeProps {
   children: ReactNode;
 }
 
-function Node({ side, dot, status, tone, cardRef, children }: NodeProps) {
+function Node({ dot, status, tone, cardRef, children }: NodeProps) {
   return (
-    <TimelineNode $side={side}>
+    <TimelineNode>
       <Dot $kind={dot} aria-hidden>
         {dot === 'done' && <CompanyIcon name="check" size={13} stroke={3} />}
         {dot === 'failed' && <CompanyIcon name="alert" size={13} stroke={3} />}
@@ -97,6 +107,13 @@ function Node({ side, dot, status, tone, cardRef, children }: NodeProps) {
 }
 
 const PAST_DOT: Record<PastWeek['status'], DotKind> = { published: 'done', failed: 'failed', skipped: 'skip', building: 'live', planned: 'live' };
+
+function pastPill(status: PastWeek['status'], t: Texts): Pill {
+  if (status === 'published') return { kind: 'ok', label: t.pill.published };
+  if (status === 'failed') return { kind: 'alert', label: t.pill.failed };
+  if (status === 'skipped') return { kind: 'muted', label: t.pill.skipped };
+  return status === 'building' ? { kind: 'live', label: t.pill.building } : { kind: 'muted', label: t.pill.queued };
+}
 
 function pastTitle(week: PastWeek, t: Texts): string {
   if (week.status === 'published') return week.activity?.name ?? t.notBuilt;
@@ -113,7 +130,6 @@ function pastSub(week: PastWeek, t: Texts): string {
 
 interface PastProps {
   week: PastWeek;
-  side: TimelineSide;
   workers: number;
   locale: string;
   t: Texts;
@@ -122,16 +138,17 @@ interface PastProps {
   cardRef?: (node: HTMLDivElement | null) => void;
 }
 
-function PastNode({ week, side, workers, locale, t, disabled, onRetry, cardRef }: PastProps) {
+function PastNode({ week, workers, locale, t, disabled, onRetry, cardRef }: PastProps) {
   const navigate = useNavigate();
   const sub = pastSub(week, t);
   const { activity, requestId } = week;
   const foot = week.status === 'published' || (week.status === 'building' && requestId) || week.status === 'failed';
   return (
-    <Node side={side} dot={PAST_DOT[week.status]} status={t.status[week.status === 'planned' ? 'queued' : week.status]} tone={week.status === 'skipped' ? 'dim' : week.status === 'failed' ? 'alert' : undefined} cardRef={cardRef}>
-      <When iso={week.publishedAt ?? week.slot} locale={locale} t={t} />
+    <Node dot={PAST_DOT[week.status]} status={t.status[week.status === 'planned' ? 'queued' : week.status]} tone={week.status === 'skipped' ? 'dim' : week.status === 'failed' ? 'alert' : undefined} cardRef={cardRef}>
+      <Top when={<When iso={week.publishedAt ?? week.slot} locale={locale} t={t} />} pill={pastPill(week.status, t)} />
       <p className="title"><bdi>{pastTitle(week, t)}</bdi></p>
       {sub && <span className="sub"><bdi>{sub}</bdi></span>}
+      {week.status === 'building' && <BuildBar aria-hidden />}
       {foot && (
         <span className="foot">
           {week.status === 'published' && (workers > 0 ? <span className="done">{t.doneOf(week.done, workers)}</span> : <span className="quiet">{t.noWorkersYet}</span>)}
@@ -155,9 +172,9 @@ function materialList(next: NextMaterial): string {
 
 interface UpcomingProps {
   week: UpcomingWeek;
-  side: TimelineSide;
   first: boolean;
   next: NextMaterial | null;
+  decision: WeekDecision | undefined;
   locale: string;
   t: Texts;
   disabled: boolean;
@@ -174,9 +191,26 @@ interface UpcomingProps {
   onTimeOpen: () => void;
   onTimeClose: () => void;
   onTime: (time: WeekTime) => void;
+  onRebuild: () => void;
 }
 
-function UpcomingNode({ week, side, first, next, locale, t, disabled, editing, topic, onTopic, onOpen, onClose, onSave, onSkip, onOpenFiles, opener, timeEditing, onTimeOpen, onTimeClose, onTime }: UpcomingProps) {
+function upcomingView(week: UpcomingWeek, empty: boolean, first: boolean, next: NextMaterial | null, decision: WeekDecision | undefined, t: Texts): { pill: Pill; title: string; sub: string } {
+  const why = decision ? t.reason[decision.reason] : '';
+  const prep = week.skipped ? undefined : week.prep;
+  if (week.skipped) return { pill: { kind: 'muted', label: t.pill.skipped }, title: week.topic || t.skippedTitle, sub: t.skippedNote };
+  if (prep?.status === 'ready' && week.activity) return { pill: { kind: 'ok', label: t.pill.ready(week.activity.stations) }, title: week.topic, sub: why };
+  if (prep?.status === 'failed') return { pill: { kind: 'alert', label: t.pill.failed }, title: week.topic, sub: (t.errors as Record<string, string>)[prep.error ?? ''] ?? why };
+  if (prep) return { pill: prep.status === 'building' ? { kind: 'live', label: t.pill.building } : { kind: 'muted', label: t.pill.queued }, title: week.topic, sub: why };
+  if (week.activity) return { pill: { kind: 'ok', label: t.pill.series }, title: week.activity.name, sub: t.seriesReady };
+  if (week.topic) return { pill: { kind: 'muted', label: t.pill.topic }, title: week.topic, sub: why };
+  if (empty) return { pill: { kind: 'alert', label: t.pill.nothing }, title: t.nothingToBuild, sub: '' };
+  const auto = { kind: 'auto' as const, label: t.pill.auto };
+  if (first && next && next.source !== 'topic' && next.source !== 'series') return { pill: auto, title: t.sourceTitle[next.source], sub: materialList(next) };
+  return { pill: auto, title: t.autoLaterTitle, sub: t.autoLater };
+}
+
+function UpcomingNode({ week, first, next, decision, locale, t, disabled, editing, topic, onTopic, onOpen, onClose, onSave, onSkip, onOpenFiles, opener, timeEditing, onTimeOpen, onTimeClose, onTime, onRebuild }: UpcomingProps) {
+  const navigate = useNavigate();
   const date = dayMonthOf(week.slot, locale);
   const when = week.publishAt ?? week.slot;
   const automatic = !week.skipped && !week.topic && !week.activity;
@@ -184,40 +218,32 @@ function UpcomingNode({ week, side, first, next, locale, t, disabled, editing, t
   const highlighted = first && !week.skipped && !empty;
   const after = first && !week.skipped ? t.inDays(daysUntil(when, new Date())) : undefined;
   const usual = `${weekdayOf(week.slot, locale)} ${dayMonthOf(week.slot, locale)} ${t.atHour} ${timeOf(week.slot, locale)}`;
-
-  let title: string = t.auto;
-  let sub: string = t.autoLater;
-  if (week.skipped) {
-    title = t.skippedPill;
-    sub = t.skippedNote;
-  } else if (week.activity) {
-    title = week.activity.name;
-    sub = t.seriesReady;
-  } else if (week.topic) {
-    title = week.topic;
-    sub = t.setTopicPill;
-  } else if (empty) {
-    title = t.nothingPill;
-    sub = t.nothingToBuild;
-  } else if (first && next && next.source !== 'topic' && next.source !== 'series') {
-    title = t.autoTitle(t.sourceTitle[next.source]);
-    sub = materialList(next);
-  }
+  const prep = week.skipped ? undefined : week.prep;
+  const failed = prep?.status === 'failed';
+  const { pill, title, sub } = upcomingView(week, empty, first, next, decision, t);
+  let dot: DotKind = highlighted ? 'next' : 'plan';
+  if (week.skipped) dot = 'skip';
+  else if (empty || failed) dot = 'alert';
+  else if (prep?.status === 'building') dot = 'live';
+  else if (prep?.status === 'ready') dot = 'ready';
 
   const escape = (event: KeyboardEvent) => {
     if (event.key === 'Escape') onClose();
   };
 
   return (
-    <Node
-      side={side}
-      dot={week.skipped ? 'skip' : empty ? 'alert' : highlighted ? 'next' : 'plan'}
-      status={week.skipped ? t.status.skipped : first ? t.status.next : t.status.planned}
-      tone={week.skipped ? 'dim' : empty ? 'alert' : highlighted ? 'next' : undefined}
-    >
-      <When iso={when} locale={locale} t={t} after={after} />
+    <Node dot={dot} status={week.skipped ? t.status.skipped : first ? t.status.next : t.status.planned} tone={week.skipped ? 'dim' : empty || failed ? 'alert' : highlighted ? 'next' : undefined}>
+      <Top when={<When iso={when} locale={locale} t={t} after={after} />} pill={pill} />
       <p className="title"><bdi>{title}</bdi></p>
-      <span className="sub"><bdi>{sub}</bdi></span>
+      {sub && <span className="sub"><bdi>{sub}</bdi></span>}
+      {decision?.file && !week.skipped && (
+        <FileTag>
+          <CompanyIcon name="file" size={13} />
+          <bdi>{decision.file}</bdi>
+        </FileTag>
+      )}
+      {prep?.status === 'building' && <BuildBar aria-hidden />}
+      {prep?.status === 'ready' && week.activity && <span className="note"><bdi>{t.activityName(week.activity.name)}</bdi></span>}
       {highlighted && automatic && <span className="note">{t.autoNote}</span>}
       {week.publishAt && <span className="note"><bdi>{t.movedFrom(usual)}</bdi></span>}
       {timeEditing && !week.skipped && (
@@ -235,6 +261,16 @@ function UpcomingNode({ week, side, first, next, locale, t, disabled, editing, t
           <LinkButton type="button" disabled={disabled} aria-label={t.unskipLabel(date)} onClick={() => onSkip(false)}>{t.unskip}</LinkButton>
         ) : (
           <>
+            {prep?.status === 'ready' && prep.requestId && (
+              <LinkButton type="button" aria-label={t.viewActivityLabel(date)} onClick={() => navigate(agentRequestUrl(prep.requestId as string))}>
+                {t.viewActivity}
+                <CompanyIcon name="external" size={14} />
+              </LinkButton>
+            )}
+            {prep?.status === 'building' && prep.requestId && <LinkButton type="button" onClick={() => navigate(agentRequestUrl(prep.requestId as string))}>{t.watchAgent}</LinkButton>}
+            {(prep?.status === 'ready' || prep?.status === 'failed') && (
+              <LinkButton type="button" disabled={disabled} aria-label={t.rebuildLabel(date)} onClick={onRebuild}>{t.rebuild}</LinkButton>
+            )}
             {empty && <LinkButton type="button" onClick={onOpenFiles}>{t.openFiles}</LinkButton>}
             {!editing && (
               <LinkButton type="button" ref={opener} aria-label={week.topic ? t.changeTopicLabel(date) : t.topicForWeekLabel(date)} onClick={onOpen}>
@@ -254,16 +290,19 @@ function UpcomingNode({ week, side, first, next, locale, t, disabled, editing, t
 
 interface TimelineProps {
   schedule: WeeklySchedule;
+  decisions: Record<string, WeekDecision>;
+  fresh: boolean;
   locale: string;
   t: Texts;
   disabled: boolean;
   onPlan: (slot: string, change: WeekChange) => Promise<boolean>;
   onTime: (slot: string, time: WeekTime) => Promise<boolean>;
   onRetry: (weeklyId: string) => void;
+  onRebuild: (slot: string) => void;
   onOpenFiles: () => void;
 }
 
-export default function ScheduleTimeline({ schedule, locale, t, disabled, onPlan, onTime, onRetry, onOpenFiles }: TimelineProps) {
+export default function ScheduleTimeline({ schedule, decisions, fresh, locale, t, disabled, onPlan, onTime, onRetry, onRebuild, onOpenFiles }: TimelineProps) {
   const [showAll, setShowAll] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [timeEditing, setTimeEditing] = useState<string | null>(null);
@@ -290,9 +329,11 @@ export default function ScheduleTimeline({ schedule, locale, t, disabled, onPlan
   };
 
   const today = new Date().toISOString();
+  const last = schedule.upcoming[schedule.upcoming.length - 1];
+  const plannedToTheEnd = Boolean(last && !last.skipped && (last.topic || last.activity));
 
   return (
-    <Timeline aria-label={t.timelineLabel}>
+    <Timeline aria-label={t.timelineLabel} className={fresh ? 'fresh' : undefined}>
       {hiddenPast > 0 && (
         <EarlierItem>
           <button
@@ -319,7 +360,6 @@ export default function ScheduleTimeline({ schedule, locale, t, disabled, onPlan
             <PastNode
               key={entry.week.id}
               week={entry.week}
-              side={entry.side}
               workers={schedule.workers}
               locale={locale}
               t={t}
@@ -334,9 +374,9 @@ export default function ScheduleTimeline({ schedule, locale, t, disabled, onPlan
           <UpcomingNode
             key={week.slot}
             week={week}
-            side={entry.side}
             first={entry.first}
             next={schedule.next}
+            decision={decisions[week.slot]}
             locale={locale}
             t={t}
             disabled={disabled}
@@ -362,6 +402,7 @@ export default function ScheduleTimeline({ schedule, locale, t, disabled, onPlan
               setTimeEditing(week.slot);
             }}
             onTimeClose={() => setTimeEditing(null)}
+            onRebuild={() => onRebuild(week.slot)}
             onTime={(time) => {
               void onTime(week.slot, time).then((saved) => {
                 if (saved) setTimeEditing(null);
@@ -370,6 +411,17 @@ export default function ScheduleTimeline({ schedule, locale, t, disabled, onPlan
           />
         );
       })}
+      {schedule.plan.endsAt ? (
+        <TailItem>
+          <CompanyIcon name="check" size={16} />
+          {t.endTail(dayMonthOf(schedule.plan.endsAt, locale))}
+        </TailItem>
+      ) : plannedToTheEnd && (
+        <TailItem>
+          <CompanyIcon name="refresh" size={16} />
+          {t.tail}
+        </TailItem>
+      )}
     </Timeline>
   );
 }

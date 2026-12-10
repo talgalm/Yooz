@@ -9,8 +9,18 @@ export interface WeeklyPlan {
   hour: number;
   stationCount: number;
   language: 'he' | 'en';
+  languages: string[];
   notifyWorkers: boolean;
-  learning: { enabled: boolean; passMark: number };
+  learning: { enabled: boolean; passMark: number; daysUntilRetest: number };
+  brief?: string;
+  weeks?: number | null;
+  endsAt?: string | null;
+}
+
+export interface WeekPrep {
+  status: 'queued' | 'building' | 'ready' | 'failed';
+  error: string | null;
+  requestId: string | null;
 }
 
 export interface UpcomingWeek {
@@ -18,7 +28,14 @@ export interface UpcomingWeek {
   publishAt: string | null;
   topic: string;
   skipped: boolean;
-  activity?: { id: string; name: string };
+  activity?: { id: string; name: string; code: string; stations: number };
+  prep?: WeekPrep;
+}
+
+export interface ProposedWeek {
+  slot: string;
+  topic: string;
+  source: string;
 }
 
 export interface PastWeek {
@@ -53,23 +70,34 @@ export interface WeeklySchedule {
   past: PastWeek[];
 }
 
-const base = (companyId: string) => `/api/admin/weekly/${encodeURIComponent(companyId)}`;
+export interface WeeklyScope {
+  companyId: string;
+  audience: string;
+}
 
-export const fetchSchedule = (companyId: string) => adminApiFetch<WeeklySchedule>(base(companyId));
+const url = (scope: WeeklyScope, path = '') => `/api/admin/weekly/${encodeURIComponent(scope.companyId)}${path}${scope.audience ? `?audience=${encodeURIComponent(scope.audience)}` : ''}`;
 
-export const saveWeeklyPlan = (companyId: string, plan: WeeklyPlan) =>
-  adminApiFetch<WeeklySchedule>(`${base(companyId)}/plan`, { method: 'PUT', body: JSON.stringify(plan) });
+export const fetchSchedule = (scope: WeeklyScope) => adminApiFetch<WeeklySchedule>(url(scope));
 
-export const planWeek = (companyId: string, slot: string, change: { topic: string; skipped: boolean }) =>
-  adminApiFetch<WeeklySchedule>(`${base(companyId)}/weeks/${encodeURIComponent(slot)}`, { method: 'PUT', body: JSON.stringify(change) });
+export const saveWeeklyPlan = (scope: WeeklyScope, plan: WeeklyPlan) =>
+  adminApiFetch<WeeklySchedule>(url(scope, `/plan`), { method: 'PUT', body: JSON.stringify(plan) });
 
-export const moveWeekTime = (companyId: string, slot: string, time: { day: string; hour: number } | null) =>
-  adminApiFetch<WeeklySchedule>(`${base(companyId)}/weeks/${encodeURIComponent(slot)}/time`, { method: 'PUT', body: JSON.stringify(time ?? { reset: true }) });
+export const planWeek = (scope: WeeklyScope, slot: string, change: { topic: string; skipped: boolean }) =>
+  adminApiFetch<WeeklySchedule>(url(scope, `/weeks/${encodeURIComponent(slot)}`), { method: 'PUT', body: JSON.stringify(change) });
 
-export const planWeekTopics = (companyId: string) =>
-  adminApiFetch<WeeklySchedule & { planned: number }>(`${base(companyId)}/topics`, { method: 'POST', body: '{}' });
+export const moveWeekTime = (scope: WeeklyScope, slot: string, time: { day: string; hour: number } | null) =>
+  adminApiFetch<WeeklySchedule>(url(scope, `/weeks/${encodeURIComponent(slot)}/time`), { method: 'PUT', body: JSON.stringify(time ?? { reset: true }) });
 
-export const buildWeekNow = (companyId: string) => adminApiFetch<WeeklySchedule>(`${base(companyId)}/build`, { method: 'POST', body: '{}' });
+export const proposeWeekTopics = (scope: WeeklyScope) => adminApiFetch<{ weeks: ProposedWeek[] }>(url(scope, `/topics`));
 
-export const retryWeek = (companyId: string, weeklyId: string) =>
-  adminApiFetch<WeeklySchedule>(`${base(companyId)}/weeks/${encodeURIComponent(weeklyId)}/retry`, { method: 'POST', body: '{}' });
+export const saveWeekTopics = (scope: WeeklyScope, weeks: { slot: string; topic: string }[]) =>
+  adminApiFetch<WeeklySchedule & { planned: number }>(url(scope, `/topics`), { method: 'PUT', body: JSON.stringify({ weeks }) });
+
+
+export const rebuildWeek = (scope: WeeklyScope, slot: string) =>
+  adminApiFetch<WeeklySchedule>(url(scope, `/weeks/${encodeURIComponent(slot)}/rebuild`), { method: 'POST', body: '{}' });
+
+export const buildWeekNow = (scope: WeeklyScope) => adminApiFetch<WeeklySchedule>(url(scope, `/build`), { method: 'POST', body: '{}' });
+
+export const retryWeek = (scope: WeeklyScope, weeklyId: string) =>
+  adminApiFetch<WeeklySchedule>(url(scope, `/weeks/${encodeURIComponent(weeklyId)}/retry`), { method: 'POST', body: '{}' });

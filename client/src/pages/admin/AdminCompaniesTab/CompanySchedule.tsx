@@ -1,67 +1,176 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLang, useTranslations } from '../../../context/LanguageContext';
-import { languageOf } from '../../../utils/languages';
-import { Button, ErrorBox, Field, InfoBox, SelectInput } from '../AdminAiAgentTab/styled';
+import { LANGS, languageOf } from '../../../utils/languages';
+import type { Organization } from '../AdminAiAgentTab/aiAgentApi';
+import { Button, ErrorBox, SelectInput, TextArea } from '../AdminAiAgentTab/styled';
+import { useBankDocuments } from '../AdminAiAgentTab/useBankDocuments';
+import { useConfirm } from '../AdminAiAgentTab/useConfirm';
 import { CompanyIcon } from './AdminCompaniesTab.icons';
+import { filesFor } from './audiences';
 import { texts } from './CompanySchedule.i18n';
-import { CheckLine, FormFoot, LiveDot, OrderList, OrderTitle, PlanCard, PlanForm, PlanHead, PlanIcon, PlanNote, ScheduleRoot } from './CompanySchedule.styled';
-import { hourLabel, weekdayName } from './scheduleFormat';
+import { CreateNote, DayChip, FileChips, Gate, LanguageChip, LiveDot, PlanCard, PlanFoot, PlanHead, PlanIcon, PlanNote, ScheduleBody, ScheduleRoot, Segmented, SegmentOption, Step, StepRow, Steps, SwitchLine } from './CompanySchedule.styled';
+import { AgentSide, AgentSteps } from './ScheduleAgent';
+import { agentPlan, type AgentPlan } from './agentPlan';
+import { dayMonthOf, hourLabel, weekdayName, weekdayShort } from './scheduleFormat';
 import ScheduleTimeline from './ScheduleTimeline';
 import { Pill } from './styled';
-import { buildWeekNow, fetchSchedule, moveWeekTime, planWeek, planWeekTopics, retryWeek, saveWeeklyPlan, type WeeklyPlan, type WeeklySchedule } from './weeklyApi';
+import { buildWeekNow, fetchSchedule, moveWeekTime, planWeek, proposeWeekTopics, rebuildWeek, retryWeek, saveWeekTopics, saveWeeklyPlan, type WeeklyPlan, type WeeklySchedule } from './weeklyApi';
 
 const POLL_MS = 5000;
 const DAYS = [0, 1, 2, 3, 4, 5, 6];
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const STATIONS = [3, 4, 5, 6, 7, 8, 9, 10];
 const PASS_MARKS = [50, 60, 70, 80, 90, 100];
+const RETEST_DAYS = [0, 1, 2];
+const MAX_BRIEF = 1000;
+const WEEK_OPTIONS = [2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 26];
 
 function inProgress(schedule: WeeklySchedule, now: number): boolean {
   return schedule.past.some((week) => week.status === 'building' || (week.status === 'planned' && new Date(week.slot).getTime() <= now));
 }
 
+function preparing(schedule: WeeklySchedule): boolean {
+  return schedule.upcoming.some((week) => week.prep?.status === 'queued' || week.prep?.status === 'building');
+}
+
 type Texts = typeof texts.he;
 
-function PlanFields({ value, locale, t, onChange }: { value: WeeklyPlan; locale: string; t: Texts; onChange: (patch: Partial<WeeklyPlan>) => void }) {
+function Switch({ checked, label, soft = false, onChange }: { checked: boolean; label: string; soft?: boolean; onChange: (checked: boolean) => void }) {
   return (
-    <PlanForm>
-      <Field>
-        {t.day}
-        <SelectInput value={value.dayOfWeek} onChange={(event) => onChange({ dayOfWeek: Number(event.target.value) })}>
-          {DAYS.map((day) => <option key={day} value={day}>{weekdayName(day, locale)}</option>)}
-        </SelectInput>
-      </Field>
-      <Field>
-        {t.hour}
-        <SelectInput value={value.hour} onChange={(event) => onChange({ hour: Number(event.target.value) })}>
-          {HOURS.map((hour) => <option key={hour} value={hour}>{hourLabel(hour)}</option>)}
-        </SelectInput>
-      </Field>
-      <Field>
-        {t.stations}
-        <SelectInput value={value.stationCount} onChange={(event) => onChange({ stationCount: Number(event.target.value) })}>
-          {STATIONS.map((count) => <option key={count} value={count}>{count}</option>)}
-        </SelectInput>
-      </Field>
-      <Field>
-        {t.language}
-        <SelectInput value={value.language} onChange={(event) => onChange({ language: event.target.value === 'en' ? 'en' : 'he' })}>
-          <option value="he">{t.hebrew}</option>
-          <option value="en">{t.english}</option>
-        </SelectInput>
-      </Field>
-      <Field>
-        {t.passMark}
-        <SelectInput value={value.learning.passMark} disabled={!value.learning.enabled} onChange={(event) => onChange({ learning: { ...value.learning, passMark: Number(event.target.value) } })}>
-          {PASS_MARKS.map((mark) => <option key={mark} value={mark}>{mark}</option>)}
-        </SelectInput>
-      </Field>
-    </PlanForm>
+    <SwitchLine className={soft ? 'soft' : undefined}>
+      <input type="checkbox" role="switch" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+      <span className="track" aria-hidden />
+      {label}
+    </SwitchLine>
   );
 }
 
-export default function CompanySchedule({ companyId, onOpenFiles }: { companyId: string; onOpenFiles: () => void }) {
+function PlanSteps({ value, locale, t, onChange }: { value: WeeklyPlan; locale: string; t: Texts; onChange: (patch: Partial<WeeklyPlan>) => void }) {
+  const { learning, languages } = value;
+  const toggleLanguage = (code: string) => {
+    if (!languages.includes(code)) onChange({ languages: LANGS.map((lang) => lang.code).filter((c) => c === code || languages.includes(c)) });
+    else if (languages.length > 1) onChange({ languages: languages.filter((c) => c !== code) });
+  };
+  return (
+    <Steps>
+      <Step>
+        <span className="num" aria-hidden>1</span>
+        <div className="body">
+          <h4 id="plan-when">{t.stepWhen}</h4>
+          <StepRow>
+            <StepRow role="radiogroup" aria-labelledby="plan-when" style={{ gap: 6 }}>
+              {DAYS.map((day) => (
+                <DayChip key={day} type="button" role="radio" aria-checked={value.dayOfWeek === day} aria-label={weekdayName(day, locale)} $active={value.dayOfWeek === day} onClick={() => onChange({ dayOfWeek: day })}>
+                  {weekdayShort(day, locale)}
+                </DayChip>
+              ))}
+            </StepRow>
+            <span className="word">{t.atHour}</span>
+            <SelectInput aria-label={t.hour} value={value.hour} onChange={(event) => onChange({ hour: Number(event.target.value) })}>
+              {HOURS.map((hour) => <option key={hour} value={hour}>{hourLabel(hour)}</option>)}
+            </SelectInput>
+            <span className="divider" />
+            <span className="word">{t.forWeeks}</span>
+            <SelectInput aria-label={t.weeksLabel} value={value.weeks ?? ''} onChange={(event) => onChange({ weeks: event.target.value ? Number(event.target.value) : null })}>
+              <option value="">{t.noEnd}</option>
+              {WEEK_OPTIONS.map((weeks) => <option key={weeks} value={weeks}>{t.weeksCount(weeks)}</option>)}
+            </SelectInput>
+          </StepRow>
+        </div>
+      </Step>
+      <Step>
+        <span className="num" aria-hidden>2</span>
+        <div className="body">
+          <h4>{t.stepSize}</h4>
+          <StepRow>
+            <Segmented role="radiogroup" aria-label={t.stations}>
+              {STATIONS.map((count) => (
+                <SegmentOption key={count} type="button" role="radio" aria-checked={value.stationCount === count} $active={value.stationCount === count} onClick={() => onChange({ stationCount: count })}>{count}</SegmentOption>
+              ))}
+            </Segmented>
+            <span className="word">{t.stationsWord}</span>
+            <span className="divider" />
+            <span className="word">{t.languagesWord}</span>
+            {LANGS.map((lang) => {
+              const on = languages.includes(lang.code);
+              return (
+                <LanguageChip key={lang.code} type="button" aria-pressed={on} disabled={on && languages.length === 1} $active={on} onClick={() => toggleLanguage(lang.code)}>
+                  {on && <CompanyIcon name="check" size={14} stroke={2.6} />}
+                  {lang.label}
+                </LanguageChip>
+              );
+            })}
+          </StepRow>
+        </div>
+      </Step>
+      <Step>
+        <span className="num" aria-hidden>3</span>
+        <div className="body">
+          <h4>{t.stepFail}</h4>
+          <StepRow>
+            <Switch checked={learning.enabled} label={t.learning} onChange={(enabled) => onChange({ learning: { ...learning, enabled } })} />
+            <span className="divider" />
+            <span className="word">{t.passMark}</span>
+            <SelectInput aria-label={t.passMark} value={learning.passMark} disabled={!learning.enabled} onChange={(event) => onChange({ learning: { ...learning, passMark: Number(event.target.value) } })}>
+              {PASS_MARKS.map((mark) => <option key={mark} value={mark}>{mark}</option>)}
+            </SelectInput>
+            <span className="word">{t.retestWhen}</span>
+            <SelectInput aria-label={t.retestWhen} value={learning.daysUntilRetest} disabled={!learning.enabled} onChange={(event) => onChange({ learning: { ...learning, daysUntilRetest: Number(event.target.value) } })}>
+              {RETEST_DAYS.map((days) => <option key={days} value={days}>{t.retestAfter(days)}</option>)}
+            </SelectInput>
+          </StepRow>
+        </div>
+      </Step>
+      <Step>
+        <span className="num optional" aria-hidden>4</span>
+        <div className="body">
+          <h4 id="plan-brief">
+            {t.stepBrief}
+            <span className="optional">{t.optional}</span>
+          </h4>
+          <TextArea aria-labelledby="plan-brief" aria-describedby="plan-brief-hint" rows={3} maxLength={MAX_BRIEF} placeholder={t.briefPlaceholder} value={value.brief ?? ''} onChange={(event) => onChange({ brief: event.target.value })} />
+          <p id="plan-brief-hint" className="hint"><strong>{t.briefSkip}</strong> {t.briefHint}</p>
+        </div>
+      </Step>
+    </Steps>
+  );
+}
+
+function NoFiles({ processing, t, onOpenFiles }: { processing: boolean; t: Texts; onOpenFiles: () => void }) {
+  return (
+    <Gate aria-labelledby="schedule-gate-title">
+      <span className="icon" aria-hidden><CompanyIcon name="file" size={30} stroke={1.6} /></span>
+      <h3 id="schedule-gate-title">{processing ? t.gateProcessingTitle : t.gateTitle}</h3>
+      <p>{processing ? t.gateProcessingBody : t.gateBody}</p>
+      {!processing && (
+        <Button type="button" $variant="primary" onClick={onOpenFiles}>
+          <CompanyIcon name="upload" size={16} />
+          {t.gateButton}
+        </Button>
+      )}
+    </Gate>
+  );
+}
+
+function FilesToRead({ plan, t }: { plan: AgentPlan; t: Texts }) {
+  return (
+    <FileChips aria-label={t.readTitle}>
+      {plan.files.map((file) => (
+        <li key={file.title}>
+          <span className="icon" aria-hidden><CompanyIcon name="file" size={16} /></span>
+          <span>
+            <bdi>{file.title}</bdi>
+            <small>{t.fileTopics(file.topics)}</small>
+          </span>
+        </li>
+      ))}
+    </FileChips>
+  );
+}
+
+export default function CompanySchedule({ company, audience, onOpenFiles, onChanged }: { company: Organization; audience: string; onOpenFiles: () => void; onChanged: () => Promise<void> }) {
   const t = useTranslations(texts);
+  const { confirm, dialog } = useConfirm();
   const { lang } = useLang();
   const locale = languageOf(lang).locale;
   const [schedule, setSchedule] = useState<WeeklySchedule | null>(null);
@@ -69,35 +178,39 @@ export default function CompanySchedule({ companyId, onOpenFiles }: { companyId:
   const [draft, setDraft] = useState<WeeklyPlan | null>(null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [fresh, setFresh] = useState(false);
+  const bank = useBankDocuments(company._id);
+  const scope = useMemo(() => ({ companyId: company._id, audience }), [company._id, audience]);
+  const files = useMemo(() => filesFor(bank.documents ?? [], company, audience), [bank.documents, company, audience]);
+  const readyFiles = useMemo(() => files.filter((doc) => doc.status === 'ready'), [files]);
+  const agent = useMemo(() => agentPlan(readyFiles, schedule?.upcoming ?? []), [readyFiles, schedule]);
 
-  const load = useCallback(() => fetchSchedule(companyId).then(setSchedule), [companyId]);
+  const load = useCallback(() => fetchSchedule(scope).then(setSchedule), [scope]);
 
   useEffect(() => {
     load().catch(() => setLoadFailed(true));
   }, [load]);
 
   const building = schedule ? inProgress(schedule, Date.now()) : false;
+  const polling = building || (schedule ? preparing(schedule) : false);
 
   useEffect(() => {
-    if (!building) return undefined;
+    if (!polling) return undefined;
     const timer = window.setInterval(() => {
       load().catch(() => undefined);
     }, POLL_MS);
     return () => window.clearInterval(timer);
-  }, [building, load]);
+  }, [polling, load]);
 
   const run = async (action: () => Promise<WeeklySchedule>): Promise<boolean> => {
     setWorking(true);
     setError(null);
-    setNotice(null);
     try {
       setSchedule(await action());
       return true;
     } catch (err) {
       const code = err instanceof Error ? err.message : '';
-      if (code === 'no_topics') setNotice(t.noTopics);
-      else setError(code === 'busy' ? t.busy : code === 'invalid_time' ? t.timeInvalid : t.actionFailed);
+      setError(code === 'busy' ? t.busy : code === 'invalid_time' ? t.timeInvalid : t.actionFailed);
       return false;
     } finally {
       setWorking(false);
@@ -105,34 +218,57 @@ export default function CompanySchedule({ companyId, onOpenFiles }: { companyId:
   };
 
   if (loadFailed && !schedule) return <ErrorBox>{t.loadFailed}</ErrorBox>;
-  if (!schedule) return null;
+  if (!schedule || (bank.documents === null && !bank.failed)) return null;
 
   const { plan } = schedule;
   const value = draft ?? plan;
   const paused = !plan.enabled && schedule.configured;
-  const showForm = draft !== null || (!plan.enabled && !paused);
+  const creating = !plan.enabled && !paused;
+  const showForm = draft !== null || creating;
   const change = (patch: Partial<WeeklyPlan>) => setDraft({ ...value, ...patch });
 
-  const savePlan = async () => {
-    if (await run(() => saveWeeklyPlan(companyId, { ...value, enabled: true }))) setDraft(null);
+  if (creating && readyFiles.length === 0) return <NoFiles processing={files.some((doc) => doc.status === 'processing')} t={t} onOpenFiles={onOpenFiles} />;
+
+  const planFromFiles = async () => {
+    try {
+      const { weeks } = await proposeWeekTopics(scope);
+      return await saveWeekTopics(scope, weeks.map(({ slot, topic }) => ({ slot, topic })));
+    } catch (err) {
+      if (err instanceof Error && err.message === 'no_topics') return fetchSchedule(scope);
+      throw err;
+    }
   };
 
-  const buildNow = () => {
-    if (window.confirm(t.buildNowConfirm)) void run(() => buildWeekNow(companyId));
+  const turnOn = async (next: WeeklyPlan) => {
+    if (!(await run(() => saveWeeklyPlan(scope, { ...next, enabled: true })))) return;
+    setDraft(null);
+    void onChanged();
+    if (plan.enabled) return;
+    if (creating) setFresh(true);
+    await run(planFromFiles);
   };
 
-  const planTopics = () =>
-    void run(async () => {
-      const result = await planWeekTopics(companyId);
-      setNotice(t.topicsPlanned(result.planned));
-      return result;
-    });
+  const savePlan = () => void turnOn(value);
 
-  const learningFact = plan.learning.enabled ? t.learningOn(plan.learning.passMark) : t.learningOff;
-  const facts = [t.stationCount(plan.stationCount), plan.language === 'en' ? t.inEnglish : '', t.noApproval, learningFact, plan.notifyWorkers ? t.emailsOn : t.emailsOff].filter(Boolean).join(' · ');
+  const pause = async () => {
+    if (await run(() => saveWeeklyPlan(scope, { ...plan, enabled: false }))) void onChanged();
+  };
+
+  const buildNow = async () => {
+    if (await confirm({ title: t.buildNow, message: t.buildNowConfirm, confirmLabel: t.buildNow })) void run(() => buildWeekNow(scope));
+  };
+
+  const rebuild = async (slot: string) => {
+    if (await confirm({ title: t.rebuild, message: t.rebuildConfirm, confirmLabel: t.rebuild, danger: true })) void run(() => rebuildWeek(scope, slot));
+  };
+
+  const ended = Boolean(plan.enabled && plan.endsAt && new Date(plan.endsAt) < new Date());
+  const facts = [t.stationCount(plan.stationCount), plan.weeks && plan.endsAt ? t.weeksUntil(plan.weeks, dayMonthOf(plan.endsAt, locale)) : '', plan.languages.length === 1 && plan.languages[0] === 'he' ? '' : t.inLanguages(plan.languages.map((code) => languageOf(code).label).join(', ')), plan.notifyWorkers ? t.emailsOn : t.emailsOff].filter(Boolean).join(' · ');
+  const fileTopics = agent.files.reduce((sum, file) => sum + file.topics, 0);
 
   return (
     <ScheduleRoot>
+      {dialog}
       <PlanCard>
         <PlanHead>
           <PlanIcon><CompanyIcon name="calendar" size={22} /></PlanIcon>
@@ -141,7 +277,7 @@ export default function CompanySchedule({ companyId, onOpenFiles }: { companyId:
               <>
                 <h3>
                   {t.summary(weekdayName(plan.dayOfWeek, locale), hourLabel(plan.hour))}
-                  {plan.enabled ? <LiveDot>{t.active}</LiveDot> : <Pill>{t.paused}</Pill>}
+                  {ended ? <Pill>{t.ended}</Pill> : plan.enabled ? <LiveDot>{t.active}</LiveDot> : <Pill>{t.paused}</Pill>}
                 </h3>
                 <p>{paused ? t.pausedNote : facts}</p>
                 {plan.enabled && building && <PlanNote role="status">{t.buildingNow}</PlanNote>}
@@ -156,67 +292,64 @@ export default function CompanySchedule({ companyId, onOpenFiles }: { companyId:
           {paused && draft === null && (
             <div className="actions">
               <Button type="button" onClick={() => setDraft(plan)}><CompanyIcon name="pencil" size={15} />{t.edit}</Button>
-              <Button type="button" $variant="primary" disabled={working} onClick={() => void run(() => saveWeeklyPlan(companyId, { ...plan, enabled: true }))}>{t.resume}</Button>
+              <Button type="button" $variant="primary" disabled={working} onClick={() => void turnOn(plan)}>{t.resume}</Button>
             </div>
           )}
           {plan.enabled && draft === null && (
             <div className="actions">
               <Button type="button" onClick={() => setDraft(plan)}><CompanyIcon name="pencil" size={15} />{t.edit}</Button>
-              <Button type="button" disabled={working} onClick={() => void run(() => saveWeeklyPlan(companyId, { ...plan, enabled: false }))}>
+              <Button type="button" disabled={working} onClick={() => void pause()}>
                 <CompanyIcon name="pause" size={15} />
                 {t.pause}
               </Button>
-              <Button type="button" disabled={working} onClick={planTopics}>
-                <CompanyIcon name="calendar" size={15} />
-                {t.planTopics}
-              </Button>
-              <Button type="button" $variant="primary" disabled={working || building} onClick={buildNow}>
+              <Button type="button" $variant="primary" disabled={working || building} onClick={() => void buildNow()}>
                 <CompanyIcon name="spark" size={16} />
                 {t.buildNow}
               </Button>
             </div>
           )}
         </PlanHead>
+        {creating && <FilesToRead plan={agent} t={t} />}
         {showForm && (
           <>
-            <PlanFields value={value} locale={locale} t={t} onChange={change} />
-            <OrderTitle id="weekly-order">{t.orderTitle}</OrderTitle>
-            <OrderList aria-labelledby="weekly-order">
-              {t.order.map((step) => <li key={step}>{step}</li>)}
-            </OrderList>
-            <FormFoot>
-              <CheckLine>
-                <input type="checkbox" checked={value.learning.enabled} onChange={(event) => change({ learning: { ...value.learning, enabled: event.target.checked } })} />
-                {t.learning}
-              </CheckLine>
-              <CheckLine>
-                <input type="checkbox" checked={value.notifyWorkers} onChange={(event) => change({ notifyWorkers: event.target.checked })} />
-                {t.notify}
-              </CheckLine>
+            <PlanSteps value={value} locale={locale} t={t} onChange={change} />
+            <PlanFoot>
+              <Switch soft checked={value.notifyWorkers} label={t.notify} onChange={(notifyWorkers) => change({ notifyWorkers })} />
               <span className="grow" />
-              {(plan.enabled || paused) && <Button type="button" onClick={() => setDraft(null)}>{t.cancel}</Button>}
-              <Button type="button" $variant="primary" disabled={working} onClick={() => void savePlan()}>
-                {working ? t.saving : plan.enabled ? t.save : paused ? t.resume : t.turnOn}
+              {creating && <CreateNote>{value.weeks && value.weeks < fileTopics ? t.createNoteFewer(value.weeks, fileTopics) : t.createNote(fileTopics)}</CreateNote>}
+              {!creating && <Button type="button" onClick={() => setDraft(null)}>{t.cancel}</Button>}
+              <Button type="button" $variant="primary" disabled={working} onClick={savePlan}>
+                {creating && <CompanyIcon name="spark" size={16} />}
+                {creating ? (working ? t.creating : t.create) : working ? t.saving : plan.enabled ? t.save : t.resume}
               </Button>
-            </FormFoot>
+            </PlanFoot>
           </>
         )}
       </PlanCard>
 
       {error && <ErrorBox role="alert">{error}</ErrorBox>}
-      {notice && <InfoBox role="status">{notice}</InfoBox>}
-      {plan.enabled && schedule.workers === 0 && <InfoBox>{t.noWorkers}</InfoBox>}
 
-      <ScheduleTimeline
-        schedule={schedule}
-        locale={locale}
-        t={t}
-        disabled={working}
-        onPlan={(slot, weekChange) => run(() => planWeek(companyId, slot, weekChange))}
-        onTime={(slot, time) => run(() => moveWeekTime(companyId, slot, time))}
-        onRetry={(weeklyId) => void run(() => retryWeek(companyId, weeklyId))}
-        onOpenFiles={onOpenFiles}
-      />
+      {!creating && (
+        <>
+          {agent.topicWeeks.length > 0 && <AgentSteps plan={agent} locale={locale} t={t} />}
+          <ScheduleBody>
+            <ScheduleTimeline
+              schedule={schedule}
+              decisions={agent.decisions}
+              fresh={fresh}
+              locale={locale}
+              t={t}
+              disabled={working}
+              onPlan={(slot, weekChange) => run(() => planWeek(scope, slot, weekChange))}
+              onTime={(slot, time) => run(() => moveWeekTime(scope, slot, time))}
+              onRetry={(weeklyId) => void run(() => retryWeek(scope, weeklyId))}
+              onRebuild={(slot) => void rebuild(slot)}
+              onOpenFiles={onOpenFiles}
+            />
+            {agent.files.length > 0 && <AgentSide plan={agent} t={t} />}
+          </ScheduleBody>
+        </>
+      )}
     </ScheduleRoot>
   );
 }

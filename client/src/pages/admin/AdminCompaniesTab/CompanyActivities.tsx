@@ -3,12 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { useLang, useTranslations } from '../../../context/LanguageContext';
 import { languageOf } from '../../../utils/languages';
 import { fetchOrganizationActivities, type OrganizationActivity } from '../AdminAiAgentTab/aiAgentApi';
+import { newActivityUrl } from '../AdminAiAgentTab/agentRoutes';
 import { Button, ClickableRow, ErrorBox, Table, TableCard } from '../AdminAiAgentTab/styled';
 import { texts } from './AdminCompaniesTab.i18n';
 import { CompanyIcon } from './AdminCompaniesTab.icons';
 import { CodeText, EmptyNote, NameCell, Pill, SearchBox, SectionBar } from './styled';
 
-export default function CompanyActivities({ companyId }: { companyId: string }) {
+export default function CompanyActivities({ companyId, audience, unitName }: { companyId: string; audience: string; unitName: string | null }) {
   const t = useTranslations(texts);
   const { lang } = useLang();
   const navigate = useNavigate();
@@ -18,8 +19,8 @@ export default function CompanyActivities({ companyId }: { companyId: string }) 
   const locale = languageOf(lang).locale;
 
   useEffect(() => {
-    fetchOrganizationActivities(companyId).then((data) => setActivities(data.activities)).catch(() => setFailed(true));
-  }, [companyId]);
+    fetchOrganizationActivities(companyId, audience).then((data) => setActivities(data.activities)).catch(() => setFailed(true));
+  }, [companyId, audience]);
 
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -32,14 +33,14 @@ export default function CompanyActivities({ companyId }: { companyId: string }) 
   return (
     <>
       <SectionBar>
-        <h3>{t.activitiesTitle}</h3>
+        <h3>{t.activitiesTitle(unitName)}</h3>
         {activities && activities.length > 0 && (
           <SearchBox style={{ width: 260, height: 40 }}>
             <CompanyIcon name="search" size={17} />
             <input type="search" value={query} placeholder={t.searchActivities} aria-label={t.searchActivities} onChange={(e) => setQuery(e.target.value)} />
           </SearchBox>
         )}
-        <Button type="button" onClick={() => navigate(`/admin/activities/new?organization=${encodeURIComponent(companyId)}`)}>
+        <Button type="button" $variant="primary" onClick={() => navigate(newActivityUrl(companyId, audience))}>
           <CompanyIcon name="plus" size={16} stroke={2.2} />
           {t.emptyActivity}
         </Button>

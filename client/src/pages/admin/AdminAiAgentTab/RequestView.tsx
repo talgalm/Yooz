@@ -11,7 +11,7 @@ import StationEditor from './StationEditor';
 import StationImagePanel from './StationImagePanel';
 import StationList, { type ListRow, type RowKey } from './StationList';
 import { SOURCELESS_KINDS, buildDuration, kindLabel, stationSummary, statusLabel, statusTone } from './agentLabels';
-import { agentRequestUrl, companyUrl } from './agentRoutes';
+import { AGENT_URL, agentRequestUrl, companyUrl } from './agentRoutes';
 import CompanyCrumbs from '../AdminCompaniesTab/CompanyCrumbs';
 import {
   GENERAL_BANK,
@@ -162,6 +162,7 @@ export default function RequestView({ id }: { id: string }) {
   }, [request]);
 
   const bankKey = request?.bankKey;
+  const general = bankKey === GENERAL_BANK;
   useEffect(() => {
     if (!bankKey) return;
     if (bankKey === GENERAL_BANK) {
@@ -277,7 +278,7 @@ export default function RequestView({ id }: { id: string }) {
     setActionError(null);
     try {
       const { request: next } = await createRequest(repeatRequest(request, overrides));
-      navigate(agentRequestUrl(next._id));
+      navigate(agentRequestUrl(next._id, next.bankKey));
     } catch {
       setActionError(t.errorGeneric);
       setBusy(false);
@@ -378,7 +379,9 @@ export default function RequestView({ id }: { id: string }) {
 
   return (
     <>
-      <CompanyCrumbs trail={[{ label: bankName ?? t.generalBank, to: companyUrl(request.bankKey, 'agent') }]} current={t.requestCrumb} />
+      {general
+        ? <CompanyCrumbs root={{ label: t.agentHome, to: AGENT_URL }} current={t.requestCrumb} />
+        : <CompanyCrumbs trail={[{ label: bankName ?? '', to: companyUrl(request.bankKey, 'schedule') }]} current={t.requestCrumb} />}
       <Strip>
         <StripPrompt title={request.prompt}><b>{t.requestLabel}</b>{request.prompt}</StripPrompt>
         <Chip>{bankName ?? t.generalBank}</Chip>
@@ -390,7 +393,7 @@ export default function RequestView({ id }: { id: string }) {
         )}
         {request.status === 'failed' ? (
           <>
-            <Button type="button" onClick={() => navigate(companyUrl(request.bankKey, 'agent'))}>{t.newRequest}</Button>
+            {general && <Button type="button" onClick={() => navigate(companyUrl(request.bankKey, 'agent'))}>{t.newRequest}</Button>}
             {!noMaterial && (
               <Button type="button" $variant="primary" disabled={busy} onClick={() => resend()}>
                 <UiIcon name="refresh" size={16} />
@@ -421,7 +424,7 @@ export default function RequestView({ id }: { id: string }) {
           </>
         ) : (
           <>
-            <Button type="button" onClick={() => navigate(companyUrl(request.bankKey, 'agent'))}>{t.newRequest}</Button>
+            {general && <Button type="button" onClick={() => navigate(companyUrl(request.bankKey, 'agent'))}>{t.newRequest}</Button>}
             {drafts && (
               <Button type="button" $variant="primary" disabled={busy || regenerating !== null} onClick={save}>
                 <UiIcon name="save" size={17} />

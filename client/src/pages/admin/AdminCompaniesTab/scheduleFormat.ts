@@ -11,6 +11,10 @@ export function weekdayName(dayOfWeek: number, locale: string): string {
   return bareWeekday(new Intl.DateTimeFormat(locale, { timeZone: 'UTC', weekday: 'long' }).format(new Date(A_SUNDAY + dayOfWeek * DAY_MS)));
 }
 
+export function weekdayShort(dayOfWeek: number, locale: string): string {
+  return bareWeekday(new Intl.DateTimeFormat(locale, { timeZone: 'UTC', weekday: 'short' }).format(new Date(A_SUNDAY + dayOfWeek * DAY_MS)));
+}
+
 export function weekdayOf(iso: string, locale: string): string {
   return bareWeekday(new Intl.DateTimeFormat(locale, { timeZone: ZONE, weekday: 'long' }).format(new Date(iso)));
 }

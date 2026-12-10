@@ -43,8 +43,8 @@ export default function RequestHistory({ bank }: { bank: string }) {
                 <ClickableRow
                   key={r._id}
                   tabIndex={0}
-                  onClick={() => navigate(agentRequestUrl(r._id))}
-                  onKeyDown={(e) => { if (e.key === 'Enter') navigate(agentRequestUrl(r._id)); }}
+                  onClick={() => navigate(agentRequestUrl(r._id, bank))}
+                  onKeyDown={(e) => { if (e.key === 'Enter') navigate(agentRequestUrl(r._id, bank)); }}
                 >
                   <td style={{ maxWidth: 560 }}>
                     <div style={{ fontWeight: 600, color: '#241f38', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.prompt}</div>

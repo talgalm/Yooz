@@ -2,8 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useLang, useTranslations } from '../../../context/LanguageContext';
 import { languageOf } from '../../../utils/languages';
-import { companyUrl } from '../AdminAiAgentTab/agentRoutes';
-import { Button, ErrorBox, LinkButton, Row, SelectInput } from '../AdminAiAgentTab/styled';
+import type { Organization } from '../AdminAiAgentTab/aiAgentApi';
+import { newActivityUrl } from '../AdminAiAgentTab/agentRoutes';
+import { Button, ErrorBox, Row, SelectInput } from '../AdminAiAgentTab/styled';
+import { audienceLabel } from './audiences';
+import ReadinessPanel from './ReadinessPanel';
 import { texts } from './CompanyKnowledge.i18n';
 import { CompanyIcon } from './AdminCompaniesTab.icons';
 import {
@@ -18,6 +21,7 @@ import {
   IndexDot,
   Legend,
   NameButton,
+  NoScores,
   Panel,
   PanelHead,
   ProfileLink,
@@ -125,7 +129,7 @@ function TopicsPanel({ data, t }: { data: CompanyKnowledgeData; t: Texts }) {
   );
 }
 
-function TestCard({ test, t, onBuild }: { test: CompanyTestRow; t: Texts; onBuild: () => void }) {
+function TestCard({ test, t }: { test: CompanyTestRow; t: Texts }) {
   const c = test.counters;
   const cell = (value: number, tone: 'green' | 'red' | '', label: string) => (
     <div><b className={value > 0 ? tone : 'faint'}>{value > 0 ? value : '-'}</b><small>{label}</small></div>
@@ -145,7 +149,6 @@ function TestCard({ test, t, onBuild }: { test: CompanyTestRow; t: Texts; onBuil
         {cell(c.inProgress, '', t.inProgress)}
         {cell(c.needsAttention, 'red', t.needsAttention)}
       </StatStrip>
-      {c.failedFirst > 0 && <LinkButton type="button" style={{ marginTop: 10 }} onClick={onBuild}>{t.buildFromTest}</LinkButton>}
     </Panel>
   );
 }
@@ -176,6 +179,7 @@ function WorkersPanel({ workers, locale, t, focusId, onOpen }: { workers: Compan
           <thead>
             <tr>
               <th>{t.colWorker}</th>
+              <th className="center">{t.colReadiness}</th>
               <th className="center">{t.colAverage}</th>
               <th>{t.colWeakIn}</th>
               <th>{t.colForgetting}</th>
@@ -208,6 +212,14 @@ function WorkersPanel({ workers, locale, t, focusId, onOpen }: { workers: Compan
                         {closed && <small className="alert">{t[`open_${closed}`]}</small>}
                       </span>
                     </WorkerCell>
+                  </td>
+                  <td className="center">
+                    {worker.readiness.percent === null ? <span className="faint">-</span> : (
+                      <span title={t.readinessOf(worker.readiness.done, worker.readiness.assigned)} style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1.2 }}>
+                        <Score $tone={worker.readiness.percent === 100 ? 'strong' : worker.readiness.percent < 50 ? 'weak' : 'plain'}>{percent(worker.readiness.percent)}</Score>
+                        <small className="faint num" style={{ fontSize: 11.5 }}>{t.readinessOf(worker.readiness.done, worker.readiness.assigned)}</small>
+                      </span>
+                    )}
                   </td>
                   <td className="center">{level === null ? <span className="faint">-</span> : <Score $tone={scoreTone(level)}>{percent(level)}</Score>}</td>
                   <td>
@@ -245,7 +257,10 @@ function WorkersPanel({ workers, locale, t, focusId, onOpen }: { workers: Compan
   );
 }
 
-export default function CompanyKnowledge({ companyId }: { companyId: string }) {
+export default function CompanyKnowledge({ company, audience }: { company: Organization; audience: string }) {
+  const companyId = company._id;
+  const navigate = useNavigate();
+  const weekly = audience.startsWith('dept:');
   const t = useTranslations(texts);
   const { lang } = useLang();
   const locale = languageOf(lang).locale;
@@ -256,15 +271,13 @@ export default function CompanyKnowledge({ companyId }: { companyId: string }) {
   const [failed, setFailed] = useState(false);
   const [returnTo, setReturnTo] = useState<string | null>(null);
   const top = useRef<HTMLDivElement>(null);
-  const navigate = useNavigate();
   const [exporting, setExporting] = useState(false);
   const [exportFailed, setExportFailed] = useState(false);
-  const buildFrom = (source: string) => navigate(`${companyUrl(companyId, 'agent')}&gapsFrom=${encodeURIComponent(source)}`);
   const exportExcel = async () => {
     setExporting(true);
     setExportFailed(false);
     try {
-      await downloadKnowledgeExcel(companyId, days);
+      await downloadKnowledgeExcel(companyId, days, audience);
     } catch {
       setExportFailed(true);
     } finally {
@@ -274,8 +287,8 @@ export default function CompanyKnowledge({ companyId }: { companyId: string }) {
 
   useEffect(() => {
     if (workerId) return;
-    fetchCompanyKnowledge(companyId, days).then(setData).catch(() => setFailed(true));
-  }, [companyId, workerId, days]);
+    fetchCompanyKnowledge(companyId, days, audience).then(setData).catch(() => setFailed(true));
+  }, [companyId, workerId, days, audience]);
 
   const openWorker = (id: string) => {
     const next = new URLSearchParams(params);
@@ -297,6 +310,24 @@ export default function CompanyKnowledge({ companyId }: { companyId: string }) {
         <WorkerKnowledge companyId={companyId} workerId={workerId} onBack={closeWorker} />
       ) : failed && !data ? (
         <ErrorBox>{t.loadFailed}</ErrorBox>
+      ) : data && data.totals.results === 0 && days === 0 ? (
+        <Root>
+          <Head><h3>{t.title}</h3></Head>
+          <Panel>
+            <NoScores>
+              <span className="icon"><CompanyIcon name="bulb" size={24} /></span>
+              <div>
+                <h4>{t.noScoresTitle}</h4>
+                <p>{weekly ? t.noScoresDepartment : t.noScoresGeneral}</p>
+                <Button type="button" onClick={() => navigate(newActivityUrl(companyId, audience))}>
+                  <CompanyIcon name="plus" size={16} stroke={2.2} />
+                  {t.createActivity}
+                </Button>
+              </div>
+            </NoScores>
+          </Panel>
+          {data.workers.length > 0 && <WorkersPanel workers={data.workers} locale={locale} t={t} focusId={returnTo} onOpen={openWorker} />}
+        </Root>
       ) : data ? (
         <Root>
           <HeadTools>
@@ -305,7 +336,6 @@ export default function CompanyKnowledge({ companyId }: { companyId: string }) {
               <p>{t.basedOn(data.totals.results)}</p>
             </Head>
             <Row>
-              {data.topics.length > 0 && <Button type="button" $variant="primary" onClick={() => buildFrom('all')}>{t.buildFromGaps}</Button>}
               <Button type="button" disabled={exporting || data.workers.length === 0} onClick={() => void exportExcel()}>{exporting ? t.exporting : t.exportExcel}</Button>
               <SelectInput aria-label={t.periodLabel} value={days} onChange={(e) => setDays(Number(e.target.value))}>
                 {PERIODS.map((period) => <option key={period} value={period}>{t.period(period)}</option>)}
@@ -313,6 +343,7 @@ export default function CompanyKnowledge({ companyId }: { companyId: string }) {
             </Row>
           </HeadTools>
           {exportFailed && <ErrorBox role="alert">{t.exportFailed}</ErrorBox>}
+          <ReadinessPanel data={data} audienceName={audienceLabel(company, audience, { whole: t.wholeCompany })} weekly={weekly} />
           {data.topics.length === 0 ? (
             <Panel><EmptyBox>{days ? t.emptyPeriod : t.empty}</EmptyBox></Panel>
           ) : (
@@ -320,7 +351,7 @@ export default function CompanyKnowledge({ companyId }: { companyId: string }) {
           )}
           {data.tests.length > 0 && (
             <TestsGrid>
-              {data.tests.map((test) => <TestCard key={test.id} test={test} t={t} onBuild={() => buildFrom(test.id)} />)}
+              {data.tests.map((test) => <TestCard key={test.id} test={test} t={t} />)}
             </TestsGrid>
           )}
           {data.workers.length > 0 && <WorkersPanel workers={data.workers} locale={locale} t={t} focusId={returnTo} onOpen={openWorker} />}

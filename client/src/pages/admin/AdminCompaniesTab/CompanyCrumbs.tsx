@@ -10,9 +10,9 @@ export interface Crumb {
   to: string;
 }
 
-export default function CompanyCrumbs({ trail = [], current }: { trail?: Crumb[]; current: string }) {
+export default function CompanyCrumbs({ trail = [], current, root }: { trail?: Crumb[]; current: string; root?: Crumb }) {
   const t = useTranslations(texts);
-  const links = [{ label: t.companies, to: COMPANIES_URL }, ...trail];
+  const links = [root ?? { label: t.companies, to: COMPANIES_URL }, ...trail];
   return (
     <Crumbs aria-label={t.companies}>
       {links.map((crumb) => (

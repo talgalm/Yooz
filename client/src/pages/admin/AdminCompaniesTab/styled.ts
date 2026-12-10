@@ -87,16 +87,16 @@ export const MarkRing = styled('span')({ alignSelf: 'flex-start', marginTop: -30
 
 export const TileName = styled('span')({ marginTop: 10, fontSize: 18, fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' });
 
-export const TileField = styled('span')({ marginTop: 2, fontSize: 13, color: FAINT, minHeight: 19, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' });
+export const TileField = styled('span')({ marginTop: 2, marginBottom: 20, fontSize: 13, color: FAINT, minHeight: 19, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' });
 
 export const Facts = styled('span')({
   display: 'flex',
-  gap: 16,
-  flexWrap: 'wrap',
-  margin: '16px 0',
-  fontSize: 13,
-  color: SOFT,
-  '& b': { marginInlineEnd: 4, fontSize: 15, fontWeight: 700, color: INK, fontVariantNumeric: 'tabular-nums' },
+  gap: 32,
+  marginTop: 'auto',
+  paddingTop: 16,
+  borderTop: '1px solid #f2f1f7',
+  '& > span': { display: 'flex', flexDirection: 'column', gap: 2, fontSize: 13, color: SOFT },
+  '& b': { fontSize: 24, fontWeight: 800, lineHeight: 1.15, color: INK, fontVariantNumeric: 'tabular-nums' },
 });
 
 export const TileFoot = styled('span')({
@@ -104,12 +104,8 @@ export const TileFoot = styled('span')({
   alignItems: 'center',
   gap: 8,
   flexWrap: 'wrap',
-  minHeight: 40,
-  marginTop: 'auto',
-  paddingTop: 14,
-  borderTop: '1px solid #f2f1f7',
-  fontSize: 13,
-  color: FAINT,
+  marginTop: -8,
+  marginBottom: 16,
 });
 
 export const NewTile = styled('button')({
@@ -131,12 +127,12 @@ export const NewTile = styled('button')({
   '&:focus-visible': { outline: 'none', boxShadow: FOCUS_RING },
 });
 
-export const GeneralStrip = styled('div')({
+export const NextStepStrip = styled('div')({
   display: 'flex',
   alignItems: 'center',
   gap: 16,
   flexWrap: 'wrap',
-  marginTop: 24,
+  marginBottom: 20,
   padding: '16px 20px',
   border: '1px dashed #cfc9f5',
   borderRadius: 16,

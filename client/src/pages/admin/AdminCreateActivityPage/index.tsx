@@ -494,6 +494,7 @@ export default function AdminCreateActivityPage() {
   const [smsForCollageShare, setSmsForCollageShare] = useState(false);
   const [learning, setLearning] = useState<LearningSettings>(DEFAULT_LEARNING_SETTINGS);
   const [organizationId, setOrganizationId] = useState<string | null>(() => (id ? null : searchParams.get('organization')));
+  const newActivityAudience = id ? null : searchParams.get('audience');
   const [smsTestPhone, setSmsTestPhone] = useState('');
   const [smsTestSending, setSmsTestSending] = useState(false);
   const [smsTestFeedback, setSmsTestFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
@@ -1232,6 +1233,7 @@ export default function AdminCreateActivityPage() {
       } else if (!id && organizationId) {
         payload.organizationId = organizationId;
       }
+      if (newActivityAudience && organizationId) payload.audience = newActivityAudience;
       if (connectionType === 'group') {
         payload.groupEntryMode = groupEntryMode;
         if (groupEntryMode === 'preset') {

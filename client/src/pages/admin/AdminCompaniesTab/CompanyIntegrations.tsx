@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLang, useTranslations } from '../../../context/LanguageContext';
 import { languageOf } from '../../../utils/languages';
 import { Button, Card, CardTitle, Disclosure, ErrorBox, Hint, Row, TextInput } from '../AdminAiAgentTab/styled';
+import { useConfirm } from '../AdminAiAgentTab/useConfirm';
 import { texts } from './CompanyIntegrations.i18n';
 import { createApiKey, fetchIntegration, revokeApiKey, saveWebhook, testWebhook, type Integration } from './integrationsApi';
 import { CodeText, Divider, FieldBlock, FieldTitle, InviteBox, StatusNote } from './styled';
@@ -39,6 +40,7 @@ function Secret({ label, value, note, copyLabel, copiedLabel }: { label: string;
 
 export default function CompanyIntegrations({ companyId }: { companyId: string }) {
   const t = useTranslations(texts);
+  const { confirm, dialog } = useConfirm();
   const { lang } = useLang();
   const locale = languageOf(lang).locale;
   const [data, setData] = useState<Integration | null>(null);
@@ -87,8 +89,8 @@ export default function CompanyIntegrations({ companyId }: { companyId: string }
     }
   };
 
-  const revoke = (id: string, keyName: string) => {
-    if (!window.confirm(t.revokeConfirm(keyName))) return;
+  const revoke = async (id: string, keyName: string) => {
+    if (!(await confirm({ title: t.revokeLabel(keyName), message: t.revokeConfirm(keyName), confirmLabel: t.revokeButton, danger: true }))) return;
     void run(() => revokeApiKey(companyId, id));
   };
 
@@ -110,6 +112,7 @@ export default function CompanyIntegrations({ companyId }: { companyId: string }
 
   return (
     <Card style={{ padding: 24, gap: 16 }}>
+      {dialog}
       <CardTitle>{t.title}</CardTitle>
       <Hint style={{ fontSize: 14 }}>{t.intro}</Hint>
 
@@ -123,7 +126,7 @@ export default function CompanyIntegrations({ companyId }: { companyId: string }
               <CodeText>{`yz_${key.prefix}_…`}</CodeText>
             </span>
             <Hint className="num">{t.created(date(key.createdAt))} · {key.lastUsedAt ? t.lastUsed(date(key.lastUsedAt)) : t.neverUsed}</Hint>
-            <Button type="button" $variant="quiet" $small disabled={busy} aria-label={t.revokeLabel(key.name)} onClick={() => revoke(key.id, key.name)}>{t.revoke}</Button>
+            <Button type="button" $variant="quiet" $small disabled={busy} aria-label={t.revokeLabel(key.name)} onClick={() => void revoke(key.id, key.name)}>{t.revoke}</Button>
           </Row>
         ))}
         <Row>

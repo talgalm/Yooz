@@ -3,7 +3,8 @@ import FileUploadButton from '../../../components/FileUploadButton';
 import { useLang, useTranslations } from '../../../context/LanguageContext';
 import { languageOf } from '../../../utils/languages';
 import { UiIcon } from './AdminAiAgentTab.icons';
-import { GENERAL_BANK, addFileDocument, addLinkDocument, addTextDocument, deleteDocument, type KnowledgeDocument } from './aiAgentApi';
+import { GENERAL_BANK, addFileDocument, addLinkDocument, addTextDocument, deleteDocument, type KnowledgeDocument, type Organization } from './aiAgentApi';
+import { filesFor, WHOLE_COMPANY } from '../AdminCompaniesTab/audiences';
 import { texts } from './KnowledgeBankPanel.i18n';
 import {
   Button,
@@ -23,6 +24,7 @@ import {
   UploadSlot,
 } from './styled';
 import type { BankDocuments } from './useBankDocuments';
+import { useConfirm } from './useConfirm';
 
 type Texts = typeof texts.he;
 type Form = 'link' | 'text' | null;
@@ -31,8 +33,9 @@ function statusTone(status: KnowledgeDocument['status']): 'grey' | 'amber' | 're
   return status === 'ready' ? 'grey' : status === 'failed' ? 'red' : 'amber';
 }
 
-export default function KnowledgeBankPanel({ files, onChanged }: { files: BankDocuments; onChanged: () => void }) {
+export default function KnowledgeBankPanel({ files, onChanged, company, audience }: { files: BankDocuments; onChanged: () => void; company?: Organization | null; audience?: string }) {
   const t = useTranslations(texts);
+  const { confirm, dialog } = useConfirm();
   const { lang } = useLang();
   const { bank, documents, reload } = files;
   const [form, setForm] = useState<Form>(null);
@@ -40,6 +43,9 @@ export default function KnowledgeBankPanel({ files, onChanged }: { files: BankDo
   const [textTitle, setTextTitle] = useState('');
   const [pasted, setPasted] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const shown = documents && audience !== undefined ? filesFor(documents, company ?? {}, audience) : documents;
+  const inherited = (doc: KnowledgeDocument) => audience !== undefined && (doc.audience ?? WHOLE_COMPANY) !== audience;
+  const sharedWithDepartments = (company?.sites?.find((site) => `site:${site._id}` === audience)?.departments.length ?? 0) > 0;
 
   const toggle = (next: Form) => setForm((current) => (current === next ? null : next));
 
@@ -54,13 +60,15 @@ export default function KnowledgeBankPanel({ files, onChanged }: { files: BankDo
     }
   };
 
-  const remove = (doc: KnowledgeDocument) => {
-    if (!window.confirm(t.confirmDelete)) return;
-    void run(() => deleteDocument(doc._id));
+  const remove = async (doc: KnowledgeDocument) => {
+    const message = inherited(doc) ? t.confirmHide : sharedWithDepartments ? t.confirmDeleteShared : t.confirmDelete;
+    if (!(await confirm({ title: doc.title, message, confirmLabel: t.delete, danger: true }))) return;
+    void run(() => deleteDocument(doc._id, inherited(doc) ? audience : undefined));
   };
 
   return (
     <Card style={{ padding: 24 }}>
+      {dialog}
       <Row>
         <ComposerTitle>{t.pageTitle}</ComposerTitle>
         <Spacer />
@@ -70,7 +78,7 @@ export default function KnowledgeBankPanel({ files, onChanged }: { files: BankDo
             folder="knowledge"
             label={t.uploadFile}
             uploadingLabel={t.uploading}
-            onUploaded={(url, file) => void run(() => addFileDocument({ bank, fileUrl: url, fileName: file?.name ?? url.split('/').pop() ?? '' }))}
+            onUploaded={(url, file) => void run(() => addFileDocument({ bank, audience, fileUrl: url, fileName: file?.name ?? url.split('/').pop() ?? '' }))}
           />
         </UploadSlot>
         <Button type="button" aria-expanded={form === 'link'} onClick={() => toggle('link')}>
@@ -87,7 +95,7 @@ export default function KnowledgeBankPanel({ files, onChanged }: { files: BankDo
       {form === 'link' && (
         <SettingsPanel style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
           <TextInput placeholder={t.linkPlaceholder} value={link} onChange={(e) => setLink(e.target.value)} style={{ flex: '1 1 320px' }} dir="ltr" />
-          <Button type="button" $variant="primary" disabled={!link.startsWith('https://')} onClick={() => run(async () => { await addLinkDocument({ bank, url: link.trim() }); setLink(''); setForm(null); })}>
+          <Button type="button" $variant="primary" disabled={!link.startsWith('https://')} onClick={() => run(async () => { await addLinkDocument({ bank, audience, url: link.trim() }); setLink(''); setForm(null); })}>
             {t.addLink}
           </Button>
         </SettingsPanel>
@@ -98,7 +106,7 @@ export default function KnowledgeBankPanel({ files, onChanged }: { files: BankDo
           <TextInput placeholder={t.textTitle} value={textTitle} onChange={(e) => setTextTitle(e.target.value)} />
           <TextArea placeholder={t.textPlaceholder} value={pasted} onChange={(e) => setPasted(e.target.value)} rows={5} />
           <Row>
-            <Button type="button" $variant="primary" disabled={pasted.trim().length < 40} onClick={() => run(async () => { await addTextDocument({ bank, title: textTitle.trim() || undefined, text: pasted }); setPasted(''); setTextTitle(''); setForm(null); })}>
+            <Button type="button" $variant="primary" disabled={pasted.trim().length < 40} onClick={() => run(async () => { await addTextDocument({ bank, audience, title: textTitle.trim() || undefined, text: pasted }); setPasted(''); setTextTitle(''); setForm(null); })}>
               {t.addText}
             </Button>
           </Row>
@@ -107,14 +115,22 @@ export default function KnowledgeBankPanel({ files, onChanged }: { files: BankDo
 
       {(error || files.failed) && <ErrorBox>{error ?? t.errorGeneric}</ErrorBox>}
 
+      {audience !== undefined && documents && documents.length > 0 && shown?.length === 0 && (
+        <Muted style={{ display: 'block', padding: '14px 0 2px', borderTop: '1px solid #f1eff6', color: '#333', fontSize: 14 }}>{t.noDocumentsHere}</Muted>
+      )}
       {documents && documents.length === 0 && (
         <div style={{ padding: '18px 0 4px', borderTop: '1px solid #f1eff6' }}>
           <Muted style={{ display: 'block', color: '#333', fontSize: 14 }}>{t.noDocuments}</Muted>
           <Hint>{t.fileHint}</Hint>
         </div>
       )}
-      {documents && documents.length > 0 && (
-        <DocumentsTable documents={documents} onRemove={remove} locale={languageOf(lang).locale} t={t} />
+      {shown && shown.length > 0 && (
+        <DocumentsTable
+          documents={shown}
+          onRemove={remove}
+          locale={languageOf(lang).locale}
+          t={t}
+        />
       )}
     </Card>
   );
@@ -142,7 +158,7 @@ function DocumentsTable({ documents, onRemove, locale, t }: { documents: Knowled
               <td>{t[`kind_${d.kind}`]}</td>
               <td>
                 <Chip $tone={statusTone(d.status)}>{t[`status_${d.status}`]}</Chip>
-                {d.status === 'failed' && d.error && <div><Muted>{t[`error_${d.error}` as keyof Texts] ?? t.errorGeneric}</Muted></div>}
+                {d.status === 'failed' && d.error && <div><Muted>{(t[`error_${d.error}` as keyof Texts] as string | undefined) ?? t.errorGeneric}</Muted></div>}
               </td>
               <td style={{ fontVariantNumeric: 'tabular-nums' }}>{d.wordCount ? d.wordCount.toLocaleString(locale) : ''}</td>
               <td><Row style={{ gap: 6 }}>{d.topics.slice(0, 4).map((topic) => <Chip key={topic}>{topic}</Chip>)}</Row></td>

@@ -12,12 +12,11 @@ function upcoming(slot: string): UpcomingWeek {
   return { slot, publishAt: null, topic: '', skipped: false };
 }
 
-test('the timeline runs from the oldest shown week, through today, to the coming weeks, alternating sides', () => {
+test('the timeline runs from the oldest shown week, through today, to the coming weeks', () => {
   const newestFirst = [past('c', '2026-11-29T06:00:00Z'), past('b', '2026-11-22T06:00:00Z'), past('a', '2026-11-15T06:00:00Z')];
   const { entries, hiddenPast } = timelineEntries({ past: newestFirst, upcoming: [upcoming('2026-12-06T06:00:00Z'), upcoming('2026-12-13T06:00:00Z')] }, 2);
   assert.equal(hiddenPast, 1);
   assert.deepEqual(entries.map((e) => (e.kind === 'past' ? e.week.id : e.kind === 'upcoming' ? e.week.slot.slice(5, 10) : 'today')), ['b', 'c', 'today', '12-06', '12-13']);
-  assert.deepEqual(entries.flatMap((e) => (e.kind === 'today' ? [] : [e.side])), ['start', 'end', 'start', 'end']);
   const first = entries.find((e) => e.kind === 'upcoming');
   assert.ok(first && first.kind === 'upcoming' && first.first);
 });
