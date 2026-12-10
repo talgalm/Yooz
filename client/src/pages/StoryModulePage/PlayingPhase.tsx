@@ -21,6 +21,7 @@ import EnteringTextStation from '../../components/stations/EnteringTextStation';
 import ScanStation from '../../components/stations/ScanStation';
 import ArStation from '../../components/stations/ArStation';
 import WorldStation from '../../components/stations/WorldStation';
+import Case47Station from '../../components/stations/Case47Station';
 import { styled, keyframes } from '@mui/material/styles';
 import {
   OutlineButton,
@@ -445,7 +446,7 @@ export default function PlayingPhase({
   const isPuzzleGame = isGameStep && (currentItem as GameItemData).gameType === 'puzzle';
   const isOrderGame = isGameStep && (currentItem as GameItemData).gameType === 'order';
   const isBallGame = isGameStep && (currentItem as GameItemData).gameType === 'ballGame';
-  const isTextVideoImageStation = currentItem.type === 'station' && ['text', 'video', 'image', 'riddle', 'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar', 'world'].includes((currentItem as StationItemData).stationType);
+  const isTextVideoImageStation = currentItem.type === 'station' && ['text', 'video', 'image', 'riddle', 'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar', 'world', 'case47'].includes((currentItem as StationItemData).stationType);
   const puzzleSessionChrome = (isPuzzleGame || isOrderGame || isBallGame || isTextVideoImageStation) ? 'puzzle' : 'default';
   const useDarkChrome = isPuzzleGame || isOrderGame || isBallGame || isTextVideoImageStation;
   const headerIconColor = getHeaderIconColor(theme, customTheme);
@@ -672,6 +673,16 @@ export default function PlayingPhase({
             onComplete={onGameComplete}
             code={code}
             textColor={customTheme?.textColor}
+          />
+        );
+      }
+
+      if (station.stationType === 'case47') {
+        return (
+          <Case47Station
+            name={station.name}
+            settings={station.settings}
+            onComplete={onGameComplete}
           />
         );
       }

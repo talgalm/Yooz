@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111b1d">
+  <meta name="description" content="משחק חקירה בתחנת משטרה נטושה. ענו על השאלות ומצאו את תיק 47.">
+  <title>תיק 47</title>
+  <link rel="stylesheet" href="./case.css?v=26">
+  <link rel="preload" as="font" type="font/woff2" href="./fonts/rubik-hebrew.woff2" crossorigin>
+  <link rel="preload" as="image" href="./case47/dock.webp">
+  <link rel="preload" as="image" href="./case47/machine.webp">
+  <link rel="preload" as="image" href="./case47/buttons/brass-base.png" fetchpriority="low">
+  <link rel="preload" as="image" href="./case47/buttons/true-keycap.png" fetchpriority="low">
+  <link rel="preload" as="image" href="./case47/buttons/false-keycap.png" fetchpriority="low">
+  <link rel="preload" as="image" href="./case47/lift-steam-bank.png" fetchpriority="low">
+  <link rel="preload" as="image" href="./case47/lift-steam-wisp.png" fetchpriority="low">
+  <link rel="preload" as="image" href="./case47/buttons/primary-keycap.png">
+  <link rel="preload" as="image" href="./case47/machine-three.png?v=colored-rails" fetchpriority="low">
+  <link rel="preload" as="image" href="./case47/buttons/blue-keycap.png" fetchpriority="low">
+  <script defer src="./case.js?v=21"></script>
+</head>
+<body>
+  <main id="game" data-phase="start" aria-label="תיק 47">
+    <div id="lift-world" aria-hidden="true"><div id="lift-floors"></div></div>
+    <div id="lift-mist-far" aria-hidden="true" hidden>
+      <span class="lift-mist-far"></span>
+      <span class="lift-mist-far lift-mist-following"></span>
+    </div>
+    <div id="platform" aria-hidden="true">
+      <span class="lift-carrier"></span>
+      <img class="sorter sorter-two" src="./case47/machine.webp" alt="" draggable="false">
+      <img class="sorter sorter-three" src="./case47/machine-three.png?v=colored-rails" alt="" draggable="false" hidden>
+      <svg class="hatches" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="pit" x2="0" y2="1" gradientUnits="objectBoundingBox">
+            <stop stop-color="#100b08"/>
+            <stop offset="1" stop-color="#3b2718"/>
+          </linearGradient>
+          <linearGradient id="left-lid" x2="0" y2="1">
+            <stop stop-color="#284a41"/>
+            <stop offset="1" stop-color="#598575"/>
+          </linearGradient>
+          <linearGradient id="right-lid" x2="0" y2="1">
+            <stop stop-color="#6e3d31"/>
+            <stop offset="1" stop-color="#a76c51"/>
+          </linearGradient>
+          <linearGradient id="center-lid" x2="0" y2="1">
+            <stop stop-color="#263746"/>
+            <stop offset="1" stop-color="#5b6876"/>
+          </linearGradient>
+        </defs>
+        <g class="hatch" id="left-hatch">
+          <polygon class="pit" fill="url(#pit)"/>
+          <polygon class="wall wall-left"/>
+          <polygon class="wall wall-right"/>
+          <polygon class="lid-edge"/>
+          <polygon class="lid" fill="url(#left-lid)"/>
+        </g>
+        <g class="hatch" id="right-hatch">
+          <polygon class="pit" fill="url(#pit)"/>
+          <polygon class="wall wall-left"/>
+          <polygon class="wall wall-right"/>
+          <polygon class="lid-edge"/>
+          <polygon class="lid" fill="url(#right-lid)"/>
+        </g>
+        <g class="hatch" id="center-hatch" hidden>
+          <polygon class="pit" fill="url(#pit)"/>
+          <polygon class="wall wall-left"/>
+          <polygon class="wall wall-right"/>
+          <polygon class="lid-edge"/>
+          <polygon class="lid" fill="url(#center-lid)"/>
+        </g>
+        <g class="latch-signals">
+          <polygon id="left-signal"/>
+          <polygon id="center-signal" hidden="hidden"/>
+          <polygon id="right-signal"/>
+        </g>
+      </svg>
+      <div id="evidence">
+        <div class="evidence-shadow"></div>
+        <div class="evidence-body"><img src="./case47/evidence.webp" alt="" draggable="false"></div>
+      </div>
+      <span class="lift-deck-light"></span>
+    </div>
+    <div id="lift-mist" aria-hidden="true" hidden>
+      <span class="lift-mist-mid"></span>
+      <span class="lift-mist-mid lift-mist-following"></span>
+      <span class="lift-mist-near"></span>
+      <span class="lift-mist-near lift-mist-following"></span>
+    </div>
+    <div id="lift-tracks" aria-hidden="true" hidden>
+      <span class="lift-brackets"></span><span class="lift-track-light"></span>
+    </div>
+    <div id="celebration" aria-hidden="true"></div>
+    <div id="dossier" class="dossier" hidden>
+      <img id="dossier-image" alt="הקלסר המקורי של תיק 47, פתוח לצד צילום המגדלור" draggable="false">
+    </div>
+
+    <div class="briefing">
+      <div id="progress" class="progress" role="progressbar" aria-label="התקדמות בחקירה"
+        aria-valuemin="0" aria-valuemax="4" aria-valuenow="0" hidden>
+        <span class="progress-shaft" aria-hidden="true">
+          <span class="progress-line"></span>
+          <span class="progress-levels" id="progress-levels"></span>
+          <span class="progress-car"></span>
+        </span>
+        <b id="progress-number" dir="ltr">0/4</b>
+      </div>
+
+      <section class="sign" id="sign" aria-labelledby="headline">
+        <p class="floor-label" id="floor-label">העיר התחתית <span aria-hidden="true">·</span> 04:00</p>
+        <h1 id="headline" tabindex="-1">תיק 47</h1>
+        <p id="outcome-note" class="outcome-note" hidden></p>
+        <p id="detail">הראיות הדיגיטליות עלולות להימחק. מצאו את הקלסר המקורי בתחנת המשטרה הנטושה.</p>
+      </section>
+    </div>
+
+    <div class="controls">
+      <button class="push primary" id="start" type="button" disabled><span class="primary-label">מתחילים בחקירה</span></button>
+      <div class="answers" id="answers" dir="ltr" hidden>
+        <button class="push yes" id="yes" type="button" dir="rtl"><span class="answer-label">נכון</span></button>
+        <button class="push center" id="center" type="button" dir="rtl" hidden><span class="answer-label"></span></button>
+        <button class="push no" id="no" type="button" dir="rtl"><span class="answer-label">לא נכון</span></button>
+      </div>
+      <button class="push primary" id="retry" type="button" hidden><span class="primary-label">ניסיון נוסף</span></button>
+      <button class="push primary" id="replay" type="button" hidden><span class="primary-label">חקירה חדשה</span></button>
+    </div>
+
+    <p class="sr-only" id="announcement" role="status"></p>
+  </main>
+</body>
+</html>

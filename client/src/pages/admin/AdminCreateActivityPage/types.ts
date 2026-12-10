@@ -53,7 +53,7 @@ export interface GameOption {
 export interface StationOption {
   _id: string;
   name: string;
-  type: 'text' | 'video' | 'image' | 'narrative' | 'badge' | 'collage' | 'feedback' | 'riddle' | 'avatar' | 'avatarQuiz' | 'enteringText' | 'scan' | 'ar' | 'world';
+  type: 'text' | 'video' | 'image' | 'narrative' | 'badge' | 'collage' | 'feedback' | 'riddle' | 'avatar' | 'avatarQuiz' | 'enteringText' | 'scan' | 'ar' | 'world' | 'case47';
   description?: string;
   customer?: string;
   theme?: string;

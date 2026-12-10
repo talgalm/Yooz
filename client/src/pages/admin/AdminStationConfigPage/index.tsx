@@ -17,6 +17,7 @@ import ArStationForm from './ArStationForm';
 import WorldStationForm from './WorldStationForm';
 import { arSettingsFrom, arSettingsToSave, emptyArSettings, type ArStationSettings } from '../../../utils/arStation';
 import { emptyWorldSettings, worldSettingsFrom, worldSettingsToSave, type WorldStationSettings } from '../../../utils/worldStation';
+import { CASE47_POINTS, case47SettingsFrom } from '../../../utils/case47Station';
 import { emptyScanSettings, newScanCode, scanSettingsFrom, scanSettingsToSave, type ScanStationSettings } from '../../../utils/scanCode';
 import { customVideoProblem, type CollageTemplateId, type CustomCollageVideo } from '../../../utils/collageVideo';
 import {
@@ -71,7 +72,7 @@ const TextArea = styled('textarea')({
   '&:focus': { borderColor: '#6c5ce7' },
 });
 
-type StationTypeOption = 'text' | 'video' | 'image' | 'narrative' | 'badge' | 'collage' | 'feedback' | 'riddle' | 'avatar' | 'avatarQuiz' | 'enteringText' | 'scan' | 'ar' | 'world';
+type StationTypeOption = 'text' | 'video' | 'image' | 'narrative' | 'badge' | 'collage' | 'feedback' | 'riddle' | 'avatar' | 'avatarQuiz' | 'enteringText' | 'scan' | 'ar' | 'world' | 'case47';
 
 interface AvatarVideoConfig {
   url: string;
@@ -172,8 +173,8 @@ export default function AdminStationConfigPage() {
   const location = useLocation();
   const t = useTranslations(texts);
 
-  const creatableTypes: StationTypeOption[] = ['text', 'video', 'image', 'collage', 'feedback', 'riddle', 'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar', 'world'];
-  const stationTypesWithoutHint: StationTypeOption[] = ['feedback', 'avatar', 'avatarQuiz', 'ar', 'world'];
+  const creatableTypes: StationTypeOption[] = ['text', 'video', 'image', 'collage', 'feedback', 'riddle', 'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar', 'world', 'case47'];
+  const stationTypesWithoutHint: StationTypeOption[] = ['feedback', 'avatar', 'avatarQuiz', 'ar', 'world', 'case47'];
   const typeFromUrl = searchParams.get('type') as StationTypeOption | null;
   const defaultType: StationTypeOption =
     typeFromUrl && creatableTypes.includes(typeFromUrl) ? typeFromUrl : 'text';
@@ -286,6 +287,7 @@ export default function AdminStationConfigPage() {
   const [scanSettings, setScanSettings] = useState<ScanStationSettings>(() => emptyScanSettings());
   const [arSettings, setArSettings] = useState<ArStationSettings>(() => emptyArSettings());
   const [worldSettings, setWorldSettings] = useState<WorldStationSettings>(() => emptyWorldSettings());
+  const [case47Settings, setCase47Settings] = useState(() => case47SettingsFrom());
 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -469,6 +471,9 @@ export default function AdminStationConfigPage() {
         if (s.type === 'world') {
           setWorldSettings(worldSettingsFrom(settings));
         }
+        if (s.type === 'case47') {
+          setCase47Settings(case47SettingsFrom(settings));
+        }
         setInitialLoading(false);
       })
       .catch(() => navigate('/admin/dashboard?tab=stations'));
@@ -600,6 +605,9 @@ export default function AdminStationConfigPage() {
     }
     if (lib.type === 'world') {
       setWorldSettings(worldSettingsFrom(settings));
+    }
+    if (lib.type === 'case47') {
+      setCase47Settings(case47SettingsFrom(settings));
     }
   }, []);
 
@@ -834,6 +842,9 @@ export default function AdminStationConfigPage() {
       if (stationType === 'world') {
         Object.assign(settings, worldSettingsToSave(worldSettings));
       }
+      if (stationType === 'case47') {
+        Object.assign(settings, case47SettingsFrom(case47Settings));
+      }
 
       const payload = {
         name: name.trim(),
@@ -876,6 +887,7 @@ export default function AdminStationConfigPage() {
     enteringText: 'תחנת מילוי טקסט - טסט',
     scan: t.randomScanName,
     ar: t.randomArName,
+    case47: t.typeCase47,
   };
 
   const infoSecurityQuizQuestions = (): AvatarQuizQuestionConfig[] => [
@@ -1053,6 +1065,8 @@ export default function AdminStationConfigPage() {
       setArSettings({ ...emptyArSettings(), finishText: t.randomArFinishText });
     } else if (randomType === 'world') {
       setWorldSettings({ ...emptyWorldSettings(), finishText: t.randomWorldFinishText });
+    } else if (randomType === 'case47') {
+      setCase47Settings(case47SettingsFrom());
     }
   };
 
@@ -1138,6 +1152,10 @@ export default function AdminStationConfigPage() {
                     <SelectionButton type="button" selected={stationType === 'world'} onClick={() => setStationType('world')}>
                       <div>{t.typeWorld}</div>
                       <SelectionSubtextSmall>{t.typeWorldDesc}</SelectionSubtextSmall>
+                    </SelectionButton>
+                    <SelectionButton type="button" selected={stationType === 'case47'} onClick={() => setStationType('case47')}>
+                      <div>{t.typeCase47}</div>
+                      <SelectionSubtextSmall>{t.typeCase47Desc}</SelectionSubtextSmall>
                     </SelectionButton>
                   </StationTypeGroup>
                 </div>
@@ -2540,6 +2558,44 @@ export default function AdminStationConfigPage() {
               )}
               {stationType === 'ar' && <ArStationForm value={arSettings} onChange={setArSettings} />}
               {stationType === 'world' && <WorldStationForm value={worldSettings} onChange={setWorldSettings} />}
+              {stationType === 'case47' && (
+                <VerticalStack>
+                  <SectionLabel id="case47-points-label">{t.case47Points}</SectionLabel>
+                  <Input
+                    aria-labelledby="case47-points-label"
+                    type="number"
+                    min={CASE47_POINTS.min}
+                    max={CASE47_POINTS.max}
+                    value={case47Settings.points}
+                    onChange={(event) => setCase47Settings({ ...case47Settings, points: event.target.valueAsNumber || 0 })}
+                  />
+                  <SectionLabel>{t.case47Copy}</SectionLabel>
+                  <Input
+                    aria-label={t.case47Title}
+                    placeholder={t.case47Title}
+                    value={case47Settings.title}
+                    onChange={(event) => setCase47Settings({ ...case47Settings, title: event.target.value })}
+                  />
+                  <TextArea
+                    aria-label={t.case47Instructions}
+                    placeholder={t.case47Instructions}
+                    value={case47Settings.instructions}
+                    onChange={(event) => setCase47Settings({ ...case47Settings, instructions: event.target.value })}
+                  />
+                  <Input
+                    aria-label={t.case47FinishTitle}
+                    placeholder={t.case47FinishTitle}
+                    value={case47Settings.finishTitle}
+                    onChange={(event) => setCase47Settings({ ...case47Settings, finishTitle: event.target.value })}
+                  />
+                  <TextArea
+                    aria-label={t.case47FinishText}
+                    placeholder={t.case47FinishText}
+                    value={case47Settings.finishText}
+                    onChange={(event) => setCase47Settings({ ...case47Settings, finishText: event.target.value })}
+                  />
+                </VerticalStack>
+              )}
             </FormSectionCardWide>
 
             <FormSectionCardWide>

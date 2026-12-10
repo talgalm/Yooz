@@ -510,20 +510,49 @@ router.patch('/:code/progress', authenticateToken, async (req: Request<{ code: s
     { lastActiveItemIndex, totalItemsCompleted, runningTotal, itemResult },
     activity?.module?.type,
   );
+  const ownFilter = ownReportFilter(req.participant!);
   const report = await Report.findOneAndUpdate(
-    { ...ownReportFilter(req.participant!), completionStatus: { $ne: 'completed' } },
+    { ...ownFilter, completionStatus: { $ne: 'completed' } },
     updatePayload,
     { new: true, sort: { joinedAt: -1 } },
   );
 
-  if (report && !progressOnly && itemResult) {
+  if (!progressOnly && itemResult) {
     const stationIndex = activity?.module
       ? stationIndexFor(activity.module, req.participant!.group, itemResult.itemIndex, itemResult.itemId)
       : undefined;
-    await Report.updateOne(
-      { _id: report._id, 'data.itemResults.itemIndex': { $ne: itemResult.itemIndex } },
-      { $push: { 'data.itemResults': { ...itemResult, stationIndex: typeof stationIndex === 'number' ? stationIndex : undefined } } },
-    );
+    const itemUpdate = {
+      $push: { 'data.itemResults': { ...itemResult, stationIndex } },
+    };
+    const missingItem = { 'data.itemResults.itemIndex': { $ne: itemResult.itemIndex } };
+    if (report) {
+      await Report.updateOne({ _id: report._id, ...missingItem }, itemUpdate);
+    } else if (
+      ownFilter._id &&
+      typeof stationIndex === 'number' &&
+      typeof itemResult.itemId === 'string' &&
+      String(activity?.module?.items?.[stationIndex]?.ref) === itemResult.itemId &&
+      typeof itemResult.itemName === 'string' &&
+      Number.isFinite(itemResult.score)
+    ) {
+      // The final score request can finish before the last station's progress request.
+      const result = await Report.updateOne(
+        {
+          ...ownFilter,
+          ...missingItem,
+          completionStatus: 'completed',
+          'data.scores': { $elemMatch: { gameName: itemResult.itemName, score: itemResult.score } },
+        },
+        {
+          ...itemUpdate,
+          ...(Number.isFinite(totalItemsCompleted) && { $max: { totalItemsCompleted } }),
+        },
+      );
+      if (result.matchedCount > 0) {
+        res.json({ success: true });
+        return;
+      }
+    }
   }
 
   res.json({ success: true, ...(report ? {} : { ignored: true }) });

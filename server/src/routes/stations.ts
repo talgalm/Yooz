@@ -3,6 +3,7 @@ import { authenticateAdmin } from '../middleware/adminAuth';
 import { createdByEmailForNewResource, customerMongoFilter, customerOwnsDoc } from '../middleware/customerScope';
 import { CreateStationRequest } from '../types';
 import { Station, StationFolder } from '../models';
+import { STATION_TYPES } from '../models/Station';
 
 const router = Router();
 
@@ -19,7 +20,7 @@ router.post('/', authenticateAdmin, async (req: Request<{}, {}, CreateStationReq
     return;
   }
 
-  const stationType = type && ['text', 'video', 'image', 'narrative', 'badge', 'collage', 'feedback', 'riddle', 'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar', 'world'].includes(type) ? type : 'text';
+  const stationType = type && STATION_TYPES.includes(type) ? type : 'text';
 
   const tags = req.body.tags;
   const station = await Station.create({
@@ -55,7 +56,7 @@ router.put('/:id', authenticateAdmin, async (req: Request<{ id: string }, {}, Cr
   if (!existing) { res.status(404).json({ error: 'Station not found' }); return; }
   if (!customerOwnsDoc(req, existing)) { res.status(404).json({ error: 'Station not found' }); return; }
 
-  const stationType = type && ['text', 'video', 'image', 'narrative', 'badge', 'collage', 'feedback', 'riddle', 'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar', 'world'].includes(type) ? type : 'text';
+  const stationType = type && STATION_TYPES.includes(type) ? type : 'text';
 
   const tags = req.body.tags;
   const station = await Station.findByIdAndUpdate(
