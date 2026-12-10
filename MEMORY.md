@@ -53,7 +53,7 @@ API and the built React SPA — no separate frontend host.
 - **Video collages**: ffmpeg encode runs on AWS Lambda (see `LAMBDA_SETUP.md`,
   `server/src/lambda/collageHandler.ts`). The only ffmpeg still run on the box is the legacy
   synchronous `POST /api/collage/generate`.
-- **AI**: Google Gemini (`GEMINI_MODEL`, default `gemini-2.5-flash-lite`) for help/report/
+- **AI**: Google Gemini (`GEMINI_MODEL`, default `gemini-3.5-flash-lite`; production sets no `GEMINI_MODEL`, so the default is what runs. Moved off 2.5 on 2026-11-29 because Gemini 2.5 retires on 2026-12-01; 3.5 Flash-Lite does not think by default, so the short replies, like the 10-token answer check, keep working) for help/report/
   avatar chat + answer checking. Azure Speech for TTS. TextMe (textme.co.il) for SMS.
 
 ### Dev commands (from repo root)
@@ -2890,7 +2890,8 @@ rendered inline in `PlayingPhase.tsx`.)
   in `server/src/routes/help.ts`. The facilitator-voiced copy of the same sheet is in
   `server/src/routes/adminHelpAssistant.ts`
   → `/api/help`. **`AdminHelpChat/`** — admin how-to chat (DumbDumbBot; FAB defaults
-  bottom-left, draggable via `useFabPosition`, position kept in `yooz_bot_pos`, panel anchors
+  in the bottom corner away from the sidebar (left in Hebrew, right in English), draggable via
+  `useFabPosition(dir)`; only a position the admin dragged to is kept, in `yooz_bot_position`; panel anchors
   to the FAB's corner) + `DevTasksPanel` → `/api/admin/help-
   assistant`. Analytics Q&A lives here too: `reportScope.ts` holds the activity id the admin
   stats view is showing (module variable, read at send time) and it rides along as

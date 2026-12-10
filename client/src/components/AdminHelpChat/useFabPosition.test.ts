@@ -28,11 +28,19 @@ test('never returns a negative offset on a viewport smaller than the fab', () =>
   assert.equal(clamped.top, 12);
 });
 
-test('defaults to the bottom-left corner', () => {
-  assert.deepEqual(defaultFabPosition(desktop), {
+test('defaults to the bottom corner away from the sidebar', () => {
+  assert.deepEqual(defaultFabPosition(desktop, 'rtl'), {
     left: 24,
     top: desktop.height - FAB_SIZE - 24,
   });
+  assert.deepEqual(defaultFabPosition(desktop, 'ltr'), {
+    left: desktop.width - FAB_SIZE - 24,
+    top: desktop.height - FAB_SIZE - 24,
+  });
+});
+
+test('an English admin with nothing stored gets the right-hand corner', () => {
+  assert.deepEqual(readStoredPosition(null, desktop, 'ltr'), defaultFabPosition(desktop, 'ltr'));
 });
 
 test('falls back to the default for missing or junk storage', () => {

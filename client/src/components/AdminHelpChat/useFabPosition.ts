@@ -5,7 +5,7 @@ export const FAB_SIZE = 58;
 
 const MARGIN = 12;
 const EDGE_GAP = 24;
-const STORAGE_KEY = 'yooz_bot_pos';
+const STORAGE_KEY = 'yooz_bot_position';
 const DRAG_THRESHOLD = 4;
 
 export interface FabPos {
@@ -18,6 +18,8 @@ export interface Viewport {
   height: number;
 }
 
+export type TextDirection = 'ltr' | 'rtl';
+
 export function clampFabPosition(pos: FabPos, viewport: Viewport, size = FAB_SIZE): FabPos {
   const maxLeft = Math.max(MARGIN, viewport.width - size - MARGIN);
   const maxTop = Math.max(MARGIN, viewport.height - size - MARGIN);
@@ -27,58 +29,75 @@ export function clampFabPosition(pos: FabPos, viewport: Viewport, size = FAB_SIZ
   };
 }
 
-export function defaultFabPosition(viewport: Viewport, size = FAB_SIZE): FabPos {
+export function defaultFabPosition(viewport: Viewport, dir: TextDirection = 'rtl', size = FAB_SIZE): FabPos {
+  const awayFromSidebar = dir === 'rtl' ? EDGE_GAP : viewport.width - size - EDGE_GAP;
   return clampFabPosition(
-    { left: EDGE_GAP, top: viewport.height - size - EDGE_GAP },
+    { left: awayFromSidebar, top: viewport.height - size - EDGE_GAP },
     viewport,
     size,
   );
 }
 
-export function readStoredPosition(raw: string | null, viewport: Viewport): FabPos {
-  if (!raw) return defaultFabPosition(viewport);
+function parseStored(raw: string | null): FabPos | null {
+  if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as Partial<FabPos>;
-    if (typeof parsed?.left !== 'number' || typeof parsed?.top !== 'number') {
-      return defaultFabPosition(viewport);
-    }
-    if (!Number.isFinite(parsed.left) || !Number.isFinite(parsed.top)) {
-      return defaultFabPosition(viewport);
-    }
-    return clampFabPosition({ left: parsed.left, top: parsed.top }, viewport);
+    if (typeof parsed?.left !== 'number' || typeof parsed?.top !== 'number') return null;
+    if (!Number.isFinite(parsed.left) || !Number.isFinite(parsed.top)) return null;
+    return { left: parsed.left, top: parsed.top };
   } catch {
-    return defaultFabPosition(viewport);
+    return null;
   }
+}
+
+export function readStoredPosition(raw: string | null, viewport: Viewport, dir: TextDirection = 'rtl'): FabPos {
+  const stored = parseStored(raw);
+  return stored ? clampFabPosition(stored, viewport) : defaultFabPosition(viewport, dir);
 }
 
 function currentViewport(): Viewport {
   return { width: window.innerWidth, height: window.innerHeight };
 }
 
-export function useFabPosition() {
+function storedRaw(): string | null {
+  try {
+    return localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function useFabPosition(dir: TextDirection) {
   const [viewport, setViewport] = useState<Viewport>(currentViewport);
-  const [pos, setPos] = useState<FabPos>(() =>
-    readStoredPosition(localStorage.getItem(STORAGE_KEY), currentViewport()),
-  );
+  const [pos, setPos] = useState<FabPos>(() => readStoredPosition(storedRaw(), currentViewport(), dir));
   const [dragging, setDragging] = useState(false);
 
   const gesture = useRef<{ sx: number; sy: number; dx: number; dy: number; moved: boolean } | null>(null);
   const draggedRef = useRef(false);
+  const placedByUser = useRef(parseStored(storedRaw()) !== null);
+  const dirRef = useRef(dir);
+
+  useEffect(() => {
+    dirRef.current = dir;
+    if (!placedByUser.current) setPos(defaultFabPosition(currentViewport(), dir));
+  }, [dir]);
 
   useEffect(() => {
     const onResize = () => {
       const next = currentViewport();
       setViewport(next);
-      setPos((prev) => clampFabPosition(prev, next));
+      setPos((prev) => (placedByUser.current ? clampFabPosition(prev, next) : defaultFabPosition(next, dirRef.current)));
     };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
   useEffect(() => {
+    if (!placedByUser.current) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(pos));
     } catch {
+      return;
     }
   }, [pos]);
 
@@ -105,6 +124,7 @@ export function useFabPosition() {
     if (!g.moved) {
       if (Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < DRAG_THRESHOLD) return;
       g.moved = true;
+      placedByUser.current = true;
       setDragging(true);
       e.currentTarget.setPointerCapture(e.pointerId);
     }
