@@ -14,6 +14,18 @@ export const PLATFORM = [
   'photoTask (photo missions that become a keepsake video).',
 ].join(' ');
 
+export const STATION_FIT = [
+  'Pick the kind of every station from the shape of its content, not for variety:',
+  '- Steps, a procedure, a sequence, a timeline, a ranking, or any list that has a right order: order. Never turn an ordered list into a trivia or trueFalse question such as "what is the second step".',
+  '- One fact with a single right answer among plausible wrong ones (a number, a limit, a name, a rule): trivia.',
+  '- A statement that is clearly right or wrong, especially a common mistake or myth: trueFalse.',
+  '- A short answer to recall, such as a value or a key word: ballGame or enteringText.',
+  '- One key term recognised from a clue: riddle.',
+  '- A concept that must be understood before it can be practiced: a text station right before the games on it.',
+  'Before choosing, read the passages of each topic: when they list steps or an order, that topic gets an order station.',
+  'Variety comes second: mix kinds only among stations whose content fits more than one kind.',
+].join('\n');
+
 export const WRITING_RULES = [
   'Use only facts that appear in the passages you were given. Never add facts from your own memory.',
   'Write naturally and simply for a phone screen. Short sentences.',
@@ -137,10 +149,10 @@ export function planPrompt(input: {
   const usable = input.coverage.filter((c) => c.status !== 'missing');
   const missing = input.coverage.filter((c) => c.status === 'missing').map((c) => c.topic);
   const structure = mode === 'gaps'
-    ? 'Structure each activity as a lesson: start with a text station that explains, continue with practice games from easy to hard, and end with a check (trivia) on the same topics.'
+    ? `Structure each activity as a lesson: start with a text station that explains, continue with practice games from easy to hard, and end with a check on the same topics.\n${STATION_FIT}`
     : mode === 'manual'
       ? `Use exactly these station kinds in this order: ${settings.manualKinds.join(', ')}.`
-      : 'Choose a varied mix of station kinds that fits the material. Facts and terms suit trivia, trueFalse and ballGame; procedures and timelines suit order; key terms suit riddle; open a hard topic with a text station.';
+      : STATION_FIT;
   return [
     PLATFORM,
     `Plan ${settings.activityCount} activit${settings.activityCount === 1 ? 'y' : 'ies'} with ${settings.stationCount} stations each, in ${LANGUAGE_NAME[settings.language]}.`,

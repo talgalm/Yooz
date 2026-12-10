@@ -5,6 +5,7 @@ import { WeeklyError, weeklySessionFor } from '../services/weekly/weeklyRunner';
 import { WorkerAccountError, loginWorker, organizationForInvite, registerWorker, requestPasswordReset, resetPassword } from '../services/workerAccounts';
 import { createRateLimiter } from '../utils/participantRateLimit';
 import { readLang } from '../utils/requestLang';
+import { audienceName } from '../services/audience';
 
 const router = Router();
 
@@ -14,7 +15,9 @@ const isAccessLimited = createRateLimiter({ perParticipant: 10, perAnonymous: 10
 const ACCOUNT_STATUS: Record<WorkerAccountError['code'], number> = {
   invalid_invite: 404,
   invalid_email: 400,
+  invalid_phone: 400,
   email_taken: 409,
+  phone_taken: 409,
   weak_password: 400,
   bad_credentials: 401,
   invalid_reset: 410,
@@ -40,7 +43,7 @@ function handle(res: Response, err: unknown): void {
     return;
   }
   if (err instanceof WeeklyError) {
-    res.status(404).json({ error: err.code });
+    res.status(err.code === 'already_done' ? 409 : 404).json({ error: err.code });
     return;
   }
   console.error('[worker] error', err);
@@ -66,7 +69,9 @@ function limitAccess(req: Request, res: Response, next: () => void): void {
 router.get('/invite/:token', async (req: Request<{ token: string }>, res: Response) => {
   try {
     const organization = await organizationForInvite(req.params.token);
-    res.json({ organization: { name: organization.name, logoUrl: organization.logoUrl ?? null } });
+    const unit = typeof req.query.place === 'string' ? req.query.place : '';
+    const place = unit ? audienceName(organization, `dept:${unit}`) ?? audienceName(organization, `site:${unit}`) : null;
+    res.json({ organization: { name: organization.name, logoUrl: organization.logoUrl ?? null, login: organization.workerLogin ?? 'email' }, place });
   } catch (err) {
     handle(res, err);
   }
@@ -74,7 +79,7 @@ router.get('/invite/:token', async (req: Request<{ token: string }>, res: Respon
 
 router.post('/register', limitAccess, async (req: Request, res: Response) => {
   try {
-    res.json(await registerWorker({ inviteToken: req.body?.inviteToken, email: req.body?.email, password: req.body?.password, language: req.body?.language }));
+    res.json(await registerWorker({ inviteToken: req.body?.inviteToken, login: req.body?.login ?? req.body?.email, password: req.body?.password, language: req.body?.language, name: req.body?.name, place: req.body?.place }));
   } catch (err) {
     handle(res, err);
   }
@@ -82,7 +87,7 @@ router.post('/register', limitAccess, async (req: Request, res: Response) => {
 
 router.post('/login', limitAccess, async (req: Request, res: Response) => {
   try {
-    res.json(await loginWorker({ email: req.body?.email, password: req.body?.password }));
+    res.json(await loginWorker({ login: req.body?.login ?? req.body?.email, password: req.body?.password }));
   } catch (err) {
     handle(res, err);
   }
@@ -90,7 +95,7 @@ router.post('/login', limitAccess, async (req: Request, res: Response) => {
 
 router.post('/forgot', limitAccess, async (req: Request, res: Response) => {
   try {
-    await requestPasswordReset(req.body?.email);
+    await requestPasswordReset(req.body?.login ?? req.body?.email);
     res.json({ ok: true });
   } catch (err) {
     handle(res, err);

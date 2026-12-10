@@ -1,9 +1,11 @@
 import { Types } from 'mongoose';
 import { Activity, Employee, KnowledgeRecord, LearningProcess, Report, WeeklyActivity, type ILearningProcess, type KnowledgeSource } from '../../models';
+import { audiencesOf, belongsTo, workersOf, WHOLE_COMPANY } from '../audience';
 import { classifyTopics } from './content';
 import { loadGames, testGameRefs } from './gameLoader';
 import { collectAnswers, topicScores, withTopics, answerKey } from './gaps';
 import { companyTopics, OK_LEVEL, summaryOf, topicProfiles, type KnowledgePoint, type ProfileSummary, type TopicProfile, type TopicSnapshot } from './knowledge';
+import { averageReadiness, readinessOf, scoreHistogram, type HistogramBucket, type PublishedWeek, type Readiness } from './readiness';
 import { countersFor, type LearningCounters } from './report';
 import { sanitizeLearningSettings } from './settings';
 import { NEEDS_ATTENTION_STATUSES, OPEN_STATUSES, type LearningLanguage, type LearningStatus } from './types';
@@ -258,6 +260,9 @@ export interface CompanyWorkerRow {
   name: string;
   email?: string;
   registered: boolean;
+  siteId: string | null;
+  departmentId: string | null;
+  readiness: Readiness;
   summary: ProfileSummary;
   forgetting: { topic: string; best: number; latest: number }[];
   stale: { topic: string; days: number }[];
@@ -274,7 +279,8 @@ export interface CompanyTestRow {
 }
 
 export interface CompanyKnowledge {
-  totals: { workers: number; tested: number; needsAttention: number; topics: number; openProcesses: number; results: number };
+  totals: { workers: number; tested: number; needsAttention: number; topics: number; openProcesses: number; results: number; readiness: number | null };
+  histogram: { scope: string; buckets: HistogramBucket[]; untested: number };
   topics: TopicSnapshot[];
   workers: CompanyWorkerRow[];
   tests: CompanyTestRow[];
@@ -289,15 +295,27 @@ export function attentionOf(summary: ProfileSummary, statuses: LearningStatus[])
   return reasons;
 }
 
-export async function companyKnowledge(organizationId: string, now = new Date(), days = 0): Promise<CompanyKnowledge> {
+export async function companyKnowledge(organizationId: string, now = new Date(), days = 0, audience = WHOLE_COMPANY): Promise<CompanyKnowledge> {
   const orgId = new Types.ObjectId(organizationId);
   const since = days > 0 ? { at: { $gte: new Date(now.getTime() - days * DAY_MS) } } : {};
-  const [records, employees, processes, tests] = await Promise.all([
+  const [records, employees, processes, tests, weeks] = await Promise.all([
     KnowledgeRecord.find({ organizationId: orgId, ...since }, { employeeId: 1, topic: 1, correct: 1, total: 1, percent: 1, at: 1, source: 1, activityId: 1 }).sort({ at: 1 }).lean(),
-    Employee.find({ organizationId: orgId }, { name: 1, email: 1, username: 1 }).lean(),
+    Employee.find({ organizationId: orgId, ...workersOf(audience) }, { name: 1, email: 1, username: 1, siteId: 1, departmentId: 1, importedAt: 1, registeredAt: 1, createdAt: 1 }).lean(),
     LearningProcess.find({ organizationId: orgId }, { employeeId: 1, activityId: 1, status: 1, kind: 1, round: 1, firstScore: 1, createdAt: 1, closedAt: 1, contactNotifiedAt: 1 }).sort({ createdAt: -1 }).lean(),
     Activity.find({ organizationId: orgId, 'learning.enabled': true, learningRetestOf: { $exists: false } }, { name: 1, code: 1, learning: 1 }).lean(),
+    WeeklyActivity.find({ organizationId: orgId, status: 'published', activityId: { $exists: true } }, { activityId: 1, audience: 1, publishedAt: 1, slot: 1 }).lean(),
   ]);
+  const published: PublishedWeek[] = weeks.map((week) => ({ activityId: String(week.activityId), audience: week.audience ?? WHOLE_COMPANY, at: new Date(week.publishedAt ?? week.slot) }));
+  const completions = published.length
+    ? await Report.find({ activityId: { $in: weeks.flatMap((week) => (week.activityId ? [week.activityId] : [])) }, employeeId: { $in: employees.map((e) => e._id) }, completionStatus: 'completed' }, { activityId: 1, employeeId: 1 }).lean()
+    : [];
+  const completedBy = new Map<string, Set<string>>();
+  for (const report of completions) {
+    const key = String(report.employeeId);
+    completedBy.set(key, (completedBy.get(key) ?? new Set()).add(String(report.activityId)));
+  }
+  const focusIds = new Set(employees.filter((e) => belongsTo(e, audience)).map((e) => String(e._id)));
+  const levels: { level: number | null; focus: boolean }[] = [];
   const pointsByWorker = new Map<string, KnowledgePoint[]>();
   for (const row of records) {
     const key = String(row.employeeId);
@@ -316,10 +334,14 @@ export async function companyKnowledge(organizationId: string, now = new Date(),
     const id = String(employee._id);
     const points = pointsByWorker.get(id) ?? [];
     const own = processesByWorker.get(id) ?? [];
-    if (!employee.username && points.length === 0 && own.length === 0) continue;
+    const readiness = readinessOf(published, { audiences: audiencesOf(employee), joinedAt: new Date(employee.registeredAt ?? employee.createdAt) }, completedBy.get(id) ?? new Set());
+    if (!employee.username && !employee.importedAt && points.length === 0 && own.length === 0 && readiness.done === 0) continue;
     const topics = topicProfiles(points, now);
-    if (topics.length > 0) profiles.push({ name: employee.name, profiles: topics });
     const summary = summaryOf(topics);
+    const focus = focusIds.has(id);
+    levels.push({ level: summary.level, focus });
+    if (!focus) continue;
+    if (topics.length > 0) profiles.push({ name: employee.name, profiles: topics });
     const openProc = own.find((p) => OPEN_STATUSES.includes(p.status));
     const attentionStatuses = own.filter((p) => NEEDS_ATTENTION_STATUSES.includes(p.status) && !(p.status !== 'awaiting_approval' && own.some((q) => q.activityId.equals(p.activityId) && q.createdAt > p.createdAt))).map((p) => p.status);
     workers.push({
@@ -327,6 +349,9 @@ export async function companyKnowledge(organizationId: string, now = new Date(),
       name: employee.name,
       ...(employee.email && { email: employee.email }),
       registered: Boolean(employee.username),
+      siteId: employee.siteId ? String(employee.siteId) : null,
+      departmentId: employee.departmentId ? String(employee.departmentId) : null,
+      readiness,
       summary,
       forgetting: topics.filter((p) => p.forgetting).map((p) => ({ topic: p.topic, best: p.best, latest: p.lastPercent })),
       stale: topics.filter((p) => p.stale).map((p) => ({ topic: p.topic, days: Math.floor((now.getTime() - p.lastSeen.getTime()) / DAY_MS) })),
@@ -335,9 +360,12 @@ export async function companyKnowledge(organizationId: string, now = new Date(),
     });
   }
   const testRows: CompanyTestRow[] = [];
+  const scoped = audience !== WHOLE_COMPANY;
+  const inFocus = (employeeId: unknown) => !scoped || focusIds.has(String(employeeId));
+  const focusObjectIds = employees.filter((e) => focusIds.has(String(e._id))).map((e) => e._id);
   for (const test of tests) {
-    const own = processes.filter((p) => String(p.activityId) === String(test._id));
-    const tested = await Report.countDocuments({ activityId: test._id, completionStatus: 'completed' });
+    const own = processes.filter((p) => String(p.activityId) === String(test._id) && inFocus(p.employeeId));
+    const tested = await Report.countDocuments({ activityId: test._id, completionStatus: 'completed', ...(scoped && { employeeId: { $in: focusObjectIds } }) });
     testRows.push({ id: String(test._id), name: test.name, code: test.code ?? '', counters: countersFor(own, tested), refresh: sanitizeLearningSettings(test.learning).refresh.enabled });
   }
   const severity = (w: CompanyWorkerRow) => (w.attention.some((r) => ['failed_again', 'no_response', 'error'].includes(r)) ? 0 : w.attention.includes('weak') ? 1 : w.attention.includes('forgetting') ? 2 : w.attention.length > 0 ? 3 : 4);
@@ -349,9 +377,11 @@ export async function companyKnowledge(organizationId: string, now = new Date(),
       tested: workers.filter((w) => w.summary.topics > 0).length,
       needsAttention: workers.filter((w) => w.attention.some((r) => r !== 'stale')).length,
       topics: topics.length,
-      openProcesses: processes.filter((p) => OPEN_STATUSES.includes(p.status)).length,
-      results: new Set(records.map((r) => `${String(r.employeeId)}:${r.at.getTime()}:${r.source}`)).size,
+      openProcesses: processes.filter((p) => OPEN_STATUSES.includes(p.status) && inFocus(p.employeeId)).length,
+      results: new Set(records.filter((r) => inFocus(r.employeeId)).map((r) => `${String(r.employeeId)}:${r.at.getTime()}:${r.source}`)).size,
+      readiness: averageReadiness(workers.map((w) => w.readiness)),
     },
+    histogram: { scope: audience, buckets: scoreHistogram(levels), untested: levels.filter((l) => l.level === null).length },
     topics,
     workers,
     tests: testRows,

@@ -16,6 +16,7 @@ import {
 } from '../middleware/customerScope';
 import { AdminLoginRequest, AdminLoginResponse, CreateActivityRequest, LoginField } from '../types';
 import { Activity, ActivityFolder, ActivityGroup, Report, Game, Station, Mission, AdminAuditLog, User, Organization } from '../models';
+import { validAudience } from '../services/audience';
 import { clampPassThreshold } from '../utils/scoreNormalization';
 import { sanitizeOrganizerContacts } from '../utils/organizerContacts';
 import { resolveGroupRewardForSave } from '../utils/groupRewardConfig';
@@ -503,6 +504,9 @@ router.post('/activities', authenticateAdmin, async (req: Request<{}, {}, Create
   if (learningError) { res.status(400).json({ error: learningError }); return; }
   const customerCompany = await customerCompanyFor(req, req.body.organizationId);
   if (customerCompany) activityData.organizationId = customerCompany;
+  const company = activityData.organizationId && req.body.audience ? await Organization.findById(activityData.organizationId, { sites: 1 }).lean() : null;
+  const audience = company ? validAudience(company, req.body.audience) : null;
+  if (audience) activityData.audience = audience;
   const activity = await Activity.create({
     ...activityData,
     createdByEmail: createdByEmailForNewResource(req),

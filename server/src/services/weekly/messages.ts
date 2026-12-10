@@ -6,8 +6,8 @@ export function newWeeklyMessage(input: { language: LearningLanguage; workerName
   const dir = he ? 'rtl' : 'ltr';
   const subject = he ? `פעילות חדשה מחכה לך: ${input.activityName}` : `A new activity is waiting for you: ${input.activityName}`;
   const lines = he
-    ? [`היי ${input.workerName},`, `${input.organization} פרסמה את הפעילות של השבוע: "${input.activityName}".`, 'זה לוקח כמה דקות, ואפשר לעשות את זה מהטלפון.']
-    : [`Hi ${input.workerName},`, `${input.organization} published this week's activity: "${input.activityName}".`, 'It takes a few minutes, and you can do it from your phone.'];
+    ? [`היי ${input.workerName},`, `${input.organization} פרסמה פעילות חדשה: "${input.activityName}".`, 'זה לוקח כמה דקות, ואפשר לעשות את זה מהטלפון.']
+    : [`Hi ${input.workerName},`, `${input.organization} published a new activity: "${input.activityName}".`, 'It takes a few minutes, and you can do it from your phone.'];
   const button = { label: he ? 'לפעילות' : 'Open the activity', url: input.url };
   return {
     subject,

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import jwt from 'jsonwebtoken';
 import { Types } from 'mongoose';
 import { JWT_SECRET } from '../config';
-import { acceptablePassword, displayNameFor, hashResetToken, issueWorkerToken, loginEmail, newInviteToken, readWorkerToken, workerLanguage } from './workerAccounts';
+import { acceptablePassword, displayNameFor, hashResetToken, issueWorkerToken, loginEmail, loginPhone, loginUsername, newInviteToken, readWorkerToken, workerLanguage } from './workerAccounts';
 import { passwordResetMessage } from './learning/messages';
 import { belongsToEmployee, lessonLink, personalAreaLink } from './learning/processRunner';
 
@@ -14,6 +14,16 @@ test('the email is the username: trimmed, lowercase, and a real address', () => 
   assert.equal(loginEmail({ $ne: null }), null);
   assert.equal(loginEmail(`${'a'.repeat(200)}@x.com`), null);
   assert.equal(displayNameFor('ron.alon@example.com'), 'ron.alon');
+});
+
+test('a phone login is the local mobile number, whatever way it was typed', () => {
+  assert.equal(loginPhone('052-123-4567'), '0521234567');
+  assert.equal(loginPhone('+972 52 123 4567'), '0521234567');
+  assert.equal(loginPhone('12345'), null);
+  assert.equal(loginPhone('ron@example.com'), null);
+  assert.equal(loginPhone({ $ne: null }), null);
+  assert.equal(loginUsername(' Ron@Example.com'), 'ron@example.com');
+  assert.equal(loginUsername('0521234567'), '0521234567');
 });
 
 test('a password needs 8 to 128 characters', () => {

@@ -98,6 +98,7 @@ router.get('/:code', async (req: Request<{ code: string }>, res: Response<Activi
     ...(emailGoogle && { emailGoogle: true }),
     connectionType: connectionType as ActivityConfigResponse['connectionType'],
     ...(requiresWorkerLogin({ organizationId: activity.organizationId, connectionType }) && { workerLogin: true }),
+    ...(activity.status === 'preview' && { preview: true }),
     ...(connectionType === 'group' && activity.groupEntryMode && { groupEntryMode: activity.groupEntryMode }),
     groups: activity.groups || [],
     ...(activity.opening && { opening: { type: activity.opening.type, url: activity.opening.url } }),

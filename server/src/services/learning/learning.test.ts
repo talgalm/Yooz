@@ -77,6 +77,13 @@ test('the retest goes out on the right day at the send hour, Israel time, and th
   assert.equal(israelDayString(israelDayAt(new Date('2026-07-01T22:30:00Z'), 0, 9)), '2026-07-02');
 });
 
+test('a retest set to zero days opens right after the lesson, and zero survives sanitizing', () => {
+  const finished = new Date('2026-12-01T14:30:00Z');
+  assert.equal(retestSendAt(finished, { daysUntilRetest: 0, sendHour: 9 }).getTime(), finished.getTime());
+  assert.equal(sanitizeLearningSettings({ daysUntilRetest: 0 }).daysUntilRetest, 0);
+  assert.equal(sanitizeLearningSettings({}).daysUntilRetest, 2);
+});
+
 test('the personal area stays open while a process is open and for 30 days after the last one closed', () => {
   const now = new Date('2026-12-31T10:00:00Z');
   assert.equal(personalAreaOpen([{ status: 'retest_sent' }], OPEN_STATUSES, now), true);

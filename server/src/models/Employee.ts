@@ -6,6 +6,9 @@ export interface IEmployee {
   name: string;
   email?: string;
   phone?: string;
+  siteId?: Types.ObjectId;
+  departmentId?: Types.ObjectId;
+  importedAt?: Date;
   language: 'he' | 'en';
   accessToken: string;
   linkSentAt?: Date;
@@ -26,6 +29,9 @@ const employeeSchema = new Schema<IEmployee>(
     name: { type: String, required: true, trim: true },
     email: { type: String, lowercase: true, trim: true },
     phone: { type: String, trim: true },
+    siteId: { type: Schema.Types.ObjectId },
+    departmentId: { type: Schema.Types.ObjectId },
+    importedAt: { type: Date },
     language: { type: String, enum: ['he', 'en'], default: 'he' },
     accessToken: { type: String, required: true, unique: true },
     linkSentAt: { type: Date },

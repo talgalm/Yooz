@@ -154,6 +154,28 @@ export async function relaxLearningReportIndex(): Promise<void> {
   }
 }
 
+export async function addContentAudience(): Promise<void> {
+  const mongoose = (await import('mongoose')).default;
+  const db = mongoose.connection.db;
+  if (!db) return;
+  try {
+    for (const name of ['weekly_activities', 'knowledge_documents']) {
+      const result = await db.collection(name).updateMany({ audience: { $exists: false } }, { $set: { audience: '' } });
+      if (result.modifiedCount > 0) console.log(`✅ Gave ${result.modifiedCount} ${name} the whole-company audience`);
+    }
+    const weekly = db.collection('weekly_activities');
+    const indexes = await weekly.indexes();
+    if (indexes.some((i) => i.name === 'organizationId_1_slot_1')) {
+      await weekly.dropIndex('organizationId_1_slot_1');
+      const { WeeklyActivity } = await import('../models');
+      await WeeklyActivity.createIndexes();
+      console.log('✅ Weekly activities are now unique per company, audience and week');
+    }
+  } catch (err) {
+    console.warn('⚠️  Could not add the content audience:', (err as Error).message);
+  }
+}
+
 export async function dropManageProjectCodeIndex(): Promise<void> {
   const mongoose = (await import('mongoose')).default;
   const collection = mongoose.connection.db?.collection('mng_projects');

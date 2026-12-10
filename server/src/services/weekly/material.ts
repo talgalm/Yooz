@@ -28,6 +28,11 @@ export interface Material {
 }
 
 export const NEW_FILES_PER_WEEK = 3;
+export const MAX_BRIEF = 1000;
+
+const BRIEF_LABEL: Record<Language, string> = { he: 'מה שהחברה ביקשה לשים לב אליו', en: 'What the company asked to keep in mind' };
+
+export const withBrief = (prompt: string, brief: string | undefined, language: Language): string => (brief?.trim() ? `${prompt}\n${BRIEF_LABEL[language]}: ${brief.trim()}` : prompt);
 const TOPICS_FROM_FILES = 6;
 const GAP_TOPICS = 3;
 const BANK_TOPICS = 2;
@@ -114,10 +119,19 @@ export function chooseMaterial(input: { topic?: string; language: Language; docs
   return null;
 }
 
-export function topicsToPlan(docs: MaterialDoc[], covered: string[], limit: number): string[] {
+export interface PlannedTopic {
+  topic: string;
+  source: string;
+}
+
+export function topicsToPlan(docs: MaterialDoc[], covered: string[], limit: number): PlannedTopic[] {
   const skip = new Set(covered.map((topic) => topic.trim()));
-  const lists = [...docs]
-    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
-    .map((doc) => (doc.topics.length > 0 ? doc.topics : [doc.title]).filter((topic) => !skip.has(topic.trim())));
-  return topicsInTurn(lists, limit);
+  const oldestFirst = [...docs].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  const sourceOf = new Map<string, string>();
+  const lists = oldestFirst.map((doc) => {
+    const topics = (doc.topics.length > 0 ? doc.topics : [doc.title]).filter((topic) => !skip.has(topic.trim()));
+    for (const topic of topics) if (!sourceOf.has(topic.trim())) sourceOf.set(topic.trim(), doc.title);
+    return topics;
+  });
+  return topicsInTurn(lists, limit).map((topic) => ({ topic, source: sourceOf.get(topic) ?? '' }));
 }

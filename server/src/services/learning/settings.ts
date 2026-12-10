@@ -55,7 +55,7 @@ export function sanitizeLearningSettings(raw: unknown): LearningSettings {
     enabled: input.enabled === true,
     passMark: intIn(input.passMark, 1, 100, d.passMark),
     retestQuestions: intIn(input.retestQuestions, 3, 8, d.retestQuestions),
-    daysUntilRetest: intIn(input.daysUntilRetest, 1, 14, d.daysUntilRetest),
+    daysUntilRetest: intIn(input.daysUntilRetest, 0, 14, d.daysUntilRetest),
     daysToComplete: intIn(input.daysToComplete, 1, 14, d.daysToComplete),
     reminderHoursBefore: intIn(input.reminderHoursBefore, 0, 72, d.reminderHoursBefore),
     sendHour: intIn(input.sendHour, 0, 23, d.sendHour),

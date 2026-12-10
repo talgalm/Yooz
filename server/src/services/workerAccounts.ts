@@ -5,7 +5,10 @@ import { Types } from 'mongoose';
 import { JWT_SECRET } from '../config';
 import { Employee, Organization, type IEmployee } from '../models';
 import type { WorkerJwtPayload } from '../types';
+import { normalizePhone } from '../utils/phone';
 import { appBaseUrl, sendEmail } from './email';
+import { getSmsProvider } from './sms/smsProvider';
+import { placementOfUnit } from './audience';
 import { passwordResetMessage } from './learning/messages';
 
 export const MIN_PASSWORD = 8;
@@ -14,13 +17,15 @@ const BCRYPT_ROUNDS = 10;
 const WORKER_TOKEN_DAYS = 30;
 const INVITE_PATTERN = /^[A-Za-z0-9_-]{20,64}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_PATTERN = /^0\d{8,9}$/;
+const MAX_NAME = 80;
 export const RESET_VALID_MS = 60 * 60_000;
 export const RESET_GAP_MS = 5 * 60_000;
 
 export type WorkerLanguage = 'he' | 'en';
 
 export class WorkerAccountError extends Error {
-  constructor(public readonly code: 'invalid_invite' | 'invalid_email' | 'email_taken' | 'weak_password' | 'bad_credentials' | 'invalid_reset') {
+  constructor(public readonly code: 'invalid_invite' | 'invalid_email' | 'invalid_phone' | 'email_taken' | 'phone_taken' | 'weak_password' | 'bad_credentials' | 'invalid_reset') {
     super(code);
   }
 }
@@ -28,6 +33,16 @@ export class WorkerAccountError extends Error {
 export function loginEmail(value: unknown): string | null {
   const email = typeof value === 'string' ? value.trim().toLowerCase() : '';
   return email.length <= 200 && EMAIL_PATTERN.test(email) ? email : null;
+}
+
+export function loginPhone(value: unknown): string | null {
+  if (typeof value !== 'string' || value.includes('@')) return null;
+  const phone = normalizePhone(value);
+  return PHONE_PATTERN.test(phone) ? phone : null;
+}
+
+export function loginUsername(value: unknown): string | null {
+  return loginEmail(value) ?? loginPhone(value);
 }
 
 export function acceptablePassword(value: unknown): value is string {
@@ -69,7 +84,7 @@ export function readWorkerToken(token: unknown): WorkerJwtPayload | null {
 
 export async function organizationForInvite(token: unknown) {
   if (typeof token !== 'string' || !INVITE_PATTERN.test(token)) throw new WorkerAccountError('invalid_invite');
-  const organization = await Organization.findOne({ inviteToken: token }, { name: 1, logoUrl: 1 }).lean();
+  const organization = await Organization.findOne({ inviteToken: token }, { name: 1, logoUrl: 1, workerLogin: 1, sites: 1 }).lean();
   if (!organization) throw new WorkerAccountError('invalid_invite');
   return organization;
 }
@@ -78,38 +93,44 @@ function isDuplicateKey(err: unknown): boolean {
   return Boolean(err && typeof err === 'object' && (err as { code?: number }).code === 11000);
 }
 
-export async function registerWorker(input: { inviteToken: unknown; email: unknown; password: unknown; language: unknown }, now = new Date()) {
+export async function registerWorker(input: { inviteToken: unknown; login: unknown; password: unknown; language: unknown; name?: unknown; place?: unknown }, now = new Date()) {
   const organization = await organizationForInvite(input.inviteToken);
-  const email = loginEmail(input.email);
-  if (!email) throw new WorkerAccountError('invalid_email');
+  const placement = placementOfUnit(organization, input.place);
+  const byPhone = organization.workerLogin === 'phone';
+  const username = byPhone ? loginPhone(input.login) : loginEmail(input.login);
+  if (!username) throw new WorkerAccountError(byPhone ? 'invalid_phone' : 'invalid_email');
   if (!acceptablePassword(input.password)) throw new WorkerAccountError('weak_password');
-  if (await Employee.exists({ username: email })) throw new WorkerAccountError('email_taken');
+  const taken = new WorkerAccountError(byPhone ? 'phone_taken' : 'email_taken');
+  if (await Employee.exists({ username })) throw taken;
+  const contact = byPhone ? { phone: username } : { email: username };
+  const typedName = typeof input.name === 'string' ? input.name.trim().slice(0, MAX_NAME) : '';
   const passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
-  const account = { username: email, passwordHash, language: workerLanguage(input.language), registeredAt: now, lastLoginAt: now };
+  const account = { username, passwordHash, language: workerLanguage(input.language), registeredAt: now, lastLoginAt: now };
   try {
     const claimed = await Employee.findOneAndUpdate(
-      { organizationId: organization._id, email, username: { $exists: false } },
+      { organizationId: organization._id, ...contact, username: { $exists: false } },
       { $set: account },
       { returnDocument: 'after' },
     );
     const employee = claimed ?? await Employee.create({
       organizationId: organization._id,
-      name: displayNameFor(email),
-      email,
+      name: typedName || (byPhone ? username : displayNameFor(username)),
+      ...contact,
       accessToken: crypto.randomBytes(24).toString('base64url'),
       ...account,
     });
+    if (placement) await Employee.updateOne({ _id: employee._id, siteId: { $exists: false } }, { $set: placement });
     return { token: issueWorkerToken(employee) };
   } catch (err) {
-    if (isDuplicateKey(err)) throw new WorkerAccountError('email_taken');
+    if (isDuplicateKey(err)) throw taken;
     throw err;
   }
 }
 
-export async function loginWorker(input: { email: unknown; password: unknown }, now = new Date()) {
-  const email = loginEmail(input.email);
+export async function loginWorker(input: { login: unknown; password: unknown }, now = new Date()) {
+  const username = loginUsername(input.login);
   const password = typeof input.password === 'string' ? input.password : '';
-  const employee = email ? await Employee.findOne({ username: email }) : null;
+  const employee = username ? await Employee.findOne({ username }) : null;
   const matches = employee?.passwordHash ? await bcrypt.compare(password, employee.passwordHash) : false;
   if (!employee || !matches) throw new WorkerAccountError('bad_credentials');
   await Employee.updateOne({ _id: employee._id }, { $set: { lastLoginAt: now } });
@@ -125,17 +146,19 @@ async function sendReset(employeeId: Types.ObjectId | string, now: Date): Promis
   );
   if (!employee?.username) return false;
   const message = passwordResetMessage({ language: employee.language, link: `${appBaseUrl()}/my/reset/${token}` });
-  const result = await sendEmail({ to: [employee.username], subject: message.subject, text: message.text, html: message.html, fromName: 'YOOZ' });
+  const result = employee.username.includes('@')
+    ? await sendEmail({ to: [employee.username], subject: message.subject, text: message.text, html: message.html, fromName: 'YOOZ' })
+    : await getSmsProvider().send(employee.phone ?? employee.username, message.sms);
   if (result.success) return true;
   console.error('[worker] reset email failed', String(employee._id), result.error);
   await Employee.updateOne({ _id: employee._id, resetSentAt: now }, { $unset: { resetSentAt: 1, resetTokenHash: 1, resetExpiresAt: 1 } });
   return false;
 }
 
-export async function requestPasswordReset(rawEmail: unknown, now = new Date()): Promise<void> {
-  const email = loginEmail(rawEmail);
-  if (!email) throw new WorkerAccountError('invalid_email');
-  const employee = await Employee.findOne({ username: email }, { _id: 1 }).lean();
+export async function requestPasswordReset(rawLogin: unknown, now = new Date()): Promise<void> {
+  const username = loginUsername(rawLogin);
+  if (!username) throw new WorkerAccountError('invalid_email');
+  const employee = await Employee.findOne({ username }, { _id: 1 }).lean();
   if (employee) await sendReset(employee._id, now);
 }
 

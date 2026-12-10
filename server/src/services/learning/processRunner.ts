@@ -18,7 +18,7 @@ import { adminErrorMessage, contactMessage, formatDate, lessonMessage, personalL
 import { personalAreaOpen, reminderAt, retestDueAt, retestSendAt } from './schedule';
 import { channelsFor, learningBlockers, retestItemCounts, sanitizeLearningSettings } from './settings';
 import { historyOf, lessonView, pickCurrent, processView, resultView, type WorkerHome, type WorkerTheme } from './workerHome';
-import { weeklyForWorker, weeklySessionFor } from '../weekly/weeklyRunner';
+import { nextWeeklyFor, weeklyForWorker, weeklySessionFor } from '../weekly/weeklyRunner';
 import {
   ANSWER_GAME_TYPES,
   LATE_RESULT_WINDOW_MS,
@@ -1006,6 +1006,7 @@ export async function workerHomeFor(employee: EmployeeDoc, now = new Date(), lin
     current: current ? processView(current, testNames.get(String(current.activityId)) ?? '', theme, contactEmail, now) : null,
     history: historyOf(processes, current ? String(current._id) : null, testNames),
     weekly: await weeklyForWorker(employee),
+    nextWeekly: await nextWeeklyFor(employee, now),
   };
 }
 

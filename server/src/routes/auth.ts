@@ -32,7 +32,8 @@ router.post('/login', async (req: Request<{}, {}, LoginRequest>, res: Response<L
   const loginFields = activity.loginFields || [];
   const worker = await workerForActivity(req.headers['x-worker-token'], activity.organizationId);
   const asWorker = requiresWorkerLogin(activity);
-  if (asWorker && !worker && !isStaffToken(req.headers['x-admin-token'])) {
+  const staffPreview = activity.status === 'preview' && isStaffToken(req.headers['x-admin-token']);
+  if (asWorker && !worker && !staffPreview) {
     res.status(401).json({ error: 'worker_login_required' });
     return;
   }
