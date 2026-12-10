@@ -65,6 +65,7 @@ import FinishScreen from './FinishScreen';
 import LeaderboardView from './LeaderboardView';
 import PlayingPhase from './PlayingPhase';
 import { useLockStream } from '../../hooks/useLockStream';
+import { isWorkerActivity } from '../../utils/workerSession';
 import { useWakeLock } from '../../hooks/useWakeLock';
 import { HINT_PENALTY_ROW, firstResultPerItem, runningTotal, stationHintPenaltyFor } from '../../utils/scoreTotals';
 
@@ -633,11 +634,15 @@ export default function StoryModulePage() {
 
   const doExit = useCallback(() => {
     if (countdownRef.current) clearInterval(countdownRef.current);
+    if (isWorkerActivity(code)) {
+      navigate('/my');
+      return;
+    }
     if (code) clearStorySession(code);
     const token = localStorage.getItem('yooz_token') ?? 'anon';
     if (code) localStorage.removeItem(`yooz_start_${code}_${token}`);
     exitActivity(code);
-  }, [code, exitActivity]);
+  }, [code, exitActivity, navigate]);
 
   const handleExit = useCallback(() => {
     if (data?.isContinuous && phase !== 'finish') {

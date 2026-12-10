@@ -1,19 +1,22 @@
 import { workerFetch } from '../../utils/workerSession';
 
+import type { LoginKind } from './accessRules';
+
 export interface InviteInfo {
-  organization: { name: string; logoUrl: string | null };
+  organization: { name: string; logoUrl: string | null; login?: LoginKind };
+  place?: string | null;
 }
 
-export const fetchInvite = (inviteToken: string) => workerFetch<InviteInfo>(`/api/worker/invite/${encodeURIComponent(inviteToken)}`);
+export const fetchInvite = (inviteToken: string, place: string) => workerFetch<InviteInfo>(`/api/worker/invite/${encodeURIComponent(inviteToken)}${place ? `?place=${encodeURIComponent(place)}` : ''}`);
 
-export const registerWorker = (body: { inviteToken: string; email: string; password: string; language: string }) =>
+export const registerWorker = (body: { inviteToken: string; login: string; password: string; language: string; name?: string; place?: string }) =>
   workerFetch<{ token: string }>('/api/worker/register', { method: 'POST', body: JSON.stringify(body) });
 
-export const loginWorker = (body: { email: string; password: string }) =>
+export const loginWorker = (body: { login: string; password: string }) =>
   workerFetch<{ token: string; language: 'he' | 'en' }>('/api/worker/login', { method: 'POST', body: JSON.stringify(body) });
 
-export const requestReset = (email: string) =>
-  workerFetch<{ ok: true }>('/api/worker/forgot', { method: 'POST', body: JSON.stringify({ email }) });
+export const requestReset = (login: string) =>
+  workerFetch<{ ok: true }>('/api/worker/forgot', { method: 'POST', body: JSON.stringify({ login }) });
 
 export const resetPassword = (token: string, password: string) =>
   workerFetch<{ token: string; language: 'he' | 'en' }>('/api/worker/reset', { method: 'POST', body: JSON.stringify({ token, password }) });

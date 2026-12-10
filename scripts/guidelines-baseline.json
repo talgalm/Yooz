@@ -46,7 +46,6 @@
     "client/src/utils/languages.ts": 1
   },
   "svg": {
-    "client/src/components/ActivityLogoutButton.tsx": 1,
     "client/src/components/DesertBackground.tsx": 4,
     "client/src/components/games/HintModals.tsx": 1,
     "client/src/components/games/MuteButton.tsx": 2,

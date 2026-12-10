@@ -2,6 +2,7 @@ import { currentLang } from './currentLang';
 import { HttpError } from './fetchErrors';
 
 const WORKER_TOKEN_KEY = 'yooz_worker_token';
+const WORKER_ACTIVITY_KEY = 'yooz_worker_activity';
 
 export function workerToken(): string | null {
   try {
@@ -24,6 +25,23 @@ export function forgetWorkerToken(): void {
     localStorage.removeItem(WORKER_TOKEN_KEY);
   } catch {
     return;
+  }
+}
+
+export function markWorkerActivity(activityCode: string): void {
+  try {
+    localStorage.setItem(WORKER_ACTIVITY_KEY, activityCode.trim().toLowerCase());
+  } catch {
+    return;
+  }
+}
+
+export function isWorkerActivity(activityCode: string | undefined): boolean {
+  if (!activityCode || workerToken() === null) return false;
+  try {
+    return localStorage.getItem(WORKER_ACTIVITY_KEY) === activityCode.trim().toLowerCase();
+  } catch {
+    return false;
   }
 }
 

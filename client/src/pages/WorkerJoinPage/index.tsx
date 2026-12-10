@@ -1,21 +1,22 @@
 import { Fragment, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import LangDrawer from '../../components/LangDrawer';
 import { useLang, useTranslations } from '../../context/LanguageContext';
 import { HttpError } from '../../utils/fetchErrors';
 import { languageOf } from '../../utils/languages';
 import { saveWorkerToken } from '../../utils/workerSession';
 import AccessForm, { type AccessErrors } from './AccessForm';
-import { orgMark } from './accessRules';
+import { orgMark, type LoginKind } from './accessRules';
 import { fetchInvite, registerWorker } from './workerAccountApi';
 import { texts } from './WorkerJoinPage.i18n';
 import { ShieldIcon } from './WorkerJoinPage.icons';
 import { Alt, Body, Notice, OrgMark, Screen, Sub, Ticket, Title, Top } from './WorkerJoinPage.styled';
 
-type InviteState = { status: 'loading' } | { status: 'ready'; organization: string; logoUrl: string | null } | { status: 'invalid' } | { status: 'failed' };
+type InviteState = { status: 'loading' } | { status: 'ready'; organization: string; logoUrl: string | null; login: LoginKind; place: string | null } | { status: 'invalid' } | { status: 'failed' };
 
 export default function WorkerJoinPage() {
   const { inviteToken = '' } = useParams<{ inviteToken: string }>();
+  const place = useSearchParams()[0].get('place') ?? '';
   const t = useTranslations(texts);
   const { lang } = useLang();
   const navigate = useNavigate();
@@ -25,23 +26,25 @@ export default function WorkerJoinPage() {
   const language = languageOf(lang);
 
   useEffect(() => {
-    fetchInvite(inviteToken)
-      .then((data) => setInvite({ status: 'ready', organization: data.organization.name, logoUrl: data.organization.logoUrl }))
+    fetchInvite(inviteToken, place)
+      .then((data) => setInvite({ status: 'ready', organization: data.organization.name, logoUrl: data.organization.logoUrl, login: data.organization.login ?? 'email', place: data.place ?? null }))
       .catch((err) => setInvite(err instanceof HttpError && err.status === 404 ? { status: 'invalid' } : { status: 'failed' }));
-  }, [inviteToken]);
+  }, [inviteToken, place]);
 
-  const create = async (email: string, password: string) => {
+  const create = async (login: string, password: string, name: string) => {
     setBusy(true);
     setErrors({});
     try {
-      const { token } = await registerWorker({ inviteToken, email, password, language: lang });
+      const { token } = await registerWorker({ inviteToken, login, password, language: lang, ...(name && { name }), ...(place && { place }) });
       saveWorkerToken(token);
       navigate('/my', { replace: true });
     } catch (err) {
       const code = err instanceof HttpError ? err.message : '';
       const status = err instanceof HttpError ? err.status : 0;
-      if (code === 'email_taken') setErrors({ email: t.emailTaken });
-      else if (code === 'invalid_email') setErrors({ email: t.emailInvalid });
+      if (code === 'email_taken') setErrors({ login: t.emailTaken });
+      else if (code === 'phone_taken') setErrors({ login: t.phoneTaken });
+      else if (code === 'invalid_email') setErrors({ login: t.emailInvalid });
+      else if (code === 'invalid_phone') setErrors({ login: t.phoneInvalid });
       else if (code === 'weak_password') setErrors({ password: t.passwordShort });
       else if (code === 'invalid_invite') setInvite({ status: 'invalid' });
       else setErrors({ form: status === 429 ? t.tooMany : t.failed });
@@ -66,7 +69,7 @@ export default function WorkerJoinPage() {
             <OrgMark aria-hidden>{invite.logoUrl ? <img src={invite.logoUrl} alt="" /> : orgMark(invite.organization)}</OrgMark>
             <div>
               <b>{invite.organization}</b>
-              <small>{t.inviteSub}</small>
+              <small>{invite.place ? t.invitePlace(invite.place) : t.inviteSub}</small>
             </div>
           </div>
           <div className="tear" />
@@ -86,10 +89,11 @@ export default function WorkerJoinPage() {
         {invite.status === 'failed' && <Notice role="alert">{t.failed}</Notice>}
         {invite.status === 'ready' && (
           <>
-            <Sub>{t.joinSub}</Sub>
+            <Sub>{invite.login === 'phone' ? t.joinSubPhone : t.joinSub}</Sub>
             <AccessForm
               t={t}
               mode="register"
+              by={invite.login}
               rtl={language.dir === 'rtl'}
               busy={busy}
               submitLabel={t.create}

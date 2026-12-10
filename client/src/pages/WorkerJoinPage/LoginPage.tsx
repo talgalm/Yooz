@@ -20,11 +20,11 @@ export default function WorkerLoginPage() {
 
   if (workerToken()) return <Navigate to="/my" replace />;
 
-  const signIn = async (email: string, password: string) => {
+  const signIn = async (login: string, password: string) => {
     setBusy(true);
     setErrors({});
     try {
-      const { token, language: accountLanguage } = await loginWorker({ email, password });
+      const { token, language: accountLanguage } = await loginWorker({ login, password });
       saveWorkerToken(token);
       setLang(accountLanguage);
       navigate('/my', { replace: true });
