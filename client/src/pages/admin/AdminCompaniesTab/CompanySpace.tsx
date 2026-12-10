@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLang, useTranslations } from '../../../context/LanguageContext';
 import { languageOf } from '../../../utils/languages';
-import { GENERAL_BANK, type Organization } from '../AdminAiAgentTab/aiAgentApi';
-import { COMPANIES_URL, companyUrl, type CompanySection } from '../AdminAiAgentTab/agentRoutes';
+import { GENERAL_BANK, type CompanySite, type Organization } from '../AdminAiAgentTab/aiAgentApi';
+import { COMPANIES_URL, companyUrl, groupUrl, type CompanySection } from '../AdminAiAgentTab/agentRoutes';
 import KnowledgeBankPanel from '../AdminAiAgentTab/KnowledgeBankPanel';
 import NewRequestForm from '../AdminAiAgentTab/NewRequestForm';
 import RequestHistory from '../AdminAiAgentTab/RequestHistory';
@@ -12,58 +12,127 @@ import { useBankDocuments } from '../AdminAiAgentTab/useBankDocuments';
 import { texts } from './AdminCompaniesTab.i18n';
 import { CompanyIcon, type CompanyIconName } from './AdminCompaniesTab.icons';
 import CompanyActivities from './CompanyActivities';
+import CompanyGroups, { GroupUnits, useGroupSummaries } from './CompanyGroups';
+import { texts as groupTexts } from './CompanyGroups.i18n';
+import { GroupMark, LineTab, LineTabs, SchedulePill, UnitHead, UnitLayout } from './CompanyGroups.styled';
 import CompanyKnowledge from './CompanyKnowledge';
 import CompanyMark from './CompanyMark';
 import CompanySchedule from './CompanySchedule';
 import CompanySettings from './CompanySettings';
 import CompanyWorkers, { inviteLinkOf } from './CompanyWorkers';
 import { companyColor, YOOZ_COVER } from './companyColors';
+import { dayMonthOf, timeOf, weekdayOf } from './scheduleFormat';
 import CompanyCrumbs from './CompanyCrumbs';
-import { Cover, CoverActions, CoverText, CoverTop, EmptyNote, GlassButton, SectionBody, Tab, TabCount, Tabs, WhiteButton } from './styled';
+import { Cover, CoverActions, CoverText, CoverTop, EmptyNote, GlassButton, NextStepStrip, SectionBody, Tab, TabCount, Tabs } from './styled';
 import type { Companies } from './useCompanies';
 
-const COMPANY_SECTIONS: CompanySection[] = ['activities', 'schedule', 'knowledge', 'files', 'workers', 'agent', 'settings'];
-const GENERAL_SECTIONS: CompanySection[] = ['files', 'agent'];
-const LIMITED_SECTIONS: CompanySection[] = ['activities', 'knowledge', 'files', 'agent'];
+const DEPARTMENT_SECTIONS: CompanySection[] = ['activities', 'schedule', 'knowledge', 'files', 'workers'];
+const SITE_SECTIONS: CompanySection[] = ['activities', 'knowledge', 'files', 'workers'];
+const GENERAL_SECTIONS: CompanySection[] = ['agent', 'files'];
+const LIMITED_SECTIONS: CompanySection[] = ['activities', 'knowledge', 'files'];
 const YOOZ_LOGO = '/images/logo-purple.png';
-const YOOZ_INK = '#6c5ce7';
 
 const SECTION_ICONS: Record<CompanySection, CompanyIconName> = { activities: 'grid', schedule: 'calendar', knowledge: 'bulb', files: 'file', workers: 'users', agent: 'spark', settings: 'settings' };
 
-function FilesSection({ bank, onChanged }: { bank: string; onChanged: () => Promise<void> }) {
-  const files = useBankDocuments(bank);
-  return <KnowledgeBankPanel files={files} onChanged={() => void onChanged()} />;
-}
-
-function AgentSection({ bank, company }: { bank: string; company: Organization | null }) {
+function FilesSection({ bank, company, audience, onChanged, onSchedule }: { bank: string; company: Organization | null; audience?: string; onChanged: () => Promise<void>; onSchedule?: () => void }) {
+  const t = useTranslations(texts);
   const files = useBankDocuments(bank);
   return (
     <>
-      <NewRequestForm bank={bank} organization={company} documents={files.documents} autoFocus />
+      {onSchedule && (files.documents?.length ?? 0) > 0 && (
+        <NextStepStrip>
+          <div>
+            <b>{t.scheduleNextTitle}</b>
+            <p>{t.scheduleNextBody}</p>
+          </div>
+          <Button type="button" $variant="primary" onClick={onSchedule}>
+            <CompanyIcon name="calendar" size={16} />
+            {t.scheduleNextButton}
+          </Button>
+        </NextStepStrip>
+      )}
+      <KnowledgeBankPanel files={files} company={company} audience={audience} onChanged={() => void onChanged()} />
+    </>
+  );
+}
+
+function AgentSection({ bank }: { bank: string }) {
+  const files = useBankDocuments(bank);
+  return (
+    <>
+      <NewRequestForm bank={bank} organization={null} documents={files.documents} autoFocus />
       <RequestHistory bank={bank} />
     </>
   );
 }
 
-function SectionContent({ section, bank, company, onChanged }: { section: CompanySection; bank: string; company: Organization | null; onChanged: () => Promise<void> }) {
-  const navigate = useNavigate();
-  if (section === 'files') return <FilesSection bank={bank} onChanged={onChanged} />;
-  if (section === 'agent') return <AgentSection bank={bank} company={company} />;
-  if (!company) return null;
-  if (section === 'workers') return <CompanyWorkers company={company} onChanged={onChanged} />;
-  if (section === 'settings') return <CompanySettings key={company._id} company={company} onChanged={onChanged} />;
-  if (section === 'knowledge') return <CompanyKnowledge companyId={company._id} />;
-  if (section === 'schedule') return <CompanySchedule companyId={company._id} onOpenFiles={() => navigate(companyUrl(bank, 'files'), { replace: true })} />;
-  return <CompanyActivities companyId={company._id} />;
+function GroupContent({ section, company, site, departmentId, onChanged, go }: { section: CompanySection; company: Organization; site: CompanySite; departmentId?: string; onChanged: () => Promise<void>; go: (section: CompanySection) => void }) {
+  const audience = departmentId ? `dept:${departmentId}` : `site:${site._id}`;
+  if (section === 'files') return <FilesSection bank={company._id} company={company} audience={audience} onChanged={onChanged} onSchedule={departmentId ? () => go('schedule') : undefined} />;
+  if (section === 'workers') return <CompanyWorkers company={company} siteId={site._id} departmentId={departmentId} onChanged={onChanged} />;
+  if (section === 'knowledge') return <CompanyKnowledge company={company} audience={audience} />;
+  if (section === 'schedule') return <CompanySchedule company={company} audience={audience} onOpenFiles={() => go('files')} onChanged={onChanged} />;
+  const unitName = site.departments.find((d) => d._id === departmentId)?.name ?? null;
+  return <CompanyActivities companyId={company._id} audience={audience} unitName={unitName} />;
 }
 
-export default function CompanySpace({ bank, section, data, limited = false }: { bank: string; section: CompanySection | null; data: Companies; limited?: boolean }) {
+function UnitTabs({ sections, current, counts, onPick }: { sections: CompanySection[]; current: CompanySection; counts: Partial<Record<CompanySection, number>>; onPick: (section: CompanySection) => void }) {
   const t = useTranslations(texts);
+  const labels: Record<CompanySection, string> = { activities: t.tabActivities, schedule: t.tabSchedule, knowledge: t.tabKnowledge, files: t.tabFiles, workers: t.tabWorkers, agent: t.tabAgent, settings: t.tabSettings };
+  return (
+    <LineTabs role="tablist" aria-label={t.sectionsLabel}>
+      {sections.map((key) => (
+        <LineTab key={key} type="button" role="tab" aria-selected={current === key} $active={current === key} onClick={() => onPick(key)}>
+          <CompanyIcon name={SECTION_ICONS[key]} size={16} />
+          {labels[key]}
+          {counts[key] !== undefined && <i>{counts[key]}</i>}
+        </LineTab>
+      ))}
+    </LineTabs>
+  );
+}
+
+function SectionTabs({ sections, current, counts, onPick }: { sections: CompanySection[]; current: CompanySection; counts: Partial<Record<CompanySection, number>>; onPick: (section: CompanySection) => void }) {
+  const t = useTranslations(texts);
+  const labels: Record<CompanySection, string> = { activities: t.tabActivities, schedule: t.tabSchedule, knowledge: t.tabKnowledge, files: t.tabFiles, workers: t.tabWorkers, agent: t.tabAgent, settings: t.tabSettings };
+  return (
+    <Tabs role="tablist" aria-label={t.sectionsLabel}>
+      {sections.map((key) => (
+        <Tab key={key} type="button" role="tab" aria-selected={current === key} $active={current === key} onClick={() => onPick(key)}>
+          <CompanyIcon name={SECTION_ICONS[key]} size={16} />
+          {labels[key]}
+          {counts[key] !== undefined && <TabCount $active={current === key}>{counts[key]}</TabCount>}
+        </Tab>
+      ))}
+    </Tabs>
+  );
+}
+
+function SpaceCover({ background, mark, title, subline, actions, children }: { background: string; mark: ReactNode; title: string; subline: string; actions?: ReactNode; children?: ReactNode }) {
+  return (
+    <Cover $background={background} style={children ? undefined : { paddingBottom: 28 }}>
+      <CoverTop>
+        {mark}
+        <CoverText>
+          <h2>{title}</h2>
+          <p>{subline}</p>
+        </CoverText>
+        <CoverActions>{actions}</CoverActions>
+      </CoverTop>
+      {children}
+    </Cover>
+  );
+}
+
+export default function CompanySpace({ bank, section, group = null, department = null, data, limited = false }: { bank: string; section: CompanySection | null; group?: string | null; department?: string | null; data: Companies; limited?: boolean }) {
+  const t = useTranslations(texts);
+  const gt = useTranslations(groupTexts);
   const { lang } = useLang();
   const navigate = useNavigate();
   const [copied, setCopied] = useState(false);
   const general = bank === GENERAL_BANK;
   const company = data.companies?.find((c) => c._id === bank) ?? null;
+  const { summaries, reload: reloadGroups } = useGroupSummaries(company ? company._id : null);
 
   if (data.failed && !data.companies) return <ErrorBox>{t.loadFailed}</ErrorBox>;
   if (!data.companies) return null;
@@ -76,25 +145,35 @@ export default function CompanySpace({ bank, section, data, limited = false }: {
     );
   }
 
-  const sections = general ? GENERAL_SECTIONS : limited ? LIMITED_SECTIONS : COMPANY_SECTIONS;
-  const current = section && sections.includes(section) ? section : sections[0];
-  const color = company ? companyColor(company) : YOOZ_INK;
-  const name = company ? company.name : t.generalTitle;
+  if (!company) {
+    const current = section && GENERAL_SECTIONS.includes(section) ? section : GENERAL_SECTIONS[0];
+    return (
+      <>
+        <SpaceCover background={YOOZ_COVER} mark={<CompanyMark name={t.generalTitle} logoUrl={YOOZ_LOGO} color="rgba(255,255,255,0.14)" size={76} />} title={t.generalTitle} subline={t.generalSub}>
+          <SectionTabs sections={GENERAL_SECTIONS} current={current} counts={{ files: data.generalDocumentCount, agent: data.generalRequestCount }} onPick={(key) => navigate(companyUrl(bank, key), { replace: true })} />
+        </SpaceCover>
+        <SectionBody key={current} role="tabpanel">
+          {current === 'agent' ? <AgentSection bank={bank} /> : <FilesSection bank={bank} company={null} onChanged={data.reload} />}
+        </SectionBody>
+      </>
+    );
+  }
+
+  const color = companyColor(company);
   const locale = languageOf(lang).locale;
-  const link = company ? inviteLinkOf(company) : '';
-
-  const counts: Partial<Record<CompanySection, number>> = company
-    ? { activities: company.activityCount, files: company.documentCount, workers: company.workerCount, agent: company.requestCount }
-    : { files: data.generalDocumentCount, agent: data.generalRequestCount };
-  const labels: Record<CompanySection, string> = { activities: t.tabActivities, schedule: t.tabSchedule, knowledge: t.tabKnowledge, files: t.tabFiles, workers: t.tabWorkers, agent: t.tabAgent, settings: t.tabSettings };
-
-  const subline = company
-    ? [company.industry, t.created(new Date(company.createdAt).toLocaleDateString(locale)), company.contactEmail && t.contact(company.contactEmail)].filter(Boolean).join(' · ')
-    : t.generalSub;
+  const onChanged = async () => {
+    await data.reload();
+    await reloadGroups();
+  };
+  const site = company.sites?.find((s) => s._id === group) ?? null;
+  const departmentId = site?.departments.find((d) => d._id === department)?._id;
+  const link = inviteLinkOf(company, departmentId ?? site?._id);
+  const companyMark = <CompanyMark name={company.name} logoUrl={company.logoUrl} color="rgba(255,255,255,0.14)" size={76} />;
+  const companySub = [company.industry, t.created(new Date(company.createdAt).toLocaleDateString(locale)), company.contactEmail && t.contact(company.contactEmail)].filter(Boolean).join(' · ');
 
   const shareInvite = async () => {
     if (!link) {
-      navigate(companyUrl(bank, 'workers'));
+      navigate(companyUrl(bank, 'settings'));
       return;
     }
     try {
@@ -102,52 +181,106 @@ export default function CompanySpace({ bank, section, data, limited = false }: {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      navigate(companyUrl(bank, 'workers'));
+      navigate(companyUrl(bank, 'settings'));
     }
   };
+  const inviteButton = !limited && (
+    <GlassButton type="button" onClick={() => void shareInvite()}>
+      <CompanyIcon name={copied ? 'check' : 'link'} size={16} stroke={copied ? 2.4 : 1.9} />
+      <span aria-live="polite">{copied ? t.inviteCopied : t.inviteLink}</span>
+    </GlassButton>
+  );
+
+  if (group && !site) {
+    return (
+      <EmptyNote>
+        <b>{gt.notFound}</b>
+        <Button type="button" style={{ marginTop: 14 }} onClick={() => navigate(companyUrl(bank))}>{gt.backToGroups}</Button>
+      </EmptyNote>
+    );
+  }
+
+  if (site) {
+    const sections = limited ? LIMITED_SECTIONS : departmentId ? DEPARTMENT_SECTIONS : SITE_SECTIONS;
+    const current = section && sections.includes(section) ? section : sections[0];
+    const summary = summaries?.groups.find((g) => g._id === site._id);
+    const unit = summary?.units[departmentId ?? site._id];
+    const go = (key: CompanySection) => navigate(groupUrl(bank, site._id, key, departmentId), { replace: true });
+    const unitName = site.departments.find((d) => d._id === departmentId)?.name ?? gt.general;
+    const nextAt = unit?.nextAt ?? null;
+    return (
+      <>
+        <CompanyCrumbs trail={[{ label: company.name, to: companyUrl(bank) }]} current={site.name} />
+        <SpaceCover
+          background={color}
+          mark={<GroupMark $color={color}><CompanyIcon name="building" size={28} stroke={1.7} /></GroupMark>}
+          title={site.name}
+          subline={gt.groupSub(company.name, summary?.workers ?? 0, site.departments.length)}
+          actions={inviteButton}
+        />
+        <UnitLayout>
+          <GroupUnits
+            company={company}
+            site={site}
+            active={departmentId ?? null}
+            counts={summary}
+            limited={limited}
+            onSelect={(id) => navigate(groupUrl(bank, site._id, current, id ?? undefined), { replace: true })}
+            onChanged={onChanged}
+          />
+          <div>
+            <UnitHead>
+              <h2>{unitName}</h2>
+              {unit && <p>{departmentId ? gt.workersCount(unit.workers) : gt.generalMeta(unit.workers)}</p>}
+              {departmentId && unit && (
+                <SchedulePill $on={nextAt !== null}>
+                  <CompanyIcon name="calendar" size={14} />
+                  {nextAt ? gt.next(`${weekdayOf(nextAt, locale)} ${dayMonthOf(nextAt, locale)}, ${timeOf(nextAt, locale)}`) : gt.noNext}
+                </SchedulePill>
+              )}
+            </UnitHead>
+            <UnitTabs sections={sections} current={current} counts={unit ? { files: unit.documents, workers: unit.workers } : {}} onPick={go} />
+            <SectionBody key={`${site._id}:${departmentId ?? ''}:${current}`} role="tabpanel" style={{ paddingTop: 22 }}>
+              <GroupContent section={current} company={company} site={site} departmentId={departmentId} onChanged={onChanged} go={go} />
+            </SectionBody>
+          </div>
+        </UnitLayout>
+      </>
+    );
+  }
+
+  if (section === 'settings' && !limited) {
+    return (
+      <>
+        <CompanyCrumbs trail={[{ label: company.name, to: companyUrl(bank) }]} current={t.companySettings} />
+        <SpaceCover background={color} mark={companyMark} title={company.name} subline={companySub} actions={inviteButton} />
+        <SectionBody key="settings">
+          <CompanySettings key={company._id} company={company} onChanged={onChanged} />
+        </SectionBody>
+      </>
+    );
+  }
 
   return (
     <>
-      <CompanyCrumbs current={name} />
-      <Cover $background={company ? color : YOOZ_COVER}>
-        <CoverTop>
-          <CompanyMark name={name} logoUrl={company ? company.logoUrl : YOOZ_LOGO} color="rgba(255,255,255,0.14)" size={76} />
-          <CoverText>
-            <h2>{name}</h2>
-            <p>{subline}</p>
-          </CoverText>
-          <CoverActions>
-            {company && !limited && (
-              <GlassButton type="button" onClick={() => void shareInvite()}>
-                <CompanyIcon name={copied ? 'check' : 'link'} size={16} stroke={copied ? 2.4 : 1.9} />
-                <span aria-live="polite">{copied ? t.inviteCopied : t.inviteLink}</span>
-              </GlassButton>
-            )}
-            <WhiteButton type="button" $ink={color} onClick={() => navigate(companyUrl(bank, 'agent'))}>
-              <CompanyIcon name="spark" size={17} />
-              {t.buildWithAi}
-            </WhiteButton>
-          </CoverActions>
-        </CoverTop>
-        <Tabs role="tablist" aria-label={t.sectionsLabel}>
-          {sections.map((key) => (
-            <Tab
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={current === key}
-              $active={current === key}
-              onClick={() => navigate(companyUrl(bank, key), { replace: true })}
-            >
-              <CompanyIcon name={SECTION_ICONS[key]} size={16} />
-              {labels[key]}
-              {counts[key] !== undefined && <TabCount $active={current === key}>{counts[key]}</TabCount>}
-            </Tab>
-          ))}
-        </Tabs>
-      </Cover>
-      <SectionBody key={`${bank}:${current}`} role="tabpanel">
-        <SectionContent section={current} bank={bank} company={company} onChanged={data.reload} />
+      <CompanyCrumbs current={company.name} />
+      <SpaceCover
+        background={color}
+        mark={companyMark}
+        title={company.name}
+        subline={companySub}
+        actions={!limited && (
+          <>
+            {inviteButton}
+            <GlassButton type="button" onClick={() => navigate(companyUrl(bank, 'settings'))}>
+              <CompanyIcon name="settings" size={16} />
+              {t.companySettings}
+            </GlassButton>
+          </>
+        )}
+      />
+      <SectionBody key="groups">
+        <CompanyGroups company={company} summaries={summaries} limited={limited} onChanged={onChanged} onOpen={(id) => navigate(groupUrl(bank, id))} />
       </SectionBody>
     </>
   );

@@ -115,7 +115,21 @@ export const TextInput = styled('input')(control);
 
 export const TextArea = styled('textarea')({ ...control, resize: 'none', minHeight: 64 });
 
-export const SelectInput = styled('select')({ ...control, paddingInlineEnd: 30, cursor: 'pointer' });
+const chevron = `url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='${MUTED.replace('#', '%23')}' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")`;
+
+export const SelectInput = styled('select')({
+  ...control,
+  appearance: 'none',
+  WebkitAppearance: 'none',
+  paddingInlineEnd: 36,
+  cursor: 'pointer',
+  backgroundImage: chevron,
+  backgroundRepeat: 'no-repeat',
+  backgroundSize: 15,
+  backgroundPosition: 'right 12px center',
+  '[dir="rtl"] &': { backgroundPosition: 'left 12px center' },
+  '&:disabled': { backgroundColor: '#faf9fd', color: SOFT, cursor: 'default' },
+});
 
 export const Field = styled('label')({ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, fontSize: 12.5, fontWeight: 600, color: MUTED });
 
@@ -738,3 +752,29 @@ export const Preview = styled('div')({ fontSize: 14, color: '#3b3852', lineHeigh
 export const EditorBlock = styled('div')({ display: 'flex', flexDirection: 'column', gap: 8 });
 
 export const EditorLabel = styled('span')({ fontSize: 12.5, fontWeight: 600, color: MUTED });
+
+const dialogIn = keyframes({ from: { opacity: 0, transform: 'translateY(8px) scale(0.98)' }, to: { opacity: 1, transform: 'none' } });
+
+export const DialogBackdrop = styled('div')({
+  position: 'fixed',
+  inset: 0,
+  zIndex: 1400,
+  display: 'grid',
+  placeItems: 'center',
+  padding: 16,
+  background: 'rgba(29,26,46,0.42)',
+});
+
+export const DialogCard = styled('div')({
+  width: '100%',
+  maxWidth: 440,
+  padding: '24px 24px 20px',
+  borderRadius: 18,
+  background: '#fff',
+  boxShadow: '0 24px 60px -20px rgba(16,12,40,0.45)',
+  animation: `${dialogIn} 0.18s ${EASE}`,
+  '& h2': { margin: 0, fontSize: 18, fontWeight: 800, color: INK, overflowWrap: 'anywhere' },
+  '& p': { margin: '8px 0 0', fontSize: 14.5, lineHeight: 1.6, color: SOFT },
+  '& footer': { display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 22 },
+  '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+});

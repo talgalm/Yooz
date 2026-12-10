@@ -4,16 +4,21 @@ import FileUploadButton from '../../../components/FileUploadButton';
 import { useTranslations } from '../../../context/LanguageContext';
 import { deleteOrganization, setOrganizationLogo, updateOrganization, type Organization } from '../AdminAiAgentTab/aiAgentApi';
 import { COMPANIES_URL } from '../AdminAiAgentTab/agentRoutes';
+import { useConfirm } from '../AdminAiAgentTab/useConfirm';
 import { Button, Card, CardTitle, ErrorBox, Hint, Row, UploadSlot } from '../AdminAiAgentTab/styled';
 import { texts } from './AdminCompaniesTab.i18n';
 import { CompanyIcon } from './AdminCompaniesTab.icons';
 import CompanyFields, { draftOf, draftProblem, inputOf, type CompanyDraft } from './CompanyFields';
 import CompanyMark from './CompanyMark';
 import CompanyIntegrations from './CompanyIntegrations';
+import { CompanyReportCard, WorkerLoginCard } from './CompanyPeopleSettings';
+import CompanyStructure from './CompanyStructure';
+import { InviteCard } from './CompanyWorkers';
 import { DangerCard, Divider, FieldBlock, FieldTitle, LogoRow } from './styled';
 
 export default function CompanySettings({ company, onChanged }: { company: Organization; onChanged: () => Promise<void> }) {
   const t = useTranslations(texts);
+  const { confirm, dialog } = useConfirm();
   const navigate = useNavigate();
   const [draft, setDraft] = useState<CompanyDraft>(() => draftOf(company));
   const [busy, setBusy] = useState(false);
@@ -56,15 +61,14 @@ export default function CompanySettings({ company, onChanged }: { company: Organ
   };
 
   const remove = async () => {
-    if (!window.confirm(t.confirmDelete(company.name))) return;
+    if (!(await confirm({ title: t.deleteTitle, message: t.confirmDelete(company.name), confirmLabel: t.deleteButton, danger: true }))) return;
     setDeleteError(null);
     try {
       await deleteOrganization(company._id);
       await onChanged();
       navigate(COMPANIES_URL);
-    } catch (err) {
-      const code = err instanceof Error ? err.message : '';
-      setDeleteError(code === 'organization_has_documents' ? t.deleteHasDocuments : code === 'organization_in_use' ? t.deleteInUse : t.failed);
+    } catch {
+      setDeleteError(t.failed);
     }
   };
 
@@ -105,6 +109,14 @@ export default function CompanySettings({ company, onChanged }: { company: Organ
         </Row>
       </Card>
 
+      <CompanyStructure key={JSON.stringify(company.sites ?? [])} company={company} onChanged={onChanged} />
+
+      <InviteCard company={company} onChanged={onChanged} />
+
+      <WorkerLoginCard company={company} onChanged={onChanged} />
+
+      <CompanyReportCard companyId={company._id} />
+
       <CompanyIntegrations companyId={company._id} />
 
       <DangerCard>
@@ -115,6 +127,7 @@ export default function CompanySettings({ company, onChanged }: { company: Organ
         <Button type="button" $variant="danger" onClick={() => void remove()}>{t.deleteButton}</Button>
         {deleteError && <ErrorBox style={{ flexBasis: '100%' }}>{deleteError}</ErrorBox>}
       </DangerCard>
+      {dialog}
     </>
   );
 }

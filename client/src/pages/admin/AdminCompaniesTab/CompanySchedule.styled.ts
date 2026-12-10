@@ -1,6 +1,5 @@
 import { keyframes, styled } from '@mui/material/styles';
 
-const GROUND = '#f6f6fb';
 const INK = '#1d1a2e';
 const TEXT = '#3b3850';
 const SOFT = '#5f5c75';
@@ -23,7 +22,7 @@ const card = {
 
 export const ScheduleRoot = styled('div')({ display: 'flex', flexDirection: 'column', gap: 18 });
 
-export const PlanCard = styled('section')({ ...card, padding: '18px 22px' });
+export const PlanCard = styled('section')({ ...card, padding: '22px 26px' });
 
 export const PlanHead = styled('div')({
   display: 'flex',
@@ -57,24 +56,6 @@ export const LiveDot = styled('span')({
   '&::before': { content: '""', width: 8, height: 8, borderRadius: '50%', background: '#22a55a', boxShadow: '0 0 0 3px #e3f7ec' },
 });
 
-export const PlanForm = styled('div')({
-  display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-  gap: 14,
-  marginTop: 18,
-  paddingTop: 18,
-  borderTop: `1px solid ${LINE}`,
-});
-
-export const FormFoot = styled('div')({
-  display: 'flex',
-  alignItems: 'center',
-  gap: 12,
-  flexWrap: 'wrap',
-  marginTop: 16,
-  '& .grow': { flex: 1 },
-});
-
 export const CheckLine = styled('label')({
   display: 'inline-flex',
   alignItems: 'center',
@@ -85,47 +66,11 @@ export const CheckLine = styled('label')({
   '& input': { width: 17, height: 17, margin: 0, accentColor: '#6c5ce7', cursor: 'pointer' },
 });
 
-export const OrderTitle = styled('div')({ marginTop: 16, fontSize: 13, fontWeight: 600, color: TEXT });
-
-export const OrderList = styled('ol')({
-  margin: '8px 0 0',
-  padding: 0,
-  listStyle: 'none',
-  display: 'flex',
-  gap: 8,
-  flexWrap: 'wrap',
-  counterReset: 'step',
-  '& li': {
-    counterIncrement: 'step',
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 8,
-    height: 32,
-    padding: '0 12px 0 10px',
-    borderRadius: 10,
-    background: GROUND,
-    fontSize: 13,
-    color: TEXT,
-  },
-  '& li::before': {
-    content: 'counter(step)',
-    display: 'grid',
-    placeItems: 'center',
-    width: 20,
-    height: 20,
-    borderRadius: '50%',
-    background: '#fff',
-    border: `1px solid ${LINE}`,
-    fontSize: 11.5,
-    fontWeight: 700,
-    color: VIOLET_INK,
-  },
-});
-
-type DotKind = 'done' | 'next' | 'plan' | 'skip' | 'live' | 'failed' | 'alert';
+type DotKind = 'done' | 'ready' | 'next' | 'plan' | 'skip' | 'live' | 'failed' | 'alert';
 
 const DOTS: Record<DotKind, { fill: string; ring: string }> = {
   done: { fill: '#22a55a', ring: '#22a55a' },
+  ready: { fill: '#22a55a', ring: '#22a55a' },
   next: { fill: '#fff', ring: VIOLET },
   plan: { fill: '#fff', ring: '#cfcbe0' },
   skip: { fill: '#fff', ring: '#cfcbe0' },
@@ -136,33 +81,36 @@ const DOTS: Record<DotKind, { fill: string; ring: string }> = {
 
 const pulse = keyframes({ from: { boxShadow: '0 0 0 0 rgba(108,92,231,0.45)' }, to: { boxShadow: '0 0 0 9px rgba(108,92,231,0)' } });
 
+const rise = keyframes({ from: { opacity: 0, transform: 'translateY(8px)' }, to: { opacity: 1, transform: 'none' } });
+
 export const Timeline = styled('ol')({
   position: 'relative',
+  minWidth: 0,
   margin: 0,
   padding: '4px 0',
   listStyle: 'none',
-  '&::before': { content: '""', position: 'absolute', top: 0, bottom: 0, left: '50%', width: 2, marginLeft: -1, background: SPINE },
-  [NARROW]: { '&::before': { left: 'auto', insetInlineStart: 21, marginLeft: 0 } },
+  '&::before': { content: '""', position: 'absolute', top: 0, bottom: 0, insetInlineStart: 21, width: 2, background: SPINE },
+  '&.fresh > li': { animation: `${rise} 0.4s ease-out both` },
+  ...Object.fromEntries(Array.from({ length: 12 }, (_, index) => [`&.fresh > li:nth-of-type(${index + 2})`, { animationDelay: `${(index + 1) * 70}ms` }])),
+  '@media (prefers-reduced-motion: reduce)': { '&.fresh > li': { animation: 'none' } },
 });
 
-export const TimelineNode = styled('li', noForward)<{ $side: 'start' | 'end' }>(({ $side }) => ({
+export const TimelineNode = styled('li')({
   position: 'relative',
   display: 'flex',
-  justifyContent: $side === 'start' ? 'flex-start' : 'flex-end',
   marginBottom: 12,
-  [NARROW]: { justifyContent: 'flex-start', paddingInlineStart: 52 },
-}));
+  paddingInlineStart: 52,
+});
 
 export const Dot = styled('span', noForward)<{ $kind: DotKind }>(({ $kind }) => ({
   position: 'absolute',
   top: 20,
-  left: '50%',
+  insetInlineStart: 11,
   zIndex: 1,
   display: 'grid',
   placeItems: 'center',
   width: 22,
   height: 22,
-  marginLeft: -11,
   borderRadius: '50%',
   border: `2px ${$kind === 'skip' ? 'dashed' : 'solid'} ${DOTS[$kind].ring}`,
   background: DOTS[$kind].fill,
@@ -170,22 +118,23 @@ export const Dot = styled('span', noForward)<{ $kind: DotKind }>(({ $kind }) => 
   boxShadow: $kind === 'next' ? `0 0 0 5px ${VIOLET_SOFT}` : 'none',
   animation: $kind === 'live' ? `${pulse} 1.6s ease-out infinite` : 'none',
   '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
-  [NARROW]: { left: 'auto', insetInlineStart: 10, marginLeft: 0 },
 }));
 
 export const NodeCard = styled('div', noForward)<{ $tone?: 'next' | 'dim' | 'alert' }>(({ $tone }) => ({
   ...card,
-  width: 'calc(50% - 34px)',
+  flex: 1,
+  minWidth: 0,
   padding: '14px 18px',
   display: 'flex',
   flexDirection: 'column',
   gap: 3,
   ...($tone === 'next' && { borderColor: '#d9d4fb', boxShadow: '0 0 0 3px #f3f1fe' }),
   ...($tone === 'dim' && { background: '#f7f7fb', border: '1px dashed #dcd9ea', boxShadow: 'none' }),
-  [NARROW]: { width: '100%' },
   '&:focus-visible': { outline: 'none', boxShadow: '0 0 0 3px #e3defc' },
+  '& .top': { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+  '& .top .when': { flex: 1 },
   '& .when': { fontSize: 12.5, fontWeight: 600, color: $tone === 'next' ? VIOLET_INK : FAINT, fontVariantNumeric: 'tabular-nums' },
-  '& .title': { margin: 0, fontSize: 15, fontWeight: 700, lineHeight: 1.4, color: $tone === 'dim' ? FAINT : $tone === 'alert' ? '#b3261e' : INK, overflowWrap: 'anywhere' },
+  '& .title': { margin: '3px 0 0', fontSize: 15.5, fontWeight: 800, lineHeight: 1.4, color: $tone === 'dim' ? FAINT : $tone === 'alert' ? '#b3261e' : INK, overflowWrap: 'anywhere' },
   '& .sub': { fontSize: 13, color: $tone === 'dim' ? FAINT : SOFT, lineHeight: 1.5 },
   '& .note': { fontSize: 12.5, color: FAINT },
   '& .foot': { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '2px 4px', marginTop: 2, marginInlineStart: -8 },
@@ -197,8 +146,7 @@ export const NodeCard = styled('div', noForward)<{ $tone?: 'next' | 'dim' | 'ale
 const centered = {
   position: 'relative' as const,
   display: 'flex',
-  justifyContent: 'center',
-  [NARROW]: { justifyContent: 'flex-start' },
+  justifyContent: 'flex-start',
 };
 
 export const TodayMark = styled('li')({
@@ -281,4 +229,260 @@ export const LinkButton = styled('button')({
   '&:hover:not(:disabled)': { background: '#f4f2fe' },
   '&:focus-visible': { outline: 'none', boxShadow: '0 0 0 3px #e3defc' },
   '&:disabled': { opacity: 0.5, cursor: 'default' },
+});
+
+const FOCUS_RING = '0 0 0 3px #e3defc';
+
+export const Steps = styled('ol')({ margin: '22px 0 0', padding: 0, listStyle: 'none' });
+
+export const Step = styled('li')({
+  position: 'relative',
+  display: 'flex',
+  gap: 16,
+  paddingBottom: 22,
+  '&::after': { content: '""', position: 'absolute', insetInlineStart: 14, top: 36, bottom: 6, width: 2, borderRadius: 2, background: '#eceaf5' },
+  '&:last-of-type': { paddingBottom: 0, '&::after': { display: 'none' } },
+  '& .num': { display: 'grid', placeItems: 'center', flexShrink: 0, width: 30, height: 30, borderRadius: '50%', background: VIOLET_SOFT, color: VIOLET_INK, fontSize: 14, fontWeight: 800 },
+  '& .num.optional': { background: '#fff', border: `1.5px dashed ${SPINE}`, color: FAINT },
+  '& .body': { flex: 1, minWidth: 0 },
+  '& h4': { display: 'flex', alignItems: 'center', gap: 8, margin: '5px 0 12px', fontSize: 15, fontWeight: 700, color: INK },
+  '& h4 .optional': { padding: '3px 11px', borderRadius: 999, background: '#e8f5ec', color: '#1f7a45', fontSize: 13, fontWeight: 800 },
+  '& textarea': { width: '100%', maxWidth: 640, boxSizing: 'border-box' },
+  '& .hint': { margin: '8px 0 0', fontSize: 13, color: FAINT, '& strong': { color: TEXT } },
+});
+
+export const StepRow = styled('div')({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 10,
+  flexWrap: 'wrap',
+  '& .word': { fontSize: 14, color: SOFT },
+  '& .divider': { width: 1, height: 26, margin: '0 6px', background: LINE },
+  '& select': { width: 'auto', minWidth: 96 },
+});
+
+export const DayChip = styled('button', noForward)<{ $active: boolean }>(({ $active }) => ({
+  display: 'grid',
+  placeItems: 'center',
+  minWidth: 42,
+  height: 40,
+  padding: '0 8px',
+  border: `1px solid ${$active ? VIOLET : SPINE}`,
+  borderRadius: 12,
+  background: $active ? VIOLET : '#fff',
+  color: $active ? '#fff' : TEXT,
+  fontFamily: 'inherit',
+  fontSize: 14,
+  fontWeight: $active ? 700 : 600,
+  cursor: 'pointer',
+  transition: 'background 0.15s, border-color 0.15s',
+  '&:hover': $active ? {} : { borderColor: '#b9aef5' },
+  '&:focus-visible': { outline: 'none', boxShadow: FOCUS_RING },
+}));
+
+export const Segmented = styled('div')({ display: 'inline-flex', gap: 2, padding: 3, borderRadius: 12, background: '#f1f0f6' });
+
+export const SegmentOption = styled('button', noForward)<{ $active: boolean }>(({ $active }) => ({
+  minWidth: 38,
+  height: 34,
+  padding: '0 10px',
+  border: 'none',
+  borderRadius: 9,
+  background: $active ? '#fff' : 'transparent',
+  boxShadow: $active ? '0 1px 3px rgba(29,26,46,0.12)' : 'none',
+  color: $active ? INK : SOFT,
+  fontFamily: 'inherit',
+  fontSize: 14,
+  fontWeight: $active ? 700 : 600,
+  fontVariantNumeric: 'tabular-nums',
+  cursor: 'pointer',
+  '&:hover': $active ? {} : { color: INK },
+  '&:focus-visible': { outline: 'none', boxShadow: FOCUS_RING },
+}));
+
+export const LanguageChip = styled('button', noForward)<{ $active: boolean }>(({ $active }) => ({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 6,
+  height: 36,
+  padding: '0 14px',
+  border: `1px solid ${$active ? '#c9c1f3' : SPINE}`,
+  borderRadius: 999,
+  background: $active ? VIOLET_SOFT : '#fff',
+  color: $active ? VIOLET_INK : TEXT,
+  fontFamily: 'inherit',
+  fontSize: 14,
+  fontWeight: $active ? 700 : 600,
+  cursor: 'pointer',
+  '&:hover': $active ? {} : { borderColor: '#b9aef5' },
+  '&:focus-visible': { outline: 'none', boxShadow: FOCUS_RING },
+  '&:disabled': { cursor: 'default' },
+}));
+
+export const SwitchLine = styled('label')({
+  position: 'relative',
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 10,
+  fontSize: 14.5,
+  fontWeight: 600,
+  color: INK,
+  cursor: 'pointer',
+  '&.soft': { fontWeight: 500, color: SOFT },
+  '& input': { position: 'absolute', width: 1, height: 1, margin: 0, opacity: 0 },
+  '& .track': { position: 'relative', flexShrink: 0, width: 40, height: 24, borderRadius: 999, background: '#d9d7e6', transition: 'background 0.15s' },
+  '& .track::after': { content: '""', position: 'absolute', top: 3, insetInlineStart: 3, width: 18, height: 18, borderRadius: '50%', background: '#fff', boxShadow: '0 1px 3px rgba(0,0,0,0.2)', transition: 'inset-inline-start 0.15s' },
+  '& input:checked + .track': { background: VIOLET },
+  '& input:checked + .track::after': { insetInlineStart: 19 },
+  '& input:focus-visible + .track': { boxShadow: FOCUS_RING },
+  '@media (prefers-reduced-motion: reduce)': { '& .track, & .track::after': { transition: 'none' } },
+});
+
+export const PlanFoot = styled('div')({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 12,
+  flexWrap: 'wrap',
+  marginTop: 22,
+  paddingTop: 18,
+  borderTop: `1px solid ${LINE}`,
+  '& .grow': { flex: 1 },
+});
+
+type PillKind = 'ok' | 'live' | 'muted' | 'auto' | 'alert';
+
+const PILLS: Record<PillKind, { background: string; color: string }> = {
+  ok: { background: '#e5f6ec', color: '#16723a' },
+  live: { background: VIOLET_SOFT, color: VIOLET_INK },
+  muted: { background: '#f1f0f6', color: FAINT },
+  auto: { background: '#fff4dc', color: '#8a5300' },
+  alert: { background: '#fdecea', color: '#b3261e' },
+};
+
+export const StatusPill = styled('span', noForward)<{ $kind: PillKind }>(({ $kind }) => ({
+  flex: 'none',
+  padding: '3px 10px',
+  borderRadius: 999,
+  fontSize: 12,
+  fontWeight: 700,
+  whiteSpace: 'nowrap',
+  ...PILLS[$kind],
+}));
+
+export const FileTag = styled('span')({
+  alignSelf: 'flex-start',
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 6,
+  maxWidth: '100%',
+  marginTop: 6,
+  padding: '3px 9px',
+  borderRadius: 8,
+  background: '#f4f3f9',
+  color: TEXT,
+  fontSize: 12.5,
+  fontWeight: 600,
+  '& bdi': { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+});
+
+const sweep = keyframes({ from: { transform: 'translateX(-100%)' }, to: { transform: 'translateX(250%)' } });
+
+export const BuildBar = styled('span')({
+  position: 'relative',
+  display: 'block',
+  height: 6,
+  marginTop: 10,
+  borderRadius: 6,
+  background: '#efedf8',
+  overflow: 'hidden',
+  '[dir="rtl"] &': { transform: 'scaleX(-1)' },
+  '&::after': { content: '""', position: 'absolute', top: 0, bottom: 0, left: 0, width: '40%', borderRadius: 6, background: `linear-gradient(90deg, ${VIOLET}, #8b2fc9)`, animation: `${sweep} 1.6s ease-in-out infinite` },
+  '@media (prefers-reduced-motion: reduce)': { '&::after': { animation: 'none', width: '100%', opacity: 0.35 } },
+});
+
+export const TailItem = styled('li')({
+  position: 'relative',
+  display: 'flex',
+  alignItems: 'center',
+  gap: 10,
+  marginInlineStart: 52,
+  padding: '12px 14px',
+  borderRadius: 12,
+  border: '1px dashed #dcd8ef',
+  background: '#fbfbfd',
+  color: SOFT,
+  fontSize: 13,
+  lineHeight: 1.55,
+  '& svg': { flex: 'none', color: FAINT },
+});
+
+export const ScheduleBody = styled('div')({
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr) 264px',
+  gap: 18,
+  alignItems: 'start',
+  [NARROW]: { gridTemplateColumns: 'minmax(0, 1fr)' },
+});
+
+export const AgentStepper = styled('ol')({
+  ...card,
+  display: 'flex',
+  alignItems: 'center',
+  margin: 0,
+  padding: '16px 20px',
+  listStyle: 'none',
+  '& li': { display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, fontWeight: 600, color: FAINT },
+  '& li:not(:last-of-type)': { flex: 1 },
+  '& li:not(:last-of-type)::after': { content: '""', flex: 1, minWidth: 16, height: 2, margin: '0 14px', borderRadius: 2, background: '#bfe6cd' },
+  '& li.now:not(:last-of-type)::after, & li.wait:not(:last-of-type)::after': { background: '#eceaf5' },
+  '& .circle': { display: 'grid', placeItems: 'center', flex: 'none', width: 28, height: 28, borderRadius: '50%', fontSize: 13, fontWeight: 800, background: '#f1f0f6', color: FAINT },
+  '& .label': { whiteSpace: 'nowrap' },
+  '& small': { display: 'block', fontSize: 12, fontWeight: 500, color: SOFT, fontVariantNumeric: 'tabular-nums' },
+  '& li.ok': { color: INK },
+  '& li.ok .circle': { background: '#e5f6ec', color: '#16723a' },
+  '& li.now': { color: VIOLET_INK, fontWeight: 800 },
+  '& li.now .circle': { background: VIOLET, color: '#fff', boxShadow: `0 0 0 5px ${VIOLET_SOFT}` },
+  '& li.alert': { color: '#b3261e' },
+  '& li.alert .circle': { background: '#fdecea', color: '#b3261e' },
+  [NARROW]: { flexDirection: 'column', alignItems: 'stretch', gap: 12, '& li:not(:last-of-type)::after': { display: 'none' } },
+});
+
+export const AgentSideCard = styled('aside')({
+  ...card,
+  padding: '16px 18px',
+  '& h4': { margin: '0 0 6px', fontSize: 13.5, fontWeight: 800, color: INK },
+  '& ul': { margin: 0, padding: 0, listStyle: 'none' },
+  '& .file': { display: 'flex', gap: 10, alignItems: 'flex-start', padding: '8px 0', fontSize: 13.5, fontWeight: 600, lineHeight: 1.4, color: INK, overflowWrap: 'anywhere' },
+  '& .file small': { display: 'block', marginTop: 2, fontSize: 12, fontWeight: 500, color: SOFT },
+  '& .icon': { display: 'grid', placeItems: 'center', flex: 'none', width: 28, height: 28, borderRadius: 8, background: VIOLET_SOFT, color: VIOLET_INK },
+  '& .rules': { marginTop: 12, padding: '12px 14px', borderRadius: 12, background: '#f8f7fd', border: '1px solid #eeecf6' },
+  '& .rules h4': { color: SOFT, fontSize: 13 },
+  '& .rules li': { fontSize: 13, lineHeight: 1.6, color: TEXT },
+  '& .rules li + li': { marginTop: 4 },
+});
+
+export const FileChips = styled('ul')({
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 10,
+  margin: '18px 0 0',
+  padding: 0,
+  listStyle: 'none',
+  '& li': { display: 'inline-flex', alignItems: 'center', gap: 10, padding: '9px 14px', borderRadius: 12, border: `1px solid ${LINE}`, background: '#fbfbfe', fontSize: 14, fontWeight: 600, color: INK },
+  '& small': { display: 'block', fontSize: 12.5, fontWeight: 500, color: SOFT },
+  '& .icon': { display: 'grid', placeItems: 'center', flex: 'none', width: 30, height: 30, borderRadius: 9, background: VIOLET_SOFT, color: VIOLET_INK },
+});
+
+export const CreateNote = styled('span')({ fontSize: 13.5, color: SOFT });
+
+export const Gate = styled('section')({
+  ...card,
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  textAlign: 'center',
+  padding: '52px 32px 48px',
+  '& .icon': { display: 'grid', placeItems: 'center', width: 64, height: 64, marginBottom: 18, borderRadius: 18, background: VIOLET_SOFT, color: VIOLET_INK },
+  '& h3': { margin: '0 0 8px', fontSize: 20, fontWeight: 800, color: INK },
+  '& p': { margin: '0 0 22px', maxWidth: 460, fontSize: 14.5, lineHeight: 1.65, color: SOFT },
 });

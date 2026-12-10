@@ -151,7 +151,7 @@ export default function NewRequestForm({ bank, organization, documents, autoFocu
         ...(englishVersion && language === 'he' && { englishVersion: true }),
         ...(mode === 'gaps' && fromActivityId && { fromActivityId }),
       });
-      navigate(agentRequestUrl(request._id));
+      navigate(agentRequestUrl(request._id, bank));
     } catch (err) {
       setError(err instanceof Error && err.message === 'empty_bank' ? t.error_empty_bank : t.errorGeneric);
       setSending(false);

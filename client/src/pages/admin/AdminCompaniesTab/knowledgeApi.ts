@@ -34,6 +34,9 @@ export interface CompanyWorkerRow {
   name: string;
   email?: string;
   registered: boolean;
+  siteId: string | null;
+  departmentId: string | null;
+  readiness: { done: number; assigned: number; percent: number | null };
   summary: ProfileSummary;
   forgetting: { topic: string; best: number; latest: number }[];
   stale: { topic: string; days: number }[];
@@ -48,8 +51,16 @@ export interface CompanyTestRow {
   counters: { tested: number; failedFirst: number; passedAfter: number; needsAttention: number; inProgress: number; refreshes?: number; refreshPassed?: number };
 }
 
+export interface HistogramBucket {
+  from: number;
+  to: number;
+  workers: number;
+  focus: number;
+}
+
 export interface CompanyKnowledgeData {
-  totals: { workers: number; tested: number; needsAttention: number; topics: number; openProcesses: number; results: number };
+  totals: { workers: number; tested: number; needsAttention: number; topics: number; openProcesses: number; results: number; readiness: number | null };
+  histogram: { scope: string; buckets: HistogramBucket[]; untested: number };
   topics: TopicSnapshot[];
   workers: CompanyWorkerRow[];
   tests: CompanyTestRow[];
@@ -88,11 +99,16 @@ export interface WorkerKnowledgeData {
   activityNames: Record<string, string>;
 }
 
-export const fetchCompanyKnowledge = (companyId: string, days = 0) =>
-  adminApiFetch<CompanyKnowledgeData>(`/api/admin/company-knowledge/${companyId}${days ? `?days=${days}` : ''}`);
+const knowledgeQuery = (days: number, audience: string) => {
+  const query = new URLSearchParams({ ...(days && { days: String(days) }), ...(audience && { audience }) }).toString();
+  return query ? `?${query}` : '';
+};
 
-export async function downloadKnowledgeExcel(companyId: string, days: number): Promise<void> {
-  const res = await fetch(`/api/admin/company-knowledge/${companyId}/export${days ? `?days=${days}` : ''}`, { headers: authHeaders() });
+export const fetchCompanyKnowledge = (companyId: string, days = 0, audience = '') =>
+  adminApiFetch<CompanyKnowledgeData>(`/api/admin/company-knowledge/${companyId}${knowledgeQuery(days, audience)}`);
+
+export async function downloadKnowledgeExcel(companyId: string, days: number, audience = ''): Promise<void> {
+  const res = await fetch(`/api/admin/company-knowledge/${companyId}/export${knowledgeQuery(days, audience)}`, { headers: authHeaders() });
   await triggerBlobDownload(res, 'knowledge.xlsx');
 }
 

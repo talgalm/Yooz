@@ -93,7 +93,7 @@ export default function LearningSection({ value, onChange, organizationId, onOrg
             </Field>
             <Field>
               <SectionLabelSmall style={{ marginBottom: 0 }}>{t.daysUntilRetest}</SectionLabelSmall>
-              <Input {...numberField('daysUntilRetest', 1, 14)} />
+              <Input {...numberField('daysUntilRetest', 0, 14)} />
             </Field>
             <Field>
               <SectionLabelSmall style={{ marginBottom: 0 }}>{t.daysToComplete}</SectionLabelSmall>

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslations } from '../../../context/LanguageContext';
-import { createOrganization, GENERAL_BANK, type Organization } from '../AdminAiAgentTab/aiAgentApi';
+import { createOrganization, type Organization } from '../AdminAiAgentTab/aiAgentApi';
 import { companyUrl } from '../AdminAiAgentTab/agentRoutes';
 import { Button, Card, ComposerTitle, ErrorBox, Hint, Row, Spacer } from '../AdminAiAgentTab/styled';
 import { texts } from './AdminCompaniesTab.i18n';
@@ -14,7 +14,6 @@ import {
   CompanyTile,
   EmptyNote,
   Facts,
-  GeneralStrip,
   ListHead,
   MarkRing,
   NewTile,
@@ -30,7 +29,6 @@ import type { Companies } from './useCompanies';
 
 type Texts = typeof texts.he;
 
-const YOOZ_LOGO = '/images/logo-purple.png';
 
 function emptyDraft(companies: Organization[]): CompanyDraft {
   return { name: '', industry: '', contactEmail: '', webSearchDefault: 'off', color: nextCompanyColor(companies), managers: '' };
@@ -45,16 +43,17 @@ function CompanyCard({ company, t, onOpen }: { company: Organization; t: Texts; 
         <MarkRing><CompanyMark name={company.name} logoUrl={company.logoUrl} color={color} size={56} /></MarkRing>
         <TileName>{company.name}</TileName>
         <TileField>{company.industry || company.contactEmail || ''}</TileField>
+        {(company.learningOpen > 0 || company.learningAttention > 0) && (
+          <TileFoot>
+            {company.learningOpen > 0 && <Pill $tone="violet">{t.learningOpen(company.learningOpen)}</Pill>}
+            {company.learningAttention > 0 && <Pill $tone="red">{t.learningAttention(company.learningAttention)}</Pill>}
+          </TileFoot>
+        )}
         <Facts>
           <span><b>{company.activityCount}</b>{t.factActivities}</span>
           <span><b>{company.documentCount}</b>{t.factFiles}</span>
           <span><b>{company.workerCount}</b>{t.factWorkers}</span>
         </Facts>
-        <TileFoot>
-          {company.learningOpen > 0 && <Pill $tone="violet">{t.learningOpen(company.learningOpen)}</Pill>}
-          {company.learningAttention > 0 && <Pill $tone="red">{t.learningAttention(company.learningAttention)}</Pill>}
-          {company.learningOpen === 0 && company.learningAttention === 0 && t.noLearning}
-        </TileFoot>
       </TileBody>
     </CompanyTile>
   );
@@ -121,7 +120,7 @@ export default function CompaniesHome({ data, limited = false }: { data: Compani
 
   const created = async (company: Organization) => {
     await data.reload();
-    navigate(companyUrl(company._id, 'files'));
+    navigate(companyUrl(company._id));
   };
 
   if (data.failed && !data.companies) return <ErrorBox>{t.loadFailed}</ErrorBox>;
@@ -171,16 +170,6 @@ export default function CompaniesHome({ data, limited = false }: { data: Compani
         )}
       </CompanyGrid>
 
-      {!limited && (
-        <GeneralStrip>
-          <CompanyMark name="YOOZ" logoUrl={YOOZ_LOGO} color="#6c5ce7" size={44} />
-          <div>
-            <b>{t.generalTitle}</b>
-            <p>{t.generalBody(data.generalDocumentCount)}</p>
-          </div>
-          <Button type="button" onClick={() => navigate(companyUrl(GENERAL_BANK))}>{t.openGeneral}</Button>
-        </GeneralStrip>
-      )}
     </>
   );
 }
