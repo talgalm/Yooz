@@ -4,7 +4,7 @@ import { generate, parseJson } from '../aiAgent/gemini';
 import { WHOLE_BANK_WORD_LIMIT } from '../aiAgent/knowledgeBank';
 import { cleanContent, cleanText, normalizeForCompare, STATION_FORMATS } from '../aiAgent/stationFormats';
 import { searchChunks } from '../aiAgent/vectorSearch';
-import type { Lesson, LearningLanguage, LessonSource, RetestQuestion } from './types';
+import type { Lesson, LearningLanguage, LessonSource, RetestQuestion, RetestStatement } from './types';
 
 const LANGUAGE_NAME: Record<LearningLanguage, string> = { he: 'Hebrew', en: 'English' };
 const MAX_ATTEMPTS = 3;
@@ -153,7 +153,7 @@ export function lessonProblems(lesson: { title: string; text: string; sourceIds:
   return problems;
 }
 
-export async function writeLesson(input: { topics: string[]; passages: Passage[]; language: LearningLanguage; maxWords: number; testName: string; meter: CostMeter }): Promise<Lesson> {
+export async function writeLesson(input: { topics: string[]; passages: Passage[]; language: LearningLanguage; maxWords: number; testName: string; meter: CostMeter; previousLesson?: { title: string; text: string } }): Promise<Lesson> {
   const ids = new Set(input.passages.map((p) => p.id));
   let previous = '';
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
@@ -167,6 +167,7 @@ export async function writeLesson(input: { topics: string[]; passages: Passage[]
             `Up to ${input.maxWords} words, simple and clear, for a phone screen. Short paragraphs separated by a blank line. Plain text, no markdown, plain hyphens only.`,
             'Use only facts from the passages below and no terms that do not appear in them. Do not mention the test, the score or the passages.',
             'Add 2-4 key points (one short sentence each) and the ids of the passages the lesson is based on.',
+            input.previousLesson ? `The worker already read the lesson below and still got these topics wrong. Explain them differently: another angle, a concrete example from the passages, and do not reuse its sentences.\nPrevious lesson:\n${input.previousLesson.title}\n${input.previousLesson.text}` : '',
             previous ? `Your previous attempt failed these checks, fix them: ${previous}` : '',
             '',
             passageBlock(input.passages),
@@ -223,11 +224,21 @@ export function retestProblems(questions: Record<string, unknown>[], count: numb
   return problems;
 }
 
+function lessonBlock(lesson: Lesson | null | undefined): string {
+  return lesson ? `Lesson the worker received:\n${lesson.title}\n${lesson.text}` : '';
+}
+
+function avoidBlock(originals: OriginalQuestion[], avoid: string[]): string {
+  const lines = [...originals.map((q) => q.text), ...avoid].filter(Boolean);
+  return lines.length ? `Questions the worker already saw (do not repeat them):\n${lines.map((text) => `- ${text}`).join('\n')}` : '';
+}
+
 export async function writeRetest(input: {
   topics: string[];
   passages: Passage[];
-  lesson: Lesson;
+  lesson?: Lesson | null;
   originalQuestions: OriginalQuestion[];
+  avoid?: string[];
   count: number;
   language: LearningLanguage;
   meter: CostMeter;
@@ -248,9 +259,9 @@ export async function writeRetest(input: {
             'Use only facts from the passages and the lesson below. Plain text, plain hyphens only. Every question lists its topic and the ids of the passages it is based on.',
             previous ? `Your previous attempt failed these checks, fix them: ${previous}` : '',
             '',
-            `Lesson the worker received:\n${input.lesson.title}\n${input.lesson.text}`,
+            lessonBlock(input.lesson),
             '',
-            `Original questions (do not repeat them):\n${input.originalQuestions.map((q) => `- ${q.text}`).join('\n')}`,
+            avoidBlock(input.originalQuestions, input.avoid ?? []),
             '',
             passageBlock(input.passages),
           ].filter(Boolean).join('\n'),
@@ -277,7 +288,7 @@ export async function writeRetest(input: {
     input.meter.add(response.costUsd);
     const parsed = cleanContent(parseJson<{ questions?: unknown }>(response.text) ?? {});
     const questions = Array.isArray(parsed.questions) ? parsed.questions as Record<string, unknown>[] : [];
-    const problems = retestProblems(questions, input.count, input.topics, ids, input.originalQuestions.map((q) => q.text));
+    const problems = retestProblems(questions, input.count, input.topics, ids, [...input.originalQuestions.map((q) => q.text), ...(input.avoid ?? [])]);
     if (problems.length === 0) {
       return questions.map((q) => ({
         text: String(q.text).trim(),
@@ -286,6 +297,91 @@ export async function writeRetest(input: {
         explanation: String(q.explanation ?? '').trim(),
         topic: String(q.topic),
       }));
+    }
+    previous = problems.join('; ');
+  }
+  throw new LearningError('ai_failed');
+}
+
+export function statementProblems(statements: Record<string, unknown>[], count: number, topics: string[], passageIds: Set<string>, original: string[]): string[] {
+  const problems: string[] = [];
+  if (statements.length !== count) problems.push(`${statements.length} statements, exactly ${count} are needed`);
+  const originalKeys = new Set(original.map(normalizeForCompare));
+  const seen = new Set<string>();
+  statements.forEach((s, i) => {
+    const text = typeof s.text === 'string' ? s.text.trim() : '';
+    if (text.length < 8 || text.length > 160) problems.push(`statement ${i + 1} must be 8-160 characters`);
+    if (typeof s.isTrue !== 'boolean') problems.push(`statement ${i + 1} has no isTrue`);
+    if (!topics.includes(String(s.topic ?? ''))) problems.push(`statement ${i + 1} has an unknown topic`);
+    const ids = Array.isArray(s.sourceIds) ? s.sourceIds.map(String) : [];
+    if (ids.length === 0) problems.push(`statement ${i + 1} has no sourceIds`);
+    if (ids.some((id) => !passageIds.has(id))) problems.push(`statement ${i + 1} has unknown sourceIds`);
+    const key = normalizeForCompare(text);
+    if (key && seen.has(key)) problems.push(`statement ${i + 1} is a duplicate`);
+    if (key && originalKeys.has(key)) problems.push(`statement ${i + 1} repeats an original question word for word`);
+    seen.add(key);
+  });
+  const values = new Set(statements.map((s) => s.isTrue === true));
+  if (statements.length > 1 && values.size < 2) problems.push('mix true and false statements');
+  return problems;
+}
+
+export async function writeStatements(input: {
+  topics: string[];
+  passages: Passage[];
+  lesson?: Lesson | null;
+  originalQuestions: OriginalQuestion[];
+  avoid?: string[];
+  count: number;
+  language: LearningLanguage;
+  meter: CostMeter;
+}): Promise<RetestStatement[]> {
+  const ids = new Set(input.passages.map((p) => p.id));
+  let previous = '';
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+    const response = await generate({
+      contents: [{
+        role: 'user',
+        parts: [{
+          text: [
+            `Write exactly ${input.count} true or false statements in ${LANGUAGE_NAME[input.language]} for a short quiz, only on these topics: ${input.topics.join('; ')}.`,
+            STATION_FORMATS.trueFalse.guidance,
+            'Spread them across the topics, check the same knowledge as the original test in new wording, and never copy a question the worker already saw.',
+            'Use only facts from the passages and the lesson below. Plain text, plain hyphens only. Every statement lists its topic and the ids of the passages it is based on.',
+            previous ? `Your previous attempt failed these checks, fix them: ${previous}` : '',
+            '',
+            lessonBlock(input.lesson),
+            '',
+            avoidBlock(input.originalQuestions, input.avoid ?? []),
+            '',
+            passageBlock(input.passages),
+          ].filter(Boolean).join('\n'),
+        }],
+      }],
+      jsonSchema: {
+        type: 'object',
+        properties: {
+          statements: {
+            type: 'array',
+            minItems: input.count,
+            maxItems: input.count,
+            items: {
+              type: 'object',
+              properties: { text: { type: 'string' }, isTrue: { type: 'boolean' }, topic: { type: 'string', enum: input.topics }, sourceIds: { type: 'array', items: { type: 'string' } } },
+              required: ['text', 'isTrue', 'topic', 'sourceIds'],
+            },
+          },
+        },
+        required: ['statements'],
+      },
+      temperature: 0.5,
+    });
+    input.meter.add(response.costUsd);
+    const parsed = cleanContent(parseJson<{ statements?: unknown }>(response.text) ?? {});
+    const statements = Array.isArray(parsed.statements) ? parsed.statements as Record<string, unknown>[] : [];
+    const problems = statementProblems(statements, input.count, input.topics, ids, [...input.originalQuestions.map((q) => q.text), ...(input.avoid ?? [])]);
+    if (problems.length === 0) {
+      return statements.map((s) => ({ text: String(s.text).trim(), isTrue: s.isTrue === true, topic: String(s.topic) }));
     }
     previous = problems.join('; ');
   }

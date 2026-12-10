@@ -63,6 +63,7 @@ export interface DraftStation {
   evidenceIds: string[];
   problems: string[];
   attempts: number;
+  imageUrl?: string;
 }
 
 export interface DraftActivity {
@@ -89,7 +90,15 @@ export interface RequestSettings {
   webSearch: WebSearchLevel;
   approvePlan: boolean;
   manualKinds: StationKind[];
+  series?: boolean;
+  images?: boolean;
+  englishVersion?: boolean;
+  fromActivityId?: string;
 }
+
+export const MAX_ACTIVITIES = 3;
+export const MAX_SERIES_PARTS = 6;
+export const ILLUSTRATED_KINDS: StationKind[] = ['text', 'trivia'];
 
 export interface Progress {
   step: string;

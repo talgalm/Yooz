@@ -7,16 +7,18 @@ import { isMediaUrl } from '../services/mediaStore';
 import { kindFromFileName } from '../services/aiAgent/extraction';
 import { deleteDocument, ingestDocument } from '../services/aiAgent/knowledgeBank';
 import { publicUrl } from '../services/aiAgent/siteReader';
+import { canUseBank } from '../services/aiAgent/access';
 import { logAdminAction } from './admin';
 
 const router = Router();
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_TEXT_CHARS = 1_000_000;
 
-router.use(authenticateAdmin, requireRole('admin', 'super_admin'));
+router.use(authenticateAdmin, requireRole('admin', 'super_admin', 'customer'));
 
-async function resolveBank(raw: unknown): Promise<{ bankKey: string; organizationId: Types.ObjectId | null } | null> {
+async function resolveBank(raw: unknown, req: Request): Promise<{ bankKey: string; organizationId: Types.ObjectId | null } | null> {
   const bank = String(raw ?? '');
+  if (!(await canUseBank(req, bank))) return null;
   if (bank === GENERAL_BANK) return { bankKey: GENERAL_BANK, organizationId: null };
   if (!Types.ObjectId.isValid(bank)) return null;
   const organization = await Organization.exists({ _id: bank });
@@ -39,7 +41,7 @@ async function downloadMedia(url: string): Promise<Buffer> {
 }
 
 router.get('/documents', async (req: Request, res: Response) => {
-  const bank = await resolveBank(req.query.bank);
+  const bank = await resolveBank(req.query.bank, req);
   if (!bank) {
     res.status(400).json({ error: 'unknown bank' });
     return;
@@ -49,7 +51,7 @@ router.get('/documents', async (req: Request, res: Response) => {
 });
 
 router.post('/documents/file', async (req: Request<{}, {}, { bank?: unknown; fileUrl?: unknown; fileName?: unknown; title?: unknown }>, res: Response) => {
-  const bank = await resolveBank(req.body.bank);
+  const bank = await resolveBank(req.body.bank, req);
   const fileUrl = typeof req.body.fileUrl === 'string' ? req.body.fileUrl : '';
   const fileName = typeof req.body.fileName === 'string' ? req.body.fileName : fileUrl.split('/').pop() ?? '';
   const kind = kindFromFileName(fileName);
@@ -79,7 +81,7 @@ router.post('/documents/file', async (req: Request<{}, {}, { bank?: unknown; fil
 });
 
 router.post('/documents/link', async (req: Request<{}, {}, { bank?: unknown; url?: unknown; title?: unknown }>, res: Response) => {
-  const bank = await resolveBank(req.body.bank);
+  const bank = await resolveBank(req.body.bank, req);
   const url = publicUrl(req.body.url);
   if (!bank || !url) {
     res.status(400).json({ error: 'bank and a public https url are required' });
@@ -98,7 +100,7 @@ router.post('/documents/link', async (req: Request<{}, {}, { bank?: unknown; url
 });
 
 router.post('/documents/text', express.json({ limit: '3mb' }), async (req: Request<{}, {}, { bank?: unknown; title?: unknown; text?: unknown }>, res: Response) => {
-  const bank = await resolveBank(req.body.bank);
+  const bank = await resolveBank(req.body.bank, req);
   const text = typeof req.body.text === 'string' ? req.body.text.slice(0, MAX_TEXT_CHARS) : '';
   if (!bank || text.trim().length < 40) {
     res.status(400).json({ error: 'bank and at least 40 characters of text are required' });
@@ -117,6 +119,11 @@ router.post('/documents/text', express.json({ limit: '3mb' }), async (req: Reque
 
 router.patch('/documents/:id', async (req: Request<{ id: string }, {}, { title?: unknown; topics?: unknown; tags?: unknown }>, res: Response) => {
   if (!Types.ObjectId.isValid(req.params.id)) {
+    res.status(404).json({ error: 'Document not found' });
+    return;
+  }
+  const owned = await KnowledgeDocument.findById(req.params.id, { bankKey: 1 }).lean();
+  if (!owned || !(await canUseBank(req, owned.bankKey))) {
     res.status(404).json({ error: 'Document not found' });
     return;
   }
@@ -139,8 +146,8 @@ router.delete('/documents/:id', async (req: Request<{ id: string }>, res: Respon
     res.status(404).json({ error: 'Document not found' });
     return;
   }
-  const doc = await KnowledgeDocument.findById(req.params.id, { title: 1 }).lean();
-  if (!doc) {
+  const doc = await KnowledgeDocument.findById(req.params.id, { title: 1, bankKey: 1 }).lean();
+  if (!doc || !(await canUseBank(req, doc.bankKey))) {
     res.status(404).json({ error: 'Document not found' });
     return;
   }

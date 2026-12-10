@@ -1,6 +1,7 @@
 import type { Types } from 'mongoose';
 import { Activity, Game, Station } from '../../models';
 import { plainDashes } from '../../utils/plainDashes';
+import { withImage } from './illustrations';
 import { STATION_FORMATS } from './stationFormats';
 import type { DraftActivity, DraftStation, Language } from './types';
 
@@ -44,7 +45,7 @@ export async function removeDocuments(created: CreatedDocuments): Promise<void> 
 export async function buildStation(station: DraftStation, createdByEmail: string, language: Language, created: CreatedDocuments = noDocuments()): Promise<BuiltItem> {
   const format = STATION_FORMATS[station.kind];
   const name = safeName(station.title, KIND_NAME[language][station.kind]);
-  const settings = format.toSettings(station.content);
+  const settings = withImage(station.kind, format.toSettings(station.content), station.imageUrl);
   if (format.docType === 'game') {
     const game = await Game.create({ name, type: format.modelType, settings, createdByEmail, tags: ['ai'] });
     created.games.push(game._id);
@@ -73,7 +74,7 @@ export function popupsFor(draft: DraftActivity, language: Language) {
   return popups;
 }
 
-export async function saveDraftActivity(draft: DraftActivity, createdByEmail: string, language: Language, created: CreatedDocuments = noDocuments()): Promise<Types.ObjectId> {
+export async function saveDraftActivity(draft: DraftActivity, createdByEmail: string, language: Language, created: CreatedDocuments = noDocuments(), organizationId: Types.ObjectId | null = null): Promise<Types.ObjectId> {
   const items: BuiltItem[] = [];
   for (const station of draft.stations) items.push(await buildStation(station, createdByEmail, language, created));
   const activity = await Activity.create({
@@ -84,6 +85,7 @@ export async function saveDraftActivity(draft: DraftActivity, createdByEmail: st
     groups: [],
     module: { type: 'story', items, popups: popupsFor(draft, language) },
     ...(language !== 'he' && { languages: [language], defaultLanguage: language }),
+    ...(organizationId && { organizationId }),
     createdByEmail,
   });
   created.activities.push(activity._id);

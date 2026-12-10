@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { authenticateAdmin } from '../middleware/adminAuth';
-import { createdByEmailForNewResource, customerMongoFilter, customerOwnsDoc } from '../middleware/customerScope';
+import { createdByEmailForNewResource, customerCanOpenItem, customerMongoFilter, customerOwnsDoc } from '../middleware/customerScope';
 import { Mission, MissionFolder } from '../models';
 
 const router = Router();
@@ -13,7 +13,7 @@ router.get('/', authenticateAdmin, async (req: Request, res: Response) => {
 router.get('/:id', authenticateAdmin, async (req: Request<{ id: string }>, res: Response) => {
   const mission = await Mission.findById(req.params.id);
   if (!mission) { res.status(404).json({ error: 'Mission not found' }); return; }
-  if (!customerOwnsDoc(req, mission)) { res.status(404).json({ error: 'Mission not found' }); return; }
+  if (!(await customerCanOpenItem(req, mission))) { res.status(404).json({ error: 'Mission not found' }); return; }
   res.json({ mission });
 });
 
@@ -38,7 +38,7 @@ router.post('/', authenticateAdmin, async (req: Request, res: Response) => {
 router.put('/:id', authenticateAdmin, async (req: Request<{ id: string }>, res: Response) => {
   const existing = await Mission.findById(req.params.id);
   if (!existing) { res.status(404).json({ error: 'Mission not found' }); return; }
-  if (!customerOwnsDoc(req, existing)) { res.status(404).json({ error: 'Mission not found' }); return; }
+  if (!(await customerCanOpenItem(req, existing))) { res.status(404).json({ error: 'Mission not found' }); return; }
 
   const { name, description, customer, explanationScreens, puzzleConfig, trashSortConfig } = req.body;
   if (!name || String(name).trim().length < 2) {

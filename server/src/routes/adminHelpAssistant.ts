@@ -2,7 +2,7 @@
 import { Router, Request, Response } from 'express';
 import { Types } from 'mongoose';
 import { authenticateAdmin, requireRole } from '../middleware/adminAuth';
-import { customerOwnsDoc } from '../middleware/customerScope';
+import { customerCanOpenActivity } from '../middleware/customerScope';
 import { Activity } from '../models';
 import { GEMINI_API_KEY, GEMINI_MODEL } from '../config';
 import { buildReportContext } from '../services/reportContext';
@@ -663,7 +663,7 @@ router.post('/chat', async (req: Request, res: Response) => {
   const activityId = context?.activityId;
   if (activityId && Types.ObjectId.isValid(activityId)) {
     const activity = await Activity.findById(activityId).lean();
-    if (activity && customerOwnsDoc(req, activity)) {
+    if (activity && (await customerCanOpenActivity(req, activity))) {
       try {
         const reportContext = await buildReportContext({
           activityId,

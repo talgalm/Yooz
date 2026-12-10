@@ -14,7 +14,11 @@ export function authenticateToken(req: Request, res: Response, next: NextFunctio
   }
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as JwtPayload;
+    const decoded = jwt.verify(token, JWT_SECRET) as JwtPayload & { realm?: string };
+    if (decoded.realm === 'worker') {
+      res.status(401).json({ error: 'Invalid token' });
+      return;
+    }
     if (decoded.dailyReset && (decoded.iat ?? 0) * 1000 < startOfTodayIsrael().getTime()) {
       res.status(401).json({ error: 'Session expired' });
       return;

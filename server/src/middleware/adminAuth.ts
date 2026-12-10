@@ -29,6 +29,16 @@ function verifyAdminToken(req: Request, res: Response): boolean {
   }
 }
 
+export function isStaffToken(token: unknown): boolean {
+  if (typeof token !== 'string' || !token) return false;
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET) as AdminJwtPayload;
+    return VALID_ADMIN_ROLES.includes(decoded.role);
+  } catch {
+    return false;
+  }
+}
+
 export function authenticateAdmin(req: Request, res: Response, next: NextFunction): void {
   if (!verifyAdminToken(req, res)) return;
   if (req.admin?.role === 'viewer' && !READ_METHODS.has(req.method)) {

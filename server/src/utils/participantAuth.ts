@@ -137,6 +137,7 @@ export async function createParticipantSession(
     phoneNumber?: string;
     group?: string;
     lang?: string;
+    employeeId?: Types.ObjectId | null;
   },
 ): Promise<LoginResponse> {
   const connectionType = (activity.connectionType || 'single') as ConnectionType;
@@ -166,8 +167,12 @@ export async function createParticipantSession(
       connectionType,
       group: opts.group,
       lang: opts.lang,
+      ...(opts.employeeId && { employeeId: opts.employeeId }),
     });
     bumpParticipantCount(activity._id!);
+  } else if (opts.employeeId && !report.employeeId) {
+    report.employeeId = opts.employeeId;
+    await report.save();
   }
 
   const token = jwt.sign(

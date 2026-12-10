@@ -1,9 +1,41 @@
 export const LEARNING_RETEST_TAG = 'learning-retest';
 export const LATE_RESULT_WINDOW_MS = 10 * 60_000;
-export const ANSWER_GAME_TYPES = ['trivia', 'trueFalse', 'ballGame'];
+export const ANSWER_GAME_TYPES = ['trivia', 'trueFalse', 'ballGame', 'trashSort'];
 
-export const LEARNING_CHANNELS = ['email', 'sms', 'both'] as const;
+export const LEARNING_CHANNELS = ['email', 'sms', 'both', 'whatsapp'] as const;
 export type LearningChannel = typeof LEARNING_CHANNELS[number];
+export type DeliveryChannel = 'email' | 'sms' | 'whatsapp';
+
+export const RETEST_FORMATS = ['trivia', 'trueFalse', 'mixed'] as const;
+export type RetestFormat = typeof RETEST_FORMATS[number];
+
+export const MAX_ROUNDS = 3;
+export const MAX_TOPIC_MEDIA = 12;
+export const MAX_LESSON_MEDIA = 4;
+
+export type MediaKind = 'image' | 'video';
+
+export interface TopicMedia {
+  topic: string;
+  kind: MediaKind;
+  url: string;
+  caption: string;
+}
+
+export interface LessonMedia {
+  kind: MediaKind;
+  url: string;
+  caption?: string;
+  topic?: string;
+}
+
+export interface RefreshSettings {
+  enabled: boolean;
+  afterDays: number;
+  questions: number;
+}
+
+export type ProcessKind = 'remedial' | 'refresh';
 
 export interface LearningSettings {
   enabled: boolean;
@@ -19,6 +51,11 @@ export interface LearningSettings {
   webSearch: boolean;
   contactEmail: string;
   documentIds: string[];
+  retestFormat: RetestFormat;
+  rounds: number;
+  lessonMedia: boolean;
+  topicMedia: TopicMedia[];
+  refresh: RefreshSettings;
 }
 
 export const LEARNING_STATUSES = [
@@ -69,6 +106,7 @@ export interface Lesson {
   text: string;
   keyPoints: string[];
   sources: LessonSource[];
+  media?: LessonMedia[];
 }
 
 export interface RetestQuestion {
@@ -79,11 +117,19 @@ export interface RetestQuestion {
   topic: string;
 }
 
+export interface RetestStatement {
+  text: string;
+  isTrue: boolean;
+  topic: string;
+}
+
 export interface RetestState {
   activityId?: string;
   activityCode?: string;
   gameId?: string;
+  gameIds?: string[];
   questions: RetestQuestion[];
+  statements?: RetestStatement[];
   scheduledAt?: Date;
   sentAt?: Date;
   dueAt?: Date;
@@ -93,6 +139,26 @@ export interface RetestState {
   score?: number;
   topics?: TopicScore[];
   finishedAt?: Date;
+}
+
+export interface RoundRecord {
+  round: number;
+  topics: TopicScore[];
+  lessonTitle?: string;
+  lessonText?: string;
+  lessonSentAt?: Date;
+  lessonOpenedAt?: Date;
+  lessonReadAt?: Date;
+  retest: { score?: number; topics?: TopicScore[]; sentAt?: Date; dueAt?: Date; finishedAt?: Date; activityId?: string; gameIds?: string[]; itemCount?: number; itemTexts?: string[] };
+  outcome: 'failed' | 'no_response';
+  closedAt: Date;
+}
+
+export interface ExternalAnswer {
+  text: string;
+  isCorrect: boolean;
+  topic?: string;
+  correctAnswer?: string;
 }
 
 export interface LearningLogEntry {

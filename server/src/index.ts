@@ -19,7 +19,7 @@ import {
   requestOrigin,
 } from './utils/shareOgPage';
 import { servePrerenderedPages } from './utils/prerenderedPages';
-import { migrateActivities, migrateActivityGroups, seedSuperAdmin, seedBuiltInMission, migrateManageLoginsToUsers, seedInternalProject, dropManageProjectCodeIndex } from './db/seed';
+import { migrateActivities, migrateActivityGroups, seedSuperAdmin, seedBuiltInMission, migrateManageLoginsToUsers, seedInternalProject, dropManageProjectCodeIndex, relaxLearningReportIndex } from './db/seed';
 import { processExpiredRewardTimers } from './services/groupRewardService';
 import { CollageJob } from './models/CollageJob';
 import { scheduleCollageEncode } from './services/collageProcessor';
@@ -76,10 +76,17 @@ import { startScheduledReportsScheduler } from './services/scheduledReports';
 import organizationsRouter from './routes/organizations';
 import knowledgeBankRouter from './routes/knowledgeBank';
 import aiAgentRouter from './routes/aiAgent';
+import weeklyActivitiesRouter from './routes/weeklyActivities';
 import learningRouter from './routes/learning';
+import workerRouter from './routes/worker';
 import adminLearningRouter from './routes/adminLearning';
+import adminCompanyKnowledgeRouter from './routes/adminCompanyKnowledge';
+import adminIntegrationsRouter from './routes/adminIntegrations';
+import publicApiRouter from './routes/publicApi';
 import { recoverInterruptedRequests } from './services/aiAgent/agentRunner';
 import { recoverInterruptedIngests } from './services/aiAgent/knowledgeBank';
+import { recoverInterruptedWeeklies } from './services/weekly/weeklyRunner';
+import { recoverLearningTimers } from './services/learning/processRunner';
 import { ensureVectorIndex } from './services/aiAgent/vectorSearch';
 
 const app = express();
@@ -96,6 +103,7 @@ app.use(
     credentials: true,
   }),
 );
+app.use('/api/v1', express.json({ limit: '1mb' }));
 app.use(express.json());
 
 app.get('/api/health', async (_req, res) => {
@@ -163,8 +171,13 @@ app.use('/api/admin/mission-folders', missionFoldersRouter);
 app.use('/api/admin/organizations', organizationsRouter);
 app.use('/api/admin/knowledge', knowledgeBankRouter);
 app.use('/api/admin/ai-agent', aiAgentRouter);
+app.use('/api/admin/weekly', weeklyActivitiesRouter);
 app.use('/api/admin/learning', adminLearningRouter);
+app.use('/api/admin/company-knowledge', adminCompanyKnowledgeRouter);
+app.use('/api/admin/integrations', adminIntegrationsRouter);
+app.use('/api/v1', publicApiRouter);
 app.use('/api/learning', learningRouter);
+app.use('/api/worker', workerRouter);
 app.use('/api/check-answer', checkAnswerRouter);
 app.use('/api/tts', ttsRouter);
 app.use('/api/site-content', siteContentRouter);
@@ -227,12 +240,15 @@ async function start() {
   await migrateManageLoginsToUsers();
   await seedInternalProject();
   await dropManageProjectCodeIndex();
+  await relaxLearningReportIndex();
   startManageScheduler();
   startDailyResetScheduler();
   startScheduledReportsScheduler();
   await seedBuiltInMission();
   await recoverInterruptedRequests();
   await recoverInterruptedIngests();
+  await recoverInterruptedWeeklies();
+  await recoverLearningTimers();
   void ensureVectorIndex().then((ready) => console.log(`[aiAgent] knowledge vector index ${ready ? 'ready' : 'not ready, using in-server search'}`));
 
   if (TEXTME_API_TOKEN && TEXTME_USERNAME) {

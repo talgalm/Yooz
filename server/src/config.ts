@@ -5,6 +5,7 @@ dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
 export const PORT = process.env.PORT || 3000;
 const isProduction = process.env.NODE_ENV === 'production';
+export const IS_PRODUCTION = isProduction;
 
 if (isProduction && !process.env.JWT_SECRET) {
   throw new Error('JWT_SECRET must be set in production');
@@ -42,6 +43,10 @@ export const REGISTER_PHONE_KEY = process.env.REGISTER_PHONE_KEY || '';
 export const TEXTME_API_TOKEN = process.env.TEXTME_API_TOKEN || '';
 export const TEXTME_USERNAME = process.env.TEXTME_USERNAME || '';
 export const TEXTME_SOURCE = process.env.TEXTME_SOURCE || 'Yooz';
+export const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN || '';
+export const WHATSAPP_PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID || '';
+export const WHATSAPP_TEMPLATE = process.env.WHATSAPP_TEMPLATE || 'yooz_learning';
+export const WHATSAPP_TEMPLATE_LANG = process.env.WHATSAPP_TEMPLATE_LANG || 'he';
 
 export const RESEND_API_KEY = process.env.RESEND_API_KEY || '';
 export const EMAIL_FROM = 'דוחות אוטומטיים Yooz <reports@yooz.org.il>';
