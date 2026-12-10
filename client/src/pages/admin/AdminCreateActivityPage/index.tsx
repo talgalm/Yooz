@@ -68,6 +68,8 @@ import ThemePickerModal, {
 import { useAdminAuth } from '../../../context/AdminAuthContext';
 import EditOnly from '../../../components/EditOnly';
 import CollageSplitEditor, { type SplitEditorResult } from './CollageSplitEditor';
+import LearningSection from './LearningSection';
+import { DEFAULT_LEARNING_SETTINGS, learningBlockers, learningSettingsFrom, type LearningSettings } from '../../../utils/learning';
 
 const ORGANIZER_CONTACTS_MAX = 5;
 
@@ -489,6 +491,8 @@ export default function AdminCreateActivityPage() {
   const [smsForCollage, setSmsForCollage] = useState(false);
   const [smsForCollageMessage, setSmsForCollageMessage] = useState('');
   const [smsForCollageShare, setSmsForCollageShare] = useState(false);
+  const [learning, setLearning] = useState<LearningSettings>(DEFAULT_LEARNING_SETTINGS);
+  const [organizationId, setOrganizationId] = useState<string | null>(null);
   const [smsTestPhone, setSmsTestPhone] = useState('');
   const [smsTestSending, setSmsTestSending] = useState(false);
   const [smsTestFeedback, setSmsTestFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
@@ -577,6 +581,7 @@ export default function AdminCreateActivityPage() {
     canEditContent &&
     (currentAdmin?.role !== 'customer' || theme.createdByEmail === currentAdmin.email.toLowerCase());
   const canSendTestSms = currentAdmin?.role === 'admin' || currentAdmin?.role === 'super_admin';
+  const canManageLearning = currentAdmin?.role === 'admin' || currentAdmin?.role === 'super_admin';
 
   const [step, setStep] = useState<StepId>(1);
 
@@ -648,6 +653,8 @@ export default function AdminCreateActivityPage() {
         setSmsForCollage(a.smsForCollage === true);
         setSmsForCollageMessage(a.smsForCollageMessage || '');
         setSmsForCollageShare(a.smsForCollageShare === true);
+        setLearning(learningSettingsFrom(a.learning));
+        setOrganizationId(a.organizationId ? String(a.organizationId) : null);
         if (a.opening) {
           setOpeningType(a.opening.type as OpeningType);
           setOpeningUrl(a.opening.url || '');
@@ -1218,6 +1225,10 @@ export default function AdminCreateActivityPage() {
         payload.smsForCollageMessage = smsForCollageMessage.trim();
       }
       payload.smsForCollageShare = payload.smsForCollage && smsForCollageShare;
+      if (canManageLearning) {
+        payload.learning = learning;
+        payload.organizationId = organizationId;
+      }
       if (connectionType === 'group') {
         payload.groupEntryMode = groupEntryMode;
         if (groupEntryMode === 'preset') {
@@ -1401,6 +1412,9 @@ export default function AdminCreateActivityPage() {
   }
   if (smsAvailable && groupRewardEnabled && !groupRewardAttachmentUrl.trim()) {
     reviewIssues.push({ text: t.groupRewardAttachmentRequired, step: 5 });
+  }
+  if (canManageLearning && learning.enabled && learningBlockers({ connectionType, loginFields, organizationId }).length > 0) {
+    reviewIssues.push({ text: t.learningBlocked, step: 5 });
   }
 
   const stepsWithIssues = new Set(reviewIssues.map((i) => i.step));
@@ -2727,6 +2741,17 @@ export default function AdminCreateActivityPage() {
                     )}
                     </SubBlock>
                   </SectionCardWide>
+                )}
+
+                {isWizard && canManageLearning && (
+                  <LearningSection
+                    value={learning}
+                    onChange={setLearning}
+                    organizationId={organizationId}
+                    onOrganizationChange={setOrganizationId}
+                    connectionType={connectionType}
+                    loginFields={loginFields}
+                  />
                 )}
 
                 <SectionCardWide>

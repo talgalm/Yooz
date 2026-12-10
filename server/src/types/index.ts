@@ -192,6 +192,7 @@ export interface GameSuccessPopup {
 
 export interface TriviaQuestion {
   text: string;
+  topic?: string;
   hint?: string;
   media?: string;
   answers: TriviaAnswer[];
@@ -325,6 +326,8 @@ export interface CreateActivityRequest {
   roadmapTimerMinutes?: number;
   includeOnRoadmap?: boolean;
   passThreshold?: number | null;
+  learning?: unknown;
+  organizationId?: string | null;
   groupMinMembers?: number;
   groupMaxMembers?: number;
   groupReward?: GroupRewardConfig;

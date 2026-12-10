@@ -30,3 +30,5 @@ export { Organization, type IOrganization, type WebSearchLevel, WEB_SEARCH_LEVEL
 export { KnowledgeDocument, type IKnowledgeDocument, type KnowledgeDocumentKind, type KnowledgeDocumentStatus } from './KnowledgeDocument';
 export { KnowledgeChunk, type IKnowledgeChunk, KNOWLEDGE_VECTOR_INDEX } from './KnowledgeChunk';
 export { GenerationRequest, type IGenerationRequest } from './GenerationRequest';
+export { Employee, type IEmployee } from './Employee';
+export { LearningProcess, type ILearningProcess } from './LearningProcess';

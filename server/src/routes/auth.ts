@@ -21,6 +21,10 @@ router.post('/login', async (req: Request<{}, {}, LoginRequest>, res: Response<L
     res.status(404).json({ error: 'Activity not found' });
     return;
   }
+  if (activity.learningRetestOf) {
+    res.status(403).json({ error: 'personal_activity' });
+    return;
+  }
 
   const loginFields = activity.loginFields || [];
 

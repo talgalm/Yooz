@@ -3,11 +3,12 @@ import { authenticateAdmin } from '../middleware/adminAuth';
 import { createdByEmailForNewResource, customerMongoFilter, customerOwnsDoc } from '../middleware/customerScope';
 import { CreateGameRequest } from '../types';
 import { Game, GameFolder } from '../models';
+import { LEARNING_RETEST_TAG } from '../services/learning/types';
 
 const router = Router();
 
 router.get('/', authenticateAdmin, async (req: Request, res: Response) => {
-  const games = await Game.find(customerMongoFilter(req)).sort({ createdAt: -1 });
+  const games = await Game.find({ ...customerMongoFilter(req), tags: { $ne: LEARNING_RETEST_TAG } }).sort({ createdAt: -1 });
   res.json({ games });
 });
 

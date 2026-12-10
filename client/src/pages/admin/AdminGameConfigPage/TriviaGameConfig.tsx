@@ -58,8 +58,9 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
       const s = initialSettings;
       if (Array.isArray(s.questions)) {
         setQuestions(
-          (s.questions as { text: string; hint?: string; media?: string; successPopup?: unknown; answers: { text: string; isCorrect: boolean; explanation?: string }[] }[]).map((q) => ({
+          (s.questions as { text: string; topic?: string; hint?: string; media?: string; successPopup?: unknown; answers: { text: string; isCorrect: boolean; explanation?: string }[] }[]).map((q) => ({
             text: q.text || '',
+            topic: q.topic || '',
             hint: q.hint || '',
             media: q.media || '',
             successPopup: successPopupDraftFrom(q.successPopup),
@@ -105,6 +106,7 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
             .filter((q) => q.text.trim() && q.answers.filter((a) => a.text.trim()).length >= 2)
             .map((q) => ({
               text: q.text.trim(),
+              topic: q.topic?.trim() || undefined,
               hint: q.hint.trim() || undefined,
               media: q.media.trim() || undefined,
               ...(successPopupToSave(q.successPopup) && { successPopup: successPopupToSave(q.successPopup) }),
@@ -276,6 +278,11 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
                 placeholder={t.questionHint}
                 value={question.hint}
                 onChange={(e) => updateQuestion(qi, 'hint', e.target.value)}
+              />
+              <InputMb8
+                placeholder={t.questionTopic}
+                value={question.topic ?? ''}
+                onChange={(e) => updateQuestion(qi, 'topic', e.target.value)}
               />
               <MediaUploadRow>
                 <FileUploadButton

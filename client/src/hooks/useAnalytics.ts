@@ -233,7 +233,7 @@ export async function sendScheduledReportNow(activityId: string): Promise<{ rese
 
 export type AnalyticsExportType = 'executive' | 'participants' | 'scores' | 'progress';
 
-async function triggerBlobDownload(res: Response, fallbackName: string) {
+export async function triggerBlobDownload(res: Response, fallbackName: string) {
   if (!res.ok) throw new Error('Export failed');
   const blob = await res.blob();
   const disposition = res.headers.get('content-disposition') || '';
@@ -251,7 +251,7 @@ async function triggerBlobDownload(res: Response, fallbackName: string) {
   URL.revokeObjectURL(url);
 }
 
-function authHeaders(): Record<string, string> {
+export function authHeaders(): Record<string, string> {
   const token = localStorage.getItem('yooz_admin_token');
   return token ? { Authorization: `Bearer ${token}` } : {};
 }

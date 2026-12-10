@@ -1900,7 +1900,7 @@ outside the repo); "spec ch.NN" comments in the code point into it.
 An agent in the admin that builds whole activities from a knowledge bank and, when allowed, the
 internet. Spec: the combined "AI agent and adaptive learning" doc (outside the repo). Phase 1 is
 for YOOZ staff only: every route is `authenticateAdmin` + `requireRole('admin','super_admin')`.
-Adaptive learning (remedial tests) will use the same engine and is not built yet.
+Adaptive learning (remedial tests, §19) uses the same Gemini client, knowledge bank and trivia format.
 
 **Models.**
 - `Organization` (`organizations`): name, contactEmail?, customerEmails[], `webSearchDefault`
@@ -2033,6 +2033,104 @@ station (joined to its sources), the agent notes, coverage and "המשך לכת�
 amber note under the list; when internet was off it offers "בנייה מחדש עם השלמה מהאינטרנט", which sends
 the same request with `webSearch: 'gaps'` (`repeatRequest`). A `no_material` failure with internet off
 makes that the primary action. After saving: "נשמרה כטיוטה", play it, open the activity.
+
+## 19. Adaptive learning (remedial tests)
+
+An employee who finishes a test activity below the pass mark gets, automatically: a short lesson on
+the topics they got wrong, a personal retest a few days later, a reminder, and if they fail again or
+do not answer in time, an email to the contact person. Spec: section 3 of the combined "AI agent and
+adaptive learning" doc. Code: `server/src/services/learning/`.
+
+**Settings** live on the activity: `organizationId` (required, the employees and the knowledge bank
+belong to it) and `learning` (Mixed, `sanitizeLearningSettings`): enabled, passMark (60, % correct
+answers, not YOOZ points), retestQuestions (5, 3-8), daysUntilRetest (2), daysToComplete (3),
+reminderHoursBefore (24, 0 = none), sendHour (9, Israel time), channel email|sms|both, lessonMaxWords
+(150, "up to a paragraph" as asked; the spec said 300), requireApproval, webSearch (off),
+contactEmail ('' = the activity's `managerEmail`, then the organization's `contactEmail`, then
+`ADMIN_EMAIL`), documentIds ([] = all ready documents of the organization). `learningBlockers`:
+single-player only, the login must ask email or phone, an organization is chosen. Edited in step 5
+of the activity editor (`LearningSection`, admin and super_admin only; `PUT /api/admin/activities/:id`
+takes `learning` + `organizationId` through `applyLearningSettings` and ignores them from customers).
+A trivia question has an optional `topic` (admin form field; skipped by machine translation).
+
+**Models.**
+- `Employee` (`employees`, `models/Employee.ts`): organizationId, name, email?, phone?, language
+  he|en, `accessToken` (personal area link, unique). Unique per organization + email, or
+  organization + phone. Created from the test's login, no import.
+- `LearningProcess` (`learning_processes`, `models/LearningProcess.ts`): organizationId, activityId,
+  `reportId` (unique, so a finish that arrives twice opens one process), employeeId, `status`,
+  analyzeAfter, `lockedUntil`, language, `settings` (snapshot at opening, so later edits do not touch
+  it), firstScore, answeredCount, topics [{topic, correct, total, percent, weak}], documentIds, lesson
+  {title, text, keyPoints, sources}, lessonSentAt, lessonOpenedAt, retest {questions, activityId,
+  activityCode, gameId, scheduledAt, sentAt, dueAt, reminderSentAt, reportId, evaluateAfter, score,
+  topics, finishedAt}, approvedAt/By, contactNotifiedAt, adminNotifiedAt, cancelledAt/By, closedAt,
+  lastError, sendFailures, costUsd, log.
+- `Activity.learningRetestOf`: set on the personal retest activity (one per process, `status: live`,
+  name login, one trivia game tagged `learning-retest`). These are hidden from the admin activity list
+  and the games library, and removed with the test's data when it goes live (`removeLearningData`).
+
+**Statuses.** pending -> analyzing -> passed_first (closed, not in the process) | awaiting_approval
+-> scheduled (content ready, lesson not delivered yet) -> lesson_sent (retest scheduled) ->
+retest_sent -> passed | failed_again | no_response. Also error and cancelled.
+
+**Flow** (`processRunner.ts`):
+1. `POST /:code/scores` calls `onReportCompleted`. For a test it opens a pending process with
+   `analyzeAfter` = now + 30 s, because the last game's answers come in a `PATCH /progress` that can
+   land after the score. `PATCH /progress` now also appends a late item result to a report completed
+   in the last 10 minutes (`LATE_RESULT_WINDOW_MS`) when that item is not there yet (before, it was
+   dropped). While fewer answer games (trivia, true/false, ball) have answers than the test has, and
+   that window is still open, the analysis waits 2 more minutes. Only the first finish counts: an
+   earlier completed report with the same email/phone skips it.
+2. `analyzeProcess`: the percent comes from `questionAnswers` (trivia, true/false, ball, trash sort;
+   one result per game, one answer per question index; answer positions are shuffled, so topics are
+   found by question index in `game.settings.questions[i].topic`). At or above the mark it closes as
+   passed_first. Otherwise questions without a topic are sorted by Gemini (`classifyTopics`), a topic
+   is weak below the mark (`gaps.ts`), material comes from the organization bank (whole when small,
+   per-topic search otherwise), the internet if allowed, and always the test's own questions with
+   their correct answers. Gemini writes the lesson (`writeLesson`, word limit and sources checked)
+   and the retest (`writeRetest`, the agent's trivia format: exact count, 4 answers, one correct, no
+   copy of an original question, a topic per question), each with up to 2 more attempts, then error
+   and an email to `ADMIN_EMAIL`. The AI never gets the employee's name, email or phone.
+3. With approval it waits (awaiting_approval); after approving in the report (lesson title and text
+   editable), or directly without approval: the retest game and activity are built,
+   `retest.scheduledAt` = day + daysUntilRetest at sendHour, and the lesson goes out right away.
+4. The hourly sweep (`runLearningSweep`, called after `runScheduledReports` in the same timer) does
+   what is due: stuck analyses, lesson retries, sending the retest (`dueAt` = day + daysToComplete at
+   sendHour), the reminder (only if not taken), expiry (no_response and the contact email), retest
+   evaluation, contact email retries. Every step claims the process with `lockedUntil` through
+   `findOneAndUpdate`, because production runs two PM2 instances. A lesson or retest send that fails
+   5 times ends in error; a failed reminder is only logged and retried, and a reminder whose time is
+   before the retest was sent is skipped. Cancelling waits for a running step (409 `busy`).
+   Deleting the test activity removes its processes, retest activities and games; an organization
+   used by an activity or an employee cannot be deleted (`organization_in_use`).
+5. Finishing the retest activity marks `retest.reportId`, only when the report's email/phone is the
+   employee's (`belongsToEmployee`); `POST /api/auth/login` refuses a retest activity
+   (`personal_activity`), so it opens only from the personal area. 30 s later `evaluateRetest` scores it:
+   passed closes it, otherwise failed_again and the contact email (scores against the mark, whether
+   the lesson was opened, topics still weak).
+Messages (`messages.ts`) go in the employee's language (he/en) by email (`services/email.ts`, Resend
+with `html`, logs instead of sending when `RESEND_API_KEY` is empty) and/or SMS (`getSmsProvider`).
+Links use `APP_URL` (or `SITE_URL`).
+
+**Personal area** (`routes/learning.ts`, public, rate limited, `/api/learning`): `GET /:token`
+(lessons sent, the retest waiting with its deadline, results with the score), `GET
+/:token/lessons/:processId` (marks `lessonOpenedAt`), `POST /:token/retests/:processId/start`
+(only while retest_sent and before `dueAt`; `createParticipantSession` on the retest activity with
+the employee's details, so there is no code or password). The link works while a process is open and
+30 days after the last one closed. Client: `/learn/:token` and `/learn/:token/lesson/:processId`
+(`pages/LearningAreaPage`, in `MobileContainer`); starting the retest calls `establishSession` and
+goes to `/story/:code`.
+
+**Report** (`routes/adminLearning.ts`, `/api/admin/learning`, admin, super_admin and customer with
+`customerOwnsDoc`): `GET /activities/:id` (settings, blockers, counters tested / failedFirst /
+passedAfter / needsAttention / inProgress, a row per employee), `GET /activities/:id/export` (Excel,
+exceljs, RTL), `GET /processes/:id` (topics, lesson, retest questions, log), `POST
+/processes/:id/approve` {title?, text?}, `POST /processes/:id/cancel` (stops every future send).
+Client: a "למידה מתקנת" sub-tab in the activity statistics (`LearningReportSection`), shown when the
+setting is on or processes exist, never on the public share page.
+
+**Not in phase 1:** other game kinds in the retest, images in the lesson, more rounds, an
+organization-wide gap view, WhatsApp, a per-employee knowledge profile.
 
 ---
 
