@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { EMAIL_PATTERN, MIN_PASSWORD } from './accessRules';
+import { emailOf, loginOf, MIN_PASSWORD, phoneOf, type LoginKind } from './accessRules';
 import PasswordInput from './PasswordInput';
 import type { texts } from './WorkerJoinPage.i18n';
 import { AlertIcon, ArrowIcon, TickIcon } from './WorkerJoinPage.icons';
@@ -8,7 +8,8 @@ import { Field, FieldError, Forgot, Form, Label, Submit, Valid } from './WorkerJ
 type Texts = typeof texts.he;
 
 export interface AccessErrors {
-  email?: string;
+  name?: string;
+  login?: string;
   password?: string;
   form?: string;
 }
@@ -16,58 +17,88 @@ export interface AccessErrors {
 interface AccessFormProps {
   t: Texts;
   mode: 'register' | 'login';
+  by?: LoginKind;
   rtl: boolean;
   busy: boolean;
   submitLabel: string;
   busyLabel: string;
   errors: AccessErrors;
-  onSubmit: (email: string, password: string) => void;
+  onSubmit: (login: string, password: string, name: string) => void;
   onInvalid: (errors: AccessErrors) => void;
 }
 
-export default function AccessForm({ t, mode, rtl, busy, submitLabel, busyLabel, errors, onSubmit, onInvalid }: AccessFormProps) {
-  const [email, setEmail] = useState('');
+export default function AccessForm({ t, mode, by = 'email', rtl, busy, submitLabel, busyLabel, errors, onSubmit, onInvalid }: AccessFormProps) {
+  const [name, setName] = useState('');
+  const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
   const register = mode === 'register';
-  const address = email.trim().toLowerCase();
-  const emailOk = register && EMAIL_PATTERN.test(address);
+  const byPhone = register && by === 'phone';
+  const value = !register ? loginOf(login) : byPhone ? phoneOf(login) : emailOf(login);
+  const loginOk = register && value !== null;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (busy) return;
     const found: AccessErrors = {};
-    if (register && !EMAIL_PATTERN.test(address)) found.email = t.emailInvalid;
+    if (byPhone && name.trim().length < 2) found.name = t.nameMissing;
+    if (register && !value) found.login = byPhone ? t.phoneInvalid : t.emailInvalid;
     if (register && password.length < MIN_PASSWORD) found.password = t.passwordShort;
-    if (!register && (!address || !password)) found.form = t.badCredentials;
+    if (!register && (!login.trim() || !password)) found.form = t.badCredentials;
     if (Object.keys(found).length > 0) {
       onInvalid(found);
       return;
     }
-    onSubmit(address, password);
+    onSubmit(value ?? login.trim().toLowerCase(), password, name.trim());
   };
+
+  const loginField = byPhone
+    ? { label: t.phone, type: 'tel', inputMode: 'tel' as const, autoComplete: 'tel' }
+    : register
+      ? { label: t.email, type: 'email', inputMode: 'email' as const, autoComplete: 'email' }
+      : { label: t.emailOrPhone, type: 'text', inputMode: 'email' as const, autoComplete: 'username' };
 
   return (
     <Form onSubmit={submit} noValidate>
-      <Label htmlFor="worker-email">{t.email}</Label>
-      <Field invalid={Boolean(errors.email)}>
+      {byPhone && (
+        <>
+          <Label htmlFor="worker-name">{t.name}</Label>
+          <Field invalid={Boolean(errors.name)}>
+            <input
+              id="worker-name"
+              name="name"
+              dir="auto"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              autoComplete="name"
+              maxLength={80}
+              aria-invalid={Boolean(errors.name)}
+              aria-describedby={errors.name ? 'worker-name-error' : undefined}
+            />
+          </Field>
+          {errors.name && <FieldError id="worker-name-error" role="alert"><AlertIcon />{errors.name}</FieldError>}
+        </>
+      )}
+
+      <Label htmlFor="worker-login">{loginField.label}</Label>
+      <Field invalid={Boolean(errors.login)}>
         <input
-          id="worker-email"
-          name="email"
-          type="email"
-          inputMode="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          autoComplete={register ? 'email' : 'username'}
+          id="worker-login"
+          name={byPhone ? 'tel' : 'email'}
+          type={loginField.type}
+          inputMode={loginField.inputMode}
+          value={login}
+          onChange={(e) => setLogin(e.target.value)}
+          autoComplete={loginField.autoComplete}
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
           maxLength={200}
-          aria-invalid={Boolean(errors.email)}
-          aria-describedby={errors.email ? 'worker-email-error' : undefined}
+          aria-invalid={Boolean(errors.login)}
+          aria-describedby={errors.login ? 'worker-login-error' : undefined}
         />
-        {emailOk && !errors.email && <Valid aria-label={t.emailOk}><TickIcon size={18} /></Valid>}
+        {loginOk && !errors.login && <Valid aria-label={byPhone ? t.phoneOk : t.emailOk}><TickIcon size={18} /></Valid>}
       </Field>
-      {errors.email && <FieldError id="worker-email-error" role="alert"><AlertIcon />{errors.email}</FieldError>}
+      {errors.login && <FieldError id="worker-login-error" role="alert"><AlertIcon />{errors.login}</FieldError>}
 
       <Label htmlFor="worker-password">{t.password}</Label>
       <PasswordInput id="worker-password" value={password} onChange={setPassword} t={t} invalid={Boolean(errors.password)} isNew={register} />
@@ -82,4 +113,3 @@ export default function AccessForm({ t, mode, rtl, busy, submitLabel, busyLabel,
     </Form>
   );
 }
-

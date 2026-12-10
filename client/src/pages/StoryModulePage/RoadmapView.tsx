@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useMemo, useState, useCallback } from 'react';
 import { styled, keyframes } from '@mui/material/styles';
 import { DarkHeaderActionIconButton } from '../../components/styled';
-import type { ModuleItemData, CustomThemeData } from './types';
+import type { CustomThemeData } from './types';
 import ActivitySessionHeader, { SessionHeaderIconPlaceholder, SessionHeaderTrophyIcon } from './ActivitySessionHeader';
 import storySideWave from '../../assets/story-side-wave.svg';
 import storySideWaveBlue from '../../assets/story-side-wave-blue.svg';
@@ -19,6 +19,12 @@ const NODE_LEFT_PCT = 24;
 const NODE_RIGHT_PCT = 76;
 const ROAD_WIDTH = 11;
 const ROAD_BORDER = 16;
+const PREVIEW_ACTIVE_AT = 0.64;
+
+export interface RoadmapItem {
+  _id: string;
+  revisitable?: boolean;
+}
 
 const pulse = keyframes`
   0%, 100% {
@@ -154,6 +160,23 @@ const lockPopIn = keyframes`
   from { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
   to   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 `;
+
+const ActiveNodeLabel = styled('span')({
+  position: 'absolute',
+  bottom: `calc(100% + ${NODE_SIZE / 2 + 12}px)`,
+  left: 0,
+  transform: 'translateX(-50%)',
+  zIndex: 11,
+  padding: '6px 14px',
+  borderRadius: 999,
+  background: '#fff',
+  color: '#1D1424',
+  fontSize: 17,
+  fontWeight: 700,
+  whiteSpace: 'nowrap',
+  boxShadow: '0 4px 12px rgba(0,0,0,.25)',
+  '&.below': { bottom: 'auto', top: `calc(100% + ${NODE_SIZE / 2 + 12}px)` },
+});
 
 const ManagerLockBadge = styled('div')({
   position: 'absolute',
@@ -501,7 +524,7 @@ function getNodePosition(index: number, W: number): { x: number; y: number } {
   }
 }
 
-function buildSvgPath(items: ModuleItemData[], W: number): string {
+function buildSvgPath(items: RoadmapItem[], W: number): string {
   if (!items.length || W <= 0) return '';
   const numRows = getNumRows(items.length);
   const { trackLeft, trackRight, turnRadius } = getTrackMetrics(W);
@@ -667,7 +690,7 @@ function getPointsAlongSegment(
 }
 
 interface RoadmapViewProps {
-  items: ModuleItemData[];
+  items: RoadmapItem[];
   currentItemIndex: number;
   completedCount: number;
   currentPoints: number;
@@ -689,12 +712,14 @@ interface RoadmapViewProps {
   roadmapTimerMinutes?: number;
   lockedFromIndex?: number | null;
   activityNameOnRoadmap?: string;
+  preview?: boolean;
+  activeLabel?: string;
 }
 
 export default function RoadmapView({
   items, currentItemIndex, completedCount, currentPoints, pointsRoll, onPointsRollComplete,
   showFootsteps, onFootstepsComplete, onNodeTap, onLogout, onViewLeaderboard, hideLeaderboardInHeader, popupModal, t, theme, customTheme,
-  leaderboardMode, elapsedSeconds, activityDurationMinutes, roadmapTimerMinutes, lockedFromIndex, activityNameOnRoadmap,
+  leaderboardMode, elapsedSeconds, activityDurationMinutes, roadmapTimerMinutes, lockedFromIndex, activityNameOnRoadmap, preview, activeLabel,
 }: RoadmapViewProps) {
   const kit = useMemo(() => getThemeKit(theme), [theme]);
   const headerIconColor = useMemo(() => getHeaderIconColor(theme, customTheme), [theme, customTheme]);
@@ -745,9 +770,9 @@ export default function RoadmapView({
       if (width <= 0 || containerH <= 0) return 0;
       const nodeY = getNodePosition(index, width).y;
       const maxScroll = Math.max(0, totalHeight - containerH);
-      return Math.min(Math.max(0, nodeY - containerH / 2), maxScroll);
+      return Math.min(Math.max(0, nodeY - containerH * (preview ? PREVIEW_ACTIVE_AT : 0.5)), maxScroll);
     },
-    [totalHeight],
+    [totalHeight, preview],
   );
 
   const svgPath = useMemo(
@@ -1346,8 +1371,8 @@ export default function RoadmapView({
 
   if (W <= 0) {
     return (
-      <RoadmapContainer style={{ ...containerBg, ...themeVars }}>
-        {header}
+      <RoadmapContainer style={{ ...containerBg, ...themeVars, ...(preview && { height: '100%' }) }}>
+        {!preview && header}
         {activityNameOnRoadmap ? (
           <RoadmapActivityName>{activityNameOnRoadmap}</RoadmapActivityName>
         ) : null}
@@ -1359,8 +1384,8 @@ export default function RoadmapView({
   }
 
   return (
-    <RoadmapContainer style={{ ...containerBg, ...themeVars }}>
-      {header}
+    <RoadmapContainer style={{ ...containerBg, ...themeVars, ...(preview && { height: '100%' }) }}>
+      {!preview && header}
       {activityNameOnRoadmap ? (
         <RoadmapActivityName>{activityNameOnRoadmap}</RoadmapActivityName>
       ) : null}
@@ -1546,6 +1571,7 @@ export default function RoadmapView({
                     </ManagerLockBadge>
                   )}
                 </NodeWrapper>
+                {state === 'active' && activeLabel && <ActiveNodeLabel className={pos.y < getRowY(1) ? 'below' : undefined}>{activeLabel}</ActiveNodeLabel>}
               </div>
             );
           })}

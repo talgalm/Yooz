@@ -60,6 +60,7 @@ interface ActivityConfig {
   loginFields: LoginField[];
   emailGoogle?: boolean;
   workerLogin?: boolean;
+  preview?: boolean;
   connectionType: 'single' | 'group';
   groupEntryMode?: 'preset' | 'selfService';
   groups: GroupConfig[];
@@ -612,7 +613,7 @@ export default function PlayPage() {
       }
     }
 
-    if (activity.workerLogin && !hasStaffSession()) {
+    if (activity.workerLogin && !(activity.preview && hasStaffSession())) {
       return <WorkerActivityLogin activityCode={activity.code} onLogin={login} onSuccess={handleSuccess} />;
     }
 

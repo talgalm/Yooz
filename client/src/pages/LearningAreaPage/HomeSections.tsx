@@ -1,8 +1,8 @@
 import type { WorkerHistoryItem, WorkerProcess, WorkerWeekly } from './learningAreaApi';
 import type { texts } from './WorkerHome.i18n';
-import { CheckIcon, ChevronIcon, PlayIcon } from './WorkerHome.icons';
+import { AwardIcon, CheckIcon, ChevronIcon, PlayIcon } from './WorkerHome.icons';
 import { dayMonth } from './workerFormat';
-import { ActivityRow, Chip, DoneRow, ErrorLine, HowRow, List, NewChip, Section, TopicRow } from './WorkerHome.styled';
+import { ActivityRow, Chip, DoneCard, DoneGrid, DoneLink, ErrorLine, List, NewChip, Section, TopicRow } from './WorkerHome.styled';
 
 type Texts = typeof texts.he;
 
@@ -40,57 +40,51 @@ export function WeeklySection({ items, title, locale, rtl, t, starting, error, o
     <Section>
       <h2>{title}</h2>
       <List>
-        {items.map((item, index) => (
-          <ActivityRow key={item.id} type="button" done={item.done} disabled={starting !== null} onClick={() => onStart(item.id)}>
-            <span className="badge">{item.done ? <CheckIcon size={20} weight={2.5} /> : <PlayIcon size={18} />}</span>
-            <span className="t">
-              <b><span dir="auto">{item.name}</span>{index === 0 && !item.done && <NewChip>{t.weeklyNew}</NewChip>}</b>
-              <small className="num">{starting === item.id ? t.starting : item.done ? t.weeklyDone(dayMonth(item.publishedAt, locale)) : t.weeklyWaiting(dayMonth(item.publishedAt, locale))}</small>
-            </span>
-            <span className="chev"><ChevronIcon flip={!rtl} /></span>
-          </ActivityRow>
-        ))}
+        {items.map((item) => {
+          const state = starting === item.id ? t.starting : item.progress ? t.weeklyStopped(item.progress.done, item.progress.total) : t.weeklyWaiting(dayMonth(item.publishedAt, locale));
+          return (
+            <ActivityRow key={item.id} type="button" done={false} disabled={starting !== null} onClick={() => onStart(item.id)}>
+              <span className="badge"><PlayIcon size={18} /></span>
+              <span className="t">
+                <b><span dir="auto">{item.name}</span>{!item.progress && <NewChip>{t.weeklyNew}</NewChip>}</b>
+                <small className="num">{state}</small>
+              </span>
+              <span className="chev"><ChevronIcon flip={!rtl} /></span>
+            </ActivityRow>
+          );
+        })}
       </List>
       {error && <ErrorLine role="alert">{error}</ErrorLine>}
     </Section>
   );
 }
 
-export function HowSection({ t }: { t: Texts }) {
-  return (
-    <Section>
-      <h2>{t.howTitle}</h2>
-      <List>
-        {t.howSteps.map((step, index) => (
-          <HowRow key={step.title}>
-            <span className="n num">{index + 1}</span>
-            <span className="t">
-              <b>{step.title}</b>
-              <small>{step.body}</small>
-            </span>
-          </HowRow>
-        ))}
-      </List>
-    </Section>
-  );
+export interface PassedTest {
+  id: string;
+  testName: string;
+  score: number;
 }
 
-export function HistorySection({ items, basePath, locale, rtl, t }: { items: WorkerHistoryItem[]; basePath: string; locale: string; rtl: boolean; t: Texts }) {
+export function DoneSection({ tests, weekly, basePath, locale, t }: { tests: (PassedTest | WorkerHistoryItem)[]; weekly: WorkerWeekly[]; basePath: string; locale: string; t: Texts }) {
   return (
     <Section>
-      <h2>{t.historyTitle}</h2>
-      <List>
-        {items.map((item) => (
-          <DoneRow key={item.id} to={`${basePath}/result/${item.id}`}>
-            <span className="badge"><CheckIcon size={20} weight={2.5} /></span>
-            <span className="t">
-              <b dir="auto">{item.testName}</b>
-              <small className="num">{`${item.score}% · ${dayMonth(item.date, locale)}`}</small>
-            </span>
-            <span className="chev"><ChevronIcon flip={!rtl} /></span>
-          </DoneRow>
+      <h2>{t.doneTitle}</h2>
+      <DoneGrid>
+        {tests.map((test) => (
+          <DoneLink key={test.id} to={`${basePath}/result/${test.id}`}>
+            <span className="badge"><AwardIcon /></span>
+            <b dir="auto">{test.testName}</b>
+            <small className="pass num">{t.donePassed(test.score)}</small>
+          </DoneLink>
         ))}
-      </List>
+        {weekly.map((item) => (
+          <DoneCard key={item.id}>
+            <span className="badge"><CheckIcon size={22} weight={2.5} /></span>
+            <b dir="auto">{item.name}</b>
+            <small className="num">{dayMonth(item.publishedAt, locale)}</small>
+          </DoneCard>
+        ))}
+      </DoneGrid>
     </Section>
   );
 }

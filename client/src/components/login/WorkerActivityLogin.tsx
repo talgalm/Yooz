@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { styled } from '@mui/material/styles';
 import { useTranslations } from '../../context/LanguageContext';
 import { HttpError } from '../../utils/fetchErrors';
-import { saveWorkerToken, workerFetch, workerToken } from '../../utils/workerSession';
+import { markWorkerActivity, saveWorkerToken, workerFetch, workerToken } from '../../utils/workerSession';
 import { Form } from '../styled';
 import { LoginButton, LoginErrorText, LoginInput } from './loginStyles';
 import { texts } from './WorkerActivityLogin.i18n';
@@ -44,6 +44,7 @@ export default function WorkerActivityLogin({ activityCode, onLogin, onSuccess }
 
   const enter = useCallback(async (knownEmail?: string) => {
     await onLogin({ activityCode, ...(knownEmail && { email: knownEmail }) });
+    markWorkerActivity(activityCode);
     onSuccess();
   }, [activityCode, onLogin, onSuccess]);
 
@@ -62,7 +63,7 @@ export default function WorkerActivityLogin({ activityCode, onLogin, onSuccess }
     try {
       const { token } = await workerFetch<{ token: string }>('/api/worker/login', {
         method: 'POST',
-        body: JSON.stringify({ email: address, password }),
+        body: JSON.stringify({ login: address, password }),
       });
       saveWorkerToken(token);
     } catch (err) {
@@ -71,7 +72,7 @@ export default function WorkerActivityLogin({ activityCode, onLogin, onSuccess }
       return;
     }
     try {
-      await enter(address);
+      await enter(address.includes('@') ? address : undefined);
     } catch (err) {
       setError(isWrongCompany(err) ? t.otherCompany : t.failed);
       setBusy(false);
@@ -83,7 +84,7 @@ export default function WorkerActivityLogin({ activityCode, onLogin, onSuccess }
   return (
     <Form onSubmit={submit}>
       <Hint>{t.hint}</Hint>
-      <LoginInput type="email" autoComplete="email" placeholder={t.email} aria-label={t.email} value={email} onChange={(e) => setEmail(e.target.value)} />
+      <LoginInput type="text" inputMode="email" autoComplete="username" autoCapitalize="none" placeholder={t.email} aria-label={t.email} value={email} onChange={(e) => setEmail(e.target.value)} />
       <LoginInput type="password" autoComplete="current-password" placeholder={t.password} aria-label={t.password} value={password} onChange={(e) => setPassword(e.target.value)} />
       {error && <LoginErrorText role="alert">{error}</LoginErrorText>}
       <LoginButton type="submit" disabled={busy || !email.trim() || !password}>{busy ? t.entering : t.submit}</LoginButton>

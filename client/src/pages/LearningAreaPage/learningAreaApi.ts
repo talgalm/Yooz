@@ -37,11 +37,21 @@ export interface WorkerHistoryItem {
   date: string;
 }
 
+export interface WorkerWeeklyMap {
+  theme: string | null;
+  customTheme: { mainColor: string; roadmapImage?: string; roadmapActiveNodeColor?: string; roadmapPathColor?: string } | null;
+  stationIds: string[];
+}
+
 export interface WorkerWeekly {
   id: string;
   name: string;
   publishedAt: string;
   done: boolean;
+  stations: number;
+  points: number;
+  map: WorkerWeeklyMap;
+  progress?: { done: number; total: number };
 }
 
 export interface WorkerHome {
@@ -51,6 +61,7 @@ export interface WorkerHome {
   current: WorkerProcess | null;
   history: WorkerHistoryItem[];
   weekly?: WorkerWeekly[];
+  nextWeekly?: { at: string; notify: boolean } | null;
 }
 
 export interface PersonalLesson {

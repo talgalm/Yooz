@@ -4,7 +4,7 @@ import LangDrawer from '../../components/LangDrawer';
 import { useLang, useTranslations } from '../../context/LanguageContext';
 import { HttpError } from '../../utils/fetchErrors';
 import { languageOf } from '../../utils/languages';
-import { EMAIL_PATTERN } from './accessRules';
+import { loginOf } from './accessRules';
 import { requestReset } from './workerAccountApi';
 import { texts } from './WorkerJoinPage.i18n';
 import { AlertIcon, ArrowIcon } from './WorkerJoinPage.icons';
@@ -16,13 +16,13 @@ export default function WorkerForgotPage() {
   const t = useTranslations(texts);
   const { lang } = useLang();
   const language = languageOf(lang);
-  const [email, setEmail] = useState('');
+  const [login, setLogin] = useState('');
   const [state, setState] = useState<SendState>('idle');
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const address = email.trim().toLowerCase();
-    if (!EMAIL_PATTERN.test(address)) {
+    const address = loginOf(login);
+    if (!address) {
       setState('invalid');
       return;
     }
@@ -36,7 +36,7 @@ export default function WorkerForgotPage() {
     }
   };
 
-  const error = state === 'invalid' ? t.emailInvalid : state === 'limited' ? t.tooMany : state === 'failed' ? t.failed : '';
+  const error = state === 'invalid' ? t.loginInvalid : state === 'limited' ? t.tooMany : state === 'failed' ? t.failed : '';
 
   return (
     <Screen dir={language.dir}>
@@ -48,18 +48,18 @@ export default function WorkerForgotPage() {
         <Title>{t.forgotTitle}</Title>
         <Sub>{t.forgotSub}</Sub>
         <Form onSubmit={submit} noValidate>
-          <Label htmlFor="worker-forgot-email">{t.email}</Label>
+          <Label htmlFor="worker-forgot-email">{t.emailOrPhone}</Label>
           <Field invalid={state === 'invalid'}>
             <input
               id="worker-forgot-email"
-              type="email"
+              type="text"
               inputMode="email"
-              autoComplete="email"
+              autoComplete="username"
               autoCapitalize="none"
               spellCheck={false}
-              value={email}
+              value={login}
               onChange={(e) => {
-                setEmail(e.target.value);
+                setLogin(e.target.value);
                 if (state !== 'sending') setState('idle');
               }}
             />

@@ -1,20 +1,23 @@
-import { useState } from 'react';
-import type { WorkerProcess, WorkerWeekly } from './learningAreaApi';
+import { useEffect, useRef, useState } from 'react';
+import type { WorkerProcess, WorkerStage } from './learningAreaApi';
 import type { texts } from './WorkerHome.i18n';
-import { CheckIcon, ClockIcon } from './WorkerHome.icons';
+import { CheckIcon, ChevronIcon, ClockIcon } from './WorkerHome.icons';
 import { dayLabel, hoursUntil, initials, timeLabel } from './workerFormat';
-import { AccountMenu, Avatar, AvatarButton, Body, ErrorLine, Facts, GhostLink, Hero, HeroTop, Hi, Kicker, OrgLine, PieceButton, PieceLink, Pill, PlainHeader, StateCard, Step, Title, Track, Wait } from './WorkerHome.styled';
+import { AccountMenu, AccountWrap, Avatar, AvatarButton, Body, ErrorLine, Facts, GhostLink, Hero, HeroTop, Hi, Kicker, OrgLine, PieceButton, PieceLink, Pill, PlainHeader, StateCard, Step, Title, Track, Wait } from './WorkerHome.styled';
 
 type Texts = typeof texts.he;
+
+export type OpenProcess = WorkerProcess & { stage: Exclude<WorkerStage, 'passed'> };
+
+export function isOpenProcess(process: WorkerProcess | null): process is OpenProcess {
+  return process !== null && process.stage !== 'passed';
+}
 type StepState = 'done' | 'now' | 'next';
 
 interface HeroProps {
   name: string;
   organization: string | null;
-  current: WorkerProcess | null;
-  waiting: WorkerWeekly | null;
-  weeklyOpen: boolean;
-  fresh: boolean;
+  current: OpenProcess;
   basePath: string;
   locale: string;
   now: Date;
@@ -22,7 +25,6 @@ interface HeroProps {
   starting: boolean;
   startError: string | null;
   onStart: () => void;
-  onStartWeekly: (id: string) => void;
   onSignOut?: () => void;
 }
 
@@ -82,8 +84,29 @@ function Deadline({ dueAt, locale, now, t }: { dueAt: string; locale: string; no
   );
 }
 
-function Greeting({ name, organization, t, onSignOut }: { name: string; organization: string | null; t: Texts; onSignOut?: () => void }) {
+export function Greeting({ name, organization, t, onSignOut }: { name: string; organization: string | null; t: Texts; onSignOut?: () => void }) {
   const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (!wrapRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [open]);
+
   return (
     <HeroTop>
       <div>
@@ -91,14 +114,17 @@ function Greeting({ name, organization, t, onSignOut }: { name: string; organiza
         {organization && <OrgLine>{organization}</OrgLine>}
       </div>
       {onSignOut ? (
-        <>
-          <AvatarButton type="button" aria-label={t.accountMenu} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{initials(name)}</AvatarButton>
+        <AccountWrap ref={wrapRef}>
+          <AvatarButton ref={buttonRef} type="button" aria-label={t.accountMenu} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+            <span className="initials">{initials(name)}</span>
+            <ChevronIcon flip={false} />
+          </AvatarButton>
           {open && (
             <AccountMenu role="menu">
               <button type="button" role="menuitem" onClick={onSignOut}>{t.signOut}</button>
             </AccountMenu>
           )}
-        </>
+        </AccountWrap>
       ) : (
         <Avatar aria-hidden>{initials(name)}</Avatar>
       )}
@@ -106,35 +132,8 @@ function Greeting({ name, organization, t, onSignOut }: { name: string; organiza
   );
 }
 
-export default function HomeHero({ name, organization, current, waiting, weeklyOpen, fresh, basePath, locale, now, t, starting, startError, onStart, onStartWeekly, onSignOut }: HeroProps) {
+export default function HomeHero({ name, organization, current, basePath, locale, now, t, starting, startError, onStart, onSignOut }: HeroProps) {
   const greeting = <Greeting name={name} organization={organization} t={t} onSignOut={onSignOut} />;
-
-  if (!current && waiting) {
-    return (
-      <Hero tone="accent">
-        {greeting}
-        <Kicker dir="auto">{waiting.name}</Kicker>
-        <Title>{t.weeklyTitle}</Title>
-        <Body>{t.weeklyBody(dayLabel(waiting.publishedAt, locale, 'long'))}</Body>
-        <PieceButton tone="accent" type="button" disabled={starting} onClick={() => onStartWeekly(waiting.id)} style={{ marginTop: 20 }}>
-          {starting ? t.starting : t.startWeekly}
-        </PieceButton>
-        {startError && <ErrorLine role="alert">{startError}</ErrorLine>}
-      </Hero>
-    );
-  }
-
-  if (!current) {
-    return (
-      <Hero tone="accent">
-        {greeting}
-        <Kicker>{t.calmKicker}</Kicker>
-        <Title>{fresh ? t.readyTitle : t.calmTitle}</Title>
-        <Body>{fresh ? t.readyBody : t.calmBody}</Body>
-        <Wait><CheckIcon size={18} weight={2.5} />{t.noOpenTasks}</Wait>
-      </Hero>
-    );
-  }
 
   if (current.stage === 'not_passed') {
     return (
@@ -147,18 +146,6 @@ export default function HomeHero({ name, organization, current, waiting, weeklyO
           {current.contactEmail && <GhostLink href={`mailto:${current.contactEmail}`}>{t.contactManager}</GhostLink>}
         </StateCard>
       </>
-    );
-  }
-
-  if (current.stage === 'passed') {
-    return (
-      <Hero tone="mint">
-        {greeting}
-        <Kicker dir="auto">{current.testName}</Kicker>
-        <Title className="num">{t.passedTitle(current.score ?? 0)}</Title>
-        <Body>{weeklyOpen ? t.passedSaved : t.passedBody}</Body>
-        <PieceLink tone="mint" to={`${basePath}/result/${current.id}`} style={{ marginTop: 20 }}>{t.fullResult}</PieceLink>
-      </Hero>
     );
   }
 
