@@ -1,5 +1,10 @@
 import { useState, forwardRef, useImperativeHandle, useEffect, useRef } from 'react';
 import { styled } from '@mui/material/styles';
+import { SelectionButton, SelectionGroup } from '../../../components/styled';
+import {
+  harborImage, illustrationNumber, illustrationPrefix, jigsawGrid, jigsawRoot, pieceCounts, validJigsawQuestion,
+} from '../../../components/games/PuzzleGame/jigsaw';
+import banks from './jigsawBanks.json';
 import FileUploadButton from '../../../components/FileUploadButton';
 import {
   SectionLabel,
@@ -38,13 +43,43 @@ const MediaUploadRow = styled(InlineRow)({
   marginBottom: 12,
 });
 
+const Illustration = styled('span')({
+  width: 60,
+  height: 60,
+  flexShrink: 0,
+  borderRadius: 6,
+  backgroundImage: 'url(' + jigsawRoot + '/clues.webp)',
+  backgroundSize: '300% 400%',
+});
+
+function QuestionIllustration({ media }: { media: string }) {
+  const index = illustrationNumber(media) - 1;
+  if (index < 0) return null;
+  const backgroundPosition = (index % 3 * 50) + '% ' + (Math.floor(index / 3) * 100 / 3) + '%';
+  return <Illustration style={{ backgroundPosition }} />;
+}
+
+function sampleQuestions(bank: keyof typeof banks): PuzzleQuestion[] {
+  return banks[bank].map((q, i) => ({
+    text: q.text,
+    media: bank === 'harbor' ? illustrationPrefix + (i + 1) : '',
+    answers: q.options.map((text, index) => ({ text, isCorrect: q.correct === index })),
+    timeLimitSeconds: q.timeLimitSeconds,
+  }));
+}
+
+function hasContent(q: PuzzleQuestion) {
+  return q.text.trim() || q.media || q.answers.some(a => a.text.trim());
+}
+
 interface PuzzleGameConfigProps {
+  jigsaw: boolean;
   t: Record<string, string>;
   initialSettings?: Record<string, unknown>;
 }
 
 export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
-  function PuzzleGameConfig({ t, initialSettings }, ref) {
+  function PuzzleGameConfig({ t, initialSettings, jigsaw }, ref) {
     const makeEmptyQuestion = (): PuzzleQuestion => ({
       text: '',
       media: '',
@@ -52,12 +87,15 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
       timeLimitSeconds: 10,
     });
 
-    const [puzzleImage, setPuzzleImage] = useState('');
+    const [puzzleImage, setPuzzleImage] = useState(jigsaw ? harborImage : '');
+    const [mode, setMode] = useState<'trivia' | 'puzzle'>('trivia');
+    const [pieceCount, setPieceCount] = useState<number>(12);
+    const withTrivia = !jigsaw || mode === 'trivia';
     const [gridCols, setGridCols] = useState(3);
     const [gridRows, setGridRows] = useState(3);
-    const [retryGap, setRetryGap] = useState(3);
+    const [retryGap, setRetryGap] = useState(jigsaw ? 0 : 3);
     const [puzzleQuestions, setPuzzleQuestions] = useState<PuzzleQuestion[]>(
-      () => Array.from({ length: 9 }, () => makeEmptyQuestion())
+      () => Array.from({ length: jigsaw ? 1 : 9 }, () => makeEmptyQuestion())
     );
     const [puzzleScoring, setPuzzleScoring] = useState<PuzzleScoring>({
       basePoints: 100,
@@ -72,13 +110,14 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
         gridInitRef.current = true;
         return;
       }
+      if (jigsaw) return;
       const targetCount = gridCols * gridRows;
       setPuzzleQuestions((prev) => {
         if (prev.length >= targetCount) return prev;
         const toAdd = targetCount - prev.length;
         return [...prev, ...Array.from({ length: toAdd }, () => makeEmptyQuestion())];
       });
-    }, [gridCols, gridRows]);
+    }, [gridCols, gridRows, jigsaw]);
 
     useEffect(() => {
       if (!initialSettings) return;
@@ -88,10 +127,13 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
       const rows = (s.gridRows as number) || 3;
       setGridCols(cols);
       setGridRows(rows);
-      setRetryGap((s.retryGap as number) || 3);
+      setPieceCount(jigsawGrid(cols * rows).pieceCount);
+      setMode(s.mode === 'puzzle' ? 'puzzle' : 'trivia');
+      setRetryGap((s.retryGap as number) ?? (s.puzzleVariant === 'jigsaw' ? 0 : 3));
       if (Array.isArray(s.questions)) {
-        const loaded: PuzzleQuestion[] = (s.questions as { text: string; media?: string; timeLimitSeconds?: number; answers: { text: string; isCorrect: boolean }[] }[]).map((q) => ({
+        const loaded: PuzzleQuestion[] = (s.questions as PuzzleQuestion[]).map((q) => ({
           text: q.text || '',
+          enabled: q.enabled !== false,
           media: q.media || '',
           answers: (q.answers || []).map((a) => ({
             text: a.text || '',
@@ -99,7 +141,7 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
           })),
           timeLimitSeconds: typeof q.timeLimitSeconds === 'number' ? q.timeLimitSeconds : 10,
         }));
-        const target = cols * rows;
+        const target = s.puzzleVariant === 'jigsaw' ? 1 : cols * rows;
         if (loaded.length < target) {
           const toAdd = target - loaded.length;
           loaded.push(...Array.from({ length: toAdd }, () => makeEmptyQuestion()));
@@ -122,6 +164,13 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
     useImperativeHandle(ref, () => ({
       validate() {
         if (!puzzleImage.trim()) return t.noPuzzleImage;
+        if (jigsaw) {
+          if (!withTrivia) return null;
+          const active = puzzleQuestions.filter(q => q.enabled !== false && hasContent(q));
+          if (!active.length) return t.missingActiveQuestion;
+          const invalid = active.find(q => !validJigsawQuestion(q));
+          return invalid ? t.puzzleQuestion + ' ' + (puzzleQuestions.indexOf(invalid) + 1) + '. ' + t.invalidJigsawQuestion : null;
+        }
         const validPuzzleQuestions = puzzleQuestions.filter(
           (q) => q.text.trim() && q.answers.filter((a) => a.text.trim()).length >= 2
         );
@@ -131,13 +180,13 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
       getSettings() {
         return {
           puzzleImage: puzzleImage.trim(),
-          gridCols,
-          gridRows,
-          retryGap,
+          ...(jigsaw ? { puzzleVariant: 'jigsaw', mode, ...jigsawGrid(pieceCount) } : { gridCols, gridRows }),
+          retryGap: jigsaw ? retryGap : Math.max(1, retryGap),
           questions: puzzleQuestions
-            .filter((q) => q.text.trim() && q.answers.filter((a) => a.text.trim()).length >= 2)
+            .filter((q) => jigsaw ? hasContent(q) : q.text.trim() && q.answers.filter((a) => a.text.trim()).length >= 2)
             .map((q) => ({
               text: q.text.trim(),
+              ...(jigsaw ? { enabled: q.enabled !== false } : {}),
               media: q.media.trim() || undefined,
               answers: q.answers
                 .filter((a) => a.text.trim())
@@ -156,6 +205,16 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
         };
       },
       fillRandom() {
+        if (jigsaw) {
+          setPuzzleImage(harborImage);
+          setPieceCount(12);
+          setMode('trivia');
+          setRetryGap(0);
+          setPuzzleQuestions(sampleQuestions('harbor'));
+          setPuzzleScoring({ basePoints: 100, speedBonusMax: 50, timeLimitSeconds: 300 });
+          setPuzzleShuffleAnswers(true);
+          return;
+        }
         setPuzzleImage('https://upload.wikimedia.org/wikipedia/commons/thumb/d/d4/Israel_-_Pair_of_Goldfinches.jpg/640px-Israel_-_Pair_of_Goldfinches.jpg');
         setGridCols(3);
         setGridRows(3);
@@ -186,6 +245,11 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
         setPuzzleShuffleAnswers(true);
       },
     }));
+
+    const loadBank = (bank: keyof typeof banks) => {
+      if (puzzleQuestions.some(hasContent) && !window.confirm(t.replaceBank)) return;
+      setPuzzleQuestions(sampleQuestions(bank));
+    };
 
     const addPuzzleQuestion = () => {
       setPuzzleQuestions((prev) => [...prev, makeEmptyQuestion()]);
@@ -225,7 +289,10 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
       setPuzzleQuestions((prev) =>
         prev.map((q, i) =>
           i === qi
-            ? { ...q, answers: q.answers.map((a, j) => (j === ai ? { ...a, [field]: value } : a)) }
+            ? { ...q, answers: q.answers.map((a, j) => {
+                if (jigsaw && field === 'isCorrect') return { ...a, isCorrect: j === ai };
+                return j === ai ? { ...a, [field]: value } : a;
+              }) }
             : q
         )
       );
@@ -235,6 +302,12 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
       <>
         <div>
           <SectionLabel>{t.puzzleImage}</SectionLabel>
+          {jigsaw && (
+            <InlineRowGap6>
+              <SmallOutlineButton type="button" onClick={() => setPuzzleImage(harborImage)}>{t.harbor}</SmallOutlineButton>
+              <SmallOutlineButton type="button" onClick={() => setPuzzleImage(jigsawRoot + '/puzzle.jpg')}>{t.canyon}</SmallOutlineButton>
+            </InlineRowGap6>
+          )}
           <InlineRow>
             <FileUploadButton
               accept="image/*"
@@ -254,39 +327,70 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
         </div>
 
         <GridConfigRow>
-          <GridConfigField>
-            <SubLabel>{t.gridCols}</SubLabel>
-            <FullWidthInput
-              type="number"
-              value={gridCols}
-              onChange={(e) => setGridCols(Math.max(1, Number(e.target.value)))}
-              min={1}
-              max={8}
-            />
-          </GridConfigField>
-          <GridConfigField>
-            <SubLabel>{t.gridRows}</SubLabel>
-            <FullWidthInput
-              type="number"
-              value={gridRows}
-              onChange={(e) => setGridRows(Math.max(1, Number(e.target.value)))}
-              min={1}
-              max={8}
-            />
-          </GridConfigField>
-          <GridConfigFieldWide>
-            <SubLabel>{t.retryGap}</SubLabel>
-            <FullWidthInput
-              type="number"
-              value={retryGap}
-              onChange={(e) => setRetryGap(Math.max(1, Number(e.target.value)))}
-              min={1}
-              max={10}
-            />
-          </GridConfigFieldWide>
+          {jigsaw ? (
+            <>
+              <GridConfigFieldWide>
+                <SubLabel>{t.puzzleMode}</SubLabel>
+                <SelectionGroup>
+                  {(['trivia', 'puzzle'] as const).map(value => (
+                    <SelectionButton type="button" key={value} selected={mode === value}
+                      aria-pressed={mode === value} onClick={() => setMode(value)}>
+                      {value === 'trivia' ? t.withTrivia : t.withoutTrivia}
+                    </SelectionButton>
+                  ))}
+                </SelectionGroup>
+              </GridConfigFieldWide>
+              <GridConfigFieldWide>
+                <SubLabel>{t.pieceCount}</SubLabel>
+                <SelectionGroup>
+                  {pieceCounts.map(size => (
+                    <SelectionButton type="button" key={size} selected={pieceCount === size}
+                      aria-pressed={pieceCount === size} onClick={() => setPieceCount(size)}>
+                      {size}
+                    </SelectionButton>
+                  ))}
+                </SelectionGroup>
+              </GridConfigFieldWide>
+            </>
+          ) : (
+            <>
+              <GridConfigField>
+                <SubLabel>{t.gridCols}</SubLabel>
+                <FullWidthInput
+                  type="number"
+                  value={gridCols}
+                  onChange={(e) => setGridCols(Math.max(1, Number(e.target.value)))}
+                  min={1}
+                  max={8}
+                />
+              </GridConfigField>
+              <GridConfigField>
+                <SubLabel>{t.gridRows}</SubLabel>
+                <FullWidthInput
+                  type="number"
+                  value={gridRows}
+                  onChange={(e) => setGridRows(Math.max(1, Number(e.target.value)))}
+                  min={1}
+                  max={8}
+                />
+              </GridConfigField>
+            </>
+          )}
+          {withTrivia && (
+            <GridConfigFieldWide>
+              <SubLabel>{jigsaw ? t.jigsawRetry : t.retryGap}</SubLabel>
+              <FullWidthInput
+                type="number"
+                value={jigsaw ? retryGap : Math.max(1, retryGap)}
+                onChange={(e) => setRetryGap(Math.max(jigsaw ? 0 : 1, Number(e.target.value)))}
+                min={jigsaw ? 0 : 1}
+                max={10}
+              />
+            </GridConfigFieldWide>
+          )}
         </GridConfigRow>
 
-        <div>
+        {withTrivia && <div>
           <SectionSubHeaderRow>
             <SectionLabelNoMargin>{t.puzzleQuestions}</SectionLabelNoMargin>
             <SmallOutlineButton type="button" onClick={addPuzzleQuestion}>
@@ -294,12 +398,30 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
             </SmallOutlineButton>
           </SectionSubHeaderRow>
 
+          {jigsaw && (
+            <VerticalStackGap10>
+              <InlineRowGap6>
+                <SmallOutlineButton type="button" onClick={() => loadBank('harbor')}>{t.harborBank}</SmallOutlineButton>
+                <SmallOutlineButton type="button" onClick={() => loadBank('general')}>{t.generalBank}</SmallOutlineButton>
+              </InlineRowGap6>
+              <SubLabel>{t.jigsawBankHelp}</SubLabel>
+            </VerticalStackGap10>
+          )}
+
           {puzzleQuestions.map((pq, qi) => (
             <ItemPanel key={qi}>
               <ItemPanelHeader>
                 <ItemPanelTitle>
                   {t.puzzleQuestion} {qi + 1}
                 </ItemPanelTitle>
+                {jigsaw && (
+                  <label>
+                    <input type="checkbox" checked={pq.enabled !== false}
+                      onChange={() => setPuzzleQuestions(prev => prev.map((q, i) =>
+                        i === qi ? { ...q, enabled: q.enabled === false } : q))} />
+                    {t.useQuestion}
+                  </label>
+                )}
                 {puzzleQuestions.length > 1 && (
                   <TinyDangerButton
                     type="button"
@@ -320,9 +442,15 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
                   accept="image/*"
                   onUploaded={(url) => updatePuzzleQuestion(qi, 'media', url)}
                 />
+                {jigsaw && <QuestionIllustration media={pq.media} />}
+                {jigsaw && pq.media && (
+                  <TinyDangerButton type="button" onClick={() => updatePuzzleQuestion(qi, 'media', '')}>
+                    {t.removeQuestionImage}
+                  </TinyDangerButton>
+                )}
                 <FlexInput
                   placeholder={t.puzzleQuestionMedia}
-                  value={pq.media}
+                  value={jigsaw && illustrationNumber(pq.media) ? '' : pq.media}
                   onChange={(e) => updatePuzzleQuestion(qi, 'media', e.target.value)}
                 />
               </MediaUploadRow>
@@ -369,15 +497,15 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
                 </AnswerPanel>
               ))}
 
-              <AddButton
+              {(!jigsaw || pq.answers.length < 4) && <AddButton
                 type="button"
                 onClick={() => addPuzzleAnswer(qi)}
               >
                 + {t.addPuzzleAnswer}
-              </AddButton>
+              </AddButton>}
             </ItemPanel>
           ))}
-        </div>
+        </div>}
 
         <div>
           <SectionLabel>{t.scoring}</SectionLabel>
@@ -406,10 +534,10 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
                 type="number"
                 value={puzzleScoring.timeLimitSeconds}
                 onChange={(e) => setPuzzleScoring((s) => ({ ...s, timeLimitSeconds: Number(e.target.value) }))}
-                min={0}
+                min={jigsaw ? 1 : 0}
               />
             </ScoringRow>
-            <ScoringRow>
+            {withTrivia && <ScoringRow>
               <ScoringLabel>{t.puzzleShuffleAnswers}</ScoringLabel>
               <ScoringToggleButton
                 type="button"
@@ -418,7 +546,7 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
               >
                 {puzzleShuffleAnswers ? 'ON' : 'OFF'}
               </ScoringToggleButton>
-            </ScoringRow>
+            </ScoringRow>}
           </VerticalStackGap10>
         </div>
       </>

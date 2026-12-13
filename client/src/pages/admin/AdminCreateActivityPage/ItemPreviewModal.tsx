@@ -161,7 +161,7 @@ export default function ItemPreviewModal({ item, activityGameDesign, onClose }: 
       switch (item.subType) {
         case 'order': return <OrderGame game={gameData} onComplete={noOp} />;
         case 'trivia': return <TriviaGame game={gameData} onComplete={noOp} />;
-        case 'puzzle': return <PuzzleGame game={gameData} onComplete={noOp} />;
+        case 'puzzle': return <PuzzleGame game={gameData} onComplete={settings.puzzleVariant === 'jigsaw' ? onClose : noOp} />;
         case 'trueFalse': return <TrueFalseGame game={gameData} onComplete={noOp} />;
         case 'ballGame': return <BallGame game={gameData} onComplete={noOp} />;
         case 'trashSort': return <TrashSortGame game={gameData} onComplete={noOp} />;
