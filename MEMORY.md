@@ -2443,7 +2443,9 @@ publishing happens on the top of the hour that was chosen. `scheduleFor` sends `
 `upcoming`, keeps a week that moved past its own slot in `upcoming` until it publishes, and the
 timeline shows the new time with "במקום המועד הקבוע, ...". Changing the plan's day or hour clears
 `publishAt` on the rows it shifts, and a series reflow re-creates its rows without it. Client: the
-"מועד פרסום" link and `WeekTimeEditor` (date + hour, "חזרה למועד הקבוע").
+"מועד פרסום" link and `WeekTimeEditor` (date + hour, "לפתוח עכשיו", "חזרה למועד הקבוע"). The plan
+form has three steps (when, size, brief); remedial learning moved to the company settings card,
+which explains that whoever fails gets a short lesson and the retest opens only after reading it.
 
 **Admin client.** A "לוז" tab in the company space (`section=schedule`, calendar icon, right after
 פעילויות), `AdminCompaniesTab/CompanySchedule.tsx` (plan card) with `ScheduleTimeline.tsx`,
@@ -2576,12 +2578,37 @@ companies). `GET /:organizationId/export?days=` downloads the tab as an Excel fi
 מבחנים (with the activity code, since two tests can share a name). The head row has "ייצוא לאקסל"
 and "בניית פעילות על הנושאים החלשים" next to the period select. In the company space after "לוז"
 (`section=knowledge`, bulb icon): `CompanyKnowledge.tsx` with `.styled.ts`, `.i18n.ts`,
-`knowledgeApi.ts`, `knowledgeFormat.ts`. The user picked board option B, "נושאים קודם"
-(`temp-imgs/companies/knowledge/board.png`): topics weakest first with a bar of weak / ok / strong /
-not tested workers and the weak workers' names, average, weak count, forgetting chip and tested
-x/y; one card per test (failed first, passed after learning, learning now, need attention); a
-workers table (average, weak topics, a forgotten topic with best -> latest, a stale topic with days,
-last checked). A row opens the profile on the same tab (`&worker=<id>`, `WorkerKnowledge.tsx`): a
+`knowledgeApi.ts`, `knowledgeFormat.ts`. The top is `KnowledgeSummary.tsx` (`.styled.ts`, and
+`.icons.tsx` for the gauge), the user's pick D1 of the second board (14.12,
+`temp-imgs/worker-knowledge/round2/board.png`): a card with the audience name, "ממוצע הציונים עומד
+על X%" (the mean of the workers' levels), lines for tested of all workers, passed the company pass
+mark (`learning.passMark`, default 60), below it, and the weekly readiness where there is a
+schedule; on the left a half-circle gauge 0-100 (0 on the right in Hebrew) with a tick at the pass
+mark. Under it a card with three tabs: the hardest and the easiest questions (`hardAndEasy`, tested:
+questions answered by at least 5 workers, or all of them when none are, five each, never the same
+question in both) with "x מתוך y עובדים ענו נכון", and weak topics (`weakestTopics`, tested: by the
+share of weak workers, five) with the weak workers' names. It replaced a readiness + score
+histogram panel and a table of every topic (the Excel export's topics sheet still has them all). The
+same average sits on the cards (the user asked for it left of the readiness, 14.12): "ממוצע ציונים"
+on each site card after "השתתפות" (the readiness number: of the weekly activities a worker was sent since joining, the share they finished, averaged over workers; it was labelled "מוכנות" until 14.12 and nobody understood it, then briefly "פעילויות שהושלמו") (`GroupSummary.knowledge`, `averageLevel` in `summarizeGroups`) and
+on each company card after "עובדים" (`knowledgeAverage`).
+Below, two lean tables (option A of the 14.12 board, `temp-imgs/worker-knowledge/tests-workers/`).
+"מבחנים": one row per test, newest first by the week it was published (`WeeklyActivity.publishedAt`,
+else the test's `createdAt`), the first 6 then "הצגת עוד N מבחנים"; in a site or department view only
+tests someone there took or has a process in. Columns: name with "department · site" (`placeOf`,
+hidden in a department view), date, "x מתוך y" passed the test's own pass mark, the average with a
+bar, and remedial learning as pills only when there is something (need attention, learning now,
+passed after learning), else "N נכשלו בפעם הראשונה" or "כולם עברו בפעם הראשונה". The numbers come
+from `CompanyTestRow.average / scored / passed / passMark / date / audience`, built by `testResults`
+(knowledge.ts, tested) from the knowledge records of the test (not retest or refresh): each worker
+once, by their latest attempt, as correct / total over its topics. "עובדים": one row per worker
+(average with a bar, readiness "x מתוך y", the first weak topic and "ועוד N", one status pill from
+`workerStatus` (tested): needs your approval, the retest round failed, no response, process error,
+retest sent, in remedial learning, or no results yet; nothing when all is well), last checked).
+Forgotten and stale topics left this table; they stay in the profile. The list renders 20 rows and
+adds 20 more as the user scrolls (an `IntersectionObserver` on the "טוען עוד עובדים" footer, 400px
+ahead); all workers already come in the one response, so this is render paging, not server paging.
+Coming back from a profile renders enough batches to reach that worker. A row opens the profile on the same tab (`&worker=<id>`, `WorkerKnowledge.tsx`): a
 header with six numbers, "רמת ידע לפי נושא" (level bar, status, the last two results with dates,
 last checked, flags improving / forgetting / not checked N days) and "ציר למידה" (date, kind, what
 happened with the topic results, result chip).

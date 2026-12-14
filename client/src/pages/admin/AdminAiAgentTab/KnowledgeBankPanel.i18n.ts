@@ -1,8 +1,7 @@
 export const texts = {
   he: {
     pageTitle: 'בנק הידע',
-    companySubtitle: 'הסוכן כותב את הפעילויות של החברה רק מהקבצים כאן, ומהאינטרנט רק אם זה מותר בהגדרות שלה.',
-    noDocumentsHere: 'אין עדיין קבצים כאן.',
+    companySubtitle: 'בנק אחד לכל החברה. ה-AI משייך כל נושא למחלקות שהוא רלוונטי להן, והסוכן כותב את הפעילויות רק מהקבצים כאן, ומהאינטרנט רק אם זה מותר בהגדרות.',
     generalSubtitle: 'חומר לפעילויות תיירות וחינוך. הסוכן כותב ממנו לכל מי שאינו חברה.',
     uploadFile: 'העלאת קובץ',
     uploading: 'מעלה...',
@@ -30,8 +29,6 @@ export const texts = {
     error_interrupted: 'העיבוד נקטע. מחקו והעלו שוב.',
     delete: 'מחיקה',
     confirmDelete: 'למחוק את המסמך? הוא יוצא גם מהחיפוש.',
-    confirmDeleteShared: 'למחוק את המסמך? הוא יימחק גם מכל המחלקות באתר.',
-    confirmHide: 'להסיר את המסמך מהמחלקה הזו? הוא נשאר בכללי ובשאר המחלקות.',
     errorGeneric: 'משהו השתבש. נסו שוב.',
     kind_pdf: 'PDF',
     kind_docx: 'Word',
@@ -41,8 +38,7 @@ export const texts = {
   },
   en: {
     pageTitle: 'Knowledge bank',
-    companySubtitle: 'The agent writes this company\'s activities only from the files here, and from the internet only if its settings allow it.',
-    noDocumentsHere: 'No files here yet.',
+    companySubtitle: 'One bank for the whole company. The AI assigns each topic to the departments it is relevant to, and the agent writes activities only from the files here, and from the internet only if the settings allow it.',
     generalSubtitle: 'Material for tourism and education activities. The agent writes from it for anyone who is not a company.',
     uploadFile: 'Upload a file',
     uploading: 'Uploading...',
@@ -70,8 +66,6 @@ export const texts = {
     error_interrupted: 'Processing was cut off. Delete and upload again.',
     delete: 'Delete',
     confirmDelete: 'Delete this document? It is removed from search too.',
-    confirmDeleteShared: 'Delete this document? It is deleted from every department of the site too.',
-    confirmHide: 'Remove this document from this department? It stays in General and in the other departments.',
     errorGeneric: 'Something went wrong. Please try again.',
     kind_pdf: 'PDF',
     kind_docx: 'Word',

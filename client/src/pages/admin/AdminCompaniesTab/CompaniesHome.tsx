@@ -9,6 +9,7 @@ import { CompanyIcon } from './AdminCompaniesTab.icons';
 import CompanyFields, { draftProblem, inputOf, type CompanyDraft } from './CompanyFields';
 import CompanyMark from './CompanyMark';
 import { companyColor, nextCompanyColor } from './companyColors';
+import { percent, scoreTone } from './knowledgeFormat';
 import {
   CompanyGrid,
   CompanyTile,
@@ -53,6 +54,7 @@ function CompanyCard({ company, t, onOpen }: { company: Organization; t: Texts; 
           <span><b>{company.activityCount}</b>{t.factActivities}</span>
           <span><b>{company.documentCount}</b>{t.factFiles}</span>
           <span><b>{company.workerCount}</b>{t.factWorkers}</span>
+          <span><b className={company.knowledgeAverage === null ? 'none' : scoreTone(company.knowledgeAverage)}>{company.knowledgeAverage === null ? '-' : percent(company.knowledgeAverage)}</b>{t.factKnowledge}</span>
         </Facts>
       </TileBody>
     </CompanyTile>

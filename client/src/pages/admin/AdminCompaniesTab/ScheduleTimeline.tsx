@@ -1,10 +1,11 @@
-import { useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { agentRequestUrl } from '../AdminAiAgentTab/agentRoutes';
 import { Button, SelectInput, TextInput } from '../AdminAiAgentTab/styled';
+import WeekTopicPicker from './WeekTopicPicker';
 import { CompanyIcon } from './AdminCompaniesTab.icons';
 import type { texts } from './CompanySchedule.i18n';
-import { BuildBar, Dot, EarlierItem, FileTag, LinkButton, NodeCard, StatusPill, TailItem, TimeEditor, Timeline, TimelineNode, TodayMark, TopicEditor, VisuallyHidden } from './CompanySchedule.styled';
+import { BuildBar, Dot, EarlierItem, FileTag, LinkButton, NodeCard, StatusPill, TailItem, TimeEditor, Timeline, TimelineNode, TodayMark, VisuallyHidden } from './CompanySchedule.styled';
 import { dayMonthOf, daysUntil, hourLabel, israelDayOf, israelHourOf, timeOf, weekdayOf } from './scheduleFormat';
 import type { WeekDecision } from './agentPlan';
 import { PAST_SHOWN, timelineEntries } from './timelineEntries';
@@ -16,7 +17,6 @@ type WeekTime = { day: string; hour: number } | null;
 type DotKind = 'done' | 'ready' | 'next' | 'plan' | 'skip' | 'live' | 'failed' | 'alert';
 type Pill = { kind: 'ok' | 'live' | 'muted' | 'auto' | 'alert'; label: string };
 
-const TOPIC_MAX = 200;
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 
 interface WeekTimeEditorProps {
@@ -41,11 +41,12 @@ function WeekTimeEditor({ iso, t, disabled, canReset, onSave, onCancel }: WeekTi
         if (event.key === 'Escape') onCancel();
       }}
     >
-      <TextInput type="date" value={day} min={israelDayOf(new Date().toISOString())} autoFocus aria-label={t.publishDay} onChange={(event) => setDay(event.target.value)} />
+      <TextInput type="date" value={day} autoFocus aria-label={t.publishDay} onChange={(event) => setDay(event.target.value)} />
       <SelectInput value={hour} aria-label={t.publishHour} onChange={(event) => setHour(Number(event.target.value))}>
         {HOURS.map((value) => <option key={value} value={value}>{hourLabel(value)}</option>)}
       </SelectInput>
       <Button type="submit" $small $variant="primary" disabled={disabled || !day}>{t.save}</Button>
+      <Button type="button" $small disabled={disabled} onClick={() => onSave({ day: israelDayOf(new Date().toISOString()), hour: israelHourOf(new Date().toISOString()) })}>{t.publishNow}</Button>
       {canReset && <Button type="button" $small disabled={disabled} onClick={() => onSave(null)}>{t.publishReset}</Button>}
       <Button type="button" $small onClick={onCancel}>{t.cancel}</Button>
     </TimeEditor>
@@ -179,11 +180,10 @@ interface UpcomingProps {
   t: Texts;
   disabled: boolean;
   editing: boolean;
-  topic: string;
-  onTopic: (value: string) => void;
+  topics: string[];
   onOpen: () => void;
   onClose: () => void;
-  onSave: (event: FormEvent) => void;
+  onSave: (topic: string) => void;
   onSkip: (skipped: boolean) => void;
   onOpenFiles: () => void;
   opener: (node: HTMLButtonElement | null) => void;
@@ -209,7 +209,7 @@ function upcomingView(week: UpcomingWeek, empty: boolean, first: boolean, next: 
   return { pill: auto, title: t.autoLaterTitle, sub: t.autoLater };
 }
 
-function UpcomingNode({ week, first, next, decision, locale, t, disabled, editing, topic, onTopic, onOpen, onClose, onSave, onSkip, onOpenFiles, opener, timeEditing, onTimeOpen, onTimeClose, onTime, onRebuild }: UpcomingProps) {
+function UpcomingNode({ week, first, next, decision, locale, t, disabled, editing, topics, onOpen, onClose, onSave, onSkip, onOpenFiles, opener, timeEditing, onTimeOpen, onTimeClose, onTime, onRebuild }: UpcomingProps) {
   const navigate = useNavigate();
   const date = dayMonthOf(week.slot, locale);
   const when = week.publishAt ?? week.slot;
@@ -226,10 +226,6 @@ function UpcomingNode({ week, first, next, decision, locale, t, disabled, editin
   else if (empty || failed) dot = 'alert';
   else if (prep?.status === 'building') dot = 'live';
   else if (prep?.status === 'ready') dot = 'ready';
-
-  const escape = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') onClose();
-  };
 
   return (
     <Node dot={dot} status={week.skipped ? t.status.skipped : first ? t.status.next : t.status.planned} tone={week.skipped ? 'dim' : empty || failed ? 'alert' : highlighted ? 'next' : undefined}>
@@ -250,11 +246,7 @@ function UpcomingNode({ week, first, next, decision, locale, t, disabled, editin
         <WeekTimeEditor iso={when} t={t} disabled={disabled} canReset={Boolean(week.publishAt)} onSave={onTime} onCancel={onTimeClose} />
       )}
       {editing && !week.skipped && (
-        <TopicEditor onSubmit={onSave} onKeyDown={escape}>
-          <TextInput value={topic} maxLength={TOPIC_MAX} autoFocus aria-label={t.topicLabel(date)} onChange={(event) => onTopic(event.target.value)} />
-          <Button type="submit" $small $variant="primary" disabled={disabled}>{t.save}</Button>
-          <Button type="button" $small onClick={onClose}>{t.cancel}</Button>
-        </TopicEditor>
+        <WeekTopicPicker initial={week.topic} topics={topics} label={t.topicLabel(date)} t={t} disabled={disabled} onSave={onSave} onCancel={onClose} />
       )}
       <span className="foot">
         {week.skipped ? (
@@ -300,13 +292,13 @@ interface TimelineProps {
   onRetry: (weeklyId: string) => void;
   onRebuild: (slot: string) => void;
   onOpenFiles: () => void;
+  topics: string[];
 }
 
-export default function ScheduleTimeline({ schedule, decisions, fresh, locale, t, disabled, onPlan, onTime, onRetry, onRebuild, onOpenFiles }: TimelineProps) {
+export default function ScheduleTimeline({ schedule, decisions, fresh, locale, t, disabled, topics, onPlan, onTime, onRetry, onRebuild, onOpenFiles }: TimelineProps) {
   const [showAll, setShowAll] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [timeEditing, setTimeEditing] = useState<string | null>(null);
-  const [topic, setTopic] = useState('');
   const openers = useRef(new Map<string, HTMLButtonElement>());
   const firstCard = useRef<HTMLDivElement | null>(null);
 
@@ -318,8 +310,7 @@ export default function ScheduleTimeline({ schedule, decisions, fresh, locale, t
     window.requestAnimationFrame(() => openers.current.get(slot)?.focus());
   };
 
-  const save = async (event: FormEvent, week: UpcomingWeek) => {
-    event.preventDefault();
+  const save = async (week: UpcomingWeek, topic: string) => {
     if (await onPlan(week.slot, { topic: topic.trim(), skipped: week.skipped })) close(week.slot);
   };
 
@@ -381,15 +372,13 @@ export default function ScheduleTimeline({ schedule, decisions, fresh, locale, t
             t={t}
             disabled={disabled}
             editing={editing === week.slot}
-            topic={topic}
-            onTopic={setTopic}
+            topics={topics}
             onOpen={() => {
               setTimeEditing(null);
               setEditing(week.slot);
-              setTopic(week.topic);
             }}
             onClose={() => close(week.slot)}
-            onSave={(event) => void save(event, week)}
+            onSave={(topic) => void save(week, topic)}
             onSkip={(skipped) => {
               setEditing(null);
               void onPlan(week.slot, { topic: week.topic, skipped });

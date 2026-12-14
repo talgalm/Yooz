@@ -62,6 +62,7 @@ export interface WorkerHome {
   history: WorkerHistoryItem[];
   weekly?: WorkerWeekly[];
   nextWeekly?: { at: string; notify: boolean } | null;
+  companyMap?: Omit<WorkerWeeklyMap, 'stationIds'>;
 }
 
 export interface PersonalLesson {

@@ -204,12 +204,64 @@ export const TopicEditor = styled('form')({
   '& input': { flex: 1, minWidth: 0 },
 });
 
+export const TopicField = styled('div')({
+  position: 'relative',
+  flex: 1,
+  minWidth: 0,
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: 6,
+  minHeight: 44,
+  padding: '5px 8px',
+  border: '1px solid #e4e0ef',
+  borderRadius: 10,
+  background: '#fff',
+  transition: 'border-color 0.15s, box-shadow 0.15s',
+  '&:focus-within': { borderColor: '#b9aef5', boxShadow: '0 0 0 3px #e3defc' },
+  '& input': { flex: '1 1 160px', minWidth: 0, padding: '5px 4px', border: 'none', outline: 'none', background: 'transparent', fontFamily: 'inherit', fontSize: 14, color: INK },
+  '& input::placeholder': { color: '#77708e' },
+});
+
+export const TopicTag = styled('span')({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 4,
+  maxWidth: '100%',
+  paddingBlock: 4,
+  paddingInlineStart: 10,
+  paddingInlineEnd: 4,
+  borderRadius: 8,
+  background: VIOLET_SOFT,
+  color: VIOLET_INK,
+  fontSize: 13.5,
+  fontWeight: 600,
+  '& button': { display: 'grid', placeItems: 'center', width: 22, height: 22, padding: 0, border: 'none', borderRadius: 6, background: 'transparent', color: 'inherit', cursor: 'pointer' },
+  '& button:hover': { background: 'rgba(108, 92, 231, 0.14)' },
+});
+
 export const TimeEditor = styled(TopicEditor)({
   flexWrap: 'wrap',
   '& input': { flex: '1 1 150px' },
 });
 
 export const PlanNote = styled('p')({ margin: '6px 0 0', fontSize: 13.5, fontWeight: 500, color: VIOLET_INK });
+
+export const LessonNote = styled('p')({
+  display: 'flex',
+  alignItems: 'flex-start',
+  gap: 10,
+  margin: '14px 0 0',
+  padding: '12px 14px',
+  borderRadius: 12,
+  background: VIOLET_SOFT,
+  border: '1px solid #ddd8fb',
+  fontSize: 14,
+  lineHeight: 1.55,
+  color: TEXT,
+  '& .icon': { display: 'inline-flex', flex: 'none', marginTop: 1, color: VIOLET },
+  '& strong': { color: VIOLET_INK, fontWeight: 700 },
+});
 
 export const LinkButton = styled('button')({
   display: 'inline-flex',
@@ -455,10 +507,6 @@ export const AgentSideCard = styled('aside')({
   '& .file': { display: 'flex', gap: 10, alignItems: 'flex-start', padding: '8px 0', fontSize: 13.5, fontWeight: 600, lineHeight: 1.4, color: INK, overflowWrap: 'anywhere' },
   '& .file small': { display: 'block', marginTop: 2, fontSize: 12, fontWeight: 500, color: SOFT },
   '& .icon': { display: 'grid', placeItems: 'center', flex: 'none', width: 28, height: 28, borderRadius: 8, background: VIOLET_SOFT, color: VIOLET_INK },
-  '& .rules': { marginTop: 12, padding: '12px 14px', borderRadius: 12, background: '#f8f7fd', border: '1px solid #eeecf6' },
-  '& .rules h4': { color: SOFT, fontSize: 13 },
-  '& .rules li': { fontSize: 13, lineHeight: 1.6, color: TEXT },
-  '& .rules li + li': { marginTop: 4 },
 });
 
 export const FileChips = styled('ul')({

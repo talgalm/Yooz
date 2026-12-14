@@ -45,7 +45,6 @@ export function AgentSteps({ plan, locale, t }: { plan: AgentPlan; locale: strin
 }
 
 export function AgentSide({ plan, t }: { plan: AgentPlan; t: Texts }) {
-  const several = plan.files.length > 1;
   return (
     <AgentSideCard aria-labelledby="agent-read-title">
       <h4 id="agent-read-title">{t.readTitle}</h4>
@@ -60,17 +59,6 @@ export function AgentSide({ plan, t }: { plan: AgentPlan; t: Texts }) {
           </li>
         ))}
       </ul>
-      {plan.topicWeeks.length > 0 && (
-        <div className="rules">
-          <h4>{t.rulesTitle}</h4>
-          <ul>
-            <li>{t.ruleOne}</li>
-            {several && <li>{t.ruleTurns}</li>}
-            {several && <li>{t.ruleOldest}</li>}
-            <li>{t.ruleNoRepeat}</li>
-          </ul>
-        </div>
-      )}
     </AgentSideCard>
   );
 }

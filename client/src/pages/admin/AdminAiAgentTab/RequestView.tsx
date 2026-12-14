@@ -302,7 +302,7 @@ export default function RequestView({ id }: { id: string }) {
     rows = runningPlan.map((p, i) => {
       const done = written[i];
       if (done) return { key: i, kind: done.kind, title: done.title, sub: [kindLabel(t, done.kind), stationSummary(t, done)].filter(Boolean).join(' · ') };
-      return { key: i, kind: p.kind, title: p.title, sub: kindLabel(t, p.kind), state: i === written.length && request.status === 'writing' ? 'writing' : 'queued' };
+      return { key: i, kind: p.kind, title: p.title, sub: kindLabel(t, p.kind), state: request.status === 'writing' ? 'writing' : 'queued' };
     });
   } else if (running) {
     skeleton = request.settings.stationCount;

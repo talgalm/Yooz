@@ -15,7 +15,7 @@ const INTERVALS = Array.from({ length: 13 }, (_, index) => index + 2);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const FREQUENCIES: CompanyReport['frequency'][] = ['daily', 'weekly', 'interval'];
 
-function SavedNote({ text }: { text: string }) {
+export function SavedNote({ text }: { text: string }) {
   return (
     <Hint role="status" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#1f6f47', fontWeight: 600 }}>
       <CompanyIcon name="check" size={16} stroke={2.4} />

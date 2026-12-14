@@ -166,7 +166,7 @@ export default function CompanyWorkers({ company, siteId, departmentId, onChange
     await onChanged();
   };
   const { place, failed } = usePlacement(company, reloadAll);
-  const shown = (workers ?? []).filter((worker) => worker.siteId === siteId && (departmentId ? worker.departmentId === departmentId : !worker.departmentId));
+  const shown = (workers ?? []).filter((worker) => worker.siteId === siteId && (!departmentId || worker.departmentId === departmentId));
   const site = company.sites?.find((s) => s._id === siteId);
   const department = site?.departments.find((d) => d._id === departmentId);
 

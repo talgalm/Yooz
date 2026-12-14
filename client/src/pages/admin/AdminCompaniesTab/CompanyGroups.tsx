@@ -35,6 +35,7 @@ function GroupCard({ site, summary, color, onOpen }: { site: CompanySite; summar
   const { lang } = useLang();
   const locale = languageOf(lang).locale;
   const readiness = summary?.readiness ?? null;
+  const knowledge = summary?.knowledge ?? null;
   return (
     <GroupTile type="button" aria-label={t.open(site.name)} onClick={onOpen}>
       <GroupTop>
@@ -51,6 +52,7 @@ function GroupCard({ site, summary, color, onOpen }: { site: CompanySite; summar
         <span><b>{summary?.workers ?? '-'}</b><small>{t.workers}</small></span>
         <span><b>{summary?.documents ?? '-'}</b><small>{t.files}</small></span>
         <span><b className={readiness === null ? 'none' : scoreTone(readiness)}>{readiness === null ? '-' : percent(readiness)}</b><small>{t.readiness}</small></span>
+        <span><b className={knowledge === null ? 'none' : scoreTone(knowledge)}>{knowledge === null ? '-' : percent(knowledge)}</b><small>{t.knowledge}</small></span>
       </GroupStats>
       <GroupNext>
         <CompanyIcon name="calendar" size={15} />

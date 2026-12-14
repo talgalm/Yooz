@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import RoadmapView from '../StoryModulePage/RoadmapView';
-import type { WorkerWeekly } from './learningAreaApi';
+import type { WorkerWeekly, WorkerWeeklyMap } from './learningAreaApi';
 import type { texts } from './WorkerHome.i18n';
 import { CalendarIcon, CheckIcon, ClockIcon } from './WorkerHome.icons';
 import { dayLabel, timeLabel } from './workerFormat';
@@ -21,6 +21,7 @@ function stateOf(weekly: WorkerWeekly | null): MapState {
 
 interface Props {
   weekly: WorkerWeekly | null;
+  companyMap?: Omit<WorkerWeeklyMap, 'stationIds'>;
   next: { at: string; notify: boolean } | null;
   locale: string;
   t: Texts;
@@ -29,12 +30,13 @@ interface Props {
   onStart: (id: string) => void;
 }
 
-export default function WeeklyMapCard({ weekly, next, locale, t, starting, error, onStart }: Props) {
+export default function WeeklyMapCard({ weekly, companyMap, next, locale, t, starting, error, onStart }: Props) {
   const state = stateOf(weekly);
   const items = useMemo(() => (weekly?.map.stationIds ?? PLACEHOLDER_STATIONS).map((_id) => ({ _id })), [weekly]);
   const total = items.length;
   const done = weekly?.progress?.done ?? 0;
   const position = { progress: { current: done, completed: done }, new: { current: 0, completed: 0 }, finished: { current: total - 1, completed: total }, none: { current: 0, completed: 0 } }[state];
+  const design = weekly?.map ?? companyMap;
   const nextLine = next ? { day: dayLabel(next.at, locale, 'long'), time: timeLabel(next.at, locale) } : null;
 
   return (
@@ -53,8 +55,8 @@ export default function WeeklyMapCard({ weekly, next, locale, t, starting, error
             onLogout={ignore}
             popupModal={null}
             t={NO_TEXTS}
-            theme={weekly?.map.theme ?? undefined}
-            customTheme={weekly?.map.customTheme ?? undefined}
+            theme={design?.theme ?? undefined}
+            customTheme={design?.customTheme ?? undefined}
             activeLabel={state === 'progress' ? t.mapHere : state === 'new' ? t.mapStartHere : undefined}
           />
         </div>

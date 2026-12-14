@@ -70,7 +70,8 @@ export const MiniChips = styled('span')({
 
 export const GroupStats = styled('span')({
   display: 'flex',
-  gap: 24,
+  justifyContent: 'space-between',
+  gap: 12,
   marginTop: 'auto',
   paddingTop: 12,
   borderTop: '1px solid #f2f1f7',

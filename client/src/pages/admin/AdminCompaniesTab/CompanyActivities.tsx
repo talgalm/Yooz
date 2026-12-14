@@ -9,7 +9,7 @@ import { texts } from './AdminCompaniesTab.i18n';
 import { CompanyIcon } from './AdminCompaniesTab.icons';
 import { CodeText, EmptyNote, NameCell, Pill, SearchBox, SectionBar } from './styled';
 
-export default function CompanyActivities({ companyId, audience, unitName }: { companyId: string; audience: string; unitName: string | null }) {
+export default function CompanyActivities({ companyId, audience, unitName, departmentNames }: { companyId: string; audience: string; unitName: string | null; departmentNames?: Record<string, string> }) {
   const t = useTranslations(texts);
   const { lang } = useLang();
   const navigate = useNavigate();
@@ -79,6 +79,7 @@ export default function CompanyActivities({ companyId, audience, unitName }: { c
                       <b>{activity.name}</b>
                       {activity.learning && <Pill $tone="violet">{t.learningPill}</Pill>}
                       {activity.fromAgent && <Pill>{t.agentPill}</Pill>}
+                      {activity.audience && departmentNames?.[activity.audience] && <Pill>{departmentNames[activity.audience]}</Pill>}
                     </NameCell>
                   </td>
                   <td><CodeText>{activity.code}</CodeText></td>

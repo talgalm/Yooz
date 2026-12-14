@@ -91,12 +91,16 @@ export const TileField = styled('span')({ marginTop: 2, marginBottom: 20, fontSi
 
 export const Facts = styled('span')({
   display: 'flex',
-  gap: 32,
+  justifyContent: 'space-between',
+  gap: 12,
   marginTop: 'auto',
   paddingTop: 16,
   borderTop: '1px solid #f2f1f7',
   '& > span': { display: 'flex', flexDirection: 'column', gap: 2, fontSize: 13, color: SOFT },
   '& b': { fontSize: 24, fontWeight: 800, lineHeight: 1.15, color: INK, fontVariantNumeric: 'tabular-nums' },
+  '& b.strong': { color: '#16723a' },
+  '& b.weak': { color: '#b3261e' },
+  '& b.none': { color: '#8a86a0' },
 });
 
 export const TileFoot = styled('span')({
@@ -125,21 +129,6 @@ export const NewTile = styled('button')({
   '& i': { display: 'grid', placeItems: 'center', width: 48, height: 48, borderRadius: 14, background: VIOLET_SOFT, color: VIOLET },
   '&:hover': { borderColor: '#b9aef5', background: '#fbfaff', color: INK },
   '&:focus-visible': { outline: 'none', boxShadow: FOCUS_RING },
-});
-
-export const NextStepStrip = styled('div')({
-  display: 'flex',
-  alignItems: 'center',
-  gap: 16,
-  flexWrap: 'wrap',
-  marginBottom: 20,
-  padding: '16px 20px',
-  border: '1px dashed #cfc9f5',
-  borderRadius: 16,
-  background: '#faf9ff',
-  '& > div': { flex: '1 1 260px', minWidth: 0 },
-  '& b': { display: 'block', fontSize: 15.5, fontWeight: 700 },
-  '& p': { margin: '2px 0 0', fontSize: 13, color: SOFT, lineHeight: 1.5 },
 });
 
 export const EmptyNote = styled('div')({
@@ -238,14 +227,6 @@ const coverButton = {
   '&:focus-visible': { outline: 'none', boxShadow: '0 0 0 3px rgba(255,255,255,0.55)' },
   '&:active': { transform: 'translateY(1px)' },
 };
-
-export const GlassButton = styled('button')({
-  ...coverButton,
-  border: '1px solid rgba(255,255,255,0.28)',
-  background: 'rgba(255,255,255,0.12)',
-  color: '#fff',
-  '&:hover': { background: 'rgba(255,255,255,0.2)' },
-});
 
 export const WhiteButton = styled('button', noForward)<{ $ink: string }>(({ $ink }) => ({
   ...coverButton,
@@ -389,3 +370,33 @@ export const StatusNote = styled('div')({
   color: '#1f6f47',
   fontSize: 14,
 });
+
+export const ComboPanel = styled('ul')({
+  position: 'absolute',
+  top: 'calc(100% + 6px)',
+  insetInlineStart: 0,
+  zIndex: 30,
+  minWidth: '100%',
+  width: 'max-content',
+  maxHeight: 280,
+  margin: 0,
+  padding: 6,
+  overflowY: 'auto',
+  listStyle: 'none',
+  background: '#fff',
+  border: '1px solid #e4e0ef',
+  borderRadius: 12,
+  boxShadow: '0 14px 32px -12px rgba(16,12,40,0.28)',
+});
+
+export const ComboOption = styled('li', noForward)<{ $active: boolean; $selected: boolean }>(({ $active, $selected }) => ({
+  padding: '8px 12px',
+  borderRadius: 8,
+  fontSize: 14,
+  fontWeight: $selected ? 700 : 500,
+  color: $selected ? '#4a3bc4' : '#241f38',
+  background: $active ? '#efedfd' : 'transparent',
+  cursor: 'pointer',
+  whiteSpace: 'nowrap',
+  '&:hover': { background: '#efedfd' },
+}));
