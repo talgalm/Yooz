@@ -5,6 +5,7 @@ import { authenticateAdmin, requireRole } from '../middleware/adminAuth';
 import { createdByEmailForNewResource } from '../middleware/customerScope';
 import { Activity, ActivityGroup, CustomTheme, Employee, GenerationRequest, KnowledgeChunk, KnowledgeDocument, KnowledgeRecord, LearningProcess, Organization, Report, WeeklyActivity, WEB_SEARCH_LEVELS, WORKER_LOGINS, type WebSearchLevel } from '../models';
 import { MAX_RETEST_HOURS, NEEDS_ATTENTION_STATUSES, OPEN_STATUSES } from '../services/learning/types';
+import { inWholeMinutes } from '../services/learning/settings';
 import { logAdminAction } from './admin';
 import { newInviteToken } from '../services/workerAccounts';
 import { bankAllowed, customerOrganizationIds } from '../services/aiAgent/access';
@@ -234,7 +235,8 @@ function intIn(raw: unknown, min: number, max: number): number | null {
 router.put('/:id/learning', adminOnly, async (req: Request<{ id: string }, {}, { enabled?: unknown; passMark?: unknown; daysUntilRetest?: unknown; hoursUntilRetest?: unknown }>, res: Response) => {
   const passMark = intIn(req.body?.passMark, 1, 100);
   const daysUntilRetest = intIn(req.body?.daysUntilRetest, 0, 14);
-  const hoursUntilRetest = intIn(req.body?.hoursUntilRetest ?? 0, 0, MAX_RETEST_HOURS);
+  const hours = Number(req.body?.hoursUntilRetest ?? 0);
+  const hoursUntilRetest = hours >= 0 && hours <= MAX_RETEST_HOURS ? inWholeMinutes(hours, MAX_RETEST_HOURS) : null;
   if (!Types.ObjectId.isValid(req.params.id) || typeof req.body?.enabled !== 'boolean' || passMark === null || daysUntilRetest === null || hoursUntilRetest === null) {
     res.status(400).json({ error: 'invalid' });
     return;

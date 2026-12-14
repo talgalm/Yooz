@@ -94,6 +94,15 @@ test('a retest set in hours goes out that many hours after the lesson, ignoring 
   assert.match(lessonMessage({ language: 'en', name: 'Dana', testName: 'Safety', topics: ['Height'], daysUntilRetest: 0, hoursUntilRetest: 1, link: 'https://x' }).text, /sent to you in an hour\./);
 });
 
+test('a retest can come minutes after the lesson, kept in whole minutes', () => {
+  const finished = new Date('2026-12-01T14:30:00Z');
+  assert.equal(sanitizeLearningSettings({ hoursUntilRetest: 0.25 }).hoursUntilRetest, 0.25);
+  assert.equal(sanitizeLearningSettings({ hoursUntilRetest: 0.2501 }).hoursUntilRetest, 0.25);
+  assert.equal(retestSendAt(finished, { daysUntilRetest: 0, hoursUntilRetest: 0.25, sendHour: 9 }).toISOString(), '2026-12-01T14:45:00.000Z');
+  assert.match(lessonMessage({ language: 'he', name: 'דנה', testName: 'בטיחות', topics: ['גובה'], daysUntilRetest: 0, hoursUntilRetest: 0.25, link: 'https://x' }).text, /בעוד 15 דקות יישלח אליך מבחן קצר\./);
+  assert.match(lessonMessage({ language: 'en', name: 'Dana', testName: 'Safety', topics: ['Height'], daysUntilRetest: 0, hoursUntilRetest: 1.5, link: 'https://x' }).text, /sent to you in 90 minutes\./);
+});
+
 test('the personal area stays open while a process is open and for 30 days after the last one closed', () => {
   const now = new Date('2026-12-31T10:00:00Z');
   assert.equal(personalAreaOpen([{ status: 'retest_sent' }], OPEN_STATUSES, now), true);

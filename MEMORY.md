@@ -2029,7 +2029,7 @@ including customerEmails, which the company settings edit as "מנהלי לקו�
 or `organization_in_use` while it has files, activities or workers). `GET
 /api/admin/organizations/:id/activities`: the company's activities (name, code, status, createdAt,
 `learning`, `fromAgent` when a GenerationRequest saved it, `players` = report count). `PUT
-/api/admin/organizations/:id/learning` {enabled, passMark 1-100, daysUntilRetest 0-14, hoursUntilRetest 0-336} (admin) saves
+/api/admin/organizations/:id/learning` {enabled, passMark 1-100, daysUntilRetest 0-14, hoursUntilRetest 0-336, fractions kept in whole minutes so 0.25 is 15 minutes} (admin) saves
 `Organization.learning`, rewrites `learning` on every published weekly activity of the company, updates
 `settings.passMark` / `settings.daysUntilRetest` / `settings.hoursUntilRetest` on their open LearningProcesses, moves a waiting
 retest (`scheduled` / `lesson_sent` with a lesson) to `retestSendAt(lessonSentAt, settings)`
@@ -2209,7 +2209,7 @@ adaptive learning" doc. Code: `server/src/services/learning/`.
 
 **Settings** live on the activity: `organizationId` (required, the employees and the knowledge bank
 belong to it) and `learning` (Mixed, `sanitizeLearningSettings`): enabled, passMark (60, % correct
-answers, not YOOZ points), retestQuestions (5, 3-8), daysUntilRetest (2), hoursUntilRetest (0, 0-336; when above 0 it wins: the retest goes out that many hours after the lesson, ignoring the days and sendHour; the company card in the settings picks days or hours and any pass mark), daysToComplete (3),
+answers, not YOOZ points), retestQuestions (5, 3-8), daysUntilRetest (2), hoursUntilRetest (0, 0-336; when above 0 it wins: the retest goes out that many hours after the lesson, ignoring the days and sendHour; `inWholeMinutes` keeps fractions, so 0.25 is 15 minutes and the lesson message says "בעוד 15 דקות"; the company card in the settings picks days, hours or minutes and any pass mark), daysToComplete (3),
 reminderHoursBefore (24, 0 = none), sendHour (9, Israel time), channel email|sms|both, lessonMaxWords
 (150, "up to a paragraph" as asked; the spec said 300), requireApproval, webSearch (off),
 contactEmail ('' = the activity's `managerEmail`, then the organization's `contactEmail`, then
@@ -2287,6 +2287,9 @@ retest_sent -> passed | failed_again | no_response. Also error and cancelled.
    The 30-second analysis and retest-evaluation timers live in memory, so `recoverLearningTimers`
    (index.ts, after the other recover steps) re-arms them at startup from `analyzeAfter` and
    `retest.evaluateAfter`. A restart no longer leaves a grade waiting for the hourly sweep.
+   Sending a due retest also runs on its own one-minute clock (`startRetestClock`, started in
+   index.ts after `recoverLearningTimers`), so a retest set 15 minutes after the lesson goes out
+   within a minute of its time instead of at the next top of the hour (14.12, for a live demo).
    Deleting the test activity removes its processes, retest activities and games; an organization
    used by an activity or an employee cannot be deleted (`organization_in_use`).
 5. Finishing the retest activity marks `retest.reportId`, only when the report's email/phone is the

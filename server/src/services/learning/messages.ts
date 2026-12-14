@@ -39,6 +39,8 @@ export function formatDate(date: Date, language: LearningLanguage): string {
 }
 
 function hoursPhrase(hours: number, language: LearningLanguage): string {
+  const minutes = Math.round(hours * 60);
+  if (minutes % 60 !== 0) return language === 'en' ? `in ${minutes} minutes` : `בעוד ${minutes} דקות`;
   if (language === 'en') return hours === 1 ? 'in an hour' : `in ${hours} hours`;
   if (hours === 1) return 'בעוד שעה';
   if (hours === 2) return 'בעוד שעתיים';

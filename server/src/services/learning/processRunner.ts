@@ -1176,6 +1176,18 @@ async function each(filter: Record<string, unknown>, step: (id: string, now: Dat
   return rows.length;
 }
 
+const RETEST_CLOCK_MS = 60_000;
+
+function sendDueRetests(now: Date): Promise<number> {
+  return each({ status: 'lesson_sent', 'retest.scheduledAt': { $lte: now } }, sendRetest, now);
+}
+
+export function startRetestClock(): void {
+  setInterval(() => {
+    sendDueRetests(new Date()).catch((err) => console.error('[learning] retest clock failed', err));
+  }, RETEST_CLOCK_MS).unref();
+}
+
 export async function runLearningSweep(now = new Date()): Promise<Record<string, number>> {
   await releaseStaleLocks(now);
   let refreshes = 0;
@@ -1188,7 +1200,7 @@ export async function runLearningSweep(now = new Date()): Promise<Record<string,
     refreshes,
     analyzed: await each({ status: 'pending', analyzeAfter: { $lte: now } }, analyzeProcess, now),
     lessons: await each({ status: 'scheduled', lessonSentAt: null }, sendLesson, now),
-    retests: await each({ status: 'lesson_sent', 'retest.scheduledAt': { $lte: now } }, sendRetest, now),
+    retests: await sendDueRetests(now),
     evaluated: await each({ status: 'retest_sent', 'retest.reportId': { $exists: true }, 'retest.finishedAt': null, 'retest.evaluateAfter': { $lte: now } }, evaluateRetest, now),
     reminders: await each({ status: 'retest_sent', 'retest.reminderSentAt': null, 'retest.reportId': null, 'retest.dueAt': { $gt: now } }, sendReminder, now),
     expired: await each({ status: 'retest_sent', 'retest.reportId': null, 'retest.dueAt': { $lte: now } }, expireRetest, now),

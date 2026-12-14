@@ -87,7 +87,7 @@ import publicApiRouter from './routes/publicApi';
 import { recoverInterruptedRequests } from './services/aiAgent/agentRunner';
 import { recoverInterruptedIngests } from './services/aiAgent/knowledgeBank';
 import { recoverInterruptedWeeklies } from './services/weekly/weeklyRunner';
-import { recoverLearningTimers } from './services/learning/processRunner';
+import { recoverLearningTimers, startRetestClock } from './services/learning/processRunner';
 import { ensureVectorIndex } from './services/aiAgent/vectorSearch';
 
 const app = express();
@@ -252,6 +252,7 @@ async function start() {
   await recoverInterruptedWeeklies();
   void queueAllTopicAssignments().catch((err) => console.error('[topics] queueing topic assignment failed', err));
   await recoverLearningTimers();
+  startRetestClock();
   void ensureVectorIndex().then((ready) => console.log(`[aiAgent] knowledge vector index ${ready ? 'ready' : 'not ready, using in-server search'}`));
 
   if (TEXTME_API_TOKEN && TEXTME_USERNAME) {
