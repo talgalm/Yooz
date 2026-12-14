@@ -10,18 +10,20 @@ import { Switch } from './CompanySchedule';
 import { LessonNote } from './CompanySchedule.styled';
 import NumberCombo from './NumberCombo';
 
-type DelayUnit = 'days' | 'hours';
+type DelayUnit = 'days' | 'hours' | 'minutes';
 
 const DEFAULT_LEARNING: CompanyLearning = { enabled: true, passMark: 60, daysUntilRetest: 2, hoursUntilRetest: 0 };
-const MAX_DELAY: Record<DelayUnit, number> = { days: 14, hours: 336 };
+const MAX_DELAY: Record<DelayUnit, number> = { days: 14, hours: 336, minutes: 1440 };
 const PASS_MARKS = [50, 60, 70, 80, 90, 100];
-const DELAY_PRESETS: Record<DelayUnit, number[]> = { days: [0, 1, 2, 3, 7, 14], hours: [1, 2, 4, 8, 12, 24, 48] };
+const DELAY_PRESETS: Record<DelayUnit, number[]> = { days: [0, 1, 2, 3, 7, 14], hours: [1, 2, 4, 8, 12, 24, 48], minutes: [5, 10, 15, 30, 45] };
+
+const unitOf = (hours: number | undefined): DelayUnit => (!hours ? 'days' : Number.isInteger(hours) ? 'hours' : 'minutes');
 
 export default function CompanyLearningCard({ company, onChanged }: { company: Organization; onChanged: () => Promise<void> }) {
   const t = useTranslations(texts);
   const [learning, setLearning] = useState<CompanyLearning>(company.learning ?? DEFAULT_LEARNING);
-  const [unit, setUnit] = useState<DelayUnit>(learning.hoursUntilRetest ? 'hours' : 'days');
-  const delay = learning.hoursUntilRetest || learning.daysUntilRetest;
+  const [unit, setUnit] = useState<DelayUnit>(unitOf(learning.hoursUntilRetest));
+  const delay = unit === 'minutes' ? Math.round((learning.hoursUntilRetest ?? 0) * 60) : learning.hoursUntilRetest || learning.daysUntilRetest;
   const [updated, setUpdated] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -43,7 +45,7 @@ export default function CompanyLearningCard({ company, onChanged }: { company: O
 
   const commitDelay = (nextUnit: DelayUnit, amount: number) => {
     setUnit(nextUnit);
-    const patch = nextUnit === 'hours' ? { hoursUntilRetest: amount, daysUntilRetest: 0 } : { daysUntilRetest: amount, hoursUntilRetest: 0 };
+    const patch = nextUnit === 'days' ? { daysUntilRetest: amount, hoursUntilRetest: 0 } : { hoursUntilRetest: nextUnit === 'minutes' ? amount / 60 : amount, daysUntilRetest: 0 };
     if (patch.daysUntilRetest !== learning.daysUntilRetest || patch.hoursUntilRetest !== (learning.hoursUntilRetest ?? 0)) void change(patch);
   };
 
@@ -65,6 +67,7 @@ export default function CompanyLearningCard({ company, onChanged }: { company: O
         <SelectInput aria-label={t.retestUnit} value={unit} disabled={!learning.enabled} onChange={(event) => { const next = event.target.value as DelayUnit; commitDelay(next, Math.min(delay, MAX_DELAY[next])); }}>
           <option value="days">{t.days}</option>
           <option value="hours">{t.hours}</option>
+          <option value="minutes">{t.minutes}</option>
         </SelectInput>
         {learning.enabled && delay === 0 && <Hint>{t.rightAfterLesson}</Hint>}
         {updated !== null && <SavedNote text={updated > 0 ? t.savedLive(updated) : t.saved} />}
