@@ -4,7 +4,7 @@ import { authenticateAdmin, requireRole } from '../middleware/adminAuth';
 import { createdByEmailForNewResource } from '../middleware/customerScope';
 import { Organization, type IOrganization } from '../models';
 import { validAudience } from '../services/audience';
-import { buildNow, DEFAULT_PLAN, movePublication, planWeek, proposeTopics, rebuildWeek, retryWeek, savePlan, saveTopics, scheduleFor, scheduleSeries, SERIES_LOOKAHEAD, WeeklyError, type PlanInput } from '../services/weekly/weeklyRunner';
+import { buildNow, movePublication, planWeek, proposeTopics, rebuildWeek, retryWeek, savePlan, saveTopics, scheduleFor, scheduleSeries, SERIES_LOOKAHEAD, WeeklyError, type PlanInput } from '../services/weekly/weeklyRunner';
 import { MAX_BRIEF } from '../services/weekly/material';
 import { logAdminAction } from './admin';
 import { LANGUAGE_CODES } from '../utils/languages';
@@ -57,7 +57,6 @@ function parsePlan(body: Record<string, unknown>): PlanInput | null {
   const hour = intIn(body.hour, 0, 23);
   const stationCount = intIn(body.stationCount, 3, 12);
   if (dayOfWeek === null || hour === null || stationCount === null) return null;
-  const learning = (body.learning && typeof body.learning === 'object' ? body.learning : {}) as Record<string, unknown>;
   return {
     enabled: body.enabled === true,
     dayOfWeek,
@@ -67,11 +66,6 @@ function parsePlan(body: Record<string, unknown>): PlanInput | null {
     notifyWorkers: body.notifyWorkers !== false,
     brief: typeof body.brief === 'string' ? body.brief.trim().slice(0, MAX_BRIEF) : '',
     weeks: intIn(body.weeks, 1, SERIES_LOOKAHEAD),
-    learning: {
-      enabled: learning.enabled !== false,
-      passMark: intIn(learning.passMark, 1, 100) ?? DEFAULT_PLAN.learning.passMark,
-      daysUntilRetest: intIn(learning.daysUntilRetest, 0, 14) ?? DEFAULT_PLAN.learning.daysUntilRetest,
-    },
   };
 }
 

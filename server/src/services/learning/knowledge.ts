@@ -4,7 +4,6 @@ export const STRONG_LEVEL = 80;
 export const OK_LEVEL = 60;
 export const STALE_DAYS = 90;
 export const FORGET_DROP = 25;
-const LATEST_WEIGHT = 0.75;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type TopicStatus = 'strong' | 'ok' | 'weak';
@@ -66,9 +65,7 @@ function round1(value: number): number {
 }
 
 export function levelOf(percentsOldestFirst: number[]): number {
-  let level: number | null = null;
-  for (const percent of percentsOldestFirst) level = level === null ? percent : LATEST_WEIGHT * percent + (1 - LATEST_WEIGHT) * level;
-  return round1(level ?? 0);
+  return round1(percentsOldestFirst[percentsOldestFirst.length - 1] ?? 0);
 }
 
 export function isForgetting(percentsOldestFirst: number[]): boolean {
@@ -110,6 +107,41 @@ export function topicProfiles(points: KnowledgePoint[], now = new Date()): Topic
   return profiles.sort((a, b) => rank(a) - rank(b) || a.level - b.level || a.topic.localeCompare(b.topic));
 }
 
+export function averageLevel(levels: (number | null)[]): number | null {
+  const scored = levels.filter((level): level is number => level !== null);
+  return scored.length > 0 ? Math.round(scored.reduce((sum, level) => sum + level, 0) / scored.length) : null;
+}
+
+export interface TestAnswerRow {
+  employeeId: string;
+  correct: number;
+  total: number;
+  at: Date;
+}
+
+export interface TestResults {
+  average: number | null;
+  scored: number;
+  passed: number;
+}
+
+export function testResults(rows: TestAnswerRow[], passMark: number): TestResults {
+  const latest = new Map<string, { at: number; correct: number; total: number }>();
+  for (const row of rows) {
+    const at = new Date(row.at).getTime();
+    const seen = latest.get(row.employeeId);
+    if (seen && seen.at > at) continue;
+    if (seen && seen.at === at) {
+      seen.correct += row.correct;
+      seen.total += row.total;
+      continue;
+    }
+    latest.set(row.employeeId, { at, correct: row.correct, total: row.total });
+  }
+  const scores = [...latest.values()].filter((attempt) => attempt.total > 0).map((attempt) => (attempt.correct / attempt.total) * 100);
+  return { average: averageLevel(scores), scored: scores.length, passed: scores.filter((score) => score >= passMark).length };
+}
+
 export function summaryOf(profiles: TopicProfile[]): ProfileSummary {
   const lastSeen = profiles.reduce<Date | null>((latest, p) => (!latest || p.lastSeen > latest ? p.lastSeen : latest), null);
   return {
@@ -142,6 +174,44 @@ export function companyTopics(workers: { name: string; profiles: TopicProfile[] 
       average: round1(list.reduce((sum, p) => sum + p.level, 0) / list.length),
     }))
     .sort((a, b) => b.weak / b.workers - a.weak / a.workers || b.forgetting - a.forgetting || a.average - b.average || a.topic.localeCompare(b.topic));
+}
+
+export interface QuestionStat {
+  text: string;
+  topic: string;
+  correct: number;
+  answered: number;
+  percent: number;
+}
+
+export interface AnsweredReport {
+  employeeId: string;
+  activityId: string;
+  at: Date;
+  answers: { gameId: string; questionIndex: number; text: string; isCorrect: boolean; topic?: string }[];
+}
+
+export function questionStats(reports: AnsweredReport[]): QuestionStat[] {
+  const latest = new Map<string, AnsweredReport>();
+  for (const report of reports) {
+    const key = `${report.employeeId}:${report.activityId}`;
+    const kept = latest.get(key);
+    if (!kept || report.at > kept.at) latest.set(key, report);
+  }
+  const byQuestion = new Map<string, QuestionStat>();
+  for (const report of latest.values()) {
+    for (const answer of report.answers) {
+      if (!answer.text) continue;
+      const key = `${answer.gameId}:${answer.questionIndex}`;
+      const stat = byQuestion.get(key) ?? { text: answer.text, topic: answer.topic ?? '', correct: 0, answered: 0, percent: 0 };
+      stat.answered += 1;
+      if (answer.isCorrect) stat.correct += 1;
+      byQuestion.set(key, stat);
+    }
+  }
+  return [...byQuestion.values()]
+    .map((stat) => ({ ...stat, percent: round1((stat.correct * 100) / stat.answered) }))
+    .sort((a, b) => a.percent - b.percent || b.answered - a.answered || a.text.localeCompare(b.text));
 }
 
 export function refreshTopics(candidates: string[], profiles: TopicProfile[], max = 4): string[] {

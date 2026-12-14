@@ -23,6 +23,7 @@ export interface IWeeklyLearning {
   enabled: boolean;
   passMark: number;
   daysUntilRetest: number;
+  hoursUntilRetest?: number;
 }
 
 export interface IWeeklyPlan {
@@ -70,8 +71,10 @@ export interface IOrganization {
   logoUrl?: string;
   color?: string;
   industry?: string;
+  activityTheme?: string;
   weeklyPlan?: IWeeklyPlan;
   weeklyPlans?: (IWeeklyPlan & { audience: string })[];
+  learning?: IWeeklyLearning;
   sites: ISite[];
   workerLogin: WorkerLogin;
   workerReport?: ICompanyReport;
@@ -83,6 +86,13 @@ export interface IOrganization {
   updatedAt: Date;
 }
 
+const learningFields = {
+  enabled: { type: Boolean, default: true },
+  passMark: { type: Number, min: 1, max: 100, default: 60 },
+  daysUntilRetest: { type: Number, min: 0, max: 14, default: 2 },
+  hoursUntilRetest: { type: Number, min: 0, max: 336, default: 0 },
+};
+
 const weeklyPlanFields = {
   enabled: { type: Boolean, default: false },
   dayOfWeek: { type: Number, min: 0, max: 6, default: 0 },
@@ -91,11 +101,7 @@ const weeklyPlanFields = {
   language: { type: String, enum: ['he', 'en'], default: 'he' as const },
   languages: { type: [String], default: undefined },
   notifyWorkers: { type: Boolean, default: true },
-  learning: {
-    enabled: { type: Boolean, default: true },
-    passMark: { type: Number, min: 1, max: 100, default: 60 },
-    daysUntilRetest: { type: Number, min: 0, max: 14, default: 2 },
-  },
+  learning: learningFields,
   brief: { type: String, trim: true, default: '' },
   weeks: { type: Number, min: 1, max: 26, default: null },
   ownerEmail: { type: String, trim: true, lowercase: true },
@@ -112,8 +118,10 @@ const organizationSchema = new Schema<IOrganization>(
     logoUrl: { type: String, trim: true },
     color: { type: String, trim: true, lowercase: true },
     industry: { type: String, trim: true },
+    activityTheme: { type: String, trim: true },
     weeklyPlan: { type: new Schema<IWeeklyPlan>(weeklyPlanFields, { _id: false }), default: undefined },
     weeklyPlans: { type: [new Schema<IWeeklyPlan & { audience: string }>({ audience: { type: String, required: true }, ...weeklyPlanFields }, { _id: false })], default: [] },
+    learning: { type: new Schema<IWeeklyLearning>(learningFields, { _id: false }), default: undefined },
     sites: {
       type: [new Schema<ISite>({
         name: { type: String, required: true, trim: true },

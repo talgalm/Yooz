@@ -87,6 +87,7 @@ const running = new Set<string>();
 
 class RunContext {
   private readonly startedAt = Date.now();
+  private saves: Promise<unknown> = Promise.resolve();
 
   constructor(readonly req: RequestDoc, readonly limits: AgentLimits) {}
 
@@ -104,18 +105,25 @@ class RunContext {
     if (Date.now() - this.startedAt > this.limits.maxMinutes * 60_000) throw new LimitReached('time');
   }
 
+  save(...paths: string[]): Promise<void> {
+    const saved = this.saves.then(() => {
+      for (const path of paths) this.req.markModified(path);
+      return this.req.save();
+    });
+    this.saves = saved.catch(() => undefined);
+    return saved.then(() => undefined);
+  }
+
   async record(step: string, message: string, costUsd: number, countsAsAction = true): Promise<void> {
     if (countsAsAction) this.req.actions += 1;
     this.req.costUsd += costUsd;
     this.req.log.push({ at: new Date(), step, message, costUsd });
-    this.req.markModified('log');
-    await this.req.save();
+    await this.save('log', 'actions', 'costUsd');
   }
 
   async progress(step: string, current?: number, total?: number): Promise<void> {
     this.req.progress = { step, ...(current !== undefined && { current }), ...(total !== undefined && { total }) };
-    this.req.markModified('progress');
-    await this.req.save();
+    await this.save('progress');
   }
 
   addEvidence(item: Omit<Evidence, 'id'>): Evidence {
@@ -533,16 +541,18 @@ async function writeAll(ctx: RunContext): Promise<void> {
   const total = req.plan.activities.reduce((sum, a) => sum + a.stations.length, 0);
   let done = 0;
   req.drafts = req.plan.activities.map((a) => ({ title: a.title, intro: a.intro, outro: a.outro, stations: [] }));
-  for (const [ai, activity] of req.plan.activities.entries()) {
-    for (const station of activity.stations) {
-      done += 1;
-      await ctx.progress('writing', done, total);
-      const draft = await writeStation(ctx, activity.title, station);
-      req.drafts[ai].stations.push(draft);
-      req.markModified('drafts');
-      await req.save();
-    }
-  }
+  await ctx.progress('writing', 0, total);
+  const written: (DraftStation | undefined)[][] = req.plan.activities.map((a) => a.stations.map(() => undefined));
+  const results = await Promise.allSettled(req.plan.activities.flatMap((activity, ai) => activity.stations.map(async (station, si) => {
+    written[ai][si] = await writeStation(ctx, activity.title, station);
+    const waiting = written[ai].indexOf(undefined);
+    req.drafts[ai].stations = written[ai].slice(0, waiting < 0 ? undefined : waiting) as DraftStation[];
+    done += 1;
+    await ctx.save('drafts');
+    await ctx.progress('writing', done, total);
+  })));
+  const failure = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+  if (failure) throw failure.reason;
   req.status = 'checking';
   await ctx.progress('checking');
   for (const draft of req.drafts) {

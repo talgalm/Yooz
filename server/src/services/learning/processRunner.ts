@@ -18,7 +18,7 @@ import { adminErrorMessage, contactMessage, formatDate, lessonMessage, personalL
 import { personalAreaOpen, reminderAt, retestDueAt, retestSendAt } from './schedule';
 import { channelsFor, learningBlockers, retestItemCounts, sanitizeLearningSettings } from './settings';
 import { historyOf, lessonView, pickCurrent, processView, resultView, type WorkerHome, type WorkerTheme } from './workerHome';
-import { nextWeeklyFor, weeklyForWorker, weeklySessionFor } from '../weekly/weeklyRunner';
+import { mapDesignOf, nextWeeklyFor, weeklyForWorker, weeklySessionFor } from '../weekly/weeklyRunner';
 import {
   ANSWER_GAME_TYPES,
   LATE_RESULT_WINDOW_MS,
@@ -534,12 +534,13 @@ export async function buildRetestActivity(proc: ProcessDoc, test: Pick<IActivity
   });
   const created = await Game.insertMany(games.map((g) => ({ name, type: g.type, settings: g.settings, createdByEmail: test.createdByEmail, tags: ['ai', LEARNING_RETEST_TAG] })));
   const gameIds = created.map((g) => String(g._id));
+  const theme = (await Activity.findById(proc.activityId, { 'module.theme': 1 }).lean())?.module?.theme;
   const activity = await Activity.create({
     name,
     status: 'live',
     loginFields: ['name'],
     connectionType: 'single',
-    module: { type: 'story', items: created.map((g) => ({ type: 'game', ref: g._id })), popups: [] },
+    module: { type: 'story', items: created.map((g) => ({ type: 'game', ref: g._id })), popups: [], ...(theme && { theme }) },
     createdByEmail: test.createdByEmail,
     organizationId: test.organizationId,
     learningRetestOf: proc._id,
@@ -617,6 +618,7 @@ export async function sendLesson(processId: string, now = new Date()): Promise<v
     testName: context.activity.name,
     topics: weakTopics(proc.topics),
     daysUntilRetest: proc.settings.daysUntilRetest,
+    hoursUntilRetest: proc.settings.hoursUntilRetest,
     link: lessonLink(context.employee, String(proc._id)),
     round: proc.round,
     afterRefresh: proc.kind === 'refresh' && proc.round === 1,
@@ -995,7 +997,7 @@ export async function workerHomeFor(employee: EmployeeDoc, now = new Date(), lin
   const current = pickCurrent(processes, now);
   const activities = await Activity.find({ _id: { $in: processes.map((p) => p.activityId) } }, { name: 1, managerEmail: 1, module: 1 }).lean();
   const testNames = new Map(activities.map((a) => [String(a._id), a.name]));
-  const organization = await Organization.findById(employee.organizationId, { name: 1, contactEmail: 1 }).lean();
+  const organization = await Organization.findById(employee.organizationId, { name: 1, contactEmail: 1, activityTheme: 1 }).lean();
   const activity = current ? activities.find((a) => String(a._id) === String(current.activityId)) : undefined;
   const theme = await themeOf(activity?.module?.theme);
   const contactEmail = current && activity ? contactAddress(current, activity as IActivity, organization?.contactEmail) : '';
@@ -1007,6 +1009,7 @@ export async function workerHomeFor(employee: EmployeeDoc, now = new Date(), lin
     history: historyOf(processes, current ? String(current._id) : null, testNames),
     weekly: await weeklyForWorker(employee),
     nextWeekly: await nextWeeklyFor(employee, now),
+    companyMap: await mapDesignOf(organization?.activityTheme),
   };
 }
 

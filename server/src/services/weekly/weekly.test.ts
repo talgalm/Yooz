@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Types } from 'mongoose';
 import { israelDayOfWeek, israelHour } from '../../utils/israelTime';
-import { chooseMaterial, topicsInTurn, topicsToPlan, withBrief, type MaterialDoc } from './material';
+import { chooseMaterial, topicsInTurn, topicsOf, topicsToPlan, withBrief, type MaterialDoc } from './material';
 import { buildOrphaned, planOf, pointsOf, stationsDone, weeklyLearning, writtenLanguage } from './weeklyRunner';
 import { newWeeklyMessage } from './messages';
 import { dueSlot, isDue, lastSlot, nextPublication, publishTimeFor, shiftSlot, upcomingSlots } from './slots';
@@ -54,6 +54,13 @@ test('a topic set for the week wins over everything else', () => {
   assert.deepEqual(material?.documentIds, []);
 });
 
+test('a week set to two topics builds one activity on both', () => {
+  const material = chooseMaterial({ topic: 'עבודה בגובה + כיבוי אש', language: 'he', docs: [], since: null, weak: [], past: [] });
+  assert.deepEqual(material?.topics, ['עבודה בגובה', 'כיבוי אש']);
+  assert.match(material?.prompt ?? '', /עבודה בגובה, כיבוי אש/);
+  assert.deepEqual(topicsOf(' C++ + Excel '), ['C++', 'Excel']);
+});
+
 test('new files come first, oldest first, three a week, and the rest wait for next week', () => {
   const docs = [doc('d', '2026-11-04', ['t4']), doc('a', '2026-11-01', ['t1']), doc('c', '2026-11-03', ['t3']), doc('b', '2026-11-02', ['t1', 't2']), doc('old', '2026-10-01')];
   const material = chooseMaterial({ language: 'he', docs, since: new Date('2026-10-15'), weak: [], past: [] });
@@ -101,12 +108,13 @@ test('the worker email names the activity and links to the personal area', () =>
   assert.equal(message.dir, 'rtl');
 });
 
-test('a week can move to any future date and hour, in Israel time', () => {
+test('a week can move to any date and hour in Israel time, and a past one means now', () => {
   const now = new Date('2026-12-03T10:00:00Z');
   assert.equal(publishTimeFor('2026-12-08', 10, now)?.toISOString(), '2026-12-08T08:00:00.000Z');
   assert.equal(publishTimeFor('2026-12-04', 9, now)?.toISOString(), '2026-12-04T07:00:00.000Z');
   assert.equal(publishTimeFor('2027-01-20', 8, now)?.toISOString(), '2027-01-20T06:00:00.000Z');
-  assert.equal(publishTimeFor('2026-12-03', 9, now), null);
+  assert.equal(publishTimeFor('2026-12-03', 9, now)?.toISOString(), now.toISOString());
+  assert.equal(publishTimeFor('2026-11-20', 8, now)?.toISOString(), now.toISOString());
   assert.equal(publishTimeFor('2026-12-08', 24, now), null);
   assert.equal(publishTimeFor('8.12.2026', 10, now), null);
 });

@@ -1,11 +1,12 @@
 import { Types } from 'mongoose';
-import { LEARNING_CHANNELS, MAX_ROUNDS, MAX_TOPIC_MEDIA, RETEST_FORMATS, type DeliveryChannel, type LearningChannel, type LearningSettings, type RetestFormat, type TopicMedia } from './types';
+import { LEARNING_CHANNELS, MAX_RETEST_HOURS, MAX_ROUNDS, MAX_TOPIC_MEDIA, RETEST_FORMATS, type DeliveryChannel, type LearningChannel, type LearningSettings, type RetestFormat, type TopicMedia } from './types';
 
 export const DEFAULT_LEARNING_SETTINGS: LearningSettings = {
   enabled: false,
   passMark: 60,
   retestQuestions: 5,
   daysUntilRetest: 2,
+  hoursUntilRetest: 0,
   daysToComplete: 3,
   reminderHoursBefore: 24,
   sendHour: 9,
@@ -56,6 +57,7 @@ export function sanitizeLearningSettings(raw: unknown): LearningSettings {
     passMark: intIn(input.passMark, 1, 100, d.passMark),
     retestQuestions: intIn(input.retestQuestions, 3, 8, d.retestQuestions),
     daysUntilRetest: intIn(input.daysUntilRetest, 0, 14, d.daysUntilRetest),
+    hoursUntilRetest: intIn(input.hoursUntilRetest, 0, MAX_RETEST_HOURS, d.hoursUntilRetest),
     daysToComplete: intIn(input.daysToComplete, 1, 14, d.daysToComplete),
     reminderHoursBefore: intIn(input.reminderHoursBefore, 0, 72, d.reminderHoursBefore),
     sendHour: intIn(input.sendHour, 0, 23, d.sendHour),

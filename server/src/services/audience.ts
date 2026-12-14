@@ -50,7 +50,7 @@ export function placementOfUnit(organization: Structure, unitId: unknown): Place
 
 export function workersOf(audience: string): Record<string, Types.ObjectId | null> {
   const [kind, id] = audience.split(':');
-  if (kind === 'site' && Types.ObjectId.isValid(id)) return { siteId: new Types.ObjectId(id), departmentId: null };
+  if (kind === 'site' && Types.ObjectId.isValid(id)) return { siteId: new Types.ObjectId(id) };
   if (kind === 'dept' && Types.ObjectId.isValid(id)) return { departmentId: new Types.ObjectId(id) };
   return {};
 }
@@ -116,5 +116,10 @@ export function parseStructure(current: Structure, raw: unknown) {
 }
 
 export function belongsTo(employee: Placement, audience: string): boolean {
-  return audience === WHOLE_COMPANY || audience === audienceOf(employee);
+  return audience === WHOLE_COMPANY || audience === audienceOf(employee) || (Boolean(employee.siteId) && audience === siteAudience(employee.siteId!));
+}
+
+export function audiencesWithin(organization: Structure, audience: string): string[] {
+  const site = (organization.sites ?? []).find((s) => siteAudience(s._id) === audience);
+  return site ? [audience, ...site.departments.map((d) => departmentAudience(d._id))] : [audience];
 }

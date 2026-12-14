@@ -14,17 +14,20 @@ import {
   type IEmployee,
   type IOrganization,
   type IWeeklyActivity,
+  type IWeeklyLearning,
   type IWeeklyPlan,
 } from '../../models';
 import { createParticipantSession } from '../../utils/participantAuth';
 import { runRequest, saveRequest, withoutBlockingStations } from '../aiAgent/agentRunner';
 import { pretranslateActivity } from '../activityPretranslate';
-import { audienceOf, audiencesOf, documentReaches, documentsOf, parentAudience, workersOf, WHOLE_COMPANY } from '../audience';
+import { audienceOf, audiencesOf, workersOf, WHOLE_COMPANY } from '../audience';
+import { bankFilterFor, holdTopicAssignment, queueTopicAssignment, topicsFor } from '../topicAssignment';
+import { limitedRunner } from '../../utils/limitedRunner';
 import { appBaseUrl, sendEmail } from '../email';
 import { getSmsProvider } from '../sms/smsProvider';
 import { sanitizeLearningSettings } from '../learning/settings';
 import type { LearningSettings } from '../learning/types';
-import { chooseMaterial, topicsToPlan, withBrief, type Material, type MaterialDoc, type PastWeek, type PlannedTopic, type WeakTopic } from './material';
+import { chooseMaterial, topicsOf, topicsToPlan, withBrief, type Material, type MaterialDoc, type PastWeek, type PlannedTopic, type WeakTopic } from './material';
 import { newWeeklyMessage } from './messages';
 import { dueSlot, isDue, lastSlot, LATE_LIMIT_MS, nextPublication, publishTimeFor, shiftSlot, upcomingSlots } from './slots';
 
@@ -48,9 +51,14 @@ export function writtenLanguage(languages: string[]): 'he' | 'en' {
   return !languages.includes('he') && languages.includes('en') ? 'en' : 'he';
 }
 
-export function planOf(organization: Pick<IOrganization, 'weeklyPlan' | 'weeklyPlans'>, audience: string): IWeeklyPlan {
+export function companyLearning(organization: Pick<IOrganization, 'weeklyPlan' | 'weeklyPlans' | 'learning'>): IWeeklyLearning {
+  const earliest = organization.weeklyPlans?.find((p) => p.learning)?.learning ?? organization.weeklyPlan?.learning;
+  return { ...DEFAULT_PLAN.learning, ...(organization.learning ?? earliest ?? {}) };
+}
+
+export function planOf(organization: Pick<IOrganization, 'weeklyPlan' | 'weeklyPlans' | 'learning'>, audience: string): IWeeklyPlan {
   const stored = audience === WHOLE_COMPANY ? organization.weeklyPlan : organization.weeklyPlans?.find((p) => p.audience === audience);
-  const plan = { ...DEFAULT_PLAN, ...(stored ?? {}), learning: { ...DEFAULT_PLAN.learning, ...(stored?.learning ?? {}) } };
+  const plan = { ...DEFAULT_PLAN, ...(stored ?? {}), learning: companyLearning(organization) };
   const languages = plan.languages?.length ? plan.languages : [plan.language];
   return { ...plan, languages, language: writtenLanguage(languages) };
 }
@@ -64,10 +72,12 @@ async function offerLanguages(activityId: Types.ObjectId, plan: IWeeklyPlan): Pr
 }
 
 export function weeklyLearning(plan: IWeeklyPlan, contactEmail?: string): LearningSettings | null {
-  return plan.learning.enabled ? sanitizeLearningSettings({ enabled: true, passMark: plan.learning.passMark, daysUntilRetest: plan.learning.daysUntilRetest, contactEmail }) : null;
+  return plan.learning.enabled ? sanitizeLearningSettings({ enabled: true, passMark: plan.learning.passMark, daysUntilRetest: plan.learning.daysUntilRetest, hoursUntilRetest: plan.learning.hoursUntilRetest, contactEmail }) : null;
 }
 
-const toMaterialDoc = (d: { _id: unknown; title: string; topics?: string[]; createdAt: Date }): MaterialDoc => ({ _id: String(d._id), title: d.title, topics: d.topics ?? [], createdAt: new Date(d.createdAt) });
+type BankDoc = { _id: unknown; title: string; topics?: string[]; departmentTopics?: { departmentId: Types.ObjectId; topic: string }[]; createdAt: Date };
+const MATERIAL_FIELDS = { title: 1, topics: 1, departmentTopics: 1, createdAt: 1 };
+const toMaterialDoc = (audience: string) => (d: BankDoc): MaterialDoc => ({ _id: String(d._id), title: d.title, topics: topicsFor({ topics: d.topics ?? [], departmentTopics: d.departmentTopics }, audience), createdAt: new Date(d.createdAt) });
 
 const registered = (organizationId: Types.ObjectId) => ({ organizationId, username: { $type: 'string' as const } });
 
@@ -81,7 +91,7 @@ async function materialInput(organization: Pick<IOrganization, '_id' | 'sites'>,
   const bankKey = String(organization._id);
   const workerIds = await audienceWorkerIds(organization._id, audience);
   const [docs, weak, past, lastPublished] = await Promise.all([
-    KnowledgeDocument.find({ bankKey, ...documentsOf(organization, audience), status: 'ready' }, { title: 1, topics: 1, createdAt: 1 }).lean(),
+    KnowledgeDocument.find({ bankKey, ...bankFilterFor(audience), status: 'ready' }, MATERIAL_FIELDS).lean(),
     LearningProcess.aggregate<{ _id: string; count: number }>([
       { $match: { organizationId: organization._id, ...(workerIds && { employeeId: { $in: workerIds } }), createdAt: { $gte: new Date(now.getTime() - WEAK_TOPIC_DAYS * DAY_MS) } } },
       { $unwind: '$topics' },
@@ -94,7 +104,7 @@ async function materialInput(organization: Pick<IOrganization, '_id' | 'sites'>,
     WeeklyActivity.findOne({ organizationId: organization._id, audience, status: 'published', materialUpTo: { $exists: true } }, { materialUpTo: 1 }).sort({ materialUpTo: -1 }).lean(),
   ]);
   return {
-    docs: docs.map(toMaterialDoc),
+    docs: docs.map(toMaterialDoc(audience)),
     weak: weak.filter((w) => w._id).map((w): WeakTopic => ({ topic: String(w._id), count: w.count })),
     past: past.map((w): PastWeek => ({ slot: new Date(w.slot), topics: w.topics ?? [] })),
     since: lastPublished?.materialUpTo ? new Date(lastPublished.materialUpTo) : null,
@@ -241,16 +251,15 @@ export async function prepareWeek(weeklyId: string, now = new Date()): Promise<v
   }
 }
 
-let queue: Promise<void> = Promise.resolve();
+const BUILDS_AT_ONCE = 30;
+const runBuild = limitedRunner(BUILDS_AT_ONCE);
 
 export function queueBuild(weeklyId: string): void {
-  queue = queue.then(() => buildWeekly(weeklyId)).catch((err) => console.error('[weekly] queue step failed', weeklyId, err));
+  runBuild(() => buildWeekly(weeklyId).catch((err) => console.error('[weekly] queue step failed', weeklyId, err)));
 }
 
-let prepareQueue: Promise<void> = Promise.resolve();
-
 function queuePrepare(weeklyId: string): void {
-  prepareQueue = prepareQueue.then(() => prepareWeek(weeklyId)).catch((err) => console.error('[weekly] prepare step failed', weeklyId, err));
+  runBuild(() => prepareWeek(weeklyId).catch((err) => console.error('[weekly] prepare step failed', weeklyId, err)));
 }
 
 async function slotRow(organizationId: Types.ObjectId, audience: string, slot: Date) {
@@ -269,7 +278,7 @@ export function scheduledAudiences(organization: Pick<IOrganization, 'weeklyPlan
 async function wantsWeek(organization: Pick<IOrganization, '_id' | 'sites'>, audience: string, slot: Date): Promise<boolean> {
   if (audience === WHOLE_COMPANY) return true;
   const organizationId = organization._id;
-  return Boolean((await KnowledgeDocument.exists({ bankKey: String(organizationId), ...documentsOf(organization, audience), status: 'ready' })) || (await WeeklyActivity.exists({ organizationId, audience, slot, status: 'planned' })));
+  return Boolean((await KnowledgeDocument.exists({ bankKey: String(organizationId), ...bankFilterFor(audience), status: 'ready' })) || (await WeeklyActivity.exists({ organizationId, audience, slot, status: 'planned' })));
 }
 
 export async function runWeeklySweep(now = new Date()): Promise<number> {
@@ -309,11 +318,12 @@ export async function movePublication(organization: IOrganization, audience: str
   }
   const at = publishTimeFor(time.day, time.hour, now);
   if (!at) throw new WeeklyError('invalid_time');
-  await WeeklyActivity.updateOne(
+  const moved = await WeeklyActivity.findOneAndUpdate(
     { organizationId: organization._id, audience, slot },
     { $set: { publishAt: at }, $setOnInsert: { status: 'planned', extra: false } },
-    { upsert: true },
-  );
+    { upsert: true, new: true, projection: { _id: 1, status: 1 } },
+  ).lean();
+  if (at <= now && moved?.status === 'planned') queueBuild(String(moved._id));
 }
 
 type BuildAttempt = { requestId?: Types.ObjectId | null; startedAt?: Date | null };
@@ -352,7 +362,6 @@ export interface PlanInput {
   stationCount: number;
   languages: string[];
   notifyWorkers: boolean;
-  learning: IWeeklyPlan['learning'];
   brief: string;
   weeks: number | null;
 }
@@ -362,6 +371,7 @@ export async function savePlan(organization: IOrganization, audience: string, in
   const turnedOn = input.enabled && !previous.enabled;
   const plan: IWeeklyPlan = {
     ...input,
+    learning: previous.learning,
     language: writtenLanguage(input.languages),
     ownerEmail: turnedOn || !previous.ownerEmail ? ownerEmail : previous.ownerEmail,
     ...(turnedOn ? { enabledAt: now } : previous.enabledAt ? { enabledAt: previous.enabledAt } : {}),
@@ -455,11 +465,11 @@ export async function proposeTopics(organization: IOrganization, audience: strin
   const plan = planOf(organization, audience);
   if (!plan.enabled) throw new WeeklyError('plan_off');
   const [docs, { rows, free }] = await Promise.all([
-    KnowledgeDocument.find({ bankKey: String(organization._id), ...documentsOf(organization, audience), status: 'ready', ...(onlyDocument && { _id: onlyDocument }) }, { title: 1, topics: 1, createdAt: 1 }).lean(),
+    KnowledgeDocument.find({ bankKey: String(organization._id), ...bankFilterFor(audience), status: 'ready', ...(onlyDocument && { _id: onlyDocument }) }, MATERIAL_FIELDS).lean(),
     upcomingFreeWeeks(organization, audience, plan, now),
   ]);
-  const covered = rows.flatMap((row) => [row.topic ?? '', ...(row.topics ?? [])]).filter(Boolean);
-  const planned = topicsToPlan(docs.map(toMaterialDoc), covered, free.length);
+  const covered = rows.flatMap((row) => [...topicsOf(row.topic), ...(row.topics ?? [])]);
+  const planned = topicsToPlan(docs.map(toMaterialDoc(audience)), covered, free.length);
   if (planned.length === 0) throw new WeeklyError('no_topics');
   return planned.map((entry, index) => ({ ...entry, slot: free[index] }));
 }
@@ -495,17 +505,18 @@ async function planDocumentTopics(organization: IOrganization, audience: string,
 
 let topicQueue: Promise<void> = Promise.resolve();
 
-export function planTopicsOfDocument(documentId: string): Promise<void> {
+export function planTopicsOfDocument(documentId: string, bankKey: string): Promise<void> {
+  const release = holdTopicAssignment(bankKey);
   topicQueue = topicQueue
     .then(async () => {
-      const doc = await KnowledgeDocument.findOne({ _id: documentId, status: 'ready' }, { bankKey: 1, audience: 1, hiddenIn: 1 }).lean();
+      const doc = await KnowledgeDocument.findOne({ _id: documentId, status: 'ready' }, { bankKey: 1 }).lean();
       const organization = doc && Types.ObjectId.isValid(doc.bankKey) ? await Organization.findById(doc.bankKey).lean() : null;
       if (!doc || !organization) return;
-      for (const audience of scheduledAudiences(organization)) {
-        if (documentReaches(doc, audience, parentAudience(organization, audience))) await planDocumentTopics(organization, audience, doc._id);
-      }
+      await queueTopicAssignment(doc.bankKey);
+      for (const audience of scheduledAudiences(organization)) await planDocumentTopics(organization, audience, doc._id);
     })
-    .catch((err) => console.error('[weekly] planning topics of a new file failed', documentId, err));
+    .catch((err) => console.error('[weekly] planning topics of a new file failed', documentId, err))
+    .finally(release);
   return topicQueue;
 }
 
@@ -563,7 +574,8 @@ export async function scheduleFor(organization: IOrganization, audience: string,
   const extended = plan.enabled && lastPlanned > 0 ? upcomingSlots(plan, now, SERIES_LOOKAHEAD).filter((slot) => slot.getTime() <= lastPlanned) : [];
   const waiting = (row: (typeof rows)[number]) => row.status === 'planned' && Boolean(row.publishAt && row.publishAt > now);
   const movedAhead = rows.filter((row) => row.slot <= now && waiting(row)).map((row) => row.slot).reverse();
-  const upcoming = [...movedAhead, ...(extended.length > slots.length ? extended : slots)].map((slot) => {
+  const stillAhead = (slot: Date) => ['planned', 'skipped'].includes(bySlot.get(slot.getTime())?.status ?? 'planned');
+  const upcoming = [...movedAhead, ...(extended.length > slots.length ? extended : slots).filter(stillAhead)].map((slot) => {
     const row = bySlot.get(slot.getTime());
     const ready = row?.status === 'planned' && row.activityId ? readyById.get(String(row.activityId)) : undefined;
     const activity = ready ? { id: String(ready._id), name: ready.name, code: ready.code, stations: ready.module?.items?.length ?? 0 } : null;
@@ -644,6 +656,16 @@ export function pointsOf(itemResults: StationResult[] | undefined): number {
   const firstScore = new Map<number, number>();
   for (const result of itemResults ?? []) if (!firstScore.has(result.itemIndex)) firstScore.set(result.itemIndex, result.score ?? 0);
   return [...firstScore.values()].reduce((sum, score) => sum + score, 0);
+}
+
+export type WorkerMapDesign = Omit<WorkerWeeklyMap, 'stationIds'>;
+
+export async function mapDesignOf(theme: string | undefined): Promise<WorkerMapDesign> {
+  const custom = theme && Types.ObjectId.isValid(theme) ? await CustomTheme.findById(theme, { mainColor: 1, roadmapImage: 1, roadmapActiveNodeColor: 1, roadmapPathColor: 1 }).lean() : null;
+  return {
+    theme: theme || null,
+    customTheme: custom ? { mainColor: custom.mainColor, roadmapImage: custom.roadmapImage, roadmapActiveNodeColor: custom.roadmapActiveNodeColor, roadmapPathColor: custom.roadmapPathColor } : null,
+  };
 }
 
 export async function weeklyForWorker(employee: Pick<IEmployee, '_id' | 'organizationId' | 'siteId' | 'departmentId'>): Promise<WorkerWeeklyItem[]> {

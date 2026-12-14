@@ -3,6 +3,13 @@ import { Schema, model, Types } from 'mongoose';
 export const DOCUMENT_KINDS = ['pdf', 'docx', 'pptx', 'text', 'url'] as const;
 export type KnowledgeDocumentKind = typeof DOCUMENT_KINDS[number];
 export type KnowledgeDocumentStatus = 'processing' | 'ready' | 'failed';
+export type TopicPick = 'ai' | 'manual';
+
+export interface IDepartmentTopic {
+  departmentId: Types.ObjectId;
+  topic: string;
+  by: TopicPick;
+}
 
 export interface IKnowledgeDocument {
   _id: Types.ObjectId;
@@ -19,6 +26,8 @@ export interface IKnowledgeDocument {
   wordCount: number;
   chunkCount: number;
   topics: string[];
+  departmentTopics: IDepartmentTopic[];
+  assignedDepartments: Types.ObjectId[];
   tags: string[];
   status: KnowledgeDocumentStatus;
   error?: string;
@@ -43,6 +52,11 @@ const knowledgeDocumentSchema = new Schema<IKnowledgeDocument>(
     wordCount: { type: Number, default: 0 },
     chunkCount: { type: Number, default: 0 },
     topics: { type: [String], default: [] },
+    departmentTopics: {
+      type: [new Schema<IDepartmentTopic>({ departmentId: { type: Schema.Types.ObjectId, required: true }, topic: { type: String, required: true }, by: { type: String, enum: ['ai', 'manual'], required: true } }, { _id: false })],
+      default: [],
+    },
+    assignedDepartments: { type: [Schema.Types.ObjectId], default: [] },
     tags: { type: [String], default: [] },
     status: { type: String, enum: ['processing', 'ready', 'failed'], default: 'processing' },
     error: { type: String },

@@ -60,6 +60,10 @@ function unique(values: string[]): string[] {
   return values.map((v) => v.trim()).filter((v) => v && !seen.has(v) && seen.add(v));
 }
 
+export const TOPIC_JOIN = ' + ';
+
+export const topicsOf = (topic: string | undefined): string[] => unique((topic ?? '').split(TOPIC_JOIN));
+
 export function topicsInTurn(lists: string[][], limit: number): string[] {
   const queues = lists.map(unique);
   const picked = new Set<string>();
@@ -85,8 +89,8 @@ function lastUsed(past: PastWeek[]): Map<string, number> {
 
 export function chooseMaterial(input: { topic?: string; language: Language; docs: MaterialDoc[]; since: Date | null; weak: WeakTopic[]; past: PastWeek[] }): Material | null {
   const prompts = PROMPTS[input.language];
-  const topic = input.topic?.trim();
-  if (topic) return { source: 'topic', mode: 'topic', prompt: prompts.topic([], [topic]), documentIds: [], topics: [topic] };
+  const chosen = topicsOf(input.topic);
+  if (chosen.length > 0) return { source: 'topic', mode: 'topic', prompt: prompts.topic([], chosen), documentIds: [], topics: chosen };
 
   const fresh = input.docs
     .filter((doc) => !input.since || doc.createdAt > input.since)

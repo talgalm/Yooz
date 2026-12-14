@@ -84,6 +84,16 @@ test('a retest set to zero days opens right after the lesson, and zero survives 
   assert.equal(sanitizeLearningSettings({}).daysUntilRetest, 2);
 });
 
+test('a retest set in hours goes out that many hours after the lesson, ignoring the days and the send hour', () => {
+  const finished = new Date('2026-12-01T14:30:00Z');
+  assert.equal(retestSendAt(finished, { daysUntilRetest: 2, hoursUntilRetest: 5, sendHour: 9 }).toISOString(), '2026-12-01T19:30:00.000Z');
+  assert.equal(sanitizeLearningSettings({ hoursUntilRetest: 5 }).hoursUntilRetest, 5);
+  assert.equal(sanitizeLearningSettings({ hoursUntilRetest: 9999 }).hoursUntilRetest, 336);
+  assert.equal(sanitizeLearningSettings({}).hoursUntilRetest, 0);
+  assert.match(lessonMessage({ language: 'he', name: 'דנה', testName: 'בטיחות', topics: ['גובה'], daysUntilRetest: 0, hoursUntilRetest: 5, link: 'https://x' }).text, /בעוד 5 שעות יישלח אליך מבחן קצר\./);
+  assert.match(lessonMessage({ language: 'en', name: 'Dana', testName: 'Safety', topics: ['Height'], daysUntilRetest: 0, hoursUntilRetest: 1, link: 'https://x' }).text, /sent to you in an hour\./);
+});
+
 test('the personal area stays open while a process is open and for 30 days after the last one closed', () => {
   const now = new Date('2026-12-31T10:00:00Z');
   assert.equal(personalAreaOpen([{ status: 'retest_sent' }], OPEN_STATUSES, now), true);
@@ -115,6 +125,9 @@ test('messages carry the topics, the link and the deadline, in the language the 
   const lesson = lessonMessage({ language: 'he', name: 'דנה', testName: 'בטיחות', topics: ['עבודה בגובה', 'מצבי חירום'], daysUntilRetest: 2, link: 'https://x/learn/t/lesson/p' });
   assert.match(lesson.text, /עבודה בגובה, מצבי חירום/);
   assert.match(lesson.text, /בעוד יומיים/);
+  const retestAtOnce = lessonMessage({ language: 'he', name: 'דנה', testName: 'בטיחות', topics: ['עבודה בגובה'], daysUntilRetest: 0, link: 'https://x' });
+  assert.match(retestAtOnce.text, /מיד אחרי הקריאה יישלח אליך מבחן קצר\./);
+  assert.match(lessonMessage({ language: 'en', name: 'Dana', testName: 'Safety', topics: ['Height'], daysUntilRetest: 0, link: 'https://x' }).text, /sent to you right after you read it\./);
   assert.match(lesson.html, /dir="rtl"/);
   assert.match(lesson.sms, /https:\/\/x\/learn\/t\/lesson\/p/);
   const english = retestMessage({ language: 'en', name: 'Dana', topics: ['Working at height'], dueAt: new Date('2026-12-06T07:00:00Z'), link: 'https://x/learn/t', reminder: true });

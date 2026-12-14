@@ -23,6 +23,7 @@ import { onGroupMemberCompleted } from '../services/groupRewardService';
 import { onReportCompleted } from '../services/learning/processRunner';
 import { LATE_RESULT_WINDOW_MS } from '../services/learning/types';
 import { requiresWorkerLogin } from '../services/workerAccounts';
+import { withoutHelp } from '../services/learning/testItems';
 import activityGroupsRouter from './activityGroups';
 import { comparePointsThenTime, rankGroupTotals, rankWith } from '../utils/ranking';
 
@@ -273,7 +274,8 @@ router.get('/:code/module', async (req: Request<{ code: string }>, res: Response
       }, data, lang);
     }
   });
-  const populatedItems = populated.flatMap((item, position) => (item ? [{ ...item, stationIndex: servedOrder[position] }] : []));
+  const learningTest = activity.learning?.enabled === true || Boolean(activity.learningRetestOf);
+  const populatedItems = populated.flatMap((item, position) => (item ? [{ ...(learningTest ? withoutHelp(item) : item), stationIndex: servedOrder[position] }] : []));
   const servedIndices = servedOrder.filter((_, position) => populated[position]);
 
   let filteredPopups: typeof activity.module.popups = [];
@@ -343,7 +345,6 @@ router.get('/:code/module', async (req: Request<{ code: string }>, res: Response
     })),
   };
 
-  const learningTest = activity.learning?.enabled === true || Boolean(activity.learningRetestOf);
   res.setHeader('Cache-Control', 'no-store');
   res.json(await translateContent({
     code: activity.code,

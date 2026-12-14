@@ -50,7 +50,7 @@ export async function sendCompanyReport(organization: Pick<IOrganization, '_id' 
   const result = await sendEmail({
     to: recipients,
     subject: `דוח עובדים - ${organization.name}`,
-    text: `מצורף דוח העובדים של ${organization.name} נכון ל-${date}: מוכנות, ממוצע ציונים, נושאים חלשים ומי דורש טיפול.`,
+    text: `מצורף דוח העובדים של ${organization.name} נכון ל-${date}: השתתפות, ממוצע ציונים, נושאים חלשים ומי דורש טיפול.`,
     fromName: 'YOOZ',
     attachments: [{ filename: `workers_${date}.xlsx`, content: buffer }],
   });

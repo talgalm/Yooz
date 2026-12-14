@@ -1,5 +1,5 @@
 import { retestDueAt } from './schedule';
-import type { WorkerWeeklyItem } from '../weekly/weeklyRunner';
+import type { WorkerMapDesign, WorkerWeeklyItem } from '../weekly/weeklyRunner';
 import type { LearningChannel, LearningLanguage, LearningSettings, LearningStatus, LessonMedia, ProcessKind, TopicScore } from './types';
 
 export type WorkerStage = 'preparing' | 'lesson' | 'retest' | 'checking' | 'passed' | 'not_passed';
@@ -75,6 +75,7 @@ export interface WorkerHome {
   history: WorkerHistoryItem[];
   weekly: WorkerWeeklyItem[];
   nextWeekly: { at: Date; notify: boolean } | null;
+  companyMap: WorkerMapDesign;
 }
 
 export function stageOf(proc: Pick<HomeProcess, 'status' | 'retest'>, now = new Date()): WorkerStage | null {

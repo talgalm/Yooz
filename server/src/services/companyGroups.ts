@@ -1,6 +1,7 @@
 import { Types } from 'mongoose';
 import { Employee, KnowledgeDocument, WeeklyActivity, type IOrganization, type ISite } from '../models';
-import { departmentAudience, documentReaches, siteAudience, WHOLE_COMPANY } from './audience';
+import { departmentAudience, siteAudience } from './audience';
+import { averageLevel } from './learning/knowledge';
 import { companyKnowledge } from './learning/knowledgeStore';
 import { averageReadiness, type Readiness } from './learning/readiness';
 import { nextPublication, upcomingSlots } from './weekly/slots';
@@ -15,6 +16,7 @@ export interface GroupSummary {
   units: Record<string, { workers: number; documents: number; nextAt: Date | null }>;
   documents: number;
   readiness: number | null;
+  knowledge: number | null;
   nextAt: Date | null;
 }
 
@@ -24,9 +26,9 @@ type WeekRow = { audience?: string; slot: Date; status: string; publishAt?: Date
 export interface GroupInput {
   sites: Pick<ISite, '_id' | 'departments'>[];
   workers: Placed[];
-  documents: { audience?: string; hiddenIn?: string[]; status: string }[];
+  documents: { departmentTopics?: { departmentId: unknown }[]; status: string }[];
   weeks: WeekRow[];
-  readiness: (Placed & { readiness: Readiness })[];
+  readiness: (Placed & { readiness: Readiness; summary: { level: number | null } })[];
   slots: Record<string, Date[]>;
   now: Date;
 }
@@ -35,11 +37,11 @@ export function summarizeGroups({ sites, workers, documents, weeks, readiness, s
   const groups = sites.map((site) => {
     const id = String(site._id);
     const general = siteAudience(site._id);
-    const units = [{ id, audience: general, parent: null }, ...site.departments.map((d) => ({ id: String(d._id), audience: departmentAudience(d._id), parent: general }))];
-    const audiences = units.map((unit) => unit.audience);
+    const units = [{ id, audience: general }, ...site.departments.map((d) => ({ id: String(d._id), audience: departmentAudience(d._id) }))];
     const own = workers.filter((w) => String(w.siteId) === id);
-    const ownDocuments = documents.filter((d) => audiences.includes(d.audience ?? WHOLE_COMPANY));
-    const reaching = (unit: (typeof units)[number]) => ownDocuments.filter((d) => documentReaches(d, unit.audience, unit.parent));
+    const reachesUnit = (d: GroupInput['documents'][number], unitId: string) => (d.departmentTopics ?? []).some((entry) => String(entry.departmentId) === unitId);
+    const ownDocuments = documents.filter((d) => site.departments.some((department) => reachesUnit(d, String(department._id))));
+    const reaching = (unit: (typeof units)[number]) => (unit.id === id ? ownDocuments : ownDocuments.filter((d) => reachesUnit(d, unit.id)));
     const scheduled = units.filter((unit) => (slots[unit.audience]?.length ?? 0) > 0 && (reaching(unit).some((d) => d.status === 'ready') || weeks.some((w) => w.audience === unit.audience && w.status === 'planned'))).map((unit) => unit.audience);
     const nextOf = (audience: string) => (scheduled.includes(audience) ? nextPublication(slots[audience], weeks.filter((w) => w.audience === audience), now) : null);
     const next = scheduled
@@ -49,9 +51,10 @@ export function summarizeGroups({ sites, workers, documents, weeks, readiness, s
     return {
       _id: id,
       workers: own.length,
-      units: Object.fromEntries(units.map((unit) => [unit.id, { workers: own.filter((w) => (unit.id === id ? !w.departmentId : String(w.departmentId) === unit.id)).length, documents: reaching(unit).length, nextAt: nextOf(unit.audience) }])),
+      units: Object.fromEntries(units.map((unit) => [unit.id, unit.id === id ? { workers: own.length, documents: ownDocuments.length, nextAt: null } : { workers: own.filter((w) => String(w.departmentId) === unit.id).length, documents: reaching(unit).length, nextAt: nextOf(unit.audience) }])),
       documents: ownDocuments.length,
       readiness: averageReadiness(readiness.filter((w) => String(w.siteId) === id).map((w) => w.readiness)),
+      knowledge: averageLevel(readiness.filter((w) => String(w.siteId) === id).map((w) => w.summary.level)),
       nextAt: next,
     };
   });
@@ -64,7 +67,7 @@ export async function groupSummaries(organization: Pick<IOrganization, '_id' | '
   const scheduling = Object.keys(slots).length > 0;
   const [workers, documents, weeks, knowledge] = await Promise.all([
     Employee.find({ organizationId: organization._id, ...LISTED_WORKER }, { siteId: 1, departmentId: 1 }).lean(),
-    KnowledgeDocument.find({ bankKey: String(organization._id) }, { audience: 1, hiddenIn: 1, status: 1 }).lean(),
+    KnowledgeDocument.find({ bankKey: String(organization._id) }, { departmentTopics: 1, status: 1 }).lean(),
     scheduling ? WeeklyActivity.find({ organizationId: organization._id, $or: [{ slot: { $gte: now } }, { publishAt: { $gt: now } }] }, { audience: 1, slot: 1, status: 1, publishAt: 1 }).lean() : Promise.resolve([]),
     sites.length > 0 ? companyKnowledge(String(organization._id), now) : Promise.resolve(null),
   ]);
@@ -80,7 +83,5 @@ export async function groupSummaries(organization: Pick<IOrganization, '_id' | '
 }
 
 export async function adoptCompanyWide(organizationId: Types.ObjectId, siteId: Types.ObjectId): Promise<void> {
-  const audience = siteAudience(siteId);
-  await KnowledgeDocument.updateMany({ bankKey: String(organizationId), audience: WHOLE_COMPANY }, { $set: { audience } });
   await Employee.updateMany({ organizationId, siteId: { $exists: false }, ...SIGNED_UP_OR_IMPORTED }, { $set: { siteId } });
 }

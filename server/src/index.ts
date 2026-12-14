@@ -73,6 +73,7 @@ import manageSettingsRouter from './routes/manageSettings';
 import { startManageScheduler } from './services/manageScheduler';
 import { startDailyResetScheduler } from './services/activityReset';
 import { startScheduledReportsScheduler } from './services/scheduledReports';
+import { queueAllTopicAssignments } from './services/topicAssignment';
 import organizationsRouter from './routes/organizations';
 import knowledgeBankRouter from './routes/knowledgeBank';
 import aiAgentRouter from './routes/aiAgent';
@@ -249,6 +250,7 @@ async function start() {
   await recoverInterruptedRequests();
   await recoverInterruptedIngests();
   await recoverInterruptedWeeklies();
+  void queueAllTopicAssignments().catch((err) => console.error('[topics] queueing topic assignment failed', err));
   await recoverLearningTimers();
   void ensureVectorIndex().then((ready) => console.log(`[aiAgent] knowledge vector index ${ready ? 'ready' : 'not ready, using in-server search'}`));
 
