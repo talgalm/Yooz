@@ -5,7 +5,7 @@ import { Button, SelectInput, TextInput } from '../AdminAiAgentTab/styled';
 import WeekTopicPicker from './WeekTopicPicker';
 import { CompanyIcon } from './AdminCompaniesTab.icons';
 import type { texts } from './CompanySchedule.i18n';
-import { BuildBar, Dot, EarlierItem, FileTag, LinkButton, NodeCard, StatusPill, TailItem, TimeEditor, Timeline, TimelineNode, TodayMark, VisuallyHidden } from './CompanySchedule.styled';
+import { BuildBar, Dot, EarlierItem, LinkButton, NodeCard, StatusPill, TailItem, TimeEditor, Timeline, TimelineNode, TodayMark, VisuallyHidden } from './CompanySchedule.styled';
 import { dayMonthOf, daysUntil, hourLabel, israelDayOf, israelHourOf, timeOf, weekdayOf } from './scheduleFormat';
 import type { WeekDecision } from './agentPlan';
 import { PAST_SHOWN, timelineEntries } from './timelineEntries';
@@ -232,14 +232,14 @@ function UpcomingNode({ week, first, next, decision, locale, t, disabled, editin
       <Top when={<When iso={when} locale={locale} t={t} after={after} />} pill={pill} />
       <p className="title"><bdi>{title}</bdi></p>
       {sub && <span className="sub"><bdi>{sub}</bdi></span>}
-      {decision?.file && !week.skipped && (
-        <FileTag>
-          <CompanyIcon name="file" size={13} />
-          <bdi>{decision.file}</bdi>
-        </FileTag>
-      )}
       {prep?.status === 'building' && <BuildBar aria-hidden />}
-      {prep?.status === 'ready' && week.activity && <span className="note"><bdi>{t.activityName(week.activity.name)}</bdi></span>}
+      {prep?.status === 'ready' && week.activity && (
+        <button type="button" className="activity" disabled={!prep.requestId} aria-label={t.viewActivityLabel(week.activity.name)} onClick={() => navigate(agentRequestUrl(prep.requestId as string))}>
+          <CompanyIcon name="grid" size={16} />
+          <bdi>{week.activity.name}</bdi>
+          {prep.requestId && <CompanyIcon name="chevron" size={16} stroke={2.2} />}
+        </button>
+      )}
       {highlighted && automatic && <span className="note">{t.autoNote}</span>}
       {week.publishAt && <span className="note"><bdi>{t.movedFrom(usual)}</bdi></span>}
       {timeEditing && !week.skipped && (
@@ -253,12 +253,6 @@ function UpcomingNode({ week, first, next, decision, locale, t, disabled, editin
           <LinkButton type="button" disabled={disabled} aria-label={t.unskipLabel(date)} onClick={() => onSkip(false)}>{t.unskip}</LinkButton>
         ) : (
           <>
-            {prep?.status === 'ready' && prep.requestId && (
-              <LinkButton type="button" aria-label={t.viewActivityLabel(date)} onClick={() => navigate(agentRequestUrl(prep.requestId as string))}>
-                {t.viewActivity}
-                <CompanyIcon name="external" size={14} />
-              </LinkButton>
-            )}
             {prep?.status === 'building' && prep.requestId && <LinkButton type="button" onClick={() => navigate(agentRequestUrl(prep.requestId as string))}>{t.watchAgent}</LinkButton>}
             {(prep?.status === 'ready' || prep?.status === 'failed') && (
               <LinkButton type="button" disabled={disabled} aria-label={t.rebuildLabel(date)} onClick={onRebuild}>{t.rebuild}</LinkButton>
@@ -269,10 +263,12 @@ function UpcomingNode({ week, first, next, decision, locale, t, disabled, editin
                 {week.topic ? t.changeTopic : t.topicForWeek}
               </LinkButton>
             )}
-            {!timeEditing && (
-              <LinkButton type="button" aria-label={t.publishTimeLabel(date)} onClick={onTimeOpen}>{t.publishTime}</LinkButton>
-            )}
-            <LinkButton type="button" disabled={disabled} aria-label={t.skipLabel(date)} onClick={() => onSkip(true)}>{t.skip}</LinkButton>
+            <span className="end">
+              {!timeEditing && (
+                <LinkButton type="button" aria-label={t.publishTimeLabel(date)} onClick={onTimeOpen}>{t.publishTime}</LinkButton>
+              )}
+              <LinkButton type="button" disabled={disabled} aria-label={t.skipLabel(date)} onClick={() => onSkip(true)}>{t.skip}</LinkButton>
+            </span>
           </>
         )}
       </span>

@@ -137,7 +137,15 @@ export const NodeCard = styled('div', noForward)<{ $tone?: 'next' | 'dim' | 'ale
   '& .title': { margin: '3px 0 0', fontSize: 15.5, fontWeight: 800, lineHeight: 1.4, color: $tone === 'dim' ? FAINT : $tone === 'alert' ? '#b3261e' : INK, overflowWrap: 'anywhere' },
   '& .sub': { fontSize: 13, color: $tone === 'dim' ? FAINT : SOFT, lineHeight: 1.5 },
   '& .note': { fontSize: 12.5, color: FAINT },
+  '& .activity': { display: 'inline-flex', alignItems: 'center', gap: 7, alignSelf: 'flex-start', marginTop: 8, padding: 0, border: 'none', borderRadius: 6, background: 'none', fontFamily: 'inherit', fontSize: 15, fontWeight: 700, lineHeight: 1.45, color: VIOLET_INK, textAlign: 'start', cursor: 'pointer' },
+  '& .activity svg': { flex: 'none' },
+  '& .activity bdi': { textDecoration: 'underline', textDecorationColor: '#cfc8fb', textDecorationThickness: 2, textUnderlineOffset: 5, overflowWrap: 'anywhere' },
+  '& .activity:hover:not(:disabled) bdi': { textDecorationColor: 'currentColor' },
+  '& .activity:focus-visible': { outline: 'none', boxShadow: '0 0 0 3px #e3defc' },
+  '& .activity:disabled': { cursor: 'default' },
+  '& .activity:disabled bdi': { textDecoration: 'none' },
   '& .foot': { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '2px 4px', marginTop: 2, marginInlineStart: -8 },
+  '& .foot .end': { display: 'flex', alignItems: 'center', gap: 4, marginInlineStart: 'auto', marginInlineEnd: -8 },
   '& .foot button': { height: 26 },
   '& .done': { paddingInlineStart: 8, marginInlineEnd: 8, fontSize: 13, fontWeight: 600, color: '#16723a', fontVariantNumeric: 'tabular-nums' },
   '& .quiet': { paddingInlineStart: 8, marginInlineEnd: 8, fontSize: 13, color: SOFT },
@@ -421,22 +429,6 @@ export const StatusPill = styled('span', noForward)<{ $kind: PillKind }>(({ $kin
   ...PILLS[$kind],
 }));
 
-export const FileTag = styled('span')({
-  alignSelf: 'flex-start',
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 6,
-  maxWidth: '100%',
-  marginTop: 6,
-  padding: '3px 9px',
-  borderRadius: 8,
-  background: '#f4f3f9',
-  color: TEXT,
-  fontSize: 12.5,
-  fontWeight: 600,
-  '& bdi': { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-});
-
 const sweep = keyframes({ from: { transform: 'translateX(-100%)' }, to: { transform: 'translateX(250%)' } });
 
 export const BuildBar = styled('span')({
@@ -509,16 +501,14 @@ export const AgentSideCard = styled('aside')({
   '& .icon': { display: 'grid', placeItems: 'center', flex: 'none', width: 28, height: 28, borderRadius: 8, background: VIOLET_SOFT, color: VIOLET_INK },
 });
 
-export const FileChips = styled('ul')({
+export const TopicChips = styled('ul')({
   display: 'flex',
   flexWrap: 'wrap',
-  gap: 10,
+  gap: 8,
   margin: '18px 0 0',
   padding: 0,
   listStyle: 'none',
-  '& li': { display: 'inline-flex', alignItems: 'center', gap: 10, padding: '9px 14px', borderRadius: 12, border: `1px solid ${LINE}`, background: '#fbfbfe', fontSize: 14, fontWeight: 600, color: INK },
-  '& small': { display: 'block', fontSize: 12.5, fontWeight: 500, color: SOFT },
-  '& .icon': { display: 'grid', placeItems: 'center', flex: 'none', width: 30, height: 30, borderRadius: 9, background: VIOLET_SOFT, color: VIOLET_INK },
+  '& li': { padding: '6px 12px', borderRadius: 999, border: `1px solid ${LINE}`, background: '#fbfbfe', fontSize: 13.5, fontWeight: 500, color: TEXT, lineHeight: 1.4 },
 });
 
 export const CreateNote = styled('span')({ fontSize: 13.5, color: SOFT });

@@ -5,7 +5,6 @@ import { Card, CardTitle, ErrorBox, Hint, Row, SelectInput } from '../AdminAiAge
 import { CompanyIcon } from './AdminCompaniesTab.icons';
 import { saveCompanyLearning } from './companyApi';
 import { texts } from './CompanyLearningCard.i18n';
-import { SavedNote } from './CompanyPeopleSettings';
 import { Switch } from './CompanySchedule';
 import { LessonNote } from './CompanySchedule.styled';
 import NumberCombo from './NumberCombo';
@@ -19,43 +18,25 @@ const DELAY_PRESETS: Record<DelayUnit, number[]> = { days: [0, 1, 2, 3, 7, 14], 
 
 const unitOf = (hours: number | undefined): DelayUnit => (!hours ? 'days' : Number.isInteger(hours) ? 'hours' : 'minutes');
 
-export function LearningControls({ company, onChanged }: { company: Organization; onChanged: () => Promise<void> }) {
+export function LearningFields({ learning, onChange }: { learning: CompanyLearning; onChange: (next: CompanyLearning) => void }) {
   const t = useTranslations(texts);
-  const [learning, setLearning] = useState<CompanyLearning>(company.learning ?? DEFAULT_LEARNING);
   const [unit, setUnit] = useState<DelayUnit>(unitOf(learning.hoursUntilRetest));
   const delay = unit === 'minutes' ? Math.round((learning.hoursUntilRetest ?? 0) * 60) : learning.hoursUntilRetest || learning.daysUntilRetest;
-  const [updated, setUpdated] = useState<number | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  const change = async (patch: Partial<CompanyLearning>) => {
-    const previous = learning;
-    const next = { ...learning, ...patch };
-    setLearning(next);
-    setUpdated(null);
-    setFailed(false);
-    try {
-      const result = await saveCompanyLearning(company._id, next);
-      setUpdated(result.processes);
-      await onChanged();
-    } catch {
-      setLearning(previous);
-      setFailed(true);
-    }
-  };
+  const change = (patch: Partial<CompanyLearning>) => onChange({ ...learning, ...patch });
 
   const commitDelay = (nextUnit: DelayUnit, amount: number) => {
     setUnit(nextUnit);
     const patch = nextUnit === 'days' ? { daysUntilRetest: amount, hoursUntilRetest: 0 } : { hoursUntilRetest: nextUnit === 'minutes' ? amount / 60 : amount, daysUntilRetest: 0 };
-    if (patch.daysUntilRetest !== learning.daysUntilRetest || patch.hoursUntilRetest !== (learning.hoursUntilRetest ?? 0)) void change(patch);
+    if (patch.daysUntilRetest !== learning.daysUntilRetest || patch.hoursUntilRetest !== (learning.hoursUntilRetest ?? 0)) change(patch);
   };
 
   return (
-    <>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <Row style={{ gap: 12 }}>
-        <Switch checked={learning.enabled} label={t.learning} onChange={(enabled) => void change({ enabled })} />
+        <Switch checked={learning.enabled} label={t.learning} onChange={(enabled) => change({ enabled })} />
         <Hint>{t.passMark}</Hint>
         <Row style={{ gap: 6 }}>
-          <NumberCombo label={t.passMark} value={learning.passMark} min={1} max={100} disabled={!learning.enabled} options={PASS_MARKS.map((mark) => ({ value: mark, label: `${mark}%` }))} onCommit={(passMark) => void change({ passMark })} />
+          <NumberCombo label={t.passMark} value={learning.passMark} min={1} max={100} disabled={!learning.enabled} options={PASS_MARKS.map((mark) => ({ value: mark, label: `${mark}%` }))} onCommit={(passMark) => change({ passMark })} />
           <Hint>%</Hint>
         </Row>
         <Hint>{t.retestWhen}</Hint>
@@ -66,7 +47,6 @@ export function LearningControls({ company, onChanged }: { company: Organization
           <option value="minutes">{t.minutes}</option>
         </SelectInput>
         {learning.enabled && delay === 0 && <Hint>{t.rightAfterLesson}</Hint>}
-        {updated !== null && <SavedNote text={updated > 0 ? t.savedLive(updated) : t.saved} />}
       </Row>
       {learning.enabled && (
         <LessonNote style={{ margin: 0 }}>
@@ -74,20 +54,36 @@ export function LearningControls({ company, onChanged }: { company: Organization
           <span><strong>{t.lessonFirst}</strong> {t.lessonFirstHint}</span>
         </LessonNote>
       )}
-      {failed && <ErrorBox>{t.failed}</ErrorBox>}
-    </>
+    </div>
   );
 }
 
 export default function CompanyLearningCard({ company, onChanged }: { company: Organization; onChanged: () => Promise<void> }) {
   const t = useTranslations(texts);
+  const [learning, setLearning] = useState<CompanyLearning>(company.learning ?? DEFAULT_LEARNING);
+  const [failed, setFailed] = useState(false);
+
+  const change = async (next: CompanyLearning) => {
+    const previous = learning;
+    setLearning(next);
+    setFailed(false);
+    try {
+      await saveCompanyLearning(company._id, next);
+      await onChanged();
+    } catch {
+      setLearning(previous);
+      setFailed(true);
+    }
+  };
+
   return (
     <Card style={{ padding: 24, gap: 14 }}>
       <div>
         <CardTitle>{t.title}</CardTitle>
         <Hint style={{ display: 'block', marginTop: 4 }}>{t.hint}</Hint>
       </div>
-      <LearningControls company={company} onChanged={onChanged} />
+      <LearningFields learning={learning} onChange={(next) => void change(next)} />
+      {failed && <ErrorBox>{t.failed}</ErrorBox>}
     </Card>
   );
 }

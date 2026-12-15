@@ -228,12 +228,6 @@ export const MAX_ACTIVITIES = 3;
 export const MAX_SERIES_PARTS = 6;
 export const ILLUSTRATED_KINDS: StationKind[] = ['text', 'trivia'];
 
-export const USD_TO_ILS = 3.12;
-
-export function shekels(usd: number): string {
-  return (usd * USD_TO_ILS).toFixed(2);
-}
-
 export const fetchOrganizations = () =>
   adminApiFetch<{ organizations: Organization[]; generalDocumentCount: number; generalRequestCount: number }>('/api/admin/organizations');
 

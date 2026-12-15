@@ -2444,8 +2444,10 @@ publishing happens on the top of the hour that was chosen. `scheduleFor` sends `
 timeline shows the new time with "במקום המועד הקבוע, ...". Changing the plan's day or hour clears
 `publishAt` on the rows it shifts, and a series reflow re-creates its rows without it. Client: the
 "מועד פרסום" link and `WeekTimeEditor` (date + hour, "לפתוח עכשיו", "חזרה למועד הקבוע"). The plan
-form has three steps (when, size, brief); remedial learning moved to the company settings card,
-which explains that whoever fails gets a short lesson and the retest opens only after reading it.
+form has four steps (when, size, remedial learning, brief); step 3 is the department's own
+`LearningFields`, the same fields as the company settings card. A ready week's card shows the
+activity name as the link to its stations, "בנייה מחדש" and "החלפת נושא" on one side and "שינוי
+מועד" and "דילוג" on the other.
 
 **Admin client.** A "לוז" tab in the company space (`section=schedule`, calendar icon, right after
 פעילויות), `AdminCompaniesTab/CompanySchedule.tsx` (plan card) with `ScheduleTimeline.tsx`,

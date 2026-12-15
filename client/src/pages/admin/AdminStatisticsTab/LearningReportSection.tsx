@@ -4,7 +4,6 @@ import { useLang, useTranslations } from '../../../context/LanguageContext';
 import { languageOf } from '../../../utils/languages';
 import FileUploadButton from '../../../components/FileUploadButton';
 import { CLOSABLE_STATUSES, MAX_LESSON_MEDIA, mediaKindOfUrl, type LearningStatus, type LessonMedia } from '../../../utils/learning';
-import { shekels } from '../AdminAiAgentTab/aiAgentApi';
 import {
   approveLearningProcess,
   cancelLearningProcess,
@@ -399,7 +398,6 @@ function ProcessDetail({ id, t, locale, onChanged }: { id: string; t: Texts; loc
           </>
         )}
         {detail.lastError && <Note>{errorText(t, detail.lastError)}</Note>}
-        <Muted>{t.cost(shekels(detail.costUsd))}</Muted>
         <BlockTitle>{t.logTitle}</BlockTitle>
         <List>
           {detail.log.slice(-8).map((entry, i) => (

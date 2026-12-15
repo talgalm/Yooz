@@ -8,10 +8,10 @@ import { useConfirm } from '../AdminAiAgentTab/useConfirm';
 import { CompanyIcon } from './AdminCompaniesTab.icons';
 import { assigningTopics, departmentIdsOf, filesFor } from './audiences';
 import { texts } from './CompanySchedule.i18n';
-import { CreateNote, DayChip, FileChips, Gate, LanguageChip, LiveDot, PlanCard, PlanFoot, PlanHead, PlanIcon, PlanNote, ScheduleBody, ScheduleRoot, Segmented, SegmentOption, Step, StepRow, Steps, SwitchLine } from './CompanySchedule.styled';
-import { LearningControls } from './CompanyLearningCard';
+import { CreateNote, DayChip, Gate, LanguageChip, LiveDot, PlanCard, PlanFoot, PlanHead, PlanIcon, PlanNote, ScheduleBody, ScheduleRoot, Segmented, SegmentOption, Step, StepRow, Steps, SwitchLine, TopicChips } from './CompanySchedule.styled';
+import { LearningFields } from './CompanyLearningCard';
 import { AgentSide, AgentSteps } from './ScheduleAgent';
-import { agentPlan, type AgentPlan } from './agentPlan';
+import { agentPlan } from './agentPlan';
 import { dayMonthOf, hourLabel, weekdayName, weekdayShort } from './scheduleFormat';
 import ScheduleTimeline from './ScheduleTimeline';
 import { Pill } from './styled';
@@ -45,7 +45,7 @@ export function Switch({ checked, label, soft = false, onChange }: { checked: bo
   );
 }
 
-function PlanSteps({ company, value, locale, t, onChange, onCompanyChanged }: { company: Organization; value: WeeklyPlan; locale: string; t: Texts; onChange: (patch: Partial<WeeklyPlan>) => void; onCompanyChanged: () => Promise<void> }) {
+function PlanSteps({ value, locale, t, onChange }: { value: WeeklyPlan; locale: string; t: Texts; onChange: (patch: Partial<WeeklyPlan>) => void }) {
   const { languages } = value;
   const toggleLanguage = (code: string) => {
     if (!languages.includes(code)) onChange({ languages: LANGS.map((lang) => lang.code).filter((c) => c === code || languages.includes(c)) });
@@ -107,8 +107,7 @@ function PlanSteps({ company, value, locale, t, onChange, onCompanyChanged }: { 
         <span className="num" aria-hidden>3</span>
         <div className="body">
           <h4>{t.stepFail}</h4>
-          <LearningControls company={company} onChanged={onCompanyChanged} />
-          <p className="hint">{t.failHint}</p>
+          <LearningFields learning={value.learning} onChange={(learning) => onChange({ learning })} />
         </div>
       </Step>
       <Step>
@@ -139,22 +138,6 @@ function NoFiles({ processing, t, onOpenFiles }: { processing: boolean; t: Texts
         </Button>
       )}
     </Gate>
-  );
-}
-
-function FilesToRead({ plan, t }: { plan: AgentPlan; t: Texts }) {
-  return (
-    <FileChips aria-label={t.readTitle}>
-      {plan.files.map((file) => (
-        <li key={file.title}>
-          <span className="icon" aria-hidden><CompanyIcon name="file" size={16} /></span>
-          <span>
-            <bdi>{file.title}</bdi>
-            <small>{t.fileTopics(file.topics)}</small>
-          </span>
-        </li>
-      ))}
-    </FileChips>
   );
 }
 
@@ -301,10 +284,10 @@ export default function CompanySchedule({ company, audience, onOpenFiles, onChan
             </div>
           )}
         </PlanHead>
-        {creating && <FilesToRead plan={agent} t={t} />}
+        {creating && <TopicChips aria-label={t.readTitle}>{bankTopics.map((topic) => <li key={topic}>{topic}</li>)}</TopicChips>}
         {showForm && (
           <>
-            <PlanSteps company={company} value={value} locale={locale} t={t} onChange={change} onCompanyChanged={onChanged} />
+            <PlanSteps value={value} locale={locale} t={t} onChange={change} />
             <PlanFoot>
               <Switch soft checked={value.notifyWorkers} label={t.notify} onChange={(notifyWorkers) => change({ notifyWorkers })} />
               <span className="grow" />

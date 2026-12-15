@@ -35,12 +35,6 @@ export function statusTone(status: RequestStatus): 'amber' | 'red' | 'grey' {
   return 'grey';
 }
 
-export function buildDuration(startedAt?: string, finishedAt?: string): string | null {
-  if (!startedAt || !finishedAt) return null;
-  const seconds = Math.max(0, Math.round((Date.parse(finishedAt) - Date.parse(startedAt)) / 1000));
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-}
-
 export function statusLabel(t: Texts, status: RequestStatus): string {
   return t[`status_${status}` as keyof Texts] ?? status;
 }
