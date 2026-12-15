@@ -150,7 +150,7 @@ export default function UnitTopics({ company, site, departmentId, onChanged }: {
       {files.length === 0 && !assigning && (
         <EmptyTopics>
           <b>{t.emptyTitle}</b>
-          <p>{ready.length > 0 ? t.emptyBody : t.emptyBankBody}</p>
+          {ready.length > 0 && <p>{t.emptyBody}</p>}
         </EmptyTopics>
       )}
       {files.length > 0 && (
