@@ -2120,12 +2120,28 @@ whose Gemini call fails is skipped, the rest still get their topics, the rescue 
 file failed, and the job retries up to 3 times, a minute apart (`ATTEMPTS`, `RETRY_MS`). Both topic
 calls use the site model (`GEMINI_MODEL`, gemini-2.5-flash-lite), and every file goes at once. On the
 agent model, gemini-3.8-flash spent ~14,600 thinking tokens and ~100 seconds a file, so the demo's 16
-files took 11 minutes one by one; now about a second. `PICK_SYSTEM` ends with two rules 2.5 needs: a
-department gets every topic of a document written for its own trade, and departments with the same
+files took 11 minutes one by one; now about a second. `PICK_SYSTEM` has two rules 2.5 needs: a
+department gets every topic of a document written for its own trade (since 15.12 done in code through
+`writtenFor`, below), and departments with the same
 name at different sites get the same topics. Without them it dropped plumbing topics from plumbing
 (always the second plumbing department). With them it scored 6 of 6 on a test bank with clearly
 trade-specific topics; 3.5-flash-lite gave crane topics to formwork in half its runs, and 3.8-flash
 took 12 to 22 seconds and slipped once.
+
+**Who a file is written for** (15.12). The title and topic names alone were not enough on a realistic
+bank (8 procedures of ~1,800 words, 3 sites, 9 departments): plumbing got 3 of its own file's 7
+topics, maintenance 4 of 7, and precast production none of the concrete file. Now the prompt also
+carries the file's opening (`OPENING_CHARS`, 1,500, from `KnowledgeDocument.text`, where a procedure
+states its purpose and who it applies to), and the answer has `writtenFor`: the departments whose own
+trade is the file's subject, which `parsePicks` gives every topic in code (tested). Other trades the
+file also applies to get only what they need from it, and a file about every worker (emergencies)
+lists every key. Two more rules keep it from spreading: a plant's file is not written for a
+construction site or an office and the other way round, and visitors, drivers, suppliers or
+subcontractors in the opening are not departments. `writtenFor` comes first in `PICK_SCHEMA` on
+purpose: Gemini writes the fields in schema order, and deciding the topics before the owners gave
+29 of 165 unrelated departments a whole file. Measured over 10 runs of the 8 files: owners got 86%
+of their topics before and 100% now, departments with nothing to do with a file got 1.54 of its
+topics on average before and 0.38 now, and none of 330 such pairs got a whole file.
 
 The request screen is the "source trail" the user picked from a board of four (direction contract in
 `.impeccable/surfaces/`): a request strip (prompt, bank, new request / save), the editable activity
@@ -2439,8 +2455,12 @@ it already has; one without gets the plan's.
 before it goes out). Turning the plan on (or resuming it) and "תכנון נושאים לשבועות" open a
 proposal; nothing is saved until the admin approves it. `GET /:organizationId/topics`
 (`proposeTopics`) returns {weeks: [{slot, topic, source}]}: every free week of the next 26
-(`freeSlotsFor`) gets one topic from the files' `topics` (titles when a file has none), the files in
-turn, oldest file first, with the file it came from (`topicsToPlan`, pure), leaving out topics
+(`freeSlotsFor`) gets one topic from the files' `topics` (titles when a file has none), each file's
+topics spread evenly over the plan (topic i of a file with n sits at (i+0.5)/n; on a tie the file
+with more topics, then the older file, goes first), with the file it came from (`topicsToPlan`,
+pure). So a department's own file and the emergency file take the first weeks, and a file that gives
+it a single topic (first aid for electrocution, for plumbing) lands mid-plan instead of week 1, as
+it did when the files simply took turns (until 15.12). It leaves out topics
 already set on a coming week or used by a published week; 409 `no_topics` when nothing is left,
 `plan_off` while off. The admin edits a topic or removes a week in the proposal (`TopicProposal`),
 then `PUT /:organizationId/topics` {weeks: [{slot, topic}]} (`saveTopics`) saves the weeks that are

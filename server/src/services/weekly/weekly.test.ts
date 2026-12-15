@@ -136,7 +136,7 @@ test('new files share the week topics in turn, so a big file is not crowded out 
   assert.deepEqual(topicsInTurn([[' גובה ', ''], ['גובה']], 6), ['גובה']);
 });
 
-test('planning the weeks gives one topic a week, the files in turn, oldest file first, leaving out topics already covered', () => {
+test('planning the weeks gives one topic a week, each file spread evenly over the plan, oldest file first on a tie, leaving out topics already covered', () => {
   const docs = [doc('b', '2026-12-02', ['first aid kit', 'calling for help']), doc('a', '2026-12-01', ['harness', 'ladders', 'scaffolds'])];
   const names = (planned: { topic: string }[]) => planned.map((entry) => entry.topic);
   assert.deepEqual(names(topicsToPlan(docs, [], 10)), ['harness', 'first aid kit', 'ladders', 'calling for help', 'scaffolds']);
@@ -144,6 +144,16 @@ test('planning the weeks gives one topic a week, the files in turn, oldest file 
   assert.deepEqual(names(topicsToPlan(docs, [], 2)), ['harness', 'first aid kit']);
   assert.deepEqual(topicsToPlan([doc('c', '2026-12-03')], [], 5), [{ topic: 'file c', source: 'file c' }]);
   assert.deepEqual(topicsToPlan(docs, [], 2).map((entry) => entry.source), ['file a', 'file b']);
+});
+
+test('a file that gives the department one topic waits for the middle of the plan instead of taking an early week', () => {
+  const own = doc('plumbing', '2026-12-03', ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7']);
+  const emergency = doc('emergency', '2026-12-02', ['e1', 'e2', 'e3', 'e4', 'e5', 'e6']);
+  const electrical = doc('electrical', '2026-12-01', ['shock first aid']);
+  const names = topicsToPlan([electrical, emergency, own], [], 20).map((entry) => entry.topic);
+  assert.deepEqual(names.slice(0, 6), ['p1', 'e1', 'p2', 'e2', 'p3', 'e3']);
+  assert.equal(names.indexOf('shock first aid'), 7);
+  assert.equal(names.length, 14);
 });
 
 test('weekly activities get remedial learning by default, also for a plan saved before the setting existed', () => {

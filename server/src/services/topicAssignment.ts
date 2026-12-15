@@ -31,25 +31,32 @@ export function bankFilterFor(audience: string): Record<string, unknown> {
 const PICK_SCHEMA = {
   type: 'object',
   properties: {
+    writtenFor: { type: 'array', items: { type: 'string' } },
     departments: {
       type: 'array',
       items: { type: 'object', properties: { key: { type: 'string' }, topics: { type: 'array', items: { type: 'integer' } } }, required: ['key', 'topics'] },
     },
   },
-  required: ['departments'],
+  required: ['writtenFor', 'departments'],
 };
+
+const OPENING_CHARS = 1500;
 
 const PICK_SYSTEM = [
   'You assign training topics to the departments of a company.',
   'Each department gets only the topics its workers need for their own work.',
   'A topic every worker needs, such as general site safety, protective equipment or emergencies, goes to every department.',
   'A topic that belongs to a different trade does not. When nothing fits a department, give it an empty list.',
-  'A department always gets every topic of a document written for its own trade.',
   'Departments with the same name at different sites do the same work, so they get the same topics.',
+  'The opening of the document says what it is about and who it applies to. In writtenFor, list the keys of the departments whose own trade is the subject of the document; each of them gets every topic of the document.',
+  'Workers of other trades that the document also applies to are not listed in writtenFor; they get only the topics they need for their own work.',
+  'A document about every worker in the company, such as emergencies, lists every key.',
+  "Mind each department's site: a document for a plant is not written for departments at a construction site or an office, and a document for construction sites is not written for a plant or an office.",
+  'Visitors, drivers, suppliers or subcontractors the opening mentions are not departments.',
 ].join(' ');
 
 export function parsePicks(text: string, keys: string[], topicCount: number): Map<string, number[]> {
-  const parsed = parseJson<{ departments?: { key?: unknown; topics?: unknown }[] }>(text);
+  const parsed = parseJson<{ departments?: { key?: unknown; topics?: unknown }[]; writtenFor?: unknown }>(text);
   const picks = new Map<string, number[]>();
   for (const entry of parsed?.departments ?? []) {
     const key = typeof entry.key === 'string' ? entry.key.trim() : '';
@@ -57,18 +64,26 @@ export function parsePicks(text: string, keys: string[], topicCount: number): Ma
     const numbers = entry.topics.filter((n): n is number => Number.isInteger(n) && n >= 1 && n <= topicCount);
     picks.set(key, [...new Set(numbers)]);
   }
+  const every = Array.from({ length: topicCount }, (_, index) => index + 1);
+  for (const owner of Array.isArray(parsed?.writtenFor) ? parsed.writtenFor : []) {
+    const key = typeof owner === 'string' ? owner.trim() : '';
+    if (keys.includes(key)) picks.set(key, every);
+  }
   return picks;
 }
 
-async function pickTopics(title: string, topics: string[], departments: DepartmentRef[]): Promise<Map<string, string[]>> {
+async function pickTopics(doc: { title: string; topics: string[]; text?: string }, departments: DepartmentRef[]): Promise<Map<string, string[]>> {
+  const { title, topics } = doc;
   const keys = departments.map((_, index) => `D${index + 1}`);
+  const opening = (doc.text ?? '').slice(0, OPENING_CHARS).trim();
   const prompt = [
     `Document: ${title}`,
+    ...(opening ? ['Opening of the document:', opening] : []),
     'Topics:',
     ...topics.map((topic, index) => `${index + 1}. ${topic}`),
     'Departments:',
     ...departments.map((department, index) => `${keys[index]}: ${department.site} - ${department.name}`),
-    'For each department key, list the numbers of its topics.',
+    'List the keys the document is written for, then for each department key the numbers of its topics.',
   ].join('\n');
   const result = await generate({ system: PICK_SYSTEM, model: GEMINI_MODEL, contents: [{ role: 'user', parts: [{ text: prompt }] }], jsonSchema: PICK_SCHEMA, temperature: 0.1 });
   const picks = parsePicks(result.text, keys, topics.length);
@@ -122,14 +137,14 @@ async function assignMissing(organizationId: string): Promise<number> {
   const organization = await Organization.findById(organizationId, { sites: 1 }).lean();
   const departments = organization ? departmentsOf(organization) : [];
   if (departments.length === 0) return 0;
-  const docs = await KnowledgeDocument.find({ bankKey: organizationId, status: 'ready', 'topics.0': { $exists: true } }, { title: 1, topics: 1, assignedDepartments: 1, departmentTopics: 1 }).lean();
+  const docs = await KnowledgeDocument.find({ bankKey: organizationId, status: 'ready', 'topics.0': { $exists: true } }, { title: 1, topics: 1, assignedDepartments: 1, departmentTopics: 1, text: 1 }).lean();
   const updates = new Map<string, { entries: NewEntry[]; reached: DepartmentRef[] }>();
   const entryOf = (departmentId: string, topic: string): NewEntry => ({ departmentId: new Types.ObjectId(departmentId), topic, by: 'ai' });
   let failed = 0;
   const work = docs
     .map((doc) => ({ doc, missing: departments.filter((department) => !(doc.assignedDepartments ?? []).map(String).includes(department.id)) }))
     .filter((item) => item.missing.length > 0);
-  const results = await Promise.all(work.map(({ doc, missing }) => pickTopics(doc.title, doc.topics, missing).catch((err) => {
+  const results = await Promise.all(work.map(({ doc, missing }) => pickTopics(doc, missing).catch((err) => {
     console.error('[topics] picking topics of a file failed', String(doc._id), err);
     return null;
   })));

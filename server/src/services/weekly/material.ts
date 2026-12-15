@@ -131,11 +131,12 @@ export interface PlannedTopic {
 export function topicsToPlan(docs: MaterialDoc[], covered: string[], limit: number): PlannedTopic[] {
   const skip = new Set(covered.map((topic) => topic.trim()));
   const oldestFirst = [...docs].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
-  const sourceOf = new Map<string, string>();
-  const lists = oldestFirst.map((doc) => {
-    const topics = (doc.topics.length > 0 ? doc.topics : [doc.title]).filter((topic) => !skip.has(topic.trim()));
-    for (const topic of topics) if (!sourceOf.has(topic.trim())) sourceOf.set(topic.trim(), doc.title);
-    return topics;
+  const spread = oldestFirst.flatMap((doc) => {
+    const topics = unique(doc.topics.length > 0 ? doc.topics : [doc.title]).filter((topic) => !skip.has(topic));
+    return topics.map((topic, index) => ({ topic, source: doc.title, at: (index + 0.5) / topics.length, fileSize: topics.length }));
   });
-  return topicsInTurn(lists, limit).map((topic) => ({ topic, source: sourceOf.get(topic) ?? '' }));
+  spread.sort((a, b) => a.at - b.at || b.fileSize - a.fileSize);
+  const picked = new Map<string, string>();
+  for (const entry of spread) if (picked.size < limit && !picked.has(entry.topic)) picked.set(entry.topic, entry.source);
+  return [...picked].map(([topic, source]) => ({ topic, source }));
 }

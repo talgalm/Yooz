@@ -41,6 +41,14 @@ test('parsePicks keeps known keys and valid topic numbers only', () => {
   assert.equal(parsePicks('not json', ['D1'], 3).size, 0);
 });
 
+test('a department the document is written for gets every topic of it', () => {
+  const text = JSON.stringify({ writtenFor: ['D2', 'D9'], departments: [{ key: 'D1', topics: [2] }, { key: 'D2', topics: [1] }] });
+  const picks = parsePicks(text, ['D1', 'D2'], 3);
+  assert.deepEqual(picks.get('D1'), [2]);
+  assert.deepEqual(picks.get('D2'), [1, 2, 3]);
+  assert.equal(picks.has('D9'), false);
+});
+
 test('departmentsOf lists every department with its site', () => {
   const site = { _id: new Types.ObjectId(), name: 'North', departments: [{ _id: electric, name: 'Electric' }] };
   assert.deepEqual(departmentsOf({ sites: [site] }), [{ id: String(electric), name: 'Electric', site: 'North' }]);
