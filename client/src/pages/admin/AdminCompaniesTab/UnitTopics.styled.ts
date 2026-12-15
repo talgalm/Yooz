@@ -36,6 +36,11 @@ export const FileList = styled('ul')({
   alignSelf: 'stretch',
   background: '#fbfbfe',
   borderInlineEnd: `1px solid ${LINE}`,
+  '& li': { display: 'flex', alignItems: 'center', gap: 2 },
+  '& input': { width: 17, height: 17, margin: '0 8px', accentColor: VIOLET, flex: 'none', cursor: 'pointer' },
+  '& input:disabled': { cursor: 'progress' },
+  '& li.off button': { color: FAINT, fontWeight: 500 },
+  '& li.off button bdi': { textDecoration: 'line-through', textDecorationColor: '#c9c6d8' },
   '@media (max-width: 760px)': { borderInlineEnd: 'none', borderBottom: `1px solid ${LINE}` },
 });
 
@@ -67,8 +72,13 @@ export const FileItem = styled('button')({
 export const Pane = styled('section')({
   padding: '20px 26px 12px',
   minWidth: 0,
-  '& h4': { margin: 0, fontSize: 16, fontWeight: 800, color: INK },
-  '& > small': { display: 'block', marginTop: 2, fontSize: 13, color: FAINT },
+  '& .head': { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' },
+  '& .head > div:first-of-type': { minWidth: 0 },
+  '& .actions': { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  '& h4': { margin: 0, fontSize: 16, fontWeight: 800, color: INK, overflowWrap: 'anywhere' },
+  '& .head small': { display: 'block', marginTop: 2, fontSize: 13, color: FAINT },
+  '& .note': { margin: '12px 0 0', padding: '10px 12px', borderRadius: 10, background: '#f6f5fb', fontSize: 13.5, lineHeight: 1.55, color: TEXT },
+  '& ul.off li': { color: FAINT },
   '& ul': { listStyle: 'none', margin: '14px 0 0', padding: 0, borderTop: `1px solid ${LINE}` },
   '& li': { display: 'flex', alignItems: 'center', minHeight: 46, padding: '6px 0', borderBottom: `1px solid ${HAIR}`, fontSize: 14.5, color: INK },
   '& li:last-of-type': { borderBottom: 'none' },
@@ -113,6 +123,23 @@ export const MenuCard = styled('div')({
   '& .file small': { fontSize: 12, fontWeight: 500, color: FAINT, whiteSpace: 'nowrap' },
   '& .topic': { paddingInlineStart: 37, fontSize: 13.5, color: TEXT },
   '& footer': { display: 'flex', justifyContent: 'flex-start', gap: 8, padding: '10px 12px', borderTop: `1px solid ${LINE}`, background: '#fcfcfe' },
+});
+
+export const OpenLink = styled('a')({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 6,
+  minHeight: 34,
+  padding: '0 12px',
+  borderRadius: 10,
+  border: `1px solid ${LINE}`,
+  background: '#fff',
+  fontSize: 13,
+  fontWeight: 600,
+  color: VIOLET_INK,
+  textDecoration: 'none',
+  '&:hover': { background: '#f7f5fc', borderColor: '#d5cfe6' },
+  '&:focus-visible': { outline: `2px solid ${VIOLET}`, outlineOffset: 2 },
 });
 
 export const TopicsCard = styled('section')({

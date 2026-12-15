@@ -67,6 +67,7 @@ export interface KnowledgeDocument {
   kind: 'pdf' | 'docx' | 'pptx' | 'text' | 'url';
   fileName?: string;
   sourceUrl?: string;
+  fileUrl?: string;
   wordCount: number;
   chunkCount: number;
   topics: string[];

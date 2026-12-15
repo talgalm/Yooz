@@ -1,20 +1,27 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslations } from '../../../context/LanguageContext';
-import type { CompanySite, KnowledgeDocument, Organization } from '../AdminAiAgentTab/aiAgentApi';
+import { deleteDocument, type CompanySite, type KnowledgeDocument, type Organization } from '../AdminAiAgentTab/aiAgentApi';
 import { companyUrl } from '../AdminAiAgentTab/agentRoutes';
 import { Button, ErrorBox, InfoBox, PulseDot } from '../AdminAiAgentTab/styled';
 import { useBankDocuments } from '../AdminAiAgentTab/useBankDocuments';
+import { useConfirm } from '../AdminAiAgentTab/useConfirm';
 import { CompanyIcon } from './AdminCompaniesTab.icons';
 import { assigningTopics, filesFor } from './audiences';
 import { saveDepartmentTopics } from './companyApi';
 import { texts } from './UnitTopics.i18n';
-import { AddWrap, EmptyTopics, FileItem, FileList, MenuCard, Pane, PickRow, Split, TopicGrid, TopicsCard, TopicsHead, TopicsRoot } from './UnitTopics.styled';
+import { AddWrap, EmptyTopics, FileItem, FileList, MenuCard, OpenLink, Pane, PickRow, Split, TopicGrid, TopicsCard, TopicsHead, TopicsRoot } from './UnitTopics.styled';
 
 type Texts = typeof texts.he;
 type TopicGroup = { doc: KnowledgeDocument; topics: string[] };
+type SitePick = { departmentId: string; topic: string };
 
 const keyOf = (documentId: string, topic: string) => JSON.stringify([documentId, topic]);
+
+const parseKey = (key: string) => {
+  const [documentId, topic] = JSON.parse(key) as [string, string];
+  return { documentId, topic };
+};
 
 const picksOf = (documents: KnowledgeDocument[], departmentId: string, by?: 'ai') =>
   new Set(documents.flatMap((doc) => (doc.departmentTopics ?? []).filter((entry) => entry.departmentId === departmentId && (!by || entry.by === by)).map((entry) => keyOf(doc._id, entry.topic))));
@@ -61,29 +68,132 @@ function TopicMenu({ id, groups, t, onAdd, onCancel }: { id: string; groups: Top
   );
 }
 
-function SiteFiles({ files, t }: { files: KnowledgeDocument[]; t: Texts }) {
+function SiteFiles({ companyId, departmentIds, files, ready, t, onSaved, onFailed }: { companyId: string; departmentIds: string[]; files: KnowledgeDocument[]; ready: KnowledgeDocument[]; t: Texts; onSaved: () => void; onFailed: () => void }) {
+  const { confirm, dialog } = useConfirm();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selected = files.find((doc) => doc._id === selectedId) ?? files[0];
+  const [off, setOff] = useState<Set<string>>(new Set());
+  const [parked, setParked] = useState<Map<string, { doc: KnowledgeDocument; picks: SitePick[] }>>(new Map());
+  const [model, setModel] = useState<Map<string, Set<string>> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const current = model ?? new Map(departmentIds.map((id) => [id, picksOf(ready, id)]));
+  const list = ready.flatMap((doc) => {
+    const shown = files.find((file) => file._id === doc._id) ?? parked.get(doc._id)?.doc;
+    return shown ? [shown] : [];
+  });
+  const selected = list.find((doc) => doc._id === selectedId) ?? list[0];
+
+  const run = async (action: () => Promise<unknown>, revert: () => void) => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await action();
+      onSaved();
+    } catch {
+      revert();
+      setModel(null);
+      setFailed(true);
+      onFailed();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const setInSite = (doc: KnowledgeDocument, on: boolean) => {
+    const next = new Map([...current].map(([id, keys]) => [id, new Set(keys)]));
+    const picks = on
+      ? parked.get(doc._id)?.picks ?? []
+      : [...next].flatMap(([departmentId, keys]) => [...keys].map(parseKey).filter((pick) => pick.documentId === doc._id).map((pick) => ({ departmentId, topic: pick.topic })));
+    for (const pick of picks) {
+      const keys = next.get(pick.departmentId);
+      if (on) keys?.add(keyOf(doc._id, pick.topic));
+      else keys?.delete(keyOf(doc._id, pick.topic));
+    }
+    if (!on) setParked((map) => new Map(map).set(doc._id, { doc, picks }));
+    const flip = (value: boolean) => setOff((set) => {
+      const copy = new Set(set);
+      if (value) copy.add(doc._id);
+      else copy.delete(doc._id);
+      return copy;
+    });
+    flip(!on);
+    setModel(next);
+    void run(async () => {
+      for (const departmentId of new Set(picks.map((pick) => pick.departmentId))) {
+        await saveDepartmentTopics(companyId, departmentId, [...(next.get(departmentId) ?? [])].map(parseKey));
+      }
+    }, () => flip(on));
+  };
+
+  const remove = async (doc: KnowledgeDocument) => {
+    if (!(await confirm({ title: doc.title, message: t.confirmDelete, confirmLabel: t.deleteFile, danger: true }))) return;
+    await run(async () => {
+      await deleteDocument(doc._id);
+      setParked((map) => {
+        const copy = new Map(map);
+        copy.delete(doc._id);
+        return copy;
+      });
+      setModel((map) => map && new Map([...map].map(([id, keys]) => [id, new Set([...keys].filter((key) => parseKey(key).documentId !== doc._id))])));
+    }, () => undefined);
+  };
+
+  if (!selected) {
+    return (
+      <TopicsCard>
+        <EmptyTopics style={{ borderTop: 'none', paddingTop: 8 }}>
+          <b>{t.emptyTitle}</b>
+          <p>{t.emptyBody}</p>
+        </EmptyTopics>
+      </TopicsCard>
+    );
+  }
+
+  const selectedOff = off.has(selected._id);
+  const link = selected.fileUrl ?? selected.sourceUrl;
 
   return (
-    <Split>
-      <FileList aria-label={t.siteTitle}>
-        {files.map((doc) => (
-          <li key={doc._id}>
-            <FileItem type="button" aria-current={doc === selected ? 'true' : undefined} onClick={() => setSelectedId(doc._id)}>
-              <CompanyIcon name="file" size={16} />
-              <bdi>{doc.title}</bdi>
-              <small aria-label={t.topicsCount(doc.topics.length)}>{doc.topics.length}</small>
-            </FileItem>
-          </li>
-        ))}
-      </FileList>
-      <Pane aria-label={selected.title}>
-        <h4><bdi>{selected.title}</bdi></h4>
-        <small>{t.topicsCount(selected.topics.length)}</small>
-        <ul>{selected.topics.map((topic) => <li key={topic}>{topic}</li>)}</ul>
-      </Pane>
-    </Split>
+    <>
+      {dialog}
+      {failed && <ErrorBox>{t.failed}</ErrorBox>}
+      <Split>
+        <FileList aria-label={t.siteTitle}>
+          {list.map((doc) => (
+            <li key={doc._id} className={off.has(doc._id) ? 'off' : undefined}>
+              <input type="checkbox" aria-label={t.inSite(doc.title)} checked={!off.has(doc._id)} disabled={busy} onChange={(event) => setInSite(doc, event.target.checked)} />
+              <FileItem type="button" aria-current={doc === selected ? 'true' : undefined} onClick={() => setSelectedId(doc._id)}>
+                <CompanyIcon name="file" size={16} />
+                <bdi>{doc.title}</bdi>
+                <small aria-label={t.topicsCount(doc.topics.length)}>{doc.topics.length}</small>
+              </FileItem>
+            </li>
+          ))}
+        </FileList>
+        <Pane aria-label={selected.title}>
+          <div className="head">
+            <div>
+              <h4><bdi>{selected.title}</bdi></h4>
+              <small>{t.topicsCount(selected.topics.length)}</small>
+            </div>
+            <div className="actions">
+              {link && (
+                <OpenLink href={link} target="_blank" rel="noopener noreferrer">
+                  <CompanyIcon name="external" size={15} />
+                  {t.openFile}
+                </OpenLink>
+              )}
+              <Button type="button" $variant="danger" $small disabled={busy} onClick={() => void remove(selected)}>
+                <CompanyIcon name="trash" size={15} />
+                {t.deleteFile}
+              </Button>
+            </div>
+          </div>
+          {selectedOff && <p className="note">{t.notInSite}</p>}
+          <ul className={selectedOff ? 'off' : undefined}>{selected.topics.map((topic) => <li key={topic}>{topic}</li>)}</ul>
+        </Pane>
+      </Split>
+    </>
   );
 }
 
@@ -128,10 +238,7 @@ function DepartmentTopics({ companyId, departmentId, ready, t, onSaved, onFailed
     setEdited(next);
     setFailed(false);
     pending.current += 1;
-    const topics = [...next].map((key) => {
-      const [documentId, topic] = JSON.parse(key) as [string, string];
-      return { documentId, topic };
-    });
+    const topics = [...next].map(parseKey);
     queue.current = queue.current
       .then(() => saveDepartmentTopics(companyId, departmentId, topics))
       .then(() => true, () => false)
@@ -248,7 +355,9 @@ export default function UnitTopics({ company, site, departmentId, onChanged }: {
         </Button>
       </TopicsHead>
       {assigningNote}
-      {files.length > 0 ? <SiteFiles files={files} t={t} /> : !assigning && (
+      {!departmentId && ready.length > 0 ? (
+        <SiteFiles key={site._id} companyId={company._id} departmentIds={departmentIds} files={files} ready={ready} t={t} onSaved={() => { bank.reload(); void onChanged(); }} onFailed={bank.reload} />
+      ) : !assigning && (
         <TopicsCard>
           <EmptyTopics style={{ borderTop: 'none', paddingTop: 8 }}>
             <b>{t.emptyTitle}</b>
