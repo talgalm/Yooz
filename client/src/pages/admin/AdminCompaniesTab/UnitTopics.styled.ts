@@ -9,38 +9,69 @@ const VIOLET = '#6c5ce7';
 const VIOLET_SOFT = '#efedfd';
 const VIOLET_INK = '#4f41cf';
 
-export const TopicFiles = styled('ul')({
+const CARD = {
+  background: '#fff',
+  border: `1px solid ${LINE}`,
+  borderRadius: 16,
+  boxShadow: '0 1px 2px rgba(16,12,40,0.04), 0 10px 30px rgba(16,12,40,0.05)',
+  minWidth: 0,
+};
+
+export const Split = styled('div')({
+  ...CARD,
+  display: 'grid',
+  gridTemplateColumns: 'minmax(220px, 300px) minmax(0, 1fr)',
+  alignItems: 'start',
+  overflow: 'hidden',
+  '@media (max-width: 760px)': { gridTemplateColumns: 'minmax(0, 1fr)' },
+});
+
+export const FileList = styled('ul')({
   listStyle: 'none',
   margin: 0,
-  padding: 0,
+  padding: 12,
   display: 'flex',
   flexDirection: 'column',
-  borderTop: `1px solid ${LINE}`,
+  gap: 2,
+  alignSelf: 'stretch',
+  background: '#fbfbfe',
+  borderInlineEnd: `1px solid ${LINE}`,
+  '@media (max-width: 760px)': { borderInlineEnd: 'none', borderBottom: `1px solid ${LINE}` },
 });
 
-export const TopicFile = styled('li')({
+export const FileItem = styled('button')({
+  width: '100%',
   display: 'flex',
-  flexDirection: 'column',
-  gap: 10,
-  padding: '16px 0',
-  borderBottom: `1px solid ${LINE}`,
-  '&:last-of-type': { borderBottom: 'none', paddingBottom: 0 },
-  '& .head': { display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 700, color: INK, minWidth: 0 },
-  '& .head .icon': { display: 'inline-flex', color: FAINT, flex: 'none' },
-  '& .head small': { fontSize: 12.5, fontWeight: 500, color: FAINT, whiteSpace: 'nowrap' },
-  '& .chips': { display: 'flex', flexWrap: 'wrap', gap: 6 },
-});
-
-export const TopicChip = styled('span')({
-  display: 'inline-flex',
   alignItems: 'center',
-  padding: '5px 10px',
-  borderRadius: 8,
-  background: '#f6f5fb',
-  border: `1px solid ${LINE}`,
-  fontSize: 13,
+  gap: 10,
+  minHeight: 44,
+  padding: '8px 12px',
+  border: 'none',
+  borderRadius: 10,
+  background: 'transparent',
+  font: 'inherit',
+  fontSize: 14,
+  fontWeight: 600,
   color: TEXT,
-  lineHeight: 1.35,
+  textAlign: 'start',
+  cursor: 'pointer',
+  '& svg': { color: FAINT, flex: 'none' },
+  '& bdi': { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  '& small': { fontSize: 12.5, fontWeight: 700, color: FAINT, fontVariantNumeric: 'tabular-nums' },
+  '&:hover': { background: '#f3f2fa' },
+  '&[aria-current="true"]': { background: VIOLET_SOFT, color: VIOLET_INK },
+  '&[aria-current="true"] svg, &[aria-current="true"] small': { color: VIOLET_INK },
+  '&:focus-visible': { outline: `2px solid ${VIOLET}`, outlineOffset: 2 },
+});
+
+export const Pane = styled('section')({
+  padding: '20px 26px 12px',
+  minWidth: 0,
+  '& h4': { margin: 0, fontSize: 16, fontWeight: 800, color: INK },
+  '& > small': { display: 'block', marginTop: 2, fontSize: 13, color: FAINT },
+  '& ul': { listStyle: 'none', margin: '14px 0 0', padding: 0, borderTop: `1px solid ${LINE}` },
+  '& li': { display: 'flex', alignItems: 'center', minHeight: 46, padding: '6px 0', borderBottom: `1px solid ${HAIR}`, fontSize: 14.5, color: INK },
+  '& li:last-of-type': { borderBottom: 'none' },
 });
 
 export const TopicsRoot = styled('div')({ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 18 });
@@ -85,12 +116,8 @@ export const MenuCard = styled('div')({
 });
 
 export const TopicsCard = styled('section')({
+  ...CARD,
   padding: '10px 26px 14px',
-  background: '#fff',
-  border: `1px solid ${LINE}`,
-  borderRadius: 16,
-  boxShadow: '0 1px 2px rgba(16,12,40,0.04), 0 10px 30px rgba(16,12,40,0.05)',
-  minWidth: 0,
   '@media (max-width: 600px)': { padding: '8px 16px 12px' },
 });
 

@@ -3,13 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslations } from '../../../context/LanguageContext';
 import type { CompanySite, KnowledgeDocument, Organization } from '../AdminAiAgentTab/aiAgentApi';
 import { companyUrl } from '../AdminAiAgentTab/agentRoutes';
-import { Button, Card, CardTitle, ErrorBox, Hint, InfoBox, PulseDot, Row } from '../AdminAiAgentTab/styled';
+import { Button, ErrorBox, InfoBox, PulseDot } from '../AdminAiAgentTab/styled';
 import { useBankDocuments } from '../AdminAiAgentTab/useBankDocuments';
 import { CompanyIcon } from './AdminCompaniesTab.icons';
 import { assigningTopics, filesFor } from './audiences';
 import { saveDepartmentTopics } from './companyApi';
 import { texts } from './UnitTopics.i18n';
-import { AddWrap, EmptyTopics, MenuCard, PickRow, TopicChip, TopicFile, TopicFiles, TopicGrid, TopicsCard, TopicsHead, TopicsRoot } from './UnitTopics.styled';
+import { AddWrap, EmptyTopics, FileItem, FileList, MenuCard, Pane, PickRow, Split, TopicGrid, TopicsCard, TopicsHead, TopicsRoot } from './UnitTopics.styled';
 
 type Texts = typeof texts.he;
 type TopicGroup = { doc: KnowledgeDocument; topics: string[] };
@@ -58,6 +58,32 @@ function TopicMenu({ id, groups, t, onAdd, onCancel }: { id: string; groups: Top
         <Button type="button" $variant="quiet" $small onClick={onCancel}>{t.cancel}</Button>
       </footer>
     </MenuCard>
+  );
+}
+
+function SiteFiles({ files, t }: { files: KnowledgeDocument[]; t: Texts }) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = files.find((doc) => doc._id === selectedId) ?? files[0];
+
+  return (
+    <Split>
+      <FileList aria-label={t.siteTitle}>
+        {files.map((doc) => (
+          <li key={doc._id}>
+            <FileItem type="button" aria-current={doc === selected ? 'true' : undefined} onClick={() => setSelectedId(doc._id)}>
+              <CompanyIcon name="file" size={16} />
+              <bdi>{doc.title}</bdi>
+              <small aria-label={t.topicsCount(doc.topics.length)}>{doc.topics.length}</small>
+            </FileItem>
+          </li>
+        ))}
+      </FileList>
+      <Pane aria-label={selected.title}>
+        <h4><bdi>{selected.title}</bdi></h4>
+        <small>{t.topicsCount(selected.topics.length)}</small>
+        <ul>{selected.topics.map((topic) => <li key={topic}>{topic}</li>)}</ul>
+      </Pane>
+    </Split>
   );
 }
 
@@ -204,39 +230,32 @@ export default function UnitTopics({ company, site, departmentId, onChanged }: {
     );
   }
 
+  const total = files.reduce((sum, doc) => sum + doc.topics.length, 0);
+
   return (
-    <Card style={{ padding: 24, gap: 16 }}>
-      <Row style={{ alignItems: 'flex-start' }}>
-        <div style={{ flex: '1 1 320px', minWidth: 0 }}>
-          <CardTitle>{departmentId ? t.departmentTitle : t.siteTitle}</CardTitle>
-          <Hint style={{ display: 'block', marginTop: 4 }}>{departmentId ? t.departmentHint : t.siteHint}</Hint>
+    <TopicsRoot>
+      <TopicsHead>
+        <div>
+          <div className="title">
+            <h3>{departmentId ? t.departmentTitle : t.siteTitle}</h3>
+            {total > 0 && <span className="count" aria-label={t.topicsCount(total)}>{total}</span>}
+          </div>
+          <p>{departmentId ? t.departmentHint : t.siteHint}</p>
         </div>
         <Button type="button" onClick={() => navigate(companyUrl(company._id, 'files'))}>
           <CompanyIcon name="file" size={16} />
           {t.openBank}
         </Button>
-      </Row>
+      </TopicsHead>
       {assigningNote}
-      {files.length === 0 && !assigning && (
-        <EmptyTopics>
-          <b>{t.emptyTitle}</b>
-          {ready.length > 0 && <p>{t.emptyBody}</p>}
-        </EmptyTopics>
+      {files.length > 0 ? <SiteFiles files={files} t={t} /> : !assigning && (
+        <TopicsCard>
+          <EmptyTopics style={{ borderTop: 'none', paddingTop: 8 }}>
+            <b>{t.emptyTitle}</b>
+            {ready.length > 0 && <p>{t.emptyBody}</p>}
+          </EmptyTopics>
+        </TopicsCard>
       )}
-      {files.length > 0 && (
-        <TopicFiles>
-          {files.map((doc) => (
-            <TopicFile key={doc._id}>
-              <span className="head">
-                <span className="icon"><CompanyIcon name="file" size={16} /></span>
-                <bdi>{doc.title}</bdi>
-                <small>{t.topicsCount(doc.topics.length)}</small>
-              </span>
-              <span className="chips">{doc.topics.map((topic) => <TopicChip key={topic}>{topic}</TopicChip>)}</span>
-            </TopicFile>
-          ))}
-        </TopicFiles>
-      )}
-    </Card>
+    </TopicsRoot>
   );
 }
