@@ -2443,7 +2443,11 @@ a worker of that organization (401 `worker_login_required`) and takes the name, 
 the `Employee`, never from the request, so nobody can take a test under a coworker's email. The one
 exception is a staff try-out: a browser with an admin session sends `X-Admin-Token`
 (`staffPreviewHeader`), `isStaffToken` accepts any admin role, and that report is not linked to a
-worker. `createParticipantSession` stores `Report.employeeId`, which `resolveEmployee` ->
+worker. A staff try-out of a draft (`status: 'preview'`) asks for nothing: the play page skips the
+login form (`StaffPreviewLogin`, unless the activity uses groups) and joins as "תצוגה מקדימה", and
+the server skips the name, email and phone checks. When a prepared weekly draft goes live,
+`wipePlays` (`services/activityReset.ts`) deletes its reports, groups and learning data first, so a
+try-out never counts as a player. `createParticipantSession` stores `Report.employeeId`, which `resolveEmployee` ->
 `accountEmployee` prefers. "First finish only" is checked by employeeId when there is one, a retest report belongs to
 the account by employeeId (`belongsToEmployee`), and a send with no channel counts as delivered for
 an account, because the lesson and retest wait in `/my`.

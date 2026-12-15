@@ -20,6 +20,7 @@ import {
 import { createParticipantSession } from '../../utils/participantAuth';
 import { runRequest, saveRequest, withoutBlockingStations } from '../aiAgent/agentRunner';
 import { pretranslateActivity } from '../activityPretranslate';
+import { wipePlays } from '../activityReset';
 import { audienceOf, audiencesOf, workersOf, WHOLE_COMPANY } from '../audience';
 import { bankFilterFor, holdTopicAssignment, queueTopicAssignment, topicsFor } from '../topicAssignment';
 import { limitedRunner } from '../../utils/limitedRunner';
@@ -191,6 +192,7 @@ export async function buildWeekly(weeklyId: string, now = new Date()): Promise<v
     const plan = planOf(organization, weekly.audience ?? WHOLE_COMPANY);
     const learning = weeklyLearning(plan, organization.contactEmail);
     if (weekly.activityId) {
+      await wipePlays(weekly.activityId);
       const ready = await Activity.findOneAndUpdate({ _id: weekly.activityId, organizationId: organization._id }, { $set: { status: 'live', ...(weekly.audience && { audience: weekly.audience }) } }, { new: true, projection: { name: 1, learning: 1 } }).lean();
       if (!ready) throw new WeeklyError('not_found');
       if (learning && !ready.learning?.enabled) await Activity.updateOne({ _id: ready._id }, { $set: { learning } });

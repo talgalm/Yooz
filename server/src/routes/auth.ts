@@ -42,7 +42,7 @@ router.post('/login', async (req: Request<{}, {}, LoginRequest>, res: Response<L
     email = worker.email;
     phoneNumber = worker.phone;
   }
-  const typed = !(asWorker && worker);
+  const typed = !(asWorker && worker) && !staffPreview;
 
   if (typed && loginFields.includes('email') && !email) {
     res.status(400).json({ error: 'Email is required for this activity' });
