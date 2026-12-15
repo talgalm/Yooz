@@ -244,7 +244,8 @@ export async function prepareWeek(weeklyId: string, now = new Date()): Promise<v
     await WeeklyActivity.updateOne(stillThisWeek, { $set: { requestId: found.requestId } });
     const activityId = await finishBuild(found.requestId);
     await offerLanguages(activityId, plan);
-    if (audience) await Activity.updateOne({ _id: activityId }, { $set: { audience } });
+    const learning = weeklyLearning(plan, organization.contactEmail);
+    if (audience || learning) await Activity.updateOne({ _id: activityId }, { $set: { ...(audience && { audience }), ...(learning && { learning }) } });
     const placed = await WeeklyActivity.updateOne(stillThisWeek, { $set: { ...found, activityId, prepare: { status: 'ready' } } });
     if (placed.modifiedCount === 0) await discardPrepared(activityId);
   } catch (err) {

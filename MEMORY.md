@@ -2038,7 +2038,7 @@ or `organization_in_use` while it has files, activities or workers). `GET
 /api/admin/organizations/:id/activities`: the company's activities (name, code, status, createdAt,
 `learning`, `fromAgent` when a GenerationRequest saved it, `players` = report count). `PUT
 /api/admin/organizations/:id/learning` {enabled, passMark 1-100, daysUntilRetest 0-14, hoursUntilRetest 0-336, fractions kept in whole minutes so 0.25 is 15 minutes} (admin) saves
-`Organization.learning`, copies it onto every weekly plan (so it sets all departments at once), rewrites `learning` on every published weekly activity of the company, updates
+`Organization.learning`, copies it onto every weekly plan (so it sets all departments at once), rewrites `learning` on every published or prepared weekly activity of the company, updates
 `settings.passMark` / `settings.daysUntilRetest` / `settings.hoursUntilRetest` on their open LearningProcesses, moves a waiting
 retest (`scheduled` / `lesson_sent` with a lesson) to `retestSendAt(lessonSentAt, settings)`
 (`applyLearning` in `services/learning/companyLearning.ts`, `liveRetestAt` tested; the body is checked by `parseWeeklyLearning`), then runs `runLearningSweep()` at once,
@@ -2499,7 +2499,8 @@ still free and queues each for **preparation**; it returns {planned, ...schedule
 **Preparation** (`prepareWeek`, in parallel, see below): a planned week with a topic
 gets `prepare` {status queued | building | ready | failed, error, startedAt}. The agent builds the
 activity as on the day (`startBuild` + `finishBuild`, shared with `buildWeekly`) but saves it as a
-preview, and the week gets `activityId`, `requestId`, source, topics and documents. If the week
+preview with the plan's `learning` already on it (so an admin's try-out is served like the real test,
+without hints or trivia helpers), and the week gets `activityId`, `requestId`, source, topics and documents. If the week
 changed meanwhile (topic edited, skipped, published), the new activity is deleted
 (`discardPrepared`). Setting or changing a week's topic through `PUT /weeks/:slot` queues a new
 preparation and deletes the old prepared activity; skipping or clearing deletes it too. `POST
