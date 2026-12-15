@@ -2141,17 +2141,23 @@ bank (8 procedures of ~1,800 words, 3 sites, 9 departments): plumbing got 3 of i
 topics, maintenance 4 of 7, and precast production none of the concrete file. Now the prompt also
 carries the file's opening (`OPENING_CHARS`, 1,500, from `KnowledgeDocument.text`, where a procedure
 states its purpose and who it applies to), and the answer has `writtenFor`: the departments whose own
-trade is the file's subject, which `parsePicks` gives every topic in code (tested). Other trades the
-file also applies to get only what they need from it, and so does every department when a file
-applies to every worker: a department gets a topic only when its own workers do that work, while a
-topic every worker needs (reporting incidents, emergencies) goes to all. Until 15.12 a file about
-every worker listed every key; on a bank of department handbooks (Sales, Support, Safety, Logistics,
-Training) every department then got the whole safety and training handbooks, and 46% of clearly
-foreign topics (electrical isolation for Sales, the sales process for Support) were given. Now 9%,
-mostly from a bare department name ("Support" is read as technical support), while on the
-construction bank the owners still get 100% and unrelated departments 0.12 topics of a file. Listing
-a department as an owner only when it already picked half the topics did not help and cost the
-construction owners 8%. Two more rules keep it from spreading: a plant's file is not written for a
+trade is the file's subject. **Since 15.12 only those departments get a file, all of its topics**
+(`parseOwners`, tested): a department's page shows only the files of its own work, as the user asked
+("only the topics related to the department I'm on"). The answer's per-department topic lists are
+no longer used by `pickTopics` (the rescue call still uses them through `parsePicks`), but they
+stay in the schema on purpose: asking for `writtenFor` alone, same rules, made the owners worse
+(Helm 41% foreign topics instead of 0%). A file no department's job is about (an emergency procedure
+on a construction site) is listed for every department it applies to. Measured with
+`scratchpad/demo-e2e/16-strict-lab.ts` on 6 banks (Helm's handbooks, two construction banks, and
+made-up SaaS, Hebrew logistics and clinic banks with names like "Support", "תפעול" and "קבלה"), 5 runs:
+owners get 100% of their files and 2% of the other department-topic pairs are given (0% on Helm,
+both construction banks and the clinic). Before, with topics picked per department, it was 17%:
+every department got induction, incident reporting and the like from the Safety and Training
+handbooks. What is left: a file that says it applies to every worker of a site sometimes goes to
+every department there, and "anyone who supports a deal, from marketing" made Marketing an owner of
+the sales playbook. Rules that tried to fix those (a subject's own department takes the file alone;
+a stricter ownership prompt; one line on what each department does, from the company's other files)
+cost owners or added mistakes. Two more rules keep it from spreading: a plant's file is not written for a
 construction site or an office and the other way round, and visitors, drivers, suppliers or
 subcontractors in the opening are not departments. `writtenFor` comes first in `PICK_SCHEMA` on
 purpose: Gemini writes the fields in schema order, and deciding the topics before the owners gave

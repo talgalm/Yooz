@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Types } from 'mongoose';
-import { bankFilterFor, departmentsOf, parsePicks, sharedTopics, topicsFor } from './topicAssignment';
+import { bankFilterFor, departmentsOf, parseOwners, parsePicks, sharedTopics, topicsFor } from './topicAssignment';
 
 const electric = new Types.ObjectId();
 const plumbing = new Types.ObjectId();
@@ -47,6 +47,13 @@ test('a department the document is written for gets every topic of it', () => {
   assert.deepEqual(picks.get('D1'), [2]);
   assert.deepEqual(picks.get('D2'), [1, 2, 3]);
   assert.equal(picks.has('D9'), false);
+});
+
+test('a file goes only to the departments it is written for, never to one the AI merely gave topics to', () => {
+  const text = JSON.stringify({ writtenFor: [' D2 ', 'D9', 7], departments: [{ key: 'D1', topics: [2] }, { key: 'D2', topics: [1] }] });
+  assert.deepEqual([...parseOwners(text, ['D1', 'D2'])], ['D2']);
+  assert.equal(parseOwners(JSON.stringify({ departments: [{ key: 'D1', topics: [1] }] }), ['D1']).size, 0);
+  assert.equal(parseOwners('not json', ['D1']).size, 0);
 });
 
 test('departmentsOf lists every department with its site', () => {

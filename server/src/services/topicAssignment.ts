@@ -55,8 +55,14 @@ const PICK_SYSTEM = [
   'Visitors, drivers, suppliers or subcontractors the opening mentions are not departments.',
 ].join(' ');
 
+export function parseOwners(text: string, keys: string[]): Set<string> {
+  const parsed = parseJson<{ writtenFor?: unknown }>(text);
+  const owners = Array.isArray(parsed?.writtenFor) ? parsed.writtenFor : [];
+  return new Set(owners.map((owner) => (typeof owner === 'string' ? owner.trim() : '')).filter((key) => keys.includes(key)));
+}
+
 export function parsePicks(text: string, keys: string[], topicCount: number): Map<string, number[]> {
-  const parsed = parseJson<{ departments?: { key?: unknown; topics?: unknown }[]; writtenFor?: unknown }>(text);
+  const parsed = parseJson<{ departments?: { key?: unknown; topics?: unknown }[] }>(text);
   const picks = new Map<string, number[]>();
   for (const entry of parsed?.departments ?? []) {
     const key = typeof entry.key === 'string' ? entry.key.trim() : '';
@@ -65,10 +71,7 @@ export function parsePicks(text: string, keys: string[], topicCount: number): Ma
     picks.set(key, [...new Set(numbers)]);
   }
   const every = Array.from({ length: topicCount }, (_, index) => index + 1);
-  for (const owner of Array.isArray(parsed?.writtenFor) ? parsed.writtenFor : []) {
-    const key = typeof owner === 'string' ? owner.trim() : '';
-    if (keys.includes(key)) picks.set(key, every);
-  }
+  for (const key of parseOwners(text, keys)) picks.set(key, every);
   return picks;
 }
 
@@ -86,8 +89,8 @@ async function pickTopics(doc: { title: string; topics: string[]; text?: string 
     'List the keys the document is written for, then for each department key the numbers of its topics.',
   ].join('\n');
   const result = await generate({ system: PICK_SYSTEM, model: GEMINI_MODEL, contents: [{ role: 'user', parts: [{ text: prompt }] }], jsonSchema: PICK_SCHEMA, temperature: 0.1 });
-  const picks = parsePicks(result.text, keys, topics.length);
-  return new Map(departments.map((department, index) => [department.id, (picks.get(keys[index]) ?? []).map((n) => topics[n - 1])]));
+  const owners = parseOwners(result.text, keys);
+  return new Map(departments.map((department, index) => [department.id, owners.has(keys[index]) ? topics : []]));
 }
 
 const RESCUE_SYSTEM = [
