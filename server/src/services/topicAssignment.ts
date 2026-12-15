@@ -45,12 +45,12 @@ const OPENING_CHARS = 1500;
 const PICK_SYSTEM = [
   'You assign training topics to the departments of a company.',
   'Each department gets only the topics its workers need for their own work.',
-  'A topic every worker needs, such as general site safety, protective equipment or emergencies, goes to every department.',
-  'A topic that belongs to a different trade does not. When nothing fits a department, give it an empty list.',
+  'A topic every worker needs, such as general site safety, protective equipment, reporting incidents or emergencies, goes to every department.',
+  "A topic that belongs to a different trade or to another department's job does not. When nothing fits a department, give it an empty list.",
+  'A department gets a topic only when its own workers do that work. That another department does it, or hands work over to it, is not a reason.',
   'Departments with the same name at different sites do the same work, so they get the same topics.',
-  'The opening of the document says what it is about and who it applies to. In writtenFor, list the keys of the departments whose own trade is the subject of the document; each of them gets every topic of the document.',
-  'Workers of other trades that the document also applies to are not listed in writtenFor; they get only the topics they need for their own work.',
-  'A document about every worker in the company, such as emergencies, lists every key.',
+  'The opening of the document says what it is about and who it applies to. In writtenFor, list the keys of the departments whose own trade or job is the subject of the document, such as the sales department for a sales handbook; each of them gets every topic of the document.',
+  'A department is not listed in writtenFor only because the document also applies to its workers, or because it applies to every worker of the company; such a department gets only the topics it needs for its own work.',
   "Mind each department's site: a document for a plant is not written for departments at a construction site or an office, and a document for construction sites is not written for a plant or an office.",
   'Visitors, drivers, suppliers or subcontractors the opening mentions are not departments.',
 ].join(' ');

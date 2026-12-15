@@ -1951,7 +1951,15 @@ lines. Pieces are joined by the real gap between them, since government PDFs car
 characters, and brackets a Hebrew line stores backwards are turned. Running heads and feet (a line of
 8+ letters at the top or bottom of 40% or more of the pages, compared by letters only, so a page
 number or spacing does not matter), lone page numbers and rule lines are dropped
-(`withoutPageFurniture`); Word and PowerPoint read from their XML with `jszip`), a link (`siteReader.ts`, ported
+(`withoutPageFurniture`). A PDF with no text layer (a scan, or text drawn as shapes, as "Microsoft
+Print to PDF" does when printing a web page) is read from its pages by `GEMINI_MODEL`
+(`pdfTranscription.ts`, since 15.12): the file is uploaded once to the Gemini Files API
+(`uploadFile` in `gemini.ts`, resumable upload, waits until ACTIVE) and deleted from it as soon as the
+reading ends (`deleteFile`); a copy-only prompt reads 10 pages per call, the calls in parallel, as
+JSON {pages: [{page, text}]} (`sectionsFromTranscript` keeps each page once, inside its call's range;
+tested), then `withoutPageFurniture` drops the print heads and feet. Up to 120 pages and 50MB, else
+it stays `no_text`; the calls' cost is added to the document's `costUsd`. Word and PowerPoint read
+from their XML with `jszip`), a link (`siteReader.ts`, ported
 from the parked Facebook branch: public HTTPS only, every resolved address and redirect checked, size
 cap; `pageContent.ts` reads the page's main part and drops menus, headers, search and print-only
 lines, but never forms or folded-away answers) or pasted text. Chunks of about 400 words with a
@@ -2134,8 +2142,16 @@ topics, maintenance 4 of 7, and precast production none of the concrete file. No
 carries the file's opening (`OPENING_CHARS`, 1,500, from `KnowledgeDocument.text`, where a procedure
 states its purpose and who it applies to), and the answer has `writtenFor`: the departments whose own
 trade is the file's subject, which `parsePicks` gives every topic in code (tested). Other trades the
-file also applies to get only what they need from it, and a file about every worker (emergencies)
-lists every key. Two more rules keep it from spreading: a plant's file is not written for a
+file also applies to get only what they need from it, and so does every department when a file
+applies to every worker: a department gets a topic only when its own workers do that work, while a
+topic every worker needs (reporting incidents, emergencies) goes to all. Until 15.12 a file about
+every worker listed every key; on a bank of department handbooks (Sales, Support, Safety, Logistics,
+Training) every department then got the whole safety and training handbooks, and 46% of clearly
+foreign topics (electrical isolation for Sales, the sales process for Support) were given. Now 9%,
+mostly from a bare department name ("Support" is read as technical support), while on the
+construction bank the owners still get 100% and unrelated departments 0.12 topics of a file. Listing
+a department as an owner only when it already picked half the topics did not help and cost the
+construction owners 8%. Two more rules keep it from spreading: a plant's file is not written for a
 construction site or an office and the other way round, and visitors, drivers, suppliers or
 subcontractors in the opening are not departments. `writtenFor` comes first in `PICK_SCHEMA` on
 purpose: Gemini writes the fields in schema order, and deciding the topics before the owners gave
