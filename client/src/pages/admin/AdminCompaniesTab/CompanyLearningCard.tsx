@@ -19,7 +19,7 @@ const DELAY_PRESETS: Record<DelayUnit, number[]> = { days: [0, 1, 2, 3, 7, 14], 
 
 const unitOf = (hours: number | undefined): DelayUnit => (!hours ? 'days' : Number.isInteger(hours) ? 'hours' : 'minutes');
 
-export default function CompanyLearningCard({ company, onChanged }: { company: Organization; onChanged: () => Promise<void> }) {
+export function LearningControls({ company, onChanged }: { company: Organization; onChanged: () => Promise<void> }) {
   const t = useTranslations(texts);
   const [learning, setLearning] = useState<CompanyLearning>(company.learning ?? DEFAULT_LEARNING);
   const [unit, setUnit] = useState<DelayUnit>(unitOf(learning.hoursUntilRetest));
@@ -50,11 +50,7 @@ export default function CompanyLearningCard({ company, onChanged }: { company: O
   };
 
   return (
-    <Card style={{ padding: 24, gap: 14 }}>
-      <div>
-        <CardTitle>{t.title}</CardTitle>
-        <Hint style={{ display: 'block', marginTop: 4 }}>{t.hint}</Hint>
-      </div>
+    <>
       <Row style={{ gap: 12 }}>
         <Switch checked={learning.enabled} label={t.learning} onChange={(enabled) => void change({ enabled })} />
         <Hint>{t.passMark}</Hint>
@@ -79,6 +75,19 @@ export default function CompanyLearningCard({ company, onChanged }: { company: O
         </LessonNote>
       )}
       {failed && <ErrorBox>{t.failed}</ErrorBox>}
+    </>
+  );
+}
+
+export default function CompanyLearningCard({ company, onChanged }: { company: Organization; onChanged: () => Promise<void> }) {
+  const t = useTranslations(texts);
+  return (
+    <Card style={{ padding: 24, gap: 14 }}>
+      <div>
+        <CardTitle>{t.title}</CardTitle>
+        <Hint style={{ display: 'block', marginTop: 4 }}>{t.hint}</Hint>
+      </div>
+      <LearningControls company={company} onChanged={onChanged} />
     </Card>
   );
 }

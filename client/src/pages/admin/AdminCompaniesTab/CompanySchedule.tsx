@@ -9,6 +9,7 @@ import { CompanyIcon } from './AdminCompaniesTab.icons';
 import { assigningTopics, departmentIdsOf, filesFor } from './audiences';
 import { texts } from './CompanySchedule.i18n';
 import { CreateNote, DayChip, FileChips, Gate, LanguageChip, LiveDot, PlanCard, PlanFoot, PlanHead, PlanIcon, PlanNote, ScheduleBody, ScheduleRoot, Segmented, SegmentOption, Step, StepRow, Steps, SwitchLine } from './CompanySchedule.styled';
+import { LearningControls } from './CompanyLearningCard';
 import { AgentSide, AgentSteps } from './ScheduleAgent';
 import { agentPlan, type AgentPlan } from './agentPlan';
 import { dayMonthOf, hourLabel, weekdayName, weekdayShort } from './scheduleFormat';
@@ -44,7 +45,7 @@ export function Switch({ checked, label, soft = false, onChange }: { checked: bo
   );
 }
 
-function PlanSteps({ value, locale, t, onChange }: { value: WeeklyPlan; locale: string; t: Texts; onChange: (patch: Partial<WeeklyPlan>) => void }) {
+function PlanSteps({ company, value, locale, t, onChange, onCompanyChanged }: { company: Organization; value: WeeklyPlan; locale: string; t: Texts; onChange: (patch: Partial<WeeklyPlan>) => void; onCompanyChanged: () => Promise<void> }) {
   const { languages } = value;
   const toggleLanguage = (code: string) => {
     if (!languages.includes(code)) onChange({ languages: LANGS.map((lang) => lang.code).filter((c) => c === code || languages.includes(c)) });
@@ -103,7 +104,15 @@ function PlanSteps({ value, locale, t, onChange }: { value: WeeklyPlan; locale: 
         </div>
       </Step>
       <Step>
-        <span className="num optional" aria-hidden>3</span>
+        <span className="num" aria-hidden>3</span>
+        <div className="body">
+          <h4>{t.stepFail}</h4>
+          <LearningControls company={company} onChanged={onCompanyChanged} />
+          <p className="hint">{t.failHint}</p>
+        </div>
+      </Step>
+      <Step>
+        <span className="num optional" aria-hidden>4</span>
         <div className="body">
           <h4 id="plan-brief">
             {t.stepBrief}
@@ -295,7 +304,7 @@ export default function CompanySchedule({ company, audience, onOpenFiles, onChan
         {creating && <FilesToRead plan={agent} t={t} />}
         {showForm && (
           <>
-            <PlanSteps value={value} locale={locale} t={t} onChange={change} />
+            <PlanSteps company={company} value={value} locale={locale} t={t} onChange={change} onCompanyChanged={onChanged} />
             <PlanFoot>
               <Switch soft checked={value.notifyWorkers} label={t.notify} onChange={(notifyWorkers) => change({ notifyWorkers })} />
               <span className="grow" />
