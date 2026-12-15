@@ -58,3 +58,21 @@ test('the embedded engine retries a miss and a timeout, awards only correct answ
   assert.deepEqual(reported?.questionAnswers?.[1].selectedAnswers, []);
   assert.equal(reported?.questionAnswers?.reduce((sum, a) => sum + a.pointsEarned, 0), 100);
 });
+
+test('photos are cropped around the center without changing the aspect ratio', async () => {
+  const { drawPhoto } = await import(new URL('../../../../public/assets/games/jigsaw/jigsaw.mjs', import.meta.url).href);
+  const crop = (naturalWidth: number, naturalHeight: number) => {
+    let args: number[] = [];
+    drawPhoto({ drawImage: (_photo: unknown, ...values: number[]) => { args = values; } }, { naturalWidth, naturalHeight });
+    return args;
+  };
+  assert.deepEqual(crop(900, 1600), [0, 462.5, 900, 675, 0, 0, 1200, 900]);
+  assert.deepEqual(crop(1920, 1080), [240, 0, 1440, 1080, 0, 0, 1200, 900]);
+  assert.deepEqual(crop(1200, 900), [0, 0, 1200, 900, 0, 0, 1200, 900]);
+});
+
+test('bad records do not use up preview slots or change reporting indices', () => {
+  const bank = [null, { text: 'Empty' }, { ...question, answers: [question.answers[0]] }, ...Array(7).fill(question)];
+  const config = jigsawConfig('Test', { gridCols: 3, gridRows: 2, questions: bank });
+  assert.deepEqual(config.questions.map(q => q.index), [3, 4, 5, 6, 7, 8]);
+});

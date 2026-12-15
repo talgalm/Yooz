@@ -77,7 +77,6 @@ export function placePiece(game, piece, slot) {
   return game.placed.size === game.pieces.length ? "complete" : "placed";
 }
 
-// Award the difference between cumulative totals so all turns sum to the base for every supported size.
 export function baseAt(game, count = game.mode === "trivia" ? game.earned.length : game.placed.size) {
   return Math.round(game.rules.basePoints * count / game.pieces.length);
 }

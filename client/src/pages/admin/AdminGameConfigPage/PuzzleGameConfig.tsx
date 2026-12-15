@@ -87,13 +87,15 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
       timeLimitSeconds: 10,
     });
 
-    const [puzzleImage, setPuzzleImage] = useState(jigsaw ? harborImage : '');
+    const [chosenImage, setPuzzleImage] = useState<string>();
+    const puzzleImage = chosenImage ?? (jigsaw ? harborImage : '');
     const [mode, setMode] = useState<'trivia' | 'puzzle'>('trivia');
     const [pieceCount, setPieceCount] = useState<number>(12);
     const withTrivia = !jigsaw || mode === 'trivia';
     const [gridCols, setGridCols] = useState(3);
     const [gridRows, setGridRows] = useState(3);
-    const [retryGap, setRetryGap] = useState(jigsaw ? 0 : 3);
+    const [chosenGap, setRetryGap] = useState<number>();
+    const retryGap = chosenGap ?? (jigsaw ? 0 : 3);
     const [puzzleQuestions, setPuzzleQuestions] = useState<PuzzleQuestion[]>(
       () => Array.from({ length: jigsaw ? 1 : 9 }, () => makeEmptyQuestion())
     );
@@ -129,7 +131,7 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
       setGridRows(rows);
       setPieceCount(jigsawGrid(cols * rows).pieceCount);
       setMode(s.mode === 'puzzle' ? 'puzzle' : 'trivia');
-      setRetryGap((s.retryGap as number) ?? (s.puzzleVariant === 'jigsaw' ? 0 : 3));
+      setRetryGap(s.retryGap as number | undefined);
       if (Array.isArray(s.questions)) {
         const loaded: PuzzleQuestion[] = (s.questions as PuzzleQuestion[]).map((q) => ({
           text: q.text || '',
@@ -321,7 +323,9 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
           </InlineRow>
           {puzzleImage && (
             <PuzzlePreview>
-              <PuzzlePreviewImage src={puzzleImage} alt="Puzzle preview" />
+              <PuzzlePreviewImage
+                style={jigsaw ? { width: 'min(100%, 266px)', aspectRatio: '4 / 3', objectFit: 'cover' } : undefined}
+                src={puzzleImage} alt="Puzzle preview" />
             </PuzzlePreview>
           )}
         </div>

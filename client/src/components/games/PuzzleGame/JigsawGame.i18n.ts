@@ -1,5 +1,9 @@
 export const texts = {
   he: {
+    skip: 'דילוג ללא ניקוד',
+    restart: 'משחק מחדש',
+    invalidResult: 'לא הצלחנו לשמור את התוצאה. אפשר לנסות שוב או לדלג.',
+    noQuestions: 'אין שאלות זמינות לפאזל הזה.',
     settings: 'הגדרות',
     back: 'חזור',
     score: 'ניקוד',
@@ -50,6 +54,10 @@ export const texts = {
     clues: ['שעון כיס', 'מצפן על מפה', 'עוגן ברזל בסירה', 'מכשיר רדיו', 'סירה צהובה במזח', 'משקפת', 'מצלמה וסרט צילום', 'מכתב ומעטפה', 'מגדלור', 'שקיעה בים', 'פתק בבקבוק', 'מנעול ומפתח'],
   },
   en: {
+    skip: 'Skip without points',
+    restart: 'Play again',
+    invalidResult: 'We could not save this result. Play again or skip.',
+    noQuestions: 'This puzzle has no available questions.',
     settings: 'Settings',
     back: 'Back',
     score: 'Score',

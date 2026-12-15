@@ -183,6 +183,7 @@ main { height: 100%; display: grid; place-items: center; padding: calc(var(--top
   background: linear-gradient(115deg, transparent 31%, #fff7ba30 44%, transparent 52%) 155% 0 / 300% 100%;
   animation: photo-glint 7s .65s ease-in-out infinite;
 }
+.cover-image { object-fit: cover; }
 .cover-image, .cover-grid { display: block; width: 100%; height: 100%; }
 .cover-grid { position: absolute; inset: 0; }
 .cover-pieces { pointer-events: none; }

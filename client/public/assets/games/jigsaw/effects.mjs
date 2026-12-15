@@ -24,7 +24,6 @@ export function burstAt({ x, y }, kind, radius) {
   setTimeout(() => burst.remove(), 440);
 }
 
-// Animate artwork separately so layout and pointer targets never shift.
 export function dealPile(tray) {
   const middle = centerOf(tray);
   const pieces = [...tray.children];
@@ -83,7 +82,6 @@ export function bankStars(origin, counter) {
     { duration: 245, delay: 570, easing: "ease-out" });
 }
 
-// A single painted cut edge sweeps with light without redrawing the full puzzle each frame.
 export function lightSeam(board, puzzle, slot) {
   const piece = puzzle.pieces[slot];
   const pad = 80;
@@ -135,7 +133,6 @@ export function clearAccents() {
   }
 }
 
-// This temporary layer can sit over an occupied cell without changing the board.
 export function showMismatch(art, edge, origin, landing, reduced, onMiss, onReturn) {
   const stage = document.createElement("div");
   stage.className = "drop-preview";
@@ -186,7 +183,6 @@ export function showMismatch(art, edge, origin, landing, reduced, onMiss, onRetu
   return clear;
 }
 
-// Carry the released piece back to its actual spot, even if the player rearranged the pile.
 export function flyBack(art, origin, target, tilt, onFinish) {
   const end = target.getBoundingClientRect();
   const dx = end.left + end.width / 2 - origin.x;

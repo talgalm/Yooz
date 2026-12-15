@@ -68,7 +68,6 @@ let skipPieceClick = false;
 let deadline;
 let tick;
 let autoAdvance;
-let paused;
 const dialog = byId("settings-dialog");
 const soundField = byId("sounds-enabled");
 function notify(type, data) {
@@ -83,28 +82,9 @@ function setAudio(enabled) {
   publishAudio();
 }
 byId("settings").addEventListener("click", () => {
-  pauseClock(true);
   dialog.showModal();
 });
 soundField.addEventListener("change", () => setAudio(soundField.checked));
-dialog.addEventListener("close", () => pauseClock(document.hidden));
-
-function pauseClock(freeze) {
-  if (!game) return;
-  if (freeze && !paused) {
-    paused = Date.now();
-    clearTimeout(autoAdvance);
-  } else if (!freeze && paused) {
-    const interval = Date.now() - paused;
-    if (deadline) deadline += interval;
-    if (game.phase === "quiz") game.questionStarted += interval;
-    if (!game.completed) game.started += interval;
-    paused = 0;
-    if (game.feedback) scheduleAdvance();
-    updateClock();
-  }
-}
-
 function updateScore() {
   if (!game) return;
   const value = game.completed?.result.score ?? baseAt(game);
@@ -117,7 +97,7 @@ function updateScore() {
 }
 
 function updateClock() {
-  if (!game || paused || game.completed) return;
+  if (!game || game.completed) return;
   const now = Date.now();
   const time = Math.max(0, Math.floor((now - game.started) / 1000));
   const elapsed = String(Math.floor(time / 60)).padStart(2, "0") + ":" + String(time % 60).padStart(2, "0");
@@ -139,6 +119,11 @@ function setConfig(newConfig) {
   config = newConfig;
   puzzle = createJigsaw(config.pieceCount, config.gridRows);
   refreshCover(puzzle, config.image);
+  renderCopy();
+  showWelcome(false);
+}
+
+function renderCopy() {
   byId("welcome-title").textContent = config.name || labels.puzzle;
   byId("case-name").textContent = config.name;
   byId("case-caption").hidden = !config.name && !config.instructions;
@@ -156,7 +141,6 @@ function setConfig(newConfig) {
   byId("start-label").textContent = config.startButtonText || labels.start;
   byId("win-title").textContent = config.endTitle || labels.complete;
   byId("play-again").textContent = config.endButtonText || labels.proceed;
-  showWelcome(false);
 }
 
 function refreshCover(layout, image) {
@@ -178,14 +162,35 @@ function refreshCover(layout, image) {
 window.addEventListener("message", event => {
   if (window.parent === window || event.source !== window.parent || event.origin !== location.origin) return;
   if (event.data?.type === "yooz:jigsaw:toggle" && config) setAudio(!sound.isEnabled());
-  if (event.data?.type !== "yooz:jigsaw:configure" || config) return;
+  if (event.data?.type !== "yooz:jigsaw:configure") return;
   const { lang, dir, copy, settings } = event.data;
+  if (config && document.documentElement.lang === lang) return;
   document.documentElement.lang = lang;
   document.documentElement.dir = dir;
   labels = copy;
   for (const node of document.querySelectorAll("[data-text]")) node.textContent = labels[node.dataset.text];
   for (const node of document.querySelectorAll("[data-label]")) node.setAttribute("aria-label", labels[node.dataset.label]);
   for (const node of document.querySelectorAll("[data-alt]")) node.alt = labels[node.dataset.alt];
+  if (config) {
+    config = settings;
+    renderCopy();
+    if (!game) return;
+    for (const q of game.questions) {
+      const translated = settings.questions.find(item => item.index === q.index);
+      if (translated && translated.options.length === q.options.length) {
+        q.prompt = translated.prompt;
+        q.options = translated.options;
+      }
+    }
+    for (const slot of slots.querySelectorAll("[data-slot]")) {
+      slot.setAttribute("aria-label", labels.slot + " " + (Number(slot.dataset.slot) + 1));
+    }
+    boardMessage.textContent = "";
+    if (game.completed) renderFinalScore(game.completed);
+    else if (game.phase === "quiz") renderQuestion();
+    else syncPieces();
+    return;
+  }
   byId("settings").hidden = false;
   publishAudio();
   setConfig(settings);
@@ -194,7 +199,7 @@ window.addEventListener("message", event => {
 function showWelcome(focus = true) {
   clearTimeout(autoAdvance);
   clearInterval(tick);
-  deadline = paused = 0;
+  deadline = 0;
   byId("stats").hidden = true;
   clearDrag()?.ghost?.remove();
   clearAccents();
@@ -371,18 +376,22 @@ function selectPiece(piece) {
   }
 }
 
-function finish() {
-  fittedOffsets.clear();
-  queueDraw();
-  const { result, bonus, accuracy } = scoreGame(game);
-  clearInterval(tick);
-  updateScore();
+function renderFinalScore({ result, bonus, accuracy }) {
   byId("final-score").textContent = result.score + " " + labels.points;
   byId("score-detail").textContent = [
     game.rules.speedBonusMax > 0 ? labels.bonus + " " + bonus : "",
     accuracy === null ? "" : labels.accuracy + " " + accuracy + "%",
   ].filter(Boolean).join(" · ");
   byId("score-detail").hidden = !byId("score-detail").textContent;
+}
+
+function finish() {
+  fittedOffsets.clear();
+  queueDraw();
+  scoreGame(game);
+  clearInterval(tick);
+  updateScore();
+  renderFinalScore(game.completed);
   sound.play("finish");
   board.classList.add("complete");
   questionPanel.hidden = true;
@@ -531,7 +540,6 @@ function renderQuestion() {
   renderAnswerResult();
 }
 
-// Only change the ink on the existing buttons. Keep the photo, text and hit areas fixed.
 function renderAnswerResult() {
   const { feedback } = game;
   renderQuizProgress();
@@ -558,7 +566,6 @@ startButton.addEventListener("click", startGame);
 byId("home").addEventListener("click", () => showWelcome());
 byId("play-again").addEventListener("click", () => {
   if (!game?.completed) return;
-  byId("play-again").disabled = true;
   notify("complete", { durationMs: game.completed.result.durationMs, attempts: game.attempts });
 });
 byId("retry-load").addEventListener("click", () => {
@@ -596,7 +603,7 @@ function scheduleAdvance() {
 }
 
 function submitAnswer(button = null) {
-  if (!game || game.feedback || game.phase !== "quiz" || paused) return;
+  if (!game || game.feedback || game.phase !== "quiz") return;
   const expired = deadline && Date.now() >= deadline;
   const feedback = answerQuestion(game, button && !expired ? Number(button.dataset.answer) : null);
   if (!feedback) return;
@@ -614,10 +621,9 @@ function submitAnswer(button = null) {
 }
 
 function showNextPhase() {
-  if (!game?.feedback || paused) return;
+  if (!game?.feedback) return;
   clearTimeout(autoAdvance);
   const won = game.feedback.correct;
-  // The reward starts where the evidence photo was, above the stable tray.
   const origin = won ? centerOf(byId("evidence").hidden ? question : byId("evidence")) : null;
   advanceQuestion(game);
   game.phase = won ? "board" : "quiz";
@@ -691,7 +697,6 @@ function rotateGrip(x, y, angle) {
 play.addEventListener("pointerdown", event => {
   if (!game || !event.isPrimary || event.button !== 0) return;
   if (dragging) endDrag(null, false);
-  // The first interaction takes precedence over staging the pile.
   if (tray.contains(event.target)) {
     stopPieceFlights();
     for (const art of tray.querySelectorAll("canvas")) art.getAnimations?.().forEach(animation => animation.cancel());
@@ -730,7 +735,6 @@ function captureDrag(state, element) {
     element.setPointerCapture(state.id);
     state.capture = element;
   } catch {
-    // Window listeners still handle the release if capture is unavailable.
   }
 }
 
@@ -822,8 +826,6 @@ function settlePiece(piece) {
   ], { duration: 190, easing: "ease-out" });
 }
 
-// A piece is either fitted in its own place or available in the pile.
-// The moving canvas is visual only, so interrupting a return can never lose a piece.
 function returnToPile(piece, point, drag) {
   if (game.placed.has(piece)) detachPiece(piece);
   game.selected = null;
@@ -849,7 +851,6 @@ function returnToPile(piece, point, drag) {
     flights.set(piece, cancel);
   };
 
-  // Dropping outside the playing surface is a cancellation, not a mismatch.
   if (!point) {
     sound.play("return");
     sendHome(origin);
@@ -994,5 +995,5 @@ window.addEventListener("lostpointercapture", event => {
 window.addEventListener("blur", () => endDrag(null, false));
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) endDrag(null, false);
-  pauseClock(document.hidden || byId("settings-dialog").open);
+  if (!document.hidden) updateClock();
 });

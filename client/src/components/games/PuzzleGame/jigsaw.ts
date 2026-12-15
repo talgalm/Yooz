@@ -22,16 +22,17 @@ export function jigsawGrid(count: number) {
 }
 
 export function illustrationNumber(media?: string): number {
-  if (!media?.startsWith(illustrationPrefix)) return 0;
+  if (typeof media !== 'string' || !media.startsWith(illustrationPrefix)) return 0;
   const number = Number(media.slice(illustrationPrefix.length));
   return Number.isInteger(number) && number >= 1 && number <= 12 ? number : 0;
 }
 
 export function validJigsawQuestion(question: JigsawQuestion): boolean {
-  const options = question.answers.filter(answer => answer.text.trim());
+  if (typeof question?.text !== 'string' || !Array.isArray(question.answers)) return false;
+  const options = question.answers.filter(answer => typeof answer?.text === 'string' && answer.text.trim());
   return !!question.text.trim() && options.length >= 2 && options.length <= 4
     && new Set(options.map(answer => answer.text.trim())).size === options.length
-    && options.filter(answer => answer.isCorrect).length === 1;
+    && options.filter(answer => answer.isCorrect === true).length === 1;
 }
 
 export function jigsawConfig(name: string, settings: Record<string, unknown>) {
@@ -41,16 +42,17 @@ export function jigsawConfig(name: string, settings: Record<string, unknown>) {
   const bank: JigsawQuestion[] = Array.isArray(settings.questions) ? settings.questions : [];
   const mode = settings.mode === 'puzzle' ? 'puzzle' : 'trivia';
   const questions = mode === 'puzzle' ? [] : bank
-    .map((q, index) => ({ ...q, index: q.bankIndex ?? index }))
+    .map((q, index) => ({ ...q, index: q?.bankIndex ?? index }))
     .filter(q => q.enabled !== false && validJigsawQuestion(q))
     .slice(0, grid.pieceCount)
     .map(q => {
       const illustration = illustrationNumber(q.media);
+      const answers = q.answers.filter(answer => typeof answer?.text === 'string' && answer.text.trim());
       return {
         index: q.index,
         prompt: q.text,
-        options: q.answers.map(answer => answer.text),
-        correct: q.answers.findIndex(answer => answer.isCorrect),
+        options: answers.map(answer => answer.text.trim()),
+        correct: answers.findIndex(answer => answer.isCorrect === true),
         timeLimitSeconds: Math.max(0, q.timeLimitSeconds ?? 10),
         illustration,
         media: illustration ? undefined : q.media,

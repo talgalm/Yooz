@@ -80,7 +80,6 @@ export function setupSounds() {
       }
       if (cue === "snap") woodClick(time);
     } catch {
-      // Input and placement should continue if browser audio is interrupted.
     }
   }
 

@@ -43,7 +43,6 @@ export function createJigsaw(count, rows = 3) {
   const columns = count / rows;
   const width = imageWidth / columns;
   const height = imageHeight / rows;
-  // Keep tabs within the canvas padding for custom wide or tall grids.
   const cutSize = Math.min(width, height, 310);
   const points = Array.from({ length: rows + 1 }, (_, row) =>
     Array.from({ length: columns + 1 }, (_, col) => {
@@ -84,10 +83,18 @@ export function createJigsaw(count, rows = 3) {
   return { columns, rows, width, height, pieces, seams };
 }
 
+export function drawPhoto(context, image) {
+  const { naturalWidth: w, naturalHeight: h } = image;
+  const scale = Math.min(w / imageWidth, h / imageHeight);
+  const width = imageWidth * scale;
+  const height = imageHeight * scale;
+  context.drawImage(image, (w - width) / 2, (h - height) / 2, width, height, 0, 0, imageWidth, imageHeight);
+}
+
 function paintImage(context, image, path) {
   context.save();
   context.clip(path);
-  context.drawImage(image, 0, 0, imageWidth, imageHeight);
+  drawPhoto(context, image);
   context.restore();
 }
 
@@ -155,7 +162,6 @@ export function makePiece(image, puzzle, index) {
   return canvas;
 }
 
-// Paint on a separate layer so the red edge never travels back to the pile.
 export function mismatchEdge(puzzle, index) {
   const piece = puzzle.pieces[index];
   const edge = document.createElement("canvas");
@@ -191,7 +197,7 @@ function paintFitted(context, image, piece, scale, movement, lifted = false) {
     context.shadowColor = "transparent";
   }
   context.clip(piece.path);
-  context.drawImage(image, 0, 0, imageWidth, imageHeight);
+  drawPhoto(context, image);
 
   const edge = context.createLinearGradient(piece.x, piece.y, 2 * piece.centerX - piece.x, 2 * piece.centerY - piece.y);
   edge.addColorStop(0, "#fff4d79c");
