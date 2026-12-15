@@ -4,6 +4,7 @@ const INK = '#1d1a2e';
 const TEXT = '#3b3850';
 const FAINT = '#6f6b85';
 const LINE = '#ecebf4';
+const HAIR = '#f3f2f8';
 const VIOLET = '#6c5ce7';
 const VIOLET_SOFT = '#efedfd';
 const VIOLET_INK = '#4f41cf';
@@ -33,7 +34,6 @@ export const TopicFile = styled('li')({
 export const TopicChip = styled('span')({
   display: 'inline-flex',
   alignItems: 'center',
-  gap: 6,
   padding: '5px 10px',
   borderRadius: 8,
   background: '#f6f5fb',
@@ -41,63 +41,81 @@ export const TopicChip = styled('span')({
   fontSize: 13,
   color: TEXT,
   lineHeight: 1.35,
-  '& .by': { fontSize: 10.5, fontWeight: 800, letterSpacing: '0.04em', color: VIOLET_INK, background: VIOLET_SOFT, borderRadius: 4, padding: '1px 5px' },
 });
 
-export const PickerCard = styled('div')({
-  width: '100%',
-  maxWidth: 640,
-  maxHeight: 'min(720px, calc(100vh - 32px))',
+export const TopicsRoot = styled('div')({ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 18 });
+
+export const TopicsHead = styled('div')({
+  display: 'flex',
+  alignItems: 'flex-end',
+  justifyContent: 'space-between',
+  gap: 16,
+  flexWrap: 'wrap',
+  '& h3': { margin: 0, fontSize: 18, fontWeight: 800, color: INK },
+  '& p': { margin: '4px 0 0', fontSize: 13.5, lineHeight: 1.55, color: FAINT, maxWidth: 620 },
+  '& .title': { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+  '& .count': { minWidth: 26, padding: '2px 9px', borderRadius: 999, background: VIOLET_SOFT, color: VIOLET_INK, fontSize: 13, fontWeight: 700, textAlign: 'center', fontVariantNumeric: 'tabular-nums' },
+});
+
+export const AddWrap = styled('div')({ position: 'relative' });
+
+export const MenuCard = styled('div')({
+  position: 'absolute',
+  top: 'calc(100% + 8px)',
+  insetInlineEnd: 0,
+  zIndex: 30,
+  width: 'min(420px, calc(100vw - 32px))',
+  maxHeight: 'min(480px, calc(100vh - 160px))',
   display: 'flex',
   flexDirection: 'column',
-  borderRadius: 18,
   background: '#fff',
-  boxShadow: '0 24px 60px -20px rgba(16,12,40,0.45)',
+  border: `1px solid ${LINE}`,
+  borderRadius: 14,
+  boxShadow: '0 18px 48px -16px rgba(16,12,40,0.32)',
   overflow: 'hidden',
-  '& header': { display: 'flex', flexDirection: 'column', gap: 12, padding: '22px 24px 14px', borderBottom: `1px solid ${LINE}` },
-  '& h2': { margin: 0, fontSize: 18, fontWeight: 800, color: INK },
-  '& footer': { display: 'flex', alignItems: 'center', gap: 10, padding: '14px 24px', borderTop: `1px solid ${LINE}` },
-  '& footer .count': { flex: 1, fontSize: 13, color: FAINT, fontVariantNumeric: 'tabular-nums' },
+  '& .list': { flex: 1, overflowY: 'auto', padding: '8px 8px 4px' },
+  '& .group + .group': { marginTop: 6, paddingTop: 6, borderTop: `1px solid ${HAIR}` },
+  '& label': { display: 'flex', alignItems: 'center', gap: 10, minHeight: 36, padding: '4px 10px', borderRadius: 8, cursor: 'pointer' },
+  '& label:hover': { background: '#f7f6fc' },
+  '& input': { width: 17, height: 17, margin: 0, accentColor: VIOLET, flex: 'none', cursor: 'pointer' },
+  '& .file': { fontSize: 13.5, fontWeight: 700, color: INK },
+  '& .file small': { fontSize: 12, fontWeight: 500, color: FAINT, whiteSpace: 'nowrap' },
+  '& .topic': { paddingInlineStart: 37, fontSize: 13.5, color: TEXT },
+  '& footer': { display: 'flex', justifyContent: 'flex-start', gap: 8, padding: '10px 12px', borderTop: `1px solid ${LINE}`, background: '#fcfcfe' },
 });
 
-export const SearchBox = styled('label')({
-  display: 'flex',
-  alignItems: 'center',
-  gap: 8,
-  height: 40,
-  padding: '0 12px',
-  borderRadius: 10,
-  border: '1px solid #e4e0ef',
-  color: FAINT,
-  '&:focus-within': { borderColor: VIOLET, boxShadow: '0 0 0 3px #e3defc' },
-  '& input': { flex: 1, minWidth: 0, border: 'none', outline: 'none', fontSize: 14, color: INK, background: 'transparent', fontFamily: 'inherit' },
+export const TopicsCard = styled('section')({
+  padding: '10px 26px 14px',
+  background: '#fff',
+  border: `1px solid ${LINE}`,
+  borderRadius: 16,
+  boxShadow: '0 1px 2px rgba(16,12,40,0.04), 0 10px 30px rgba(16,12,40,0.05)',
+  minWidth: 0,
+  '@media (max-width: 600px)': { padding: '8px 16px 12px' },
 });
 
-export const PickerList = styled('div')({
-  flex: 1,
-  overflowY: 'auto',
-  padding: '16px 24px 12px',
-  '& fieldset': { border: 'none', margin: 0, padding: 0, minWidth: 0 },
-  '& fieldset + fieldset': { marginTop: 22 },
-  '& legend': { padding: 0, marginBottom: 2, fontSize: 13, fontWeight: 700, color: INK },
-  '& .empty': { padding: '24px 0', textAlign: 'center', fontSize: 14, color: FAINT },
+export const TopicGrid = styled('div')({
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+  columnGap: 40,
 });
 
 export const PickRow = styled('label')({
   display: 'flex',
   alignItems: 'center',
-  gap: 10,
-  minHeight: 36,
-  padding: '4px 8px',
+  gap: 12,
+  minHeight: 48,
+  padding: '6px 8px',
   marginInline: -8,
   borderRadius: 8,
-  fontSize: 14,
-  color: TEXT,
+  borderBottom: `1px solid ${HAIR}`,
+  fontSize: 14.5,
+  color: FAINT,
   cursor: 'pointer',
   '&:hover': { background: '#f7f6fc' },
-  '& input': { width: 17, height: 17, margin: 0, accentColor: VIOLET, flex: 'none', cursor: 'pointer' },
+  '&:has(input:checked)': { color: INK },
+  '& input': { width: 18, height: 18, margin: 0, accentColor: VIOLET, flex: 'none', cursor: 'pointer' },
   '& .topic': { flex: 1, minWidth: 0 },
-  '& .by': { fontSize: 10.5, fontWeight: 800, letterSpacing: '0.04em', color: VIOLET_INK, background: VIOLET_SOFT, borderRadius: 4, padding: '1px 5px' },
 });
 
 export const EmptyTopics = styled('div')({
