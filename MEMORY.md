@@ -3407,7 +3407,11 @@ rendered inline in `PlayingPhase.tsx`.)
   **`SmsConsent`**, **`Pagination`**, **`ErrorBoundary`**, **`FileUploadButton`** (opens a
   two-tab picker — upload from the computer, or pick an existing asset; **all 31 call sites got
   the picker for free**, the props and `onUploaded(url, file?)` contract are unchanged. Falls
-  back to the plain file dialog for non-admin roles), **`MediaBrowser`** (the grid itself:
+  back to the plain file dialog for non-admin roles. Files can be dropped on the upload area, and
+  `multiple` (since 15.12, the knowledge bank) takes several at once and calls `onUploaded` once per
+  file; a file outside `accept` is refused with a message. Its dark backdrop is `position: fixed`,
+  so a page wrapper that animates `transform` must use fill-mode `backwards`, not `both`, or the
+  transform it leaves behind traps the backdrop inside the wrapper), **`MediaBrowser`** (the grid itself:
   folder breadcrumb + subfolder chips, type filter, substring search, offset paging, and
   copy/pick/move/delete. `initialFolder?` opens it somewhere other than the root (the game design
   section opens `yooz/game-backgrounds`). **`allowManage`** (Media tab only) adds new-folder, delete-folder,

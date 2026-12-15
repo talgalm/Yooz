@@ -282,6 +282,37 @@ export const UploadSlot = styled('div')({
   '& > button:hover:not(:disabled)': { background: '#f7f5fc', borderColor: '#d5cfe6', color: '#443c66' },
 });
 
+export const EmptyBank = styled('div')({
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  textAlign: 'center',
+  padding: '44px 20px 36px',
+  marginTop: 18,
+  borderTop: `1px solid ${HAIR}`,
+  '& .icon': { display: 'grid', placeItems: 'center', width: 56, height: 56, borderRadius: 16, background: VIOLET_TINT, color: VIOLET, marginBottom: 16 },
+  '& b': { fontSize: 17, fontWeight: 700, color: INK },
+  '& p': { margin: '6px 0 22px', maxWidth: 420, fontSize: 14, lineHeight: 1.6, color: SOFT },
+});
+
+export const EmptyUpload = styled('div')({
+  display: 'inline-flex',
+  '& > button': {
+    height: 44,
+    padding: '0 28px',
+    borderRadius: 12,
+    border: 'none',
+    background: `linear-gradient(135deg, ${VIOLET} 0%, #8b2fc9 100%)`,
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: 700,
+    fontFamily: 'inherit',
+    boxShadow: '0 6px 16px rgba(108,92,231,0.28)',
+  },
+  '& > button:hover:not(:disabled)': { background: `linear-gradient(135deg, ${VIOLET} 0%, #8b2fc9 100%)`, color: '#fff', boxShadow: '0 8px 20px rgba(108,92,231,0.38)' },
+  '& > button:focus-visible': { outline: 'none', boxShadow: FOCUS_RING },
+});
+
 export const SettingsPanel = styled('div')({
   display: 'flex',
   flexDirection: 'column',

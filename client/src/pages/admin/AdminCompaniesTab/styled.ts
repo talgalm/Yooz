@@ -281,7 +281,7 @@ export const TabCount = styled('span', noForward)<{ $active: boolean }>(({ $acti
 
 export const SectionBody = styled('div')({
   paddingTop: 24,
-  animation: `${sectionIn} 0.24s ${EASE} both`,
+  animation: `${sectionIn} 0.24s ${EASE} backwards`,
   '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
 });
 

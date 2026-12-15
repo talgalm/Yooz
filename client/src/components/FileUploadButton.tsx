@@ -96,9 +96,15 @@ const DropZone = styled('button')({
   fontSize: 14,
   fontWeight: 600,
   color: '#666',
-  '&:hover': { borderColor: '#6c5ce7', color: '#6c5ce7', background: '#f7f6fd' },
+  '&:hover, &[data-dragging]': { borderColor: '#6c5ce7', color: '#6c5ce7', background: '#f7f6fd' },
   '&:disabled': { opacity: 0.6, cursor: 'not-allowed' },
 });
+
+function accepts(accept: string, file: File): boolean {
+  const tokens = accept.split(',').map((token) => token.trim().toLowerCase()).filter(Boolean);
+  const name = file.name.toLowerCase();
+  return tokens.length === 0 || tokens.some((token) => (token.startsWith('.') ? name.endsWith(token) : token.endsWith('/*') ? file.type.startsWith(token.slice(0, -1)) : file.type === token));
+}
 
 interface FileUploadButtonProps {
   accept: string;
@@ -106,13 +112,15 @@ interface FileUploadButtonProps {
   label?: string;
   uploadingLabel?: string;
   folder?: string;
+  multiple?: boolean;
 }
 
-export default function FileUploadButton({ accept, onUploaded, label = 'Upload', uploadingLabel = 'Uploading...', folder }: FileUploadButtonProps) {
+export default function FileUploadButton({ accept, onUploaded, label = 'Upload', uploadingLabel = 'Uploading...', folder, multiple = false }: FileUploadButtonProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [tab, setTab] = useState<'computer' | 'library'>('computer');
+  const [dragging, setDragging] = useState(false);
   const t = useTranslations(texts);
   const { admin } = useAdminAuth();
 
@@ -127,22 +135,32 @@ export default function FileUploadButton({ accept, onUploaded, label = 'Upload',
     inputRef.current?.click();
   };
 
-  const handleChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const upload = async (picked: File[]) => {
+    const files = picked.filter((file) => accepts(accept, file)).slice(0, multiple ? undefined : 1);
+    if (files.length < picked.length && (multiple || files.length === 0)) alert(t.wrongType);
+    if (files.length === 0) return;
 
     setUploading(true);
-    try {
-      const result = await adminUploadFile(file, folder);
-      setPickerOpen(false);
-      onUploaded(result.url, file);
-    } catch (err) {
-      console.error('Upload failed:', err);
-      alert(err instanceof Error ? err.message : 'Upload failed');
-    } finally {
-      setUploading(false);
-      if (inputRef.current) inputRef.current.value = '';
+    const results = await Promise.allSettled(files.map(async (file) => ({ file, url: (await adminUploadFile(file, folder)).url })));
+    setUploading(false);
+    if (inputRef.current) inputRef.current.value = '';
+    if (results.some((result) => result.status === 'fulfilled')) setPickerOpen(false);
+    for (const result of results) {
+      if (result.status === 'fulfilled') onUploaded(result.value.url, result.value.file);
     }
+    const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+    if (failed) {
+      console.error('Upload failed:', failed.reason);
+      alert(failed.reason instanceof Error ? failed.reason.message : 'Upload failed');
+    }
+  };
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => void upload(Array.from(e.target.files ?? []));
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragging(false);
+    if (!uploading) void upload(Array.from(e.dataTransfer.files));
   };
 
   return (
@@ -151,6 +169,7 @@ export default function FileUploadButton({ accept, onUploaded, label = 'Upload',
         ref={inputRef}
         type="file"
         accept={accept}
+        multiple={multiple}
         onChange={handleChange}
       />
       <UploadBtn type="button" onClick={handleClick} disabled={uploading}>
@@ -158,7 +177,7 @@ export default function FileUploadButton({ accept, onUploaded, label = 'Upload',
       </UploadBtn>
 
       {pickerOpen && (
-        <Overlay onClick={() => setPickerOpen(false)}>
+        <Overlay onClick={() => setPickerOpen(false)} onDragOver={(e) => e.preventDefault()} onDrop={(e) => e.preventDefault()}>
           <Modal onClick={(e) => e.stopPropagation()}>
             <ModalHead>
               <Tabs>
@@ -169,8 +188,19 @@ export default function FileUploadButton({ accept, onUploaded, label = 'Upload',
             </ModalHead>
 
             {tab === 'computer' ? (
-              <DropZone type="button" disabled={uploading} onClick={() => inputRef.current?.click()}>
-                {uploading ? uploadingLabel : t.chooseFile}
+              <DropZone
+                type="button"
+                disabled={uploading}
+                data-dragging={dragging || undefined}
+                onClick={() => inputRef.current?.click()}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragging(true);
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={handleDrop}
+              >
+                {uploading ? uploadingLabel : dragging ? t.dropHere : multiple ? t.chooseFiles : t.chooseFile}
               </DropZone>
             ) : (
               <MediaBrowser

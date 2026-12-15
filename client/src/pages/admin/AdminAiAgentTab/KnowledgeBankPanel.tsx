@@ -10,8 +10,9 @@ import {
   Card,
   Chip,
   ComposerTitle,
+  EmptyBank,
+  EmptyUpload,
   ErrorBox,
-  Hint,
   Muted,
   PageSub,
   Row,
@@ -61,21 +62,25 @@ export default function KnowledgeBankPanel({ files, onChanged }: { files: BankDo
     void run(() => deleteDocument(doc._id));
   };
 
+  const empty = documents?.length === 0;
+  const uploadButton = (
+    <FileUploadButton
+      accept=".pdf,.docx,.pptx,.txt"
+      folder="knowledge"
+      multiple
+      label={t.uploadFile}
+      uploadingLabel={t.uploading}
+      onUploaded={(url, file) => void run(() => addFileDocument({ bank, fileUrl: url, fileName: file?.name ?? url.split('/').pop() ?? '' }))}
+    />
+  );
+
   return (
     <Card style={{ padding: 24 }}>
       {dialog}
       <Row>
         <ComposerTitle>{t.pageTitle}</ComposerTitle>
         <Spacer />
-        <UploadSlot>
-          <FileUploadButton
-            accept=".pdf,.docx,.pptx,.txt"
-            folder="knowledge"
-            label={t.uploadFile}
-            uploadingLabel={t.uploading}
-            onUploaded={(url, file) => void run(() => addFileDocument({ bank, fileUrl: url, fileName: file?.name ?? url.split('/').pop() ?? '' }))}
-          />
-        </UploadSlot>
+        {!empty && <UploadSlot>{uploadButton}</UploadSlot>}
         <Button type="button" aria-expanded={form === 'link'} onClick={() => toggle('link')}>
           <UiIcon name="globe" size={16} />
           {t.addLink}
@@ -110,11 +115,15 @@ export default function KnowledgeBankPanel({ files, onChanged }: { files: BankDo
 
       {(error || files.failed) && <ErrorBox>{error ?? t.errorGeneric}</ErrorBox>}
 
-      {documents && documents.length === 0 && (
-        <div style={{ padding: '18px 0 4px', borderTop: '1px solid #f1eff6' }}>
-          <Muted style={{ display: 'block', color: '#333', fontSize: 14 }}>{t.noDocuments}</Muted>
-          <Hint>{t.fileHint}</Hint>
-        </div>
+      {empty && (
+        <EmptyBank>
+          <span className="icon">
+            <UiIcon name="doc" size={26} />
+          </span>
+          <b>{t.noDocuments}</b>
+          <p>{t.fileHint}</p>
+          <EmptyUpload>{uploadButton}</EmptyUpload>
+        </EmptyBank>
       )}
       {documents && documents.length > 0 && (
         <DocumentsTable
