@@ -58,7 +58,7 @@ export function companyLearning(organization: Pick<IOrganization, 'weeklyPlan' |
 
 export function planOf(organization: Pick<IOrganization, 'weeklyPlan' | 'weeklyPlans' | 'learning'>, audience: string): IWeeklyPlan {
   const stored = audience === WHOLE_COMPANY ? organization.weeklyPlan : organization.weeklyPlans?.find((p) => p.audience === audience);
-  const plan = { ...DEFAULT_PLAN, ...(stored ?? {}), learning: companyLearning(organization) };
+  const plan = { ...DEFAULT_PLAN, ...(stored ?? {}), learning: stored?.learning ? { ...DEFAULT_PLAN.learning, ...stored.learning } : companyLearning(organization) };
   const languages = plan.languages?.length ? plan.languages : [plan.language];
   return { ...plan, languages, language: writtenLanguage(languages) };
 }
@@ -364,6 +364,7 @@ export interface PlanInput {
   notifyWorkers: boolean;
   brief: string;
   weeks: number | null;
+  learning?: IWeeklyLearning;
 }
 
 export async function savePlan(organization: IOrganization, audience: string, input: PlanInput, ownerEmail: string, now = new Date()): Promise<IWeeklyPlan> {
@@ -371,7 +372,7 @@ export async function savePlan(organization: IOrganization, audience: string, in
   const turnedOn = input.enabled && !previous.enabled;
   const plan: IWeeklyPlan = {
     ...input,
-    learning: previous.learning,
+    learning: input.learning ?? previous.learning,
     language: writtenLanguage(input.languages),
     ownerEmail: turnedOn || !previous.ownerEmail ? ownerEmail : previous.ownerEmail,
     ...(turnedOn ? { enabledAt: now } : previous.enabledAt ? { enabledAt: previous.enabledAt } : {}),

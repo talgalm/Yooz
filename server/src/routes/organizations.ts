@@ -4,8 +4,7 @@ import { Types } from 'mongoose';
 import { authenticateAdmin, requireRole } from '../middleware/adminAuth';
 import { createdByEmailForNewResource } from '../middleware/customerScope';
 import { Activity, ActivityGroup, CustomTheme, Employee, GenerationRequest, KnowledgeChunk, KnowledgeDocument, KnowledgeRecord, LearningProcess, Organization, Report, WeeklyActivity, WEB_SEARCH_LEVELS, WORKER_LOGINS, type WebSearchLevel } from '../models';
-import { MAX_RETEST_HOURS, NEEDS_ATTENTION_STATUSES, OPEN_STATUSES } from '../services/learning/types';
-import { inWholeMinutes } from '../services/learning/settings';
+import { NEEDS_ATTENTION_STATUSES, OPEN_STATUSES } from '../services/learning/types';
 import { logAdminAction } from './admin';
 import { newInviteToken } from '../services/workerAccounts';
 import { bankAllowed, customerOrganizationIds } from '../services/aiAgent/access';
@@ -15,7 +14,7 @@ import { importWorkers } from '../services/workerImport';
 import { companyReportOf, parseCompanyReport, sendCompanyReport } from '../services/companyReports';
 import { adoptCompanyWide, groupSummaries, LISTED_WORKER } from '../services/companyGroups';
 import { removeLearningData, runLearningSweep } from '../services/learning/processRunner';
-import { applyCompanyLearning } from '../services/learning/companyLearning';
+import { applyLearning, parseWeeklyLearning } from '../services/learning/companyLearning';
 import { companyAverages } from '../services/learning/knowledgeStore';
 import { companyLearning } from '../services/weekly/weeklyRunner';
 import { departmentsOf, queueTopicAssignment, setDepartmentTopics } from '../services/topicAssignment';
@@ -227,27 +226,20 @@ router.put('/:id/structure', adminOnly, async (req: Request<{ id: string }, {}, 
   res.json({ sites: saved?.sites ?? [] });
 });
 
-function intIn(raw: unknown, min: number, max: number): number | null {
-  const value = Number(raw);
-  return Number.isInteger(value) && value >= min && value <= max ? value : null;
-}
-
 router.put('/:id/learning', adminOnly, async (req: Request<{ id: string }, {}, { enabled?: unknown; passMark?: unknown; daysUntilRetest?: unknown; hoursUntilRetest?: unknown }>, res: Response) => {
-  const passMark = intIn(req.body?.passMark, 1, 100);
-  const daysUntilRetest = intIn(req.body?.daysUntilRetest, 0, 14);
-  const hours = Number(req.body?.hoursUntilRetest ?? 0);
-  const hoursUntilRetest = hours >= 0 && hours <= MAX_RETEST_HOURS ? inWholeMinutes(hours, MAX_RETEST_HOURS) : null;
-  if (!Types.ObjectId.isValid(req.params.id) || typeof req.body?.enabled !== 'boolean' || passMark === null || daysUntilRetest === null || hoursUntilRetest === null) {
+  const learning = parseWeeklyLearning(req.body);
+  if (!Types.ObjectId.isValid(req.params.id) || !learning) {
     res.status(400).json({ error: 'invalid' });
     return;
   }
-  const learning = { enabled: req.body.enabled, passMark, daysUntilRetest, hoursUntilRetest };
   const organization = await Organization.findByIdAndUpdate(req.params.id, { $set: { learning } }, { new: true, projection: { name: 1, contactEmail: 1, learning: 1 } }).lean();
   if (!organization) {
     res.status(404).json({ error: 'Organization not found' });
     return;
   }
-  const applied = await applyCompanyLearning(organization._id, learning, organization.contactEmail);
+  await Organization.updateOne({ _id: organization._id, 'weeklyPlans.0': { $exists: true } }, { $set: { 'weeklyPlans.$[].learning': learning } });
+  await Organization.updateOne({ _id: organization._id, weeklyPlan: { $type: 'object' } }, { $set: { 'weeklyPlan.learning': learning } });
+  const applied = await applyLearning(organization._id, learning, organization.contactEmail);
   void runLearningSweep().catch((err) => console.error('[learning] sweep after a settings change failed', err));
   logAdminAction(req, 'update_organization_learning', 'organization', String(organization._id), organization.name, { ...learning, ...applied });
   res.json({ learning, ...applied });

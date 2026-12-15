@@ -1921,9 +1921,9 @@ Adaptive learning (remedial tests, §19) uses the same Gemini client, knowledge 
   `off|gaps|allowed` (default off), industry? (up to 60 chars), color? (`#rrggbb`, the company cover
   colour; without one the client picks a fixed palette colour from the id), logoUrl?, inviteToken?.
   In the admin an organization is called a company ("חברה"). weeklyPlan? is the automatic weekly activity (section 20).
-  `learning?` {enabled, passMark, daysUntilRetest, hoursUntilRetest} is the company-wide remedial learning setting for
-  every weekly activity (`companyLearning()`: this, else the first plan's old per-plan setting, else
-  the defaults).
+  `learning?` {enabled, passMark, daysUntilRetest, hoursUntilRetest} is the company's remedial learning default:
+  a department whose plan has no `learning` of its own gets it (`companyLearning()`: this, else the
+  first plan's setting, else the defaults).
 - `KnowledgeDocument` (`knowledge_documents`): `bankKey` (an organization id, or `general` for the
   YOOZ general bank), organizationId|null, title, `kind` pdf|docx|pptx|text|url, fileUrl/fileName or
   sourceUrl, `text` (select: false), wordCount, chunkCount, topics[] (AI suggested), tags[],
@@ -2038,10 +2038,10 @@ or `organization_in_use` while it has files, activities or workers). `GET
 /api/admin/organizations/:id/activities`: the company's activities (name, code, status, createdAt,
 `learning`, `fromAgent` when a GenerationRequest saved it, `players` = report count). `PUT
 /api/admin/organizations/:id/learning` {enabled, passMark 1-100, daysUntilRetest 0-14, hoursUntilRetest 0-336, fractions kept in whole minutes so 0.25 is 15 minutes} (admin) saves
-`Organization.learning`, rewrites `learning` on every published weekly activity of the company, updates
+`Organization.learning`, copies it onto every weekly plan (so it sets all departments at once), rewrites `learning` on every published weekly activity of the company, updates
 `settings.passMark` / `settings.daysUntilRetest` / `settings.hoursUntilRetest` on their open LearningProcesses, moves a waiting
 retest (`scheduled` / `lesson_sent` with a lesson) to `retestSendAt(lessonSentAt, settings)`
-(`services/learning/companyLearning.ts`, `liveRetestAt` tested), then runs `runLearningSweep()` at once,
+(`applyLearning` in `services/learning/companyLearning.ts`, `liveRetestAt` tested; the body is checked by `parseWeeklyLearning`), then runs `runLearningSweep()` at once,
 so changing 2 days to 0 sends every waiting retest right away. GET lists each company's computed
 `learning`. `PUT /api/admin/organizations/:id/departments/:departmentId/topics` {topics: [{documentId,
 topic}]} (admin) replaces a department's topics by hand (`setDepartmentTopics`: a topic the AI had
@@ -2096,7 +2096,8 @@ worker of the site, and a department's activity there carries the department's n
 receives is unchanged (`audiencesOf`: their own unit only). The company cover has four buttons: "בנק
 הידע" (`&section=files`, the one company bank), "ידע העובדים" (`&section=knowledge`, the whole
 company), "קישור הזמנה" and "הגדרות החברה" (which holds the remedial learning card, "מה קורה עם מי
-שלא עובר", saved on every change).
+שלא עובר", saved on every change and copied to every department). Each department sets its own in step 3
+of its schedule form (`LearningFields`, saved with the plan).
 
 **One company bank, topics per department** (the user's decision, 13.12, reversing per-site and
 per-department files). Files are uploaded once, to the company. `services/topicAssignment.ts` asks
@@ -2466,7 +2467,7 @@ schedule and it goes **straight to the workers, with no approval** (the user's c
 
 **Plan.** `Organization.weeklyPlan` {enabled, dayOfWeek 0-6 (0 = Sunday), hour 0-23 (both Israel
 time), stationCount 3-12 (default 5), language he|en, notifyWorkers (default true), learning
-(always the company's, `companyLearning`; the plan form no longer sends it), ownerEmail (the admin who turned it on; the
+(the department's own; `planOf` falls back to `companyLearning` when the plan has none. The plan form sends it, `parseWeeklyLearning` checks it, and when it changes `PUT .../plan` applies it to that audience's published weekly activities and open processes, like the company card does for all), ownerEmail (the admin who turned it on; the
 request and activity are created as them), enabledAt}. Missing means off; `planOf` fills the
 defaults, including `learning` for a plan saved before it existed.
 

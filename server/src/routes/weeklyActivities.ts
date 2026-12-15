@@ -4,8 +4,10 @@ import { authenticateAdmin, requireRole } from '../middleware/adminAuth';
 import { createdByEmailForNewResource } from '../middleware/customerScope';
 import { Organization, type IOrganization } from '../models';
 import { validAudience } from '../services/audience';
-import { buildNow, movePublication, planWeek, proposeTopics, rebuildWeek, retryWeek, savePlan, saveTopics, scheduleFor, scheduleSeries, SERIES_LOOKAHEAD, WeeklyError, type PlanInput } from '../services/weekly/weeklyRunner';
+import { buildNow, movePublication, planOf, planWeek, proposeTopics, rebuildWeek, retryWeek, savePlan, saveTopics, scheduleFor, scheduleSeries, SERIES_LOOKAHEAD, WeeklyError, type PlanInput } from '../services/weekly/weeklyRunner';
 import { MAX_BRIEF } from '../services/weekly/material';
+import { applyLearning, parseWeeklyLearning, sameLearning } from '../services/learning/companyLearning';
+import { runLearningSweep } from '../services/learning/processRunner';
 import { logAdminAction } from './admin';
 import { LANGUAGE_CODES } from '../utils/languages';
 
@@ -56,7 +58,8 @@ function parsePlan(body: Record<string, unknown>): PlanInput | null {
   const dayOfWeek = intIn(body.dayOfWeek, 0, 6);
   const hour = intIn(body.hour, 0, 23);
   const stationCount = intIn(body.stationCount, 3, 12);
-  if (dayOfWeek === null || hour === null || stationCount === null) return null;
+  const learning = body.learning === undefined ? undefined : parseWeeklyLearning(body.learning);
+  if (dayOfWeek === null || hour === null || stationCount === null || learning === null) return null;
   return {
     enabled: body.enabled === true,
     dayOfWeek,
@@ -66,6 +69,7 @@ function parsePlan(body: Record<string, unknown>): PlanInput | null {
     notifyWorkers: body.notifyWorkers !== false,
     brief: typeof body.brief === 'string' ? body.brief.trim().slice(0, MAX_BRIEF) : '',
     weeks: intIn(body.weeks, 1, SERIES_LOOKAHEAD),
+    ...(learning && { learning }),
   };
 }
 
@@ -84,7 +88,12 @@ router.put('/:organizationId/plan', loadOrganization, async (req: WithOrganizati
     return;
   }
   try {
+    const before = planOf(req.organization!, req.audience!).learning;
     await savePlan(req.organization!, req.audience!, input, createdByEmailForNewResource(req));
+    if (input.learning && !sameLearning(before, input.learning)) {
+      await applyLearning(req.organization!._id, input.learning, req.organization!.contactEmail, new Date(), req.audience!);
+      void runLearningSweep().catch((err) => console.error('[learning] sweep after a settings change failed', err));
+    }
     logAdminAction(req, input.enabled ? 'weekly_plan_saved' : 'weekly_plan_paused', 'organization', req.params.organizationId, req.organization!.name, { ...input });
     res.json(await scheduleFor((await Organization.findById(req.params.organizationId).lean())!, req.audience!));
   } catch (err) {

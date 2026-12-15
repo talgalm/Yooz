@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { liveRetestAt } from './companyLearning';
+import { liveRetestAt, parseWeeklyLearning, sameLearning } from './companyLearning';
 import { israelDayString } from '../../utils/israelTime';
 
 const lessonSentAt = new Date('2026-12-10T07:00:00Z');
@@ -25,4 +25,19 @@ test('a retest already sent, or one with no lesson before it, keeps its time', (
   assert.equal(liveRetestAt({ ...waiting, status: 'retest_sent' }, { daysUntilRetest: 0, sendHour: 9 }, now), null);
   assert.equal(liveRetestAt({ ...waiting, lesson: null }, { daysUntilRetest: 0, sendHour: 9 }, now), null);
   assert.equal(liveRetestAt({ ...waiting, retest: {} }, { daysUntilRetest: 0, sendHour: 9 }, now), null);
+});
+
+test('a remedial learning setting from the admin is checked before it is saved', () => {
+  assert.deepEqual(parseWeeklyLearning({ enabled: true, passMark: 70, daysUntilRetest: 0, hoursUntilRetest: 0.25 }), { enabled: true, passMark: 70, daysUntilRetest: 0, hoursUntilRetest: 0.25 });
+  assert.deepEqual(parseWeeklyLearning({ enabled: false, passMark: 60, daysUntilRetest: 2 }), { enabled: false, passMark: 60, daysUntilRetest: 2, hoursUntilRetest: 0 });
+  assert.equal(parseWeeklyLearning({ enabled: 'yes', passMark: 60, daysUntilRetest: 2 }), null);
+  assert.equal(parseWeeklyLearning({ enabled: true, passMark: 0, daysUntilRetest: 2 }), null);
+  assert.equal(parseWeeklyLearning({ enabled: true, passMark: 60, daysUntilRetest: 15 }), null);
+  assert.equal(parseWeeklyLearning({ enabled: true, passMark: 60, daysUntilRetest: 0, hoursUntilRetest: 400 }), null);
+  assert.equal(parseWeeklyLearning(null), null);
+});
+
+test('a missing hours value counts as zero when two settings are compared', () => {
+  assert.equal(sameLearning({ enabled: true, passMark: 60, daysUntilRetest: 2 }, { enabled: true, passMark: 60, daysUntilRetest: 2, hoursUntilRetest: 0 }), true);
+  assert.equal(sameLearning({ enabled: true, passMark: 60, daysUntilRetest: 2 }, { enabled: true, passMark: 70, daysUntilRetest: 2 }), false);
 });

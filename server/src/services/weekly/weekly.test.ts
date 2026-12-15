@@ -202,6 +202,14 @@ test('a plan offers several languages: written in Hebrew whenever Hebrew is in, 
   assert.deepEqual(planOf({}, '').languages, ['he']);
 });
 
+test('a department keeps its own remedial learning, and one without a setting gets the company default', () => {
+  const company = { enabled: true, passMark: 60, daysUntilRetest: 2, hoursUntilRetest: 0 };
+  const own = { enabled: false, passMark: 80, daysUntilRetest: 1, hoursUntilRetest: 0 };
+  const organization = { learning: company, weeklyPlans: [{ audience: 'dept:a', enabled: true, dayOfWeek: 0, hour: 8, stationCount: 5, language: 'he', notifyWorkers: true, learning: own }] } as never;
+  assert.deepEqual(planOf(organization, 'dept:a').learning, own);
+  assert.deepEqual(planOf(organization, 'dept:b').learning, company);
+});
+
 test('what the company wrote for the plan reaches every weekly request, and an empty note changes nothing', () => {
   assert.equal(withBrief('פעילות שבועית על: גובה', '  שאלות קצרות  ', 'he'), 'פעילות שבועית על: גובה\nמה שהחברה ביקשה לשים לב אליו: שאלות קצרות');
   assert.equal(withBrief('A weekly activity', 'short questions', 'en'), 'A weekly activity\nWhat the company asked to keep in mind: short questions');
