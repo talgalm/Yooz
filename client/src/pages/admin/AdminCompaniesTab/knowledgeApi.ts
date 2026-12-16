@@ -47,6 +47,12 @@ export interface CompanyWorkerRow {
 export interface CompanyTestRow {
   id: string;
   name: string;
+  audience: string;
+  date: string | null;
+  passMark: number;
+  average: number | null;
+  scored: number;
+  passed: number;
   refresh: boolean;
   counters: { tested: number; failedFirst: number; passedAfter: number; needsAttention: number; inProgress: number; refreshes?: number; refreshPassed?: number };
 }
@@ -58,10 +64,19 @@ export interface HistogramBucket {
   focus: number;
 }
 
+export interface QuestionStat {
+  text: string;
+  topic: string;
+  correct: number;
+  answered: number;
+  percent: number;
+}
+
 export interface CompanyKnowledgeData {
   totals: { workers: number; tested: number; needsAttention: number; topics: number; openProcesses: number; results: number; readiness: number | null };
   histogram: { scope: string; buckets: HistogramBucket[]; untested: number };
   topics: TopicSnapshot[];
+  questions: QuestionStat[];
   workers: CompanyWorkerRow[];
   tests: CompanyTestRow[];
 }

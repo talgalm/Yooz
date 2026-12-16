@@ -1,3 +1,5 @@
+import type { CompanyWorkerRow, QuestionStat, TopicSnapshot } from './knowledgeApi';
+
 export type LevelTone = 'strong' | 'ok' | 'weak';
 
 const ZONE = 'Asia/Jerusalem';
@@ -32,10 +34,28 @@ export function weekday(iso: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { timeZone: ZONE, weekday: 'long' }).format(new Date(iso));
 }
 
+export type WorkerStatus = 'awaiting_approval' | 'failed_again' | 'no_response' | 'error' | 'retest_sent' | 'learning' | 'untested';
+
+const ATTENTION_FIRST = ['awaiting_approval', 'failed_again', 'no_response', 'error'] as const;
+
+export function workerStatus(worker: Pick<CompanyWorkerRow, 'attention' | 'open' | 'summary'>): WorkerStatus | null {
+  const reason = ATTENTION_FIRST.find((r) => worker.attention.includes(r));
+  if (reason) return reason;
+  if (worker.open) return worker.open.status === 'retest_sent' ? 'retest_sent' : 'learning';
+  return worker.summary.level === null ? 'untested' : null;
+}
+
 export function percent(value: number): string {
   return `${Math.round(value)}%`;
 }
 
-export function untestedOf(workers: number, tested: number): number {
-  return Math.max(0, workers - tested);
+export function hardAndEasy(questions: QuestionStat[], shown: number, minAnswers: number): { hardest: QuestionStat[]; easiest: QuestionStat[] } {
+  const solid = questions.filter((q) => q.answered >= minAnswers);
+  const pool = (solid.length ? solid : questions).slice().sort((a, b) => a.percent - b.percent || b.answered - a.answered);
+  const half = Math.min(shown, Math.ceil(pool.length / 2));
+  return { hardest: pool.slice(0, half), easiest: pool.slice(half).reverse().slice(0, shown) };
+}
+
+export function weakestTopics(topics: TopicSnapshot[], shown: number): TopicSnapshot[] {
+  return topics.filter((t) => t.weak > 0).sort((a, b) => b.weak / b.workers - a.weak / a.workers || a.average - b.average).slice(0, shown);
 }

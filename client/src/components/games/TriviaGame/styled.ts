@@ -432,12 +432,13 @@ export const HelperLifelineSpacer = styled('div')({
 
 export const HelperLifelineCaption = styled('p')({
   margin: 0,
-  fontSize: 11,
-  fontWeight: 600,
-  color: '#5d6d7e',
+  fontSize: 12.5,
+  fontWeight: 700,
+  color: TITLE_TEXT,
+  textShadow: '0 1px 3px var(--game-title-stroke, rgba(0, 0, 0, 0.5))',
   textAlign: 'center',
   width: '100%',
-  lineHeight: 1.25,
+  lineHeight: 1.3,
 });
 
 export const HelperLifelineButton = styled('button')<{ disabled?: boolean; kind?: 'half' | 'threeQuarters' }>(({ disabled, kind }) => {

@@ -225,7 +225,7 @@ const DashContent = styled(AdminContent)({
 });
 
 const TabFade = styled('div')({
-  animation: 'yoozTabIn 0.22s ease both',
+  animation: 'yoozTabIn 0.22s ease backwards',
   minWidth: 0,
 });
 

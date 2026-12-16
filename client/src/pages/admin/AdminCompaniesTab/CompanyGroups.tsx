@@ -6,7 +6,7 @@ import { Button, ErrorBox, Row, Spacer, TextInput } from '../AdminAiAgentTab/sty
 import { CompanyIcon } from './AdminCompaniesTab.icons';
 import { fetchGroups, saveStructure, siteDrafts, type GroupSummaries, type GroupSummary } from './companyApi';
 import { texts } from './CompanyGroups.i18n';
-import { GroupIcon, GroupNext, GroupsHead, GroupStats, GroupTile, GroupTop, MiniChips, NewGroupCard, UnitAdd, UnitAddForm, UnitItem, UnitLabel, UnitRail } from './CompanyGroups.styled';
+import { GroupIcon, GroupNext, GroupsHead, GroupStats, GroupTile, GroupTop, NewGroupCard, UnitAdd, UnitAddForm, UnitItem, UnitLabel, UnitRail } from './CompanyGroups.styled';
 import { UnplacedWorkers } from './CompanyWorkers';
 import WorkerImport from './WorkerImport';
 import { companyColor } from './companyColors';
@@ -35,6 +35,7 @@ function GroupCard({ site, summary, color, onOpen }: { site: CompanySite; summar
   const { lang } = useLang();
   const locale = languageOf(lang).locale;
   const readiness = summary?.readiness ?? null;
+  const knowledge = summary?.knowledge ?? null;
   return (
     <GroupTile type="button" aria-label={t.open(site.name)} onClick={onOpen}>
       <GroupTop>
@@ -42,15 +43,11 @@ function GroupCard({ site, summary, color, onOpen }: { site: CompanySite; summar
         <b>{site.name}</b>
         <CompanyIcon name="chevron" size={18} stroke={2} />
       </GroupTop>
-      {site.departments.length > 0 && (
-        <MiniChips>
-          {site.departments.map((department) => <span key={department._id}>{department.name}</span>)}
-        </MiniChips>
-      )}
       <GroupStats>
         <span><b>{summary?.workers ?? '-'}</b><small>{t.workers}</small></span>
         <span><b>{summary?.documents ?? '-'}</b><small>{t.files}</small></span>
         <span><b className={readiness === null ? 'none' : scoreTone(readiness)}>{readiness === null ? '-' : percent(readiness)}</b><small>{t.readiness}</small></span>
+        <span><b className={knowledge === null ? 'none' : scoreTone(knowledge)}>{knowledge === null ? '-' : percent(knowledge)}</b><small>{t.knowledge}</small></span>
       </GroupStats>
       <GroupNext>
         <CompanyIcon name="calendar" size={15} />
@@ -147,7 +144,7 @@ export default function CompanyGroups({ company, summaries, limited, onChanged, 
         {!limited && !needle && (creating || empty ? (
           <NewGroupForm company={company} onCancel={empty ? undefined : () => setCreating(false)} onCreated={created} />
         ) : (
-          <NewTile type="button" style={{ minHeight: 236 }} onClick={() => setCreating(true)}>
+          <NewTile type="button" style={{ minHeight: 0 }} onClick={() => setCreating(true)}>
             <span>
               <i><CompanyIcon name="plus" size={22} stroke={2.2} /></i>
               {t.newGroup}

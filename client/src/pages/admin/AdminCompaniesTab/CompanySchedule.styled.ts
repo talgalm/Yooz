@@ -137,7 +137,15 @@ export const NodeCard = styled('div', noForward)<{ $tone?: 'next' | 'dim' | 'ale
   '& .title': { margin: '3px 0 0', fontSize: 15.5, fontWeight: 800, lineHeight: 1.4, color: $tone === 'dim' ? FAINT : $tone === 'alert' ? '#b3261e' : INK, overflowWrap: 'anywhere' },
   '& .sub': { fontSize: 13, color: $tone === 'dim' ? FAINT : SOFT, lineHeight: 1.5 },
   '& .note': { fontSize: 12.5, color: FAINT },
+  '& .activity': { display: 'inline-flex', alignItems: 'center', gap: 7, alignSelf: 'flex-start', marginTop: 8, padding: 0, border: 'none', borderRadius: 6, background: 'none', fontFamily: 'inherit', fontSize: 15, fontWeight: 700, lineHeight: 1.45, color: VIOLET_INK, textAlign: 'start', cursor: 'pointer' },
+  '& .activity svg': { flex: 'none' },
+  '& .activity bdi': { textDecoration: 'underline', textDecorationColor: '#cfc8fb', textDecorationThickness: 2, textUnderlineOffset: 5, overflowWrap: 'anywhere' },
+  '& .activity:hover:not(:disabled) bdi': { textDecorationColor: 'currentColor' },
+  '& .activity:focus-visible': { outline: 'none', boxShadow: '0 0 0 3px #e3defc' },
+  '& .activity:disabled': { cursor: 'default' },
+  '& .activity:disabled bdi': { textDecoration: 'none' },
   '& .foot': { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '2px 4px', marginTop: 2, marginInlineStart: -8 },
+  '& .foot .end': { display: 'flex', alignItems: 'center', gap: 4, marginInlineStart: 'auto', marginInlineEnd: -8 },
   '& .foot button': { height: 26 },
   '& .done': { paddingInlineStart: 8, marginInlineEnd: 8, fontSize: 13, fontWeight: 600, color: '#16723a', fontVariantNumeric: 'tabular-nums' },
   '& .quiet': { paddingInlineStart: 8, marginInlineEnd: 8, fontSize: 13, color: SOFT },
@@ -204,12 +212,67 @@ export const TopicEditor = styled('form')({
   '& input': { flex: 1, minWidth: 0 },
 });
 
+export const TopicField = styled('div')({
+  position: 'relative',
+  flex: 1,
+  minWidth: 0,
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: 6,
+  minHeight: 44,
+  padding: '5px 8px',
+  border: '1px solid #e4e0ef',
+  borderRadius: 10,
+  background: '#fff',
+  transition: 'border-color 0.15s, box-shadow 0.15s',
+  '&:focus-within': { borderColor: '#b9aef5', boxShadow: '0 0 0 3px #e3defc' },
+  '& input': { flex: '1 1 160px', minWidth: 0, padding: '5px 4px', border: 'none', outline: 'none', background: 'transparent', fontFamily: 'inherit', fontSize: 14, color: INK },
+  '& input::placeholder': { color: '#77708e' },
+});
+
+export const TopicTag = styled('span')({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 4,
+  maxWidth: '100%',
+  paddingBlock: 4,
+  paddingInlineStart: 10,
+  paddingInlineEnd: 4,
+  borderRadius: 8,
+  background: VIOLET_SOFT,
+  color: VIOLET_INK,
+  fontSize: 13.5,
+  fontWeight: 600,
+  '& button': { display: 'grid', placeItems: 'center', width: 22, height: 22, padding: 0, border: 'none', borderRadius: 6, background: 'transparent', color: 'inherit', cursor: 'pointer' },
+  '& button:hover': { background: 'rgba(108, 92, 231, 0.14)' },
+});
+
 export const TimeEditor = styled(TopicEditor)({
   flexWrap: 'wrap',
-  '& input': { flex: '1 1 150px' },
+  '& input, & select': { flex: 'none', height: 38, paddingBlock: 0 },
+  '& input': { width: 148 },
+  '& select': { width: 100 },
+  '& .actions': { display: 'flex', gap: 8, marginInlineStart: 'auto' },
 });
 
 export const PlanNote = styled('p')({ margin: '6px 0 0', fontSize: 13.5, fontWeight: 500, color: VIOLET_INK });
+
+export const LessonNote = styled('p')({
+  display: 'flex',
+  alignItems: 'flex-start',
+  gap: 10,
+  margin: '14px 0 0',
+  padding: '12px 14px',
+  borderRadius: 12,
+  background: VIOLET_SOFT,
+  border: '1px solid #ddd8fb',
+  fontSize: 14,
+  lineHeight: 1.55,
+  color: TEXT,
+  '& .icon': { display: 'inline-flex', flex: 'none', marginTop: 1, color: VIOLET },
+  '& strong': { color: VIOLET_INK, fontWeight: 700 },
+});
 
 export const LinkButton = styled('button')({
   display: 'inline-flex',
@@ -369,22 +432,6 @@ export const StatusPill = styled('span', noForward)<{ $kind: PillKind }>(({ $kin
   ...PILLS[$kind],
 }));
 
-export const FileTag = styled('span')({
-  alignSelf: 'flex-start',
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 6,
-  maxWidth: '100%',
-  marginTop: 6,
-  padding: '3px 9px',
-  borderRadius: 8,
-  background: '#f4f3f9',
-  color: TEXT,
-  fontSize: 12.5,
-  fontWeight: 600,
-  '& bdi': { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-});
-
 const sweep = keyframes({ from: { transform: 'translateX(-100%)' }, to: { transform: 'translateX(250%)' } });
 
 export const BuildBar = styled('span')({
@@ -455,22 +502,16 @@ export const AgentSideCard = styled('aside')({
   '& .file': { display: 'flex', gap: 10, alignItems: 'flex-start', padding: '8px 0', fontSize: 13.5, fontWeight: 600, lineHeight: 1.4, color: INK, overflowWrap: 'anywhere' },
   '& .file small': { display: 'block', marginTop: 2, fontSize: 12, fontWeight: 500, color: SOFT },
   '& .icon': { display: 'grid', placeItems: 'center', flex: 'none', width: 28, height: 28, borderRadius: 8, background: VIOLET_SOFT, color: VIOLET_INK },
-  '& .rules': { marginTop: 12, padding: '12px 14px', borderRadius: 12, background: '#f8f7fd', border: '1px solid #eeecf6' },
-  '& .rules h4': { color: SOFT, fontSize: 13 },
-  '& .rules li': { fontSize: 13, lineHeight: 1.6, color: TEXT },
-  '& .rules li + li': { marginTop: 4 },
 });
 
-export const FileChips = styled('ul')({
+export const TopicChips = styled('ul')({
   display: 'flex',
   flexWrap: 'wrap',
-  gap: 10,
+  gap: 8,
   margin: '18px 0 0',
   padding: 0,
   listStyle: 'none',
-  '& li': { display: 'inline-flex', alignItems: 'center', gap: 10, padding: '9px 14px', borderRadius: 12, border: `1px solid ${LINE}`, background: '#fbfbfe', fontSize: 14, fontWeight: 600, color: INK },
-  '& small': { display: 'block', fontSize: 12.5, fontWeight: 500, color: SOFT },
-  '& .icon': { display: 'grid', placeItems: 'center', flex: 'none', width: 30, height: 30, borderRadius: 9, background: VIOLET_SOFT, color: VIOLET_INK },
+  '& li': { padding: '6px 12px', borderRadius: 999, border: `1px solid ${LINE}`, background: '#fbfbfe', fontSize: 13.5, fontWeight: 500, color: TEXT, lineHeight: 1.4 },
 });
 
 export const CreateNote = styled('span')({ fontSize: 13.5, color: SOFT });

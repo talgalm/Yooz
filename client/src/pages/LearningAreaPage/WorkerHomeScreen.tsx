@@ -115,6 +115,7 @@ export default function WorkerHomeScreen({ source, onFailure, signedIn }: { sour
         {(!openProcess || featured) && (
           <WeeklyMapCard
             weekly={featured}
+            companyMap={home.companyMap}
             next={home.nextWeekly ?? null}
             locale={language.locale}
             t={t}

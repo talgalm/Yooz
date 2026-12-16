@@ -1,4 +1,4 @@
-import type { Organization } from '../AdminAiAgentTab/aiAgentApi';
+import type { DepartmentTopic, Organization } from '../AdminAiAgentTab/aiAgentApi';
 
 export const WHOLE_COMPANY = '';
 
@@ -40,6 +40,16 @@ export function placementLabel(company: Pick<Organization, 'sites'>, siteId: str
   return department ? `${site.name} - ${department.name}` : site.name;
 }
 
+export function placeOf(company: Pick<Organization, 'sites'>, audience: string): string | null {
+  const [kind, id] = audience.split(':');
+  for (const site of company.sites ?? []) {
+    if (kind === 'site' && site._id === id) return site.name;
+    const department = site.departments.find((d) => d._id === id);
+    if (kind === 'dept' && department) return `${department.name} · ${site.name}`;
+  }
+  return null;
+}
+
 export function parentAudience(company: Pick<Organization, 'sites'>, audience: string): string | null {
   const [kind, id] = audience.split(':');
   if (kind !== 'dept') return null;
@@ -47,7 +57,30 @@ export function parentAudience(company: Pick<Organization, 'sites'>, audience: s
   return site ? `site:${site._id}` : null;
 }
 
-export function filesFor<T extends { audience?: string; hiddenIn?: string[] }>(documents: T[], company: Pick<Organization, 'sites'>, audience: string): T[] {
-  const parent = parentAudience(company, audience);
-  return documents.filter((d) => (d.audience ?? WHOLE_COMPANY) === audience || (parent !== null && d.audience === parent && !(d.hiddenIn ?? []).includes(audience)));
+export function audiencesWithin(company: Pick<Organization, 'sites'>, audience: string): string[] {
+  const site = company.sites?.find((s) => `site:${s._id}` === audience);
+  return site ? [audience, ...site.departments.map((d) => `dept:${d._id}`)] : [audience];
+}
+
+export function departmentIdsOf(company: Pick<Organization, 'sites'>, audience: string): string[] | null {
+  const [kind, id] = audience.split(':');
+  if (kind === 'dept') return [id];
+  if (kind === 'site') return company.sites?.find((s) => s._id === id)?.departments.map((d) => d._id) ?? [];
+  return null;
+}
+
+type Placed = { status?: string; topics: string[]; departmentTopics?: DepartmentTopic[]; assignedDepartments?: string[] };
+
+export function filesFor<T extends Placed>(documents: T[], company: Pick<Organization, 'sites'>, audience: string): T[] {
+  const ids = departmentIdsOf(company, audience);
+  if (!ids) return documents;
+  return documents.flatMap((doc) => {
+    const picked = new Set((doc.departmentTopics ?? []).filter((entry) => ids.includes(entry.departmentId)).map((entry) => entry.topic));
+    const topics = doc.topics.filter((topic) => picked.has(topic));
+    return topics.length > 0 ? [{ ...doc, topics }] : [];
+  });
+}
+
+export function assigningTopics(documents: Placed[], departmentIds: string[]): boolean {
+  return documents.some((doc) => doc.status === 'ready' && doc.topics.length > 0 && departmentIds.some((id) => !(doc.assignedDepartments ?? []).includes(id)));
 }

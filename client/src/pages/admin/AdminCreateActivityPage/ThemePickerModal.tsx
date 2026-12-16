@@ -202,6 +202,46 @@ const DoneButton = styled('button')({
   '&:hover': { background: '#5a4bd1' },
 });
 
+export const ThemeRow = styled('button')({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 12,
+  width: '100%',
+  padding: '10px 12px',
+  borderRadius: 12,
+  border: '1.5px solid #e8e8ec',
+  background: '#fff',
+  cursor: 'pointer',
+  fontFamily: 'inherit',
+  textAlign: 'start',
+  transition: 'border-color 0.15s',
+  '&:hover': { borderColor: '#6c5ce7' },
+});
+
+export const ThemeRowSwatch = styled('span')({
+  width: 56,
+  flexShrink: 0,
+  display: 'block',
+});
+
+export const ThemeRowName = styled('span')({
+  flex: 1,
+  minWidth: 0,
+  fontSize: 14,
+  fontWeight: 600,
+  color: '#333',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+});
+
+export const ThemeRowAction = styled('span')({
+  flexShrink: 0,
+  fontSize: 12,
+  fontWeight: 700,
+  color: '#6c5ce7',
+});
+
 interface ThemePickerModalProps {
   value: string;
   options: ThemeOption[];

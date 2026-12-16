@@ -31,6 +31,7 @@ export interface Organization {
   requestCount: number;
   activityCount: number;
   workerCount: number;
+  knowledgeAverage: number | null;
   learningOpen: number;
   learningAttention: number;
   logoUrl?: string;
@@ -39,7 +40,16 @@ export interface Organization {
   industry?: string;
   sites?: CompanySite[];
   workerLogin?: WorkerLogin;
+  activityTheme?: string;
+  learning?: CompanyLearning;
   createdAt: string;
+}
+
+export interface CompanyLearning {
+  enabled: boolean;
+  passMark: number;
+  daysUntilRetest: number;
+  hoursUntilRetest?: number;
 }
 
 export interface OrganizationInput {
@@ -57,6 +67,7 @@ export interface KnowledgeDocument {
   kind: 'pdf' | 'docx' | 'pptx' | 'text' | 'url';
   fileName?: string;
   sourceUrl?: string;
+  fileUrl?: string;
   wordCount: number;
   chunkCount: number;
   topics: string[];
@@ -64,7 +75,15 @@ export interface KnowledgeDocument {
   error?: string;
   audience?: string;
   hiddenIn?: string[];
+  departmentTopics?: DepartmentTopic[];
+  assignedDepartments?: string[];
   createdAt: string;
+}
+
+export interface DepartmentTopic {
+  departmentId: string;
+  topic: string;
+  by: 'ai' | 'manual';
 }
 
 export interface Evidence {
@@ -209,12 +228,6 @@ export const MAX_ACTIVITIES = 3;
 export const MAX_SERIES_PARTS = 6;
 export const ILLUSTRATED_KINDS: StationKind[] = ['text', 'trivia'];
 
-export const USD_TO_ILS = 3.12;
-
-export function shekels(usd: number): string {
-  return (usd * USD_TO_ILS).toFixed(2);
-}
-
 export const fetchOrganizations = () =>
   adminApiFetch<{ organizations: Organization[]; generalDocumentCount: number; generalRequestCount: number }>('/api/admin/organizations');
 
@@ -233,6 +246,7 @@ export interface OrganizationActivity {
   code: string;
   status: 'preview' | 'live';
   createdAt: string;
+  audience?: string;
   learning: boolean;
   fromAgent: boolean;
   players: number;
@@ -266,7 +280,7 @@ export const resetOrganizationInvite = (id: string) =>
   adminApiFetch<{ inviteToken: string }>(`/api/admin/organizations/${encodeURIComponent(id)}/invite`, { method: 'POST' });
 
 export const fetchDocuments = (bank: string) =>
-  adminApiFetch<{ documents: KnowledgeDocument[] }>(`/api/admin/knowledge/documents?bank=${encodeURIComponent(bank)}`);
+  adminApiFetch<{ documents: KnowledgeDocument[]; assigning?: boolean }>(`/api/admin/knowledge/documents?bank=${encodeURIComponent(bank)}`);
 
 export const addFileDocument = (body: { bank: string; audience?: string; fileUrl: string; fileName: string; title?: string }) =>
   adminApiFetch<{ document: KnowledgeDocument }>('/api/admin/knowledge/documents/file', { method: 'POST', body: JSON.stringify(body) });

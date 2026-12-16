@@ -6,11 +6,12 @@ import { Button, ErrorBox, SelectInput, TextArea } from '../AdminAiAgentTab/styl
 import { useBankDocuments } from '../AdminAiAgentTab/useBankDocuments';
 import { useConfirm } from '../AdminAiAgentTab/useConfirm';
 import { CompanyIcon } from './AdminCompaniesTab.icons';
-import { filesFor } from './audiences';
+import { assigningTopics, departmentIdsOf, filesFor } from './audiences';
 import { texts } from './CompanySchedule.i18n';
-import { CreateNote, DayChip, FileChips, Gate, LanguageChip, LiveDot, PlanCard, PlanFoot, PlanHead, PlanIcon, PlanNote, ScheduleBody, ScheduleRoot, Segmented, SegmentOption, Step, StepRow, Steps, SwitchLine } from './CompanySchedule.styled';
+import { CreateNote, DayChip, Gate, LanguageChip, LiveDot, PlanCard, PlanFoot, PlanHead, PlanIcon, PlanNote, ScheduleBody, ScheduleRoot, Segmented, SegmentOption, Step, StepRow, Steps, SwitchLine, TopicChips } from './CompanySchedule.styled';
+import { LearningFields } from './CompanyLearningCard';
 import { AgentSide, AgentSteps } from './ScheduleAgent';
-import { agentPlan, type AgentPlan } from './agentPlan';
+import { agentPlan } from './agentPlan';
 import { dayMonthOf, hourLabel, weekdayName, weekdayShort } from './scheduleFormat';
 import ScheduleTimeline from './ScheduleTimeline';
 import { Pill } from './styled';
@@ -20,13 +21,12 @@ const POLL_MS = 5000;
 const DAYS = [0, 1, 2, 3, 4, 5, 6];
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const STATIONS = [3, 4, 5, 6, 7, 8, 9, 10];
-const PASS_MARKS = [50, 60, 70, 80, 90, 100];
-const RETEST_DAYS = [0, 1, 2];
 const MAX_BRIEF = 1000;
 const WEEK_OPTIONS = [2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 26];
 
 function inProgress(schedule: WeeklySchedule, now: number): boolean {
-  return schedule.past.some((week) => week.status === 'building' || (week.status === 'planned' && new Date(week.slot).getTime() <= now));
+  return schedule.past.some((week) => week.status === 'building' || (week.status === 'planned' && new Date(week.slot).getTime() <= now))
+    || schedule.upcoming.some((week) => week.publishAt !== null && new Date(week.publishAt).getTime() <= now);
 }
 
 function preparing(schedule: WeeklySchedule): boolean {
@@ -35,7 +35,7 @@ function preparing(schedule: WeeklySchedule): boolean {
 
 type Texts = typeof texts.he;
 
-function Switch({ checked, label, soft = false, onChange }: { checked: boolean; label: string; soft?: boolean; onChange: (checked: boolean) => void }) {
+export function Switch({ checked, label, soft = false, onChange }: { checked: boolean; label: string; soft?: boolean; onChange: (checked: boolean) => void }) {
   return (
     <SwitchLine className={soft ? 'soft' : undefined}>
       <input type="checkbox" role="switch" checked={checked} onChange={(event) => onChange(event.target.checked)} />
@@ -46,7 +46,7 @@ function Switch({ checked, label, soft = false, onChange }: { checked: boolean; 
 }
 
 function PlanSteps({ value, locale, t, onChange }: { value: WeeklyPlan; locale: string; t: Texts; onChange: (patch: Partial<WeeklyPlan>) => void }) {
-  const { learning, languages } = value;
+  const { languages } = value;
   const toggleLanguage = (code: string) => {
     if (!languages.includes(code)) onChange({ languages: LANGS.map((lang) => lang.code).filter((c) => c === code || languages.includes(c)) });
     else if (languages.length > 1) onChange({ languages: languages.filter((c) => c !== code) });
@@ -107,18 +107,7 @@ function PlanSteps({ value, locale, t, onChange }: { value: WeeklyPlan; locale: 
         <span className="num" aria-hidden>3</span>
         <div className="body">
           <h4>{t.stepFail}</h4>
-          <StepRow>
-            <Switch checked={learning.enabled} label={t.learning} onChange={(enabled) => onChange({ learning: { ...learning, enabled } })} />
-            <span className="divider" />
-            <span className="word">{t.passMark}</span>
-            <SelectInput aria-label={t.passMark} value={learning.passMark} disabled={!learning.enabled} onChange={(event) => onChange({ learning: { ...learning, passMark: Number(event.target.value) } })}>
-              {PASS_MARKS.map((mark) => <option key={mark} value={mark}>{mark}</option>)}
-            </SelectInput>
-            <span className="word">{t.retestWhen}</span>
-            <SelectInput aria-label={t.retestWhen} value={learning.daysUntilRetest} disabled={!learning.enabled} onChange={(event) => onChange({ learning: { ...learning, daysUntilRetest: Number(event.target.value) } })}>
-              {RETEST_DAYS.map((days) => <option key={days} value={days}>{t.retestAfter(days)}</option>)}
-            </SelectInput>
-          </StepRow>
+          <LearningFields learning={value.learning} onChange={(learning) => onChange({ learning })} />
         </div>
       </Step>
       <Step>
@@ -152,22 +141,6 @@ function NoFiles({ processing, t, onOpenFiles }: { processing: boolean; t: Texts
   );
 }
 
-function FilesToRead({ plan, t }: { plan: AgentPlan; t: Texts }) {
-  return (
-    <FileChips aria-label={t.readTitle}>
-      {plan.files.map((file) => (
-        <li key={file.title}>
-          <span className="icon" aria-hidden><CompanyIcon name="file" size={16} /></span>
-          <span>
-            <bdi>{file.title}</bdi>
-            <small>{t.fileTopics(file.topics)}</small>
-          </span>
-        </li>
-      ))}
-    </FileChips>
-  );
-}
-
 export default function CompanySchedule({ company, audience, onOpenFiles, onChanged }: { company: Organization; audience: string; onOpenFiles: () => void; onChanged: () => Promise<void> }) {
   const t = useTranslations(texts);
   const { confirm, dialog } = useConfirm();
@@ -179,11 +152,13 @@ export default function CompanySchedule({ company, audience, onOpenFiles, onChan
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fresh, setFresh] = useState(false);
-  const bank = useBankDocuments(company._id);
+  const departmentIds = useMemo(() => departmentIdsOf(company, audience) ?? [], [company, audience]);
+  const bank = useBankDocuments(company._id, (documents) => assigningTopics(documents, departmentIds));
   const scope = useMemo(() => ({ companyId: company._id, audience }), [company._id, audience]);
   const files = useMemo(() => filesFor(bank.documents ?? [], company, audience), [bank.documents, company, audience]);
   const readyFiles = useMemo(() => files.filter((doc) => doc.status === 'ready'), [files]);
   const agent = useMemo(() => agentPlan(readyFiles, schedule?.upcoming ?? []), [readyFiles, schedule]);
+  const bankTopics = useMemo(() => [...new Set(readyFiles.flatMap((doc) => doc.topics))], [readyFiles]);
 
   const load = useCallback(() => fetchSchedule(scope).then(setSchedule), [scope]);
 
@@ -227,7 +202,7 @@ export default function CompanySchedule({ company, audience, onOpenFiles, onChan
   const showForm = draft !== null || creating;
   const change = (patch: Partial<WeeklyPlan>) => setDraft({ ...value, ...patch });
 
-  if (creating && readyFiles.length === 0) return <NoFiles processing={files.some((doc) => doc.status === 'processing')} t={t} onOpenFiles={onOpenFiles} />;
+  if (creating && readyFiles.length === 0) return <NoFiles processing={(bank.documents ?? []).some((doc) => doc.status === 'processing') || (bank.assigning && assigningTopics(bank.documents ?? [], departmentIds))} t={t} onOpenFiles={onOpenFiles} />;
 
   const planFromFiles = async () => {
     try {
@@ -309,7 +284,7 @@ export default function CompanySchedule({ company, audience, onOpenFiles, onChan
             </div>
           )}
         </PlanHead>
-        {creating && <FilesToRead plan={agent} t={t} />}
+        {creating && <TopicChips aria-label={t.readTitle}>{bankTopics.map((topic) => <li key={topic}>{topic}</li>)}</TopicChips>}
         {showForm && (
           <>
             <PlanSteps value={value} locale={locale} t={t} onChange={change} />
@@ -340,6 +315,7 @@ export default function CompanySchedule({ company, audience, onOpenFiles, onChan
               locale={locale}
               t={t}
               disabled={working}
+              topics={bankTopics}
               onPlan={(slot, weekChange) => run(() => planWeek(scope, slot, weekChange))}
               onTime={(slot, time) => run(() => moveWeekTime(scope, slot, time))}
               onRetry={(weeklyId) => void run(() => retryWeek(scope, weeklyId))}

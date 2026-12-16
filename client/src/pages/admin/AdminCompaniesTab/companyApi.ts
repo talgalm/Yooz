@@ -1,6 +1,6 @@
 import { adminApiFetch } from '../../../utils/adminApi';
 import { authHeaders } from '../../../hooks/useAnalytics';
-import type { CompanySite, Organization, WorkerLogin } from '../AdminAiAgentTab/aiAgentApi';
+import type { CompanyLearning, CompanySite, Organization, WorkerLogin } from '../AdminAiAgentTab/aiAgentApi';
 
 const base = (id: string) => `/api/admin/organizations/${encodeURIComponent(id)}`;
 
@@ -22,6 +22,7 @@ export interface GroupSummary {
   units: Record<string, { workers: number; documents: number; nextAt: string | null }>;
   documents: number;
   readiness: number | null;
+  knowledge: number | null;
   nextAt: string | null;
 }
 
@@ -34,6 +35,20 @@ export const fetchGroups = (id: string) => adminApiFetch<GroupSummaries>(`${base
 
 export const saveWorkerLogin = (id: string, workerLogin: WorkerLogin) =>
   adminApiFetch<{ workerLogin: WorkerLogin }>(`${base(id)}/login`, { method: 'PUT', body: JSON.stringify({ workerLogin }) });
+
+export const saveActivityTheme = (id: string, theme: string) =>
+  adminApiFetch<{ activityTheme: string }>(`${base(id)}/activity-theme`, { method: 'PUT', body: JSON.stringify({ theme }) });
+
+export const saveCompanyLearning = (id: string, learning: CompanyLearning) =>
+  adminApiFetch<{ learning: CompanyLearning; activities: number; processes: number }>(`${base(id)}/learning`, { method: 'PUT', body: JSON.stringify(learning) });
+
+export interface TopicChoice {
+  documentId: string;
+  topic: string;
+}
+
+export const saveDepartmentTopics = (id: string, departmentId: string, topics: TopicChoice[]) =>
+  adminApiFetch<{ ok: true }>(`${base(id)}/departments/${encodeURIComponent(departmentId)}/topics`, { method: 'PUT', body: JSON.stringify({ topics }) });
 
 export const placeWorker = (id: string, workerId: string, placement: { siteId: string | null; departmentId: string | null }) =>
   adminApiFetch<{ ok: true }>(`${base(id)}/workers/${encodeURIComponent(workerId)}/placement`, { method: 'PUT', body: JSON.stringify(placement) });

@@ -2601,7 +2601,11 @@ publishing happens on the top of the hour that was chosen. `scheduleFor` sends `
 `upcoming`, keeps a week that moved past its own slot in `upcoming` until it publishes, and the
 timeline shows the new time with "במקום המועד הקבוע, ...". Changing the plan's day or hour clears
 `publishAt` on the rows it shifts, and a series reflow re-creates its rows without it. Client: the
-"מועד פרסום" link and `WeekTimeEditor` (date + hour, "חזרה למועד הקבוע").
+"שינוי מועד" link and `WeekTimeEditor` (date + hour); while it is open, the card foot shows "פתיחה עכשיו" (and "חזרה למועד הקבוע" for a moved week) where "שינוי מועד" was. The plan
+form has four steps (when, size, remedial learning, brief); step 3 is the department's own
+`LearningFields`, the same fields as the company settings card. A ready week's card shows the
+activity name as the link to its stations, "בנייה מחדש" and "החלפת נושא" on one side and "שינוי
+מועד" and "דילוג" on the other.
 
 **Admin client.** A "לוז" tab in the company space (`section=schedule`, calendar icon, right after
 פעילויות), `AdminCompaniesTab/CompanySchedule.tsx` (plan card) with `ScheduleTimeline.tsx`,
@@ -2611,7 +2615,7 @@ timeline shows the new time with "במקום המועד הקבוע, ...". Changi
 board.png`). Top: the plan card; off, it explains the feature and shows the form (day, hour,
 stations 3-10, language, email the workers, the four-step material order, "הפעלת הלוז"); on, one
 line ("כל יום ראשון ב-08:00, פעילות חדשה לעובדים", a green "פעיל", facts, a note while a build runs)
-with שינוי (the same form), השהיה, and "לפרסם פעילות עכשיו" (confirm, then `POST /build`); paused
+with שינוי (the same form), השהיה, and "פרסום פעילות עכשיו" (confirm, then `POST /build`); paused
 (`configured` in the response says a plan was ever saved), the same line with a grey "מושהה" and
 חידוש / שינוי, and the coming weeks hidden until it resumes (their topics and skips stay). Below, one
 vertical line (an `ol`): the last four past weeks oldest first ("עוד N שבועות קודמים" shows the rest),
@@ -2737,12 +2741,37 @@ companies). `GET /:organizationId/export?days=` downloads the tab as an Excel fi
 מבחנים (with the activity code, since two tests can share a name). The head row has "ייצוא לאקסל"
 and "בניית פעילות על הנושאים החלשים" next to the period select. In the company space after "לוז"
 (`section=knowledge`, bulb icon): `CompanyKnowledge.tsx` with `.styled.ts`, `.i18n.ts`,
-`knowledgeApi.ts`, `knowledgeFormat.ts`. The user picked board option B, "נושאים קודם"
-(`temp-imgs/companies/knowledge/board.png`): topics weakest first with a bar of weak / ok / strong /
-not tested workers and the weak workers' names, average, weak count, forgetting chip and tested
-x/y; one card per test (failed first, passed after learning, learning now, need attention); a
-workers table (average, weak topics, a forgotten topic with best -> latest, a stale topic with days,
-last checked). A row opens the profile on the same tab (`&worker=<id>`, `WorkerKnowledge.tsx`): a
+`knowledgeApi.ts`, `knowledgeFormat.ts`. The top is `KnowledgeSummary.tsx` (`.styled.ts`, and
+`.icons.tsx` for the gauge), the user's pick D1 of the second board (14.12,
+`temp-imgs/worker-knowledge/round2/board.png`): a card with the audience name, "ממוצע הציונים עומד
+על X%" (the mean of the workers' levels), lines for tested of all workers, passed the company pass
+mark (`learning.passMark`, default 60), below it, and the weekly readiness where there is a
+schedule; on the left a half-circle gauge 0-100 (0 on the right in Hebrew) with a tick at the pass
+mark. Under it a card with three tabs: the hardest and the easiest questions (`hardAndEasy`, tested:
+questions answered by at least 5 workers, or all of them when none are, five each, never the same
+question in both) with "x מתוך y עובדים ענו נכון", and weak topics (`weakestTopics`, tested: by the
+share of weak workers, five) with the weak workers' names. It replaced a readiness + score
+histogram panel and a table of every topic (the Excel export's topics sheet still has them all). The
+same average sits on the cards (the user asked for it left of the readiness, 14.12): "ממוצע ציונים"
+on each site card after "השתתפות" (the readiness number: of the weekly activities a worker was sent since joining, the share they finished, averaged over workers; it was labelled "מוכנות" until 14.12 and nobody understood it, then briefly "פעילויות שהושלמו") (`GroupSummary.knowledge`, `averageLevel` in `summarizeGroups`) and
+on each company card after "עובדים" (`knowledgeAverage`).
+Below, two lean tables (option A of the 14.12 board, `temp-imgs/worker-knowledge/tests-workers/`).
+"מבחנים": one row per test, newest first by the week it was published (`WeeklyActivity.publishedAt`,
+else the test's `createdAt`), the first 6 then "הצגת עוד N מבחנים"; in a site or department view only
+tests someone there took or has a process in. Columns: name with "department · site" (`placeOf`,
+hidden in a department view), date, "x מתוך y" passed the test's own pass mark, the average with a
+bar, and remedial learning as pills only when there is something (need attention, learning now,
+passed after learning), else "N נכשלו בפעם הראשונה" or "כולם עברו בפעם הראשונה". The numbers come
+from `CompanyTestRow.average / scored / passed / passMark / date / audience`, built by `testResults`
+(knowledge.ts, tested) from the knowledge records of the test (not retest or refresh): each worker
+once, by their latest attempt, as correct / total over its topics. "עובדים": one row per worker
+(average with a bar, readiness "x מתוך y", the first weak topic and "ועוד N", one status pill from
+`workerStatus` (tested): needs your approval, the retest round failed, no response, process error,
+retest sent, in remedial learning, or no results yet; nothing when all is well), last checked).
+Forgotten and stale topics left this table; they stay in the profile. The list renders 20 rows and
+adds 20 more as the user scrolls (an `IntersectionObserver` on the "טוען עוד עובדים" footer, 400px
+ahead); all workers already come in the one response, so this is render paging, not server paging.
+Coming back from a profile renders enough batches to reach that worker. A row opens the profile on the same tab (`&worker=<id>`, `WorkerKnowledge.tsx`): a
 header with six numbers, "רמת ידע לפי נושא" (level bar, status, the last two results with dates,
 last checked, flags improving / forgetting / not checked N days) and "ציר למידה" (date, kind, what
 happened with the topic results, result chip).
@@ -3541,7 +3570,11 @@ rendered inline in `PlayingPhase.tsx`.)
   **`SmsConsent`**, **`Pagination`**, **`ErrorBoundary`**, **`FileUploadButton`** (opens a
   two-tab picker — upload from the computer, or pick an existing asset; **all 31 call sites got
   the picker for free**, the props and `onUploaded(url, file?)` contract are unchanged. Falls
-  back to the plain file dialog for non-admin roles), **`MediaBrowser`** (the grid itself:
+  back to the plain file dialog for non-admin roles. Files can be dropped on the upload area, and
+  `multiple` (since 15.12, the knowledge bank) takes several at once and calls `onUploaded` once per
+  file; a file outside `accept` is refused with a message. Its dark backdrop is `position: fixed`,
+  so a page wrapper that animates `transform` must use fill-mode `backwards`, not `both`, or the
+  transform it leaves behind traps the backdrop inside the wrapper), **`MediaBrowser`** (the grid itself:
   folder breadcrumb + subfolder chips, type filter, substring search, offset paging, and
   copy/pick/move/delete. `initialFolder?` opens it somewhere other than the root (the game design
   section opens `yooz/game-backgrounds`). **`allowManage`** (Media tab only) adds new-folder, delete-folder,

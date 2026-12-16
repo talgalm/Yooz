@@ -30,6 +30,7 @@ export interface LearningSettings {
   passMark: number;
   retestQuestions: number;
   daysUntilRetest: number;
+  hoursUntilRetest?: number;
   daysToComplete: number;
   reminderHoursBefore: number;
   sendHour: number;

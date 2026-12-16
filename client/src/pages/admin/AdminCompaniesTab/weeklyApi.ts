@@ -1,4 +1,5 @@
 import { adminApiFetch } from '../../../utils/adminApi';
+import type { CompanyLearning } from '../AdminAiAgentTab/aiAgentApi';
 
 export type WeeklySource = 'topic' | 'new_files' | 'gaps' | 'bank' | 'series';
 export type WeeklyStatus = 'planned' | 'skipped' | 'building' | 'published' | 'failed';
@@ -11,7 +12,7 @@ export interface WeeklyPlan {
   language: 'he' | 'en';
   languages: string[];
   notifyWorkers: boolean;
-  learning: { enabled: boolean; passMark: number; daysUntilRetest: number };
+  learning: CompanyLearning;
   brief?: string;
   weeks?: number | null;
   endsAt?: string | null;

@@ -50,7 +50,7 @@ export default function LearningSection({ value, onChange, organizationId, onOrg
     value: value[key],
     onChange: (e: ChangeEvent<HTMLInputElement>) => {
       const parsed = Number(e.target.value);
-      if (e.target.value !== '' && Number.isFinite(parsed)) set(key, Math.max(0, Math.round(parsed)));
+      if (e.target.value !== '' && Number.isFinite(parsed)) onChange({ ...value, [key]: Math.max(0, Math.round(parsed)), ...(key === 'daysUntilRetest' && { hoursUntilRetest: 0 }) });
     },
     onBlur: () => set(key, Math.min(max, Math.max(min, value[key]))),
   });

@@ -10,7 +10,7 @@ import SourcePanel from './SourcePanel';
 import StationEditor from './StationEditor';
 import StationImagePanel from './StationImagePanel';
 import StationList, { type ListRow, type RowKey } from './StationList';
-import { SOURCELESS_KINDS, buildDuration, kindLabel, stationSummary, statusLabel, statusTone } from './agentLabels';
+import { SOURCELESS_KINDS, kindLabel, stationSummary, statusLabel, statusTone } from './agentLabels';
 import { AGENT_URL, agentRequestUrl, companyUrl } from './agentRoutes';
 import CompanyCrumbs from '../AdminCompaniesTab/CompanyCrumbs';
 import {
@@ -25,7 +25,6 @@ import {
   regenerateStation,
   repeatRequest,
   saveRequest,
-  shekels,
   type DraftActivity,
   type DraftStation,
   type Evidence,
@@ -302,7 +301,7 @@ export default function RequestView({ id }: { id: string }) {
     rows = runningPlan.map((p, i) => {
       const done = written[i];
       if (done) return { key: i, kind: done.kind, title: done.title, sub: [kindLabel(t, done.kind), stationSummary(t, done)].filter(Boolean).join(' · ') };
-      return { key: i, kind: p.kind, title: p.title, sub: kindLabel(t, p.kind), state: i === written.length && request.status === 'writing' ? 'writing' : 'queued' };
+      return { key: i, kind: p.kind, title: p.title, sub: kindLabel(t, p.kind), state: request.status === 'writing' ? 'writing' : 'queued' };
     });
   } else if (running) {
     skeleton = request.settings.stationCount;
@@ -317,15 +316,8 @@ export default function RequestView({ id }: { id: string }) {
   const message = activity && (selected === 'intro' || selected === 'outro') ? selected : null;
 
   const title = activity?.title ?? plan?.activities[activityIndex]?.title ?? request.plan?.activities[activityIndex]?.title ?? null;
-  const duration = buildDuration(request.startedAt, request.finishedAt);
   const stationTotal = activity?.stations.length ?? (awaiting ? planStations.length : runningPlan.length);
-  const meta = running || awaiting
-    ? [statusLabel(t, request.status), t.costValue.replace('{value}', shekels(request.costUsd))]
-    : [
-      t.metaStations.replace('{n}', String(stationTotal)),
-      duration ? t.metaBuilt.replace('{time}', duration) : '',
-      t.costValue.replace('{value}', shekels(request.costUsd)),
-    ].filter(Boolean);
+  const meta = running || awaiting ? [statusLabel(t, request.status)] : [t.metaStations.replace('{n}', String(stationTotal))];
 
   const errorText = request.error ? (t[`err_${request.error}` as keyof Texts] ?? t.errorGeneric) : null;
   const stopText = request.stopReason ? t[`stop_${request.stopReason}` as keyof Texts] : null;
@@ -384,7 +376,6 @@ export default function RequestView({ id }: { id: string }) {
         : <CompanyCrumbs trail={[{ label: bankName ?? '', to: companyUrl(request.bankKey, 'schedule') }]} current={t.requestCrumb} />}
       <Strip>
         <StripPrompt title={request.prompt}><b>{t.requestLabel}</b>{request.prompt}</StripPrompt>
-        <Chip>{bankName ?? t.generalBank}</Chip>
         {(running || awaiting) && (
           <Chip $tone={statusTone(request.status)}>
             {running && <PulseDot aria-hidden />}
@@ -403,7 +394,6 @@ export default function RequestView({ id }: { id: string }) {
           </>
         ) : saved ? (
           <>
-            <Chip>{t.savedShort}</Chip>
             {playCode && (
               <Button type="button" onClick={() => window.open(`/play/${playCode}`, '_blank', 'noopener')}>
                 <UiIcon name="play" size={16} />
