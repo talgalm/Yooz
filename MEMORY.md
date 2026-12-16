@@ -2443,7 +2443,7 @@ publishing happens on the top of the hour that was chosen. `scheduleFor` sends `
 `upcoming`, keeps a week that moved past its own slot in `upcoming` until it publishes, and the
 timeline shows the new time with "במקום המועד הקבוע, ...". Changing the plan's day or hour clears
 `publishAt` on the rows it shifts, and a series reflow re-creates its rows without it. Client: the
-"מועד פרסום" link and `WeekTimeEditor` (date + hour, "לפתוח עכשיו", "חזרה למועד הקבוע"). The plan
+"שינוי מועד" link and `WeekTimeEditor` (date + hour); while it is open, the card foot shows "פתיחה עכשיו" (and "חזרה למועד הקבוע" for a moved week) where "שינוי מועד" was. The plan
 form has four steps (when, size, remedial learning, brief); step 3 is the department's own
 `LearningFields`, the same fields as the company settings card. A ready week's card shows the
 activity name as the link to its stations, "בנייה מחדש" and "החלפת נושא" on one side and "שינוי
@@ -2457,7 +2457,7 @@ activity name as the link to its stations, "בנייה מחדש" and "החלפת
 board.png`). Top: the plan card; off, it explains the feature and shows the form (day, hour,
 stations 3-10, language, email the workers, the four-step material order, "הפעלת הלוז"); on, one
 line ("כל יום ראשון ב-08:00, פעילות חדשה לעובדים", a green "פעיל", facts, a note while a build runs)
-with שינוי (the same form), השהיה, and "לפרסם פעילות עכשיו" (confirm, then `POST /build`); paused
+with שינוי (the same form), השהיה, and "פרסום פעילות עכשיו" (confirm, then `POST /build`); paused
 (`configured` in the response says a plan was ever saved), the same line with a grey "מושהה" and
 חידוש / שינוי, and the coming weeks hidden until it resumes (their topics and skips stay). Below, one
 vertical line (an `ol`): the last four past weeks oldest first ("עוד N שבועות קודמים" shows the rest),

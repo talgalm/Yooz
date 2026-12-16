@@ -250,7 +250,10 @@ export const TopicTag = styled('span')({
 
 export const TimeEditor = styled(TopicEditor)({
   flexWrap: 'wrap',
-  '& input': { flex: '1 1 150px' },
+  '& input, & select': { flex: 'none', height: 38, paddingBlock: 0 },
+  '& input': { width: 148 },
+  '& select': { width: 100 },
+  '& .actions': { display: 'flex', gap: 8, marginInlineStart: 'auto' },
 });
 
 export const PlanNote = styled('p')({ margin: '6px 0 0', fontSize: 13.5, fontWeight: 500, color: VIOLET_INK });

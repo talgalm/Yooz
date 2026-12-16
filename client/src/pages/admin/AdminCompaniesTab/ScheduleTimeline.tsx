@@ -23,12 +23,11 @@ interface WeekTimeEditorProps {
   iso: string;
   t: Texts;
   disabled: boolean;
-  canReset: boolean;
   onSave: (time: WeekTime) => void;
   onCancel: () => void;
 }
 
-function WeekTimeEditor({ iso, t, disabled, canReset, onSave, onCancel }: WeekTimeEditorProps) {
+function WeekTimeEditor({ iso, t, disabled, onSave, onCancel }: WeekTimeEditorProps) {
   const [day, setDay] = useState(() => israelDayOf(iso));
   const [hour, setHour] = useState(() => israelHourOf(iso));
   return (
@@ -45,10 +44,10 @@ function WeekTimeEditor({ iso, t, disabled, canReset, onSave, onCancel }: WeekTi
       <SelectInput value={hour} aria-label={t.publishHour} onChange={(event) => setHour(Number(event.target.value))}>
         {HOURS.map((value) => <option key={value} value={value}>{hourLabel(value)}</option>)}
       </SelectInput>
-      <Button type="submit" $small $variant="primary" disabled={disabled || !day}>{t.save}</Button>
-      <Button type="button" $small disabled={disabled} onClick={() => onSave({ day: israelDayOf(new Date().toISOString()), hour: israelHourOf(new Date().toISOString()) })}>{t.publishNow}</Button>
-      {canReset && <Button type="button" $small disabled={disabled} onClick={() => onSave(null)}>{t.publishReset}</Button>}
-      <Button type="button" $small onClick={onCancel}>{t.cancel}</Button>
+      <span className="actions">
+        <Button type="submit" $variant="primary" disabled={disabled || !day}>{t.save}</Button>
+        <Button type="button" onClick={onCancel}>{t.cancel}</Button>
+      </span>
     </TimeEditor>
   );
 }
@@ -243,7 +242,7 @@ function UpcomingNode({ week, first, next, decision, locale, t, disabled, editin
       {highlighted && automatic && <span className="note">{t.autoNote}</span>}
       {week.publishAt && <span className="note"><bdi>{t.movedFrom(usual)}</bdi></span>}
       {timeEditing && !week.skipped && (
-        <WeekTimeEditor iso={when} t={t} disabled={disabled} canReset={Boolean(week.publishAt)} onSave={onTime} onCancel={onTimeClose} />
+        <WeekTimeEditor iso={when} t={t} disabled={disabled} onSave={onTime} onCancel={onTimeClose} />
       )}
       {editing && !week.skipped && (
         <WeekTopicPicker initial={week.topic} topics={topics} label={t.topicLabel(date)} t={t} disabled={disabled} onSave={onSave} onCancel={onClose} />
@@ -264,7 +263,15 @@ function UpcomingNode({ week, first, next, decision, locale, t, disabled, editin
               </LinkButton>
             )}
             <span className="end">
-              {!timeEditing && (
+              {timeEditing ? (
+                <>
+                  <LinkButton type="button" disabled={disabled} onClick={() => {
+                    const now = new Date().toISOString();
+                    onTime({ day: israelDayOf(now), hour: israelHourOf(now) });
+                  }}>{t.publishNow}</LinkButton>
+                  {week.publishAt && <LinkButton type="button" disabled={disabled} onClick={() => onTime(null)}>{t.publishReset}</LinkButton>}
+                </>
+              ) : (
                 <LinkButton type="button" aria-label={t.publishTimeLabel(date)} onClick={onTimeOpen}>{t.publishTime}</LinkButton>
               )}
               <LinkButton type="button" disabled={disabled} aria-label={t.skipLabel(date)} onClick={() => onSkip(true)}>{t.skip}</LinkButton>

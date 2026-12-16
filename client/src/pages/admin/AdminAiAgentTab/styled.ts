@@ -65,12 +65,12 @@ export const Button = styled('button', noForward)<{ $variant?: ButtonVariant; $s
   borderRadius: 10,
   cursor: 'pointer',
   border: $variant === 'primary' || $variant === 'quiet' ? 'none' : `1px solid ${$variant === 'danger' ? '#f1c4c4' : BORDER}`,
-  background: $variant === 'primary' ? `linear-gradient(135deg, ${VIOLET} 0%, #8b2fc9 100%)` : $variant === 'quiet' ? 'transparent' : '#fff',
+  background: $variant === 'primary' ? VIOLET : $variant === 'quiet' ? 'transparent' : '#fff',
   color: $variant === 'primary' ? '#fff' : $variant === 'danger' ? '#c0392b' : $variant === 'quiet' ? '#5b4bd6' : '#443c66',
-  boxShadow: $variant === 'primary' ? '0 4px 12px rgba(108,92,231,0.28)' : 'none',
+  boxShadow: 'none',
   transition: `background 0.15s, border-color 0.15s, box-shadow 0.15s`,
   '&:hover:not(:disabled)': $variant === 'primary'
-    ? { boxShadow: '0 6px 16px rgba(108,92,231,0.36)' }
+    ? { background: VIOLET_INK }
     : { background: $variant === 'danger' ? '#fdf3f3' : '#f7f5fc', borderColor: $variant === 'danger' ? '#eba9a9' : '#d5cfe6' },
   '&:focus-visible': { outline: 'none', boxShadow: FOCUS_RING },
   '&:disabled': { opacity: 0.55, cursor: 'default' },
