@@ -2582,7 +2582,7 @@ carry `activity {id, name}` for a series week, and the timeline shows the part n
 `not_upcoming` once it was built). A time that is now or past queues the build at once, so the
 week publishes right away and the workers get the usual "new activity" message; `scheduleFor`
 then drops that slot from `upcoming` (only planned or skipped slots stay there), and the client
-polls while an upcoming week's `publishAt` has passed. The editor's "לפתוח עכשיו" button sends
+polls while an upcoming week's `publishAt` has passed. The "פתיחה עכשיו" link sends
 the current Israel day and hour. The sweep skips a slot whose row has a later
 `publishAt` and publishes rows whose `publishAt` is due (`isDue`, the same 12-hour late limit), so
 publishing happens on the top of the hour that was chosen. `scheduleFor` sends `publishAt` on
