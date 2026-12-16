@@ -40,7 +40,7 @@ export default function AccessForm({ t, mode, by = 'email', rtl, busy, submitLab
     event.preventDefault();
     if (busy) return;
     const found: AccessErrors = {};
-    if (byPhone && name.trim().length < 2) found.name = t.nameMissing;
+    if (register && name.trim().length < 2) found.name = t.nameMissing;
     if (register && !value) found.login = byPhone ? t.phoneInvalid : t.emailInvalid;
     if (register && password.length < MIN_PASSWORD) found.password = t.passwordShort;
     if (!register && (!login.trim() || !password)) found.form = t.badCredentials;
@@ -59,7 +59,7 @@ export default function AccessForm({ t, mode, by = 'email', rtl, busy, submitLab
 
   return (
     <Form onSubmit={submit} noValidate>
-      {byPhone && (
+      {register && (
         <>
           <Label htmlFor="worker-name">{t.name}</Label>
           <Field invalid={Boolean(errors.name)}>
