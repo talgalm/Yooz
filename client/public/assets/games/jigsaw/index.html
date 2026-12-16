@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#062f33">
+  <title>Yooz</title>
+  <link rel="preload" href="./plates.webp" as="image">
+  <link rel="preload" href="./icons/seal.webp" as="image">
+  <link rel="preload" href="./icons/parts.webp" as="image">
+  <link rel="preload" href="./file.webp" as="image">
+  <link rel="preload" href="./clues.webp" as="image" fetchpriority="low">
+  <link rel="preload" href="./fonts/rubik-hebrew.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <div class="desk" aria-hidden="true">
+    <div class="steam"><i></i><i></i><i></i></div>
+    <div class="flecks"><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
+  <div class="game-actions">
+    <button type="button" class="brass cog" id="settings" data-label="settings" hidden>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m10 2-.55 2.27-2.1.9-2.05-1.08-2.74 3.4L4.2 9.3l-.3 2.3L2 12.8 3 17l2.36.06 1.55 1.72-.22 2.31 4.2 1.2 1.16-2 2.3-.34 1.69 1.62 3.57-2.58-.96-2.2 1.04-2.04 2.3-.45V9.93l-2.3-.5-1.04-2.06.96-2.16-3.57-2.54-1.69 1.61-2.3-.3L11 2Z"/><circle cx="12" cy="12" r="3.6"/></svg>
+    </button>
+    <button type="button" id="home" class="brass" hidden data-text="back"></button>
+  </div>
+  <div class="stats" id="stats" hidden>
+    <span class="stat score" data-label="score"><i class="badge star" aria-hidden="true"></i><bdi id="score" dir="ltr">0</bdi><span class="pts" data-text="pts"></span></span>
+    <span class="stat time"><i class="badge watch" aria-hidden="true"></i><time id="elapsed" dir="ltr" data-label="time">00:00</time></span>
+  </div>
+  <main id="main">
+    <div id="load-error" class="error-view" hidden>
+      <h1><span data-text="error"></span></h1>
+      <button type="button" class="primary" id="retry-load" data-text="retry"></button>
+    </div>
+
+    <section id="welcome" class="welcome" aria-labelledby="welcome-title" hidden>
+      <h1 id="welcome-title" class="sr-only" tabindex="-1" data-text="puzzle"></h1>
+      <div class="cover-stage">
+        <div class="case-file" aria-hidden="true"></div>
+        <div class="cover">
+          <img class="cover-image" id="cover-image" draggable="false" data-alt="picture" alt="" width="1200" height="900">
+          <div id="beacon" aria-hidden="true" hidden><i></i></div>
+          <canvas class="cover-grid" id="cover-grid" width="1200" height="900" aria-hidden="true"></canvas>
+        </div>
+        <div class="cover-pieces" id="cover-pieces" aria-hidden="true"></div>
+        <div class="case-caption" id="case-caption">
+          <strong class="stamp" id="case-name"></strong>
+          <span id="mission"></span>
+          <button type="button" id="read-intro" hidden data-text="instructions"></button>
+        </div>
+        <i class="badge seal" aria-hidden="true"></i>
+      </div>
+      <button type="button" class="plate start-button" id="start-game">
+        <i class="badge parts" aria-hidden="true"></i>
+        <span id="start-label" data-text="start"></span>
+      </button>
+    </section>
+
+    <section id="play" class="play" aria-labelledby="play-title" hidden>
+      <h1 id="play-title" class="sr-only" tabindex="-1" data-text="puzzle"></h1>
+      <div class="play-layout">
+        <section id="question-panel" class="panel question-panel" aria-labelledby="question-text" hidden>
+          <div class="quiz-progress">
+            <progress id="quiz-progress" class="sr-only" data-label="progress"></progress>
+            <div id="quiz-trail" class="quiz-trail" aria-hidden="true"></div>
+            <bdi id="quiz-step" class="quiz-step" dir="ltr" aria-hidden="true"><span id="quiz-step-current"></span><span class="quiz-step-total" id="quiz-step-total"></span></bdi>
+          </div>
+          <div class="docket">
+            <div class="case-heading">
+              <div class="q-clock" id="q-clock" hidden>
+                <span class="clock-track"><i id="clock-fill"></i></span>
+                <span class="seconds"><bdi dir="ltr" id="remaining"></bdi> <span data-text="seconds"></span></span>
+              </div>
+              <p id="answer-message" class="answer-message" role="status" aria-atomic="true">
+                <img class="result-mark result-mark-correct" src="./correct-mark.png" width="34" height="34" alt="" draggable="false" decoding="sync">
+                <img class="result-mark result-mark-incorrect" src="./wrong-mark.png" decoding="sync" width="34" height="34" alt="" draggable="false">
+                <span id="answer-message-text"></span>
+                <span class="gained" id="gained" hidden><bdi id="award" dir="ltr"></bdi> <span data-text="pts"></span></span>
+              </p>
+            </div>
+            <div class="clue-layout">
+              <div class="evidence" id="evidence" hidden>
+                <div id="clue-art" role="img"></div>
+                <img id="clue-photo" data-alt="questionImage" alt="" draggable="false" hidden>
+              </div>
+              <h2 id="question-text" tabindex="-1"></h2>
+            </div>
+            <div id="answers" class="answers" role="group" data-label="answers"></div>
+          </div>
+        </section>
+        <div class="assembly" id="assembly" hidden>
+          <section class="board-area" data-label="board">
+            <div class="board-frame">
+              <div id="board" class="board">
+                <canvas id="board-art" width="1200" height="900" aria-hidden="true"></canvas>
+                <div class="board-guide">
+                  <i class="badge parts" aria-hidden="true"></i>
+                  <p id="board-prompt" class="board-prompt" data-text="drag"></p>
+                </div>
+                <div id="slots" class="slots"></div>
+              </div>
+            </div>
+            <p id="board-message" class="sr-only" role="status"></p>
+          </section>
+          <section id="tray-panel" class="panel tray-panel" data-label="pile">
+            <div class="tray-caption" aria-hidden="true" data-text="pieces"></div>
+            <div id="tray" class="tray" data-label="allPieces"></div>
+          </section>
+          <button type="button" id="continue-quiz" class="plate" hidden data-text="next"></button>
+          <div class="win" id="win" hidden>
+            <i class="badge star" aria-hidden="true"></i>
+            <h2 id="win-title" tabindex="-1" data-text="complete"></h2>
+            <p id="final-score"></p>
+            <p id="score-detail"></p>
+            <button type="button" class="plate" id="play-again" data-text="proceed"></button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <div id="confetti" class="confetti" aria-hidden="true"></div>
+
+  <dialog id="intro-info" class="note" aria-labelledby="intro-name">
+    <h2 id="intro-name"></h2>
+    <p id="intro-text"></p>
+    <button type="button" class="primary" id="intro-close" data-text="ok"></button>
+  </dialog>
+  <dialog id="settings-dialog" class="local-only" aria-labelledby="settings-title">
+    <form id="settings-form" method="dialog">
+      <header class="dialog-heading">
+        <h2 id="settings-title" data-text="gameSettings"></h2>
+        <button type="submit" id="close-settings" class="close" data-label="close">×</button>
+      </header>
+      <div class="settings-body">
+        <label class="toggle"><input type="checkbox" id="sounds-enabled"><span data-text="sounds"></span></label>
+        <label class="motion-setting"><span data-text="motion"></span>
+          <select id="game-motion">
+            <option value="auto" data-text="auto"></option>
+            <option value="full" data-text="full"></option>
+            <option value="reduced" data-text="reduced"></option>
+          </select>
+        </label>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

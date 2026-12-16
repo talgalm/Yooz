@@ -95,6 +95,9 @@ export default function AdminGameConfigPage() {
   const [design, setDesign] = useState<GameDesign>({});
   const [designSource, setDesignSource] = useState<GameDesignSource>('activity');
 
+  const [jigsawChoice, setJigsawChoice] = useState<boolean>();
+  const jigsaw = type === 'puzzle' && (jigsawChoice ?? (!initialSettings || initialSettings.puzzleVariant === 'jigsaw'));
+
   const orderRef = useRef<GameConfigHandle>(null);
   const triviaRef = useRef<GameConfigHandle>(null);
   const puzzleRef = useRef<GameConfigHandle>(null);
@@ -187,7 +190,7 @@ export default function AdminGameConfigPage() {
 
     setLoading(true);
     try {
-      const hintConfig = hintEnabled && (hintText.trim() || hintImageUrl.trim())
+      const hintConfig = !jigsaw && hintEnabled && (hintText.trim() || hintImageUrl.trim())
         ? { hint: { enabled: true, text: hintText.trim(), imageUrl: hintImageUrl.trim() || undefined } }
         : {};
 
@@ -242,6 +245,13 @@ export default function AdminGameConfigPage() {
   };
 
   const handleFillRandom = () => {
+    if (jigsaw) {
+      setName(t.sampleName);
+      setInstructions(t.sampleIntro);
+      setEndTitle(t.sampleEnd);
+      puzzleRef.current?.fillRandom?.();
+      return;
+    }
     const ts = Date.now().toString().slice(-4);
     setName(`${gameNames[type] || 'משחק טסט'} #${ts}`);
     setDescription('משחק לבדיקה');
@@ -350,7 +360,7 @@ export default function AdminGameConfigPage() {
                       type === 'trueFalse'
                         ? t.trueFalseInstructionsPlaceholder
                         : type === 'puzzle'
-                          ? t.puzzleInstructionsPlaceholder
+                          ? (jigsaw ? t.jigsawIntro : t.puzzleInstructionsPlaceholder)
                           : type === 'trivia'
                             ? t.triviaInstructionsPlaceholder
                             : type === 'ballGame'
@@ -391,7 +401,7 @@ export default function AdminGameConfigPage() {
                   />
                 </div>
 
-                <div>
+                {!jigsaw && <div>
                   <HintToggleRow>
                     <SectionLabelNoMargin>{t.hintLabel}</SectionLabelNoMargin>
                     <ToggleButton
@@ -442,7 +452,7 @@ export default function AdminGameConfigPage() {
                       )}
                     </>
                   )}
-                </div>
+                </div>}
               </FormSectionCard>
             </DesktopFormGrid>
 
@@ -467,7 +477,20 @@ export default function AdminGameConfigPage() {
                 <TriviaGameConfig ref={triviaRef} t={t} initialSettings={initialSettings} />
               )}
               {type === 'puzzle' && (
-                <PuzzleGameConfig ref={puzzleRef} t={t} initialSettings={initialSettings} />
+                <>
+                  <div>
+                    <SectionLabel>{t.puzzleVersion}</SectionLabel>
+                    <SelectionGroup>
+                      <SelectionButton type="button" selected={jigsaw} aria-pressed={jigsaw} onClick={() => setJigsawChoice(true)}>
+                        {t.jigsaw}
+                      </SelectionButton>
+                      <SelectionButton type="button" selected={!jigsaw} aria-pressed={!jigsaw} onClick={() => setJigsawChoice(false)}>
+                        {t.legacyPuzzle}
+                      </SelectionButton>
+                    </SelectionGroup>
+                  </div>
+                  <PuzzleGameConfig ref={puzzleRef} t={t} initialSettings={initialSettings} jigsaw={jigsaw} />
+                </>
               )}
               {type === 'trueFalse' && (
                 <TrueFalseGameConfig ref={trueFalseRef} t={t} initialSettings={initialSettings} />

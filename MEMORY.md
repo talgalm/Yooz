@@ -779,8 +779,18 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
 - **Ball Game** (`BallGameSettings`): Phaser physics quiz — `questions:{text,answers[4] one
   correct}[]`, `scoring:{timeLimitSeconds}`. `components/games/BallGame/` (Phaser assets in
   `client/public/assets/games/ballgame/`).
-- **Puzzle**: slide/drag puzzle over an image + optional per-question timer + speed bonus.
-  `components/games/PuzzleGame/`.
+- **Puzzle** uses the existing `puzzle` game type. New games default to `settings.puzzleVariant = 'jigsaw'`.
+  Games without this flag retain the classic player and editor. The mission puzzle is separate.
+  In `AdminGameConfigPage/PuzzleGameConfig.tsx`, choose 6 (3×2), 9 (3×3) or 12 (4×3) pieces.
+  Use `mode: 'puzzle'` for immediate assembly or `mode: 'trivia'` to earn a piece per correct answer.
+  Authors can upload their own images and edit questions or use the supplied artwork and question sets.
+  Each question has 2–4 answers, one correct answer, optional media and a timer (0 disables it).
+  A `retryGap` of 0 returns a missed question at the end of the round. Short banks repeat.
+  The editor keeps the full question bank. `server/src/utils/jigsawSettings.ts` sends only active
+  questions needed for play and preserves their original indices for reports.
+  The preview and participant views use `components/games/PuzzleGame/JigsawGame.tsx` and the local
+  player in `client/public/assets/games/jigsaw/`. On Continue the host computes the score with
+  `puzzleScoring.ts` and submits duration and answer history through the standard game completion flow.
 - **True/False**: `statements:{text, isTrue, media?, instruction?}[]`, `scoring:{correctPoints, wrongPenalty,
   timeLimitSeconds}` - `timeLimitSeconds: 0` means no time limit (no timer, no timeout), like trivia. The play
   screen stacks a small timer badge at the top, the statement with its optional `instruction` under it in the

@@ -17,6 +17,7 @@ import { resolveCeiling, normalizeScore } from '../utils/scoreNormalization';
 import { startOfTodayIsrael } from '../utils/israelTime';
 import { readLang } from '../utils/requestLang';
 import { translateContent, applyTranslations } from '../services/contentTranslation';
+import { participantPuzzleSettings } from '../utils/jigsawSettings';
 import { withActivityGameDesign } from '../utils/gameDesign';
 import { visibleOrderedIndices, popupsForServedItems, popupVisibleTo, collageVisitRoles } from '../utils/moduleItems';
 import { onGroupMemberCompleted } from '../services/groupRewardService';
@@ -243,7 +244,7 @@ router.get('/:code/module', async (req: Request<{ code: string }>, res: Response
         name: data.name,
         gameType: data.type,
         description: data.description,
-        settings: withActivityGameDesign(data.settings || {}, activity.module!.gameDesign),
+        settings: withActivityGameDesign(participantPuzzleSettings(data.type, data.settings || {}), activity.module!.gameDesign),
         spiderSvg: item.spiderSvg,
         ...(item.isFinal && { isFinal: true }),
         ...(item.revisitable && { revisitable: true }),

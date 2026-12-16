@@ -7,6 +7,7 @@ import OrderGame from '../../components/games/OrderGame';
 import type { OrderSurveySubmitPayload } from '../../components/games/OrderGame';
 import TriviaGame from '../../components/games/TriviaGame';
 import PuzzleGame from '../../components/games/PuzzleGame';
+import { jigsawConfig } from '../../components/games/PuzzleGame/jigsaw';
 import TrueFalseGame from '../../components/games/TrueFalseGame';
 import BallGame from '../../components/games/BallGame';
 import TrashSortGame from '../../components/games/TrashSortGame';
@@ -724,9 +725,12 @@ export default function PlayingPhase({
 
     if (gameData.type === 'puzzle') {
       const puzzleSettings = gameData.settings as { puzzleImage?: string; questions?: Array<{ media?: string }> };
-      const puzzleMedia = [puzzleSettings.puzzleImage, ...(puzzleSettings.questions || []).map(q => q.media)];
+      const jigsaw = gameData.settings.puzzleVariant === 'jigsaw' ? jigsawConfig(gameData.name, gameData.settings) : null;
+      const puzzleMedia = jigsaw
+        ? [jigsaw.image, ...jigsaw.questions.map(q => q.media)]
+        : [puzzleSettings.puzzleImage, ...(puzzleSettings.questions || []).map(q => q.media)];
       return (
-        <MediaGateWrapper urls={puzzleMedia} t={t}>
+        <MediaGateWrapper key={currentItemIndex} urls={puzzleMedia} t={t}>
           <PuzzleGame game={gameData} onComplete={onGameComplete} />
         </MediaGateWrapper>
       );

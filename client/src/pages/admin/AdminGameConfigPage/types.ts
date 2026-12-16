@@ -41,6 +41,7 @@ export interface PuzzleAnswer {
 }
 
 export interface PuzzleQuestion {
+  enabled?: boolean;
   text: string;
   media: string;
   answers: PuzzleAnswer[];

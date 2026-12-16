@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo, useLayoutEffect } from 'react';
 import { useLang, useTranslations } from '../../../context/LanguageContext';
+import JigsawGame from './JigsawGame';
 import { texts } from './PuzzleGame.i18n';
 import { shuffleArray } from '../../../utils/shuffleArray';
 import { decodeJwtPayload } from '../../../utils/jwt';
@@ -138,7 +139,13 @@ function clearPuzzleProgress(gameId: string) {
   try { sessionStorage.removeItem(getProgressKey(gameId)); } catch {}
 }
 
-export default function PuzzleGame({ game, onComplete }: GameProps) {
+export default function PuzzleGame(props: GameProps) {
+  return props.game.settings.puzzleVariant === 'jigsaw'
+    ? <JigsawGame key={props.game._id} {...props} />
+    : <ClassicPuzzleGame {...props} />;
+}
+
+function ClassicPuzzleGame({ game, onComplete }: GameProps) {
   const settings = game.settings as unknown as PuzzleSettings;
   const t = useTranslations(texts);
   const { dir } = useLang();
