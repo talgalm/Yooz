@@ -10,7 +10,7 @@ import { CompanyIcon } from './AdminCompaniesTab.icons';
 import { assigningTopics, filesFor } from './audiences';
 import { saveDepartmentTopics } from './companyApi';
 import { texts } from './UnitTopics.i18n';
-import { AddWrap, EmptyTopics, FileItem, FileList, MenuCard, OpenLink, Pane, PickRow, Split, TopicGrid, TopicsCard, TopicsHead, TopicsRoot } from './UnitTopics.styled';
+import { AddWrap, EmptyTopics, FileItem, FileList, MenuCard, OpenLink, Pane, PickRow, Split, TopicGrid, TopicSection, TopicsCard, TopicsHead, TopicsRoot } from './UnitTopics.styled';
 
 type Texts = typeof texts.he;
 type TopicGroup = { doc: KnowledgeDocument; topics: string[] };
@@ -23,7 +23,7 @@ const parseKey = (key: string) => {
   return { documentId, topic };
 };
 
-const picksOf = (documents: KnowledgeDocument[], departmentId: string, by?: 'ai') =>
+const picksOf = (documents: KnowledgeDocument[], departmentId: string, by?: 'ai' | 'manual') =>
   new Set(documents.flatMap((doc) => (doc.departmentTopics ?? []).filter((entry) => entry.departmentId === departmentId && (!by || entry.by === by)).map((entry) => keyOf(doc._id, entry.topic))));
 
 function TopicMenu({ id, groups, t, onAdd, onCancel }: { id: string; groups: TopicGroup[]; t: Texts; onAdd: (keys: string[]) => void; onCancel: () => void }) {
@@ -202,6 +202,9 @@ function DepartmentTopics({ companyId, departmentId, ready, t, onSaved, onFailed
   const wrapRef = useRef<HTMLDivElement>(null);
   const serverPicks = useMemo(() => picksOf(ready, departmentId), [ready, departmentId]);
   const aiPicks = useMemo(() => picksOf(ready, departmentId, 'ai'), [ready, departmentId]);
+  const manualPicks = useMemo(() => picksOf(ready, departmentId, 'manual'), [ready, departmentId]);
+  const [aiAtOpen] = useState(aiPicks);
+  const [manualAtOpen] = useState(manualPicks);
   const [edited, setEdited] = useState<Set<string> | null>(null);
   const [extra, setExtra] = useState<Set<string>>(new Set());
   const [adding, setAdding] = useState(false);
@@ -226,12 +229,11 @@ function DepartmentTopics({ companyId, departmentId, ready, t, onSaved, onFailed
     };
   }, [adding]);
 
-  const shownOf = (doc: KnowledgeDocument) => {
-    if (doc.topics.some((topic) => aiPicks.has(keyOf(doc._id, topic)))) return doc.topics;
-    return doc.topics.filter((topic) => serverPicks.has(keyOf(doc._id, topic)) || extra.has(keyOf(doc._id, topic)));
-  };
-  const rows = ready.flatMap((doc) => shownOf(doc).map((topic) => ({ key: keyOf(doc._id, topic), topic })));
-  const shown = new Set(rows.map((row) => row.key));
+  const linked = new Set([...aiAtOpen, ...aiPicks]);
+  const added = new Set([...manualAtOpen, ...manualPicks, ...extra].filter((key) => !linked.has(key)));
+  const rowsOf = (keys: Set<string>) => ready.flatMap((doc) => doc.topics.filter((topic) => keys.has(keyOf(doc._id, topic))).map((topic) => ({ key: keyOf(doc._id, topic), topic })));
+  const sections = [{ title: t.linkedByAi, rows: rowsOf(linked) }, { title: t.addedByHand, rows: rowsOf(added) }].filter((section) => section.rows.length > 0);
+  const shown = new Set(sections.flatMap((section) => section.rows.map((row) => row.key)));
   const menu = ready.map((doc) => ({ doc, topics: doc.topics.filter((topic) => !shown.has(keyOf(doc._id, topic))) })).filter((group) => group.topics.length > 0);
 
   const commit = (next: Set<string>) => {
@@ -289,21 +291,24 @@ function DepartmentTopics({ companyId, departmentId, ready, t, onSaved, onFailed
       </TopicsHead>
       {failed && <ErrorBox>{t.failed}</ErrorBox>}
       <TopicsCard>
-        {rows.length === 0 ? (
+        {sections.length === 0 ? (
           <EmptyTopics style={{ borderTop: 'none', paddingTop: 0 }}>
             <b>{t.emptyTitle}</b>
             <p>{t.emptyDepartment}</p>
           </EmptyTopics>
-        ) : (
-          <TopicGrid>
-            {rows.map(({ key, topic }) => (
-              <PickRow key={key}>
-                <input type="checkbox" checked={picked.has(key)} onChange={(event) => toggle(key, event.target.checked)} />
-                <span className="topic">{topic}</span>
-              </PickRow>
-            ))}
-          </TopicGrid>
-        )}
+        ) : sections.map(({ title, rows }) => (
+          <TopicSection key={title} aria-label={title}>
+            <h4>{title}<span>{rows.length}</span></h4>
+            <TopicGrid>
+              {rows.map(({ key, topic }) => (
+                <PickRow key={key}>
+                  <input type="checkbox" checked={picked.has(key)} onChange={(event) => toggle(key, event.target.checked)} />
+                  <span className="topic">{topic}</span>
+                </PickRow>
+              ))}
+            </TopicGrid>
+          </TopicSection>
+        ))}
       </TopicsCard>
     </TopicsRoot>
   );

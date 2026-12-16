@@ -148,6 +148,13 @@ export const TopicsCard = styled('section')({
   '@media (max-width: 600px)': { padding: '8px 16px 12px' },
 });
 
+export const TopicSection = styled('section')({
+  paddingTop: 10,
+  '& + &': { marginTop: 16, paddingTop: 18, borderTop: `1px solid ${LINE}` },
+  '& h4': { display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 4px', fontSize: 13, fontWeight: 700, color: FAINT },
+  '& h4 span': { fontSize: 12, fontWeight: 700, fontVariantNumeric: 'tabular-nums', padding: '1px 8px', borderRadius: 999, background: HAIR, color: FAINT },
+});
+
 export const TopicGrid = styled('div')({
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',

@@ -1,7 +1,6 @@
 import { styled } from '@mui/material/styles';
 
 const INK = '#1d1a2e';
-const TEXT = '#3b3850';
 const SOFT = '#5f5c75';
 const FAINT = '#6f6b85';
 const LINE = '#ecebf4';
@@ -25,7 +24,6 @@ export const GroupTile = styled('button')({
   display: 'flex',
   flexDirection: 'column',
   gap: 14,
-  minHeight: 236,
   padding: '20px 22px 18px',
   border: `1px solid ${LINE}`,
   borderRadius: 18,
@@ -61,13 +59,6 @@ export const GroupIcon = styled('span', noForward)<{ $color: string }>(({ $color
   color: $color,
 }));
 
-export const MiniChips = styled('span')({
-  display: 'flex',
-  flexWrap: 'wrap',
-  gap: 6,
-  '& span': { display: 'inline-flex', alignItems: 'center', height: 26, padding: '0 10px', borderRadius: 8, background: '#f3f2f8', color: TEXT, fontSize: 12.5, fontWeight: 600 },
-});
-
 export const GroupStats = styled('span')({
   display: 'flex',
   justifyContent: 'space-between',
@@ -90,7 +81,6 @@ export const NewGroupCard = styled('form')({
   flexDirection: 'column',
   justifyContent: 'center',
   gap: 12,
-  minHeight: 236,
   padding: '20px 22px',
   border: '1.5px dashed #c9c1f3',
   borderRadius: 18,
