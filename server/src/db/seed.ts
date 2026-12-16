@@ -176,6 +176,20 @@ export async function addContentAudience(): Promise<void> {
   }
 }
 
+export async function mixWeeklyRetests(): Promise<void> {
+  const mongoose = (await import('mongoose')).default;
+  const db = mongoose.connection.db;
+  if (!db) return;
+  try {
+    const ids = await db.collection('weekly_activities').distinct('activityId', { activityId: { $ne: null } });
+    if (ids.length === 0) return;
+    const result = await db.collection('activities').updateMany({ _id: { $in: ids }, 'learning.retestFormat': 'trivia' }, { $set: { 'learning.retestFormat': 'mixed' } });
+    if (result.modifiedCount > 0) console.log(`✅ ${result.modifiedCount} weekly tests now retest with every station kind`);
+  } catch (err) {
+    console.warn('⚠️  Could not switch the weekly retests to every station kind:', (err as Error).message);
+  }
+}
+
 export async function dropManageProjectCodeIndex(): Promise<void> {
   const mongoose = (await import('mongoose')).default;
   const collection = mongoose.connection.db?.collection('mng_projects');

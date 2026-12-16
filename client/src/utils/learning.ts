@@ -61,7 +61,7 @@ export const DEFAULT_LEARNING_SETTINGS: LearningSettings = {
   webSearch: false,
   contactEmail: '',
   documentIds: [],
-  retestFormat: 'trivia',
+  retestFormat: 'mixed',
   rounds: 1,
   lessonMedia: true,
   topicMedia: [],

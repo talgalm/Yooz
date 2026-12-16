@@ -1,5 +1,5 @@
 import { Types } from 'mongoose';
-import { LEARNING_CHANNELS, MAX_RETEST_HOURS, MAX_ROUNDS, MAX_TOPIC_MEDIA, RETEST_FORMATS, type DeliveryChannel, type LearningChannel, type LearningSettings, type RetestFormat, type TopicMedia } from './types';
+import { LEARNING_CHANNELS, MAX_RETEST_HOURS, MAX_ROUNDS, MAX_TOPIC_MEDIA, RETEST_FORMATS, RETEST_KINDS, type DeliveryChannel, type LearningChannel, type LearningSettings, type RetestFormat, type RetestKind, type TopicMedia } from './types';
 
 export const DEFAULT_LEARNING_SETTINGS: LearningSettings = {
   enabled: false,
@@ -16,7 +16,7 @@ export const DEFAULT_LEARNING_SETTINGS: LearningSettings = {
   webSearch: false,
   contactEmail: '',
   documentIds: [],
-  retestFormat: 'trivia',
+  retestFormat: 'mixed',
   rounds: 1,
   lessonMedia: true,
   topicMedia: [],
@@ -107,11 +107,13 @@ export function channelsFor(channel: LearningChannel, contact: { email?: string;
   return [];
 }
 
-export function retestItemCounts(format: RetestFormat, total: number): { questions: number; statements: number } {
-  if (format === 'trueFalse') return { questions: 0, statements: Math.max(4, total) };
-  if (format === 'mixed') {
-    const statements = Math.max(2, Math.floor(total / 2));
-    return { questions: Math.max(3, total - statements), statements };
-  }
-  return { questions: total, statements: 0 };
+export function retestStationCount(originalStations: number, weakTopics: number, allTopics: number): number {
+  const most = Math.max(1, originalStations);
+  if (weakTopics <= 0 || allTopics <= 0) return 1;
+  return Math.min(most, Math.ceil((most * Math.min(weakTopics, allTopics)) / allTopics));
+}
+
+export function retestKinds(format: RetestFormat, stations: number): RetestKind[] {
+  const cycle: readonly RetestKind[] = format === 'mixed' ? RETEST_KINDS : [format];
+  return Array.from({ length: Math.max(1, stations) }, (_, index) => cycle[index % cycle.length]);
 }
