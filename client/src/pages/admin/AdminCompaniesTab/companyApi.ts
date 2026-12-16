@@ -19,7 +19,7 @@ export const saveStructure = (id: string, body: { sites: SiteDraft[] }) =>
 export interface GroupSummary {
   _id: string;
   workers: number;
-  units: Record<string, { workers: number; documents: number; nextAt: string | null }>;
+  units: Record<string, { workers: number; documents: number; topics: number; nextAt: string | null }>;
   documents: number;
   readiness: number | null;
   knowledge: number | null;

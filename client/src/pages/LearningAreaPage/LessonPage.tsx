@@ -20,12 +20,15 @@ function failureOf(err: unknown): Failure {
   return 'failed';
 }
 
-function useReadingProgress(ready: boolean): number {
+function useReadingProgress(ready: boolean): { progress: number; reachedEnd: boolean } {
   const [progress, setProgress] = useState(0);
+  const [reachedEnd, setReachedEnd] = useState(false);
   useEffect(() => {
     const update = () => {
       const room = document.documentElement.scrollHeight - window.innerHeight;
-      setProgress(room <= 0 ? 1 : Math.min(1, Math.max(0, window.scrollY / room)));
+      const next = room <= 0 ? 1 : Math.min(1, Math.max(0, window.scrollY / room));
+      setProgress(next);
+      if (ready && next >= 0.98) setReachedEnd(true);
     };
     update();
     window.addEventListener('scroll', update, { passive: true });
@@ -35,7 +38,7 @@ function useReadingProgress(ready: boolean): number {
       window.removeEventListener('resize', update);
     };
   }, [ready]);
-  return progress;
+  return { progress, reachedEnd };
 }
 
 export default function LessonPage() {
@@ -48,7 +51,7 @@ export default function LessonPage() {
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const navigate = useNavigate();
-  const progress = useReadingProgress(lesson !== null);
+  const { progress, reachedEnd: scrolledToEnd } = useReadingProgress(lesson !== null);
   const language = languageOf(lang);
   const rtl = language.dir === 'rtl';
 
@@ -77,7 +80,7 @@ export default function LessonPage() {
   const fromDocument = lesson.sources.some((s) => s.fromDocument);
   const paragraphs = lesson.text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
   const { opensAt, dueAt } = lesson.retest;
-  const reachedEnd = lesson.read || progress >= 0.98;
+  const reachedEnd = lesson.read || scrolledToEnd;
   const finish = async () => {
     if (lesson.read) {
       navigate(source.basePath);

@@ -2123,8 +2123,10 @@ the bank ("at least one, usually three to six"), and if that fails or is empty, 
 departments share (`sharedTopics`, tested; every topic when no department has any). A department the
 admin emptied by hand is not refilled. Removing a department pulls its entries. A department's weekly material is
 only its topics (`bankFilterFor` + `topicsFor` in `weeklyRunner`), and the group summary counts a
-department's files as the ones with topics for it, a site's as the union. Client: a unit's "בנק הידע"
-tab is `UnitTopics.tsx`, with a note while the AI is still assigning. In a department it is two lists
+department's files as the ones with topics for it, a site's as the union, and a unit's `topics` (distinct
+topics of its ready files) - the number on its "בנק הידע" tab, so it matches the page head; until 16.12
+the tab showed the file count. Client: a unit's "בנק הידע"
+tab is `UnitTopics.tsx`, with a note while the AI is still assigning; when that ends it reloads the summary. In a department it is two lists
 of checkboxes with no file names: "שויכו אוטומטית" (entries `by: ai`) and "נוספו ידנית" (`by: manual`,
 added through the menu). Other topics of the same files are not shown (until 16.12 a single AI topic
 pulled in its whole file, unticked); they are in the menu. An unticked topic stays in its list until

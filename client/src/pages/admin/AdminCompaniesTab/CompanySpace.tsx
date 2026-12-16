@@ -251,7 +251,7 @@ export default function CompanySpace({ bank, section, group = null, department =
                 </SchedulePill>
               )}
             </UnitHead>
-            <UnitTabs sections={sections} current={current} counts={unit ? { files: unit.documents, workers: unit.workers } : {}} onPick={go} />
+            <UnitTabs sections={sections} current={current} counts={unit ? { files: unit.topics, workers: unit.workers } : {}} onPick={go} />
             <SectionBody key={`${site._id}:${departmentId ?? ''}:${current}`} role="tabpanel" style={{ paddingTop: 22 }}>
               <GroupContent section={current} company={company} site={site} departmentId={departmentId} onChanged={onChanged} go={go} />
             </SectionBody>
