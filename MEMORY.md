@@ -2114,9 +2114,11 @@ departments share (`sharedTopics`, tested; every topic when no department has an
 admin emptied by hand is not refilled. Removing a department pulls its entries. A department's weekly material is
 only its topics (`bankFilterFor` + `topicsFor` in `weeklyRunner`), and the group summary counts a
 department's files as the ones with topics for it, a site's as the union. Client: a unit's "בנק הידע"
-tab is `UnitTopics.tsx`, with a note while the AI is still assigning. In a department it is one list
-of checkboxes with no file names: every topic of a file the AI gave the department, plus any other
-topic picked for it. A tick saves the whole set at once (`PUT .../departments/:id/topics`, queued so
+tab is `UnitTopics.tsx`, with a note while the AI is still assigning. In a department it is two lists
+of checkboxes with no file names: "שויכו אוטומטית" (entries `by: ai`) and "נוספו ידנית" (`by: manual`,
+added through the menu). Other topics of the same files are not shown (until 16.12 a single AI topic
+pulled in its whole file, unticked); they are in the menu. An unticked topic stays in its list until
+the page reloads. A tick saves the whole set at once (`PUT .../departments/:id/topics`, queued so
 the last tick wins); the head shows the count. "הוספת נושאים" opens a menu of the bank's other
 topics grouped by file (a file's checkbox ticks all of it); nothing is saved until "הוספת N נושאים",
 and only the ticked topics join the list, never their whole file. The site's tab is the union of its
