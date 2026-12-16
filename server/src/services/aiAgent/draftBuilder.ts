@@ -1,5 +1,5 @@
 import type { Types } from 'mongoose';
-import { Activity, Game, Station } from '../../models';
+import { Activity, Game, Organization, Station } from '../../models';
 import { plainDashes } from '../../utils/plainDashes';
 import { withImage } from './illustrations';
 import { STATION_FORMATS } from './stationFormats';
@@ -77,13 +77,14 @@ export function popupsFor(draft: DraftActivity, language: Language) {
 export async function saveDraftActivity(draft: DraftActivity, createdByEmail: string, language: Language, created: CreatedDocuments = noDocuments(), organizationId: Types.ObjectId | null = null): Promise<Types.ObjectId> {
   const items: BuiltItem[] = [];
   for (const station of draft.stations) items.push(await buildStation(station, createdByEmail, language, created));
+  const theme = organizationId ? (await Organization.findById(organizationId, { activityTheme: 1 }).lean())?.activityTheme : undefined;
   const activity = await Activity.create({
     name: safeName(draft.title, language === 'he' ? 'פעילות חדשה' : 'New activity'),
     status: 'preview',
     loginFields: ['name'],
     connectionType: 'single',
     groups: [],
-    module: { type: 'story', items, popups: popupsFor(draft, language) },
+    module: { type: 'story', items, popups: popupsFor(draft, language), ...(theme && { theme }) },
     ...(language !== 'he' && { languages: [language], defaultLanguage: language }),
     ...(organizationId && { organizationId }),
     createdByEmail,

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { companyTopics, isForgetting, levelOf, nextRoundTopics, refreshDue, refreshTopics, summaryOf, topicProfiles, type KnowledgePoint } from './knowledge';
+import { companyTopics, isForgetting, levelOf, nextRoundTopics, questionStats, refreshDue, refreshTopics, summaryOf, testResults, topicProfiles, type KnowledgePoint } from './knowledge';
 import { attentionOf, recordGroups, timelineOf, withEventTopics } from './knowledgeStore';
 import { mediaKindOf, pickLessonMedia, questionMediaOf, topicsMatch, youtubeId } from './lessonMedia';
 import { statementProblems } from './content';
@@ -19,8 +19,9 @@ function point(topic: string, percent: number, at: Date, source: KnowledgePoint[
   return { topic, correct: Math.round(percent / 10), total: 10, percent, at, source };
 }
 
-test('level follows the latest result more than the older ones', () => {
-  assert.equal(levelOf([33.3, 100]), 83.3);
+test('a retake replaces the earlier result', () => {
+  assert.equal(levelOf([33.3, 100]), 100);
+  assert.equal(levelOf([90, 55]), 55);
   assert.equal(levelOf([100]), 100);
   assert.equal(levelOf([]), 0);
 });
@@ -46,11 +47,11 @@ test('topic profiles rank weak, forgotten and stale topics first', () => {
   const firstAid = profiles.find((p) => p.topic === 'עזרה ראשונה');
   assert.equal(firstAid?.forgetting, true);
   assert.equal(firstAid?.trend, -35);
-  assert.equal(firstAid?.status, 'ok');
+  assert.equal(firstAid?.status, 'weak');
   assert.equal(profiles.find((p) => p.topic === 'פינוי בחירום')?.stale, true);
   assert.equal(profiles.find((p) => p.topic === 'עבודה בגובה')?.status, 'strong');
   const summary = summaryOf(profiles);
-  assert.deepEqual(summary.weak, ['סולמות ופיגומים']);
+  assert.deepEqual(summary.weak, ['סולמות ופיגומים', 'עזרה ראשונה']);
   assert.deepEqual(summary.forgetting, ['עזרה ראשונה']);
   assert.deepEqual(summary.stale, ['פינוי בחירום']);
   assert.equal(summary.topics, 4);
@@ -287,4 +288,30 @@ test('a refresh quiz lists as weak only what the quiz showed', () => {
   assert.deepEqual(weakTopicsOf({ kind: 'refresh', round: 0, topics: chosen, retest: { questions: [] } }), []);
   assert.deepEqual(weakTopicsOf({ kind: 'refresh', round: 0, topics: chosen, retest: { questions: [], topics: [{ topic: 'גובה', correct: 1, total: 3, percent: 33, weak: true }] } }), ['גובה']);
   assert.deepEqual(weakTopicsOf({ kind: 'remedial', round: 1, topics: chosen, retest: { questions: [] } }), ['גובה']);
+});
+
+test('question stats keep only the latest attempt of each worker at a test and rank the hardest questions first', () => {
+  const answer = (questionIndex: number, isCorrect: boolean) => ({ gameId: 'g1', questionIndex, text: `Q${questionIndex}`, isCorrect, topic: 'גובה' });
+  const stats = questionStats([
+    { employeeId: 'dana', activityId: 'a1', at: daysAgo(5), answers: [answer(0, false), answer(1, false)] },
+    { employeeId: 'dana', activityId: 'a1', at: daysAgo(1), answers: [answer(0, true), answer(1, false)] },
+    { employeeId: 'yossi', activityId: 'a1', at: daysAgo(2), answers: [answer(0, true), answer(1, true), { ...answer(2, true), text: '' }] },
+  ]);
+  assert.deepEqual(stats.map((s) => [s.text, s.correct, s.answered, s.percent]), [['Q1', 1, 2, 50], ['Q0', 2, 2, 100]]);
+  assert.equal(stats[0].topic, 'גובה');
+});
+
+test('testResults counts each worker once, by their latest attempt', () => {
+  const first = new Date('2026-12-01T08:00:00Z');
+  const retake = new Date('2026-12-03T08:00:00Z');
+  const rows = [
+    { employeeId: 'a', correct: 1, total: 4, at: first },
+    { employeeId: 'a', correct: 1, total: 4, at: first },
+    { employeeId: 'a', correct: 3, total: 4, at: retake },
+    { employeeId: 'a', correct: 4, total: 4, at: retake },
+    { employeeId: 'b', correct: 2, total: 5, at: first },
+    { employeeId: 'c', correct: 0, total: 0, at: first },
+  ];
+  assert.deepEqual(testResults(rows, 60), { average: 64, scored: 2, passed: 1 });
+  assert.deepEqual(testResults([], 60), { average: null, scored: 0, passed: 0 });
 });

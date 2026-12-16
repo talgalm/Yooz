@@ -60,6 +60,10 @@ function unique(values: string[]): string[] {
   return values.map((v) => v.trim()).filter((v) => v && !seen.has(v) && seen.add(v));
 }
 
+export const TOPIC_JOIN = ' + ';
+
+export const topicsOf = (topic: string | undefined): string[] => unique((topic ?? '').split(TOPIC_JOIN));
+
 export function topicsInTurn(lists: string[][], limit: number): string[] {
   const queues = lists.map(unique);
   const picked = new Set<string>();
@@ -85,8 +89,8 @@ function lastUsed(past: PastWeek[]): Map<string, number> {
 
 export function chooseMaterial(input: { topic?: string; language: Language; docs: MaterialDoc[]; since: Date | null; weak: WeakTopic[]; past: PastWeek[] }): Material | null {
   const prompts = PROMPTS[input.language];
-  const topic = input.topic?.trim();
-  if (topic) return { source: 'topic', mode: 'topic', prompt: prompts.topic([], [topic]), documentIds: [], topics: [topic] };
+  const chosen = topicsOf(input.topic);
+  if (chosen.length > 0) return { source: 'topic', mode: 'topic', prompt: prompts.topic([], chosen), documentIds: [], topics: chosen };
 
   const fresh = input.docs
     .filter((doc) => !input.since || doc.createdAt > input.since)
@@ -127,11 +131,12 @@ export interface PlannedTopic {
 export function topicsToPlan(docs: MaterialDoc[], covered: string[], limit: number): PlannedTopic[] {
   const skip = new Set(covered.map((topic) => topic.trim()));
   const oldestFirst = [...docs].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
-  const sourceOf = new Map<string, string>();
-  const lists = oldestFirst.map((doc) => {
-    const topics = (doc.topics.length > 0 ? doc.topics : [doc.title]).filter((topic) => !skip.has(topic.trim()));
-    for (const topic of topics) if (!sourceOf.has(topic.trim())) sourceOf.set(topic.trim(), doc.title);
-    return topics;
+  const spread = oldestFirst.flatMap((doc) => {
+    const topics = unique(doc.topics.length > 0 ? doc.topics : [doc.title]).filter((topic) => !skip.has(topic));
+    return topics.map((topic, index) => ({ topic, source: doc.title, at: (index + 0.5) / topics.length, fileSize: topics.length }));
   });
-  return topicsInTurn(lists, limit).map((topic) => ({ topic, source: sourceOf.get(topic) ?? '' }));
+  spread.sort((a, b) => a.at - b.at || b.fileSize - a.fileSize);
+  const picked = new Map<string, string>();
+  for (const entry of spread) if (picked.size < limit && !picked.has(entry.topic)) picked.set(entry.topic, entry.source);
+  return [...picked].map(([topic, source]) => ({ topic, source }));
 }

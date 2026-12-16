@@ -7,6 +7,7 @@ import { isMediaUrl } from '../services/mediaStore';
 import { kindFromFileName } from '../services/aiAgent/extraction';
 import { deleteDocument, ingestDocument } from '../services/aiAgent/knowledgeBank';
 import { planTopicsOfDocument } from '../services/weekly/weeklyRunner';
+import { isAssigningTopics } from '../services/topicAssignment';
 import { publicUrl } from '../services/aiAgent/siteReader';
 import { canUseBank } from '../services/aiAgent/access';
 import { parentAudience, validAudience, WHOLE_COMPANY } from '../services/audience';
@@ -50,7 +51,7 @@ router.get('/documents', async (req: Request, res: Response) => {
     return;
   }
   const documents = await KnowledgeDocument.find({ bankKey: bank.bankKey }).sort({ createdAt: -1 }).lean();
-  res.json({ documents });
+  res.json({ documents, assigning: isAssigningTopics(bank.bankKey) });
 });
 
 router.post('/documents/file', async (req: Request<{}, {}, { bank?: unknown; audience?: unknown; fileUrl?: unknown; fileName?: unknown; title?: unknown }>, res: Response) => {
@@ -78,7 +79,7 @@ router.post('/documents/file', async (req: Request<{}, {}, { bank?: unknown; aud
   res.status(201).json({ document: doc });
   downloadMedia(fileUrl)
     .then((buffer) => ingestDocument(String(doc._id), { buffer }))
-    .then(() => planTopicsOfDocument(String(doc._id)))
+    .then(() => planTopicsOfDocument(String(doc._id), bank.bankKey))
     .catch(async () => {
       await KnowledgeDocument.updateOne({ _id: doc._id }, { $set: { status: 'failed', error: 'unreadable' } });
     });
@@ -100,7 +101,7 @@ router.post('/documents/link', async (req: Request<{}, {}, { bank?: unknown; aud
   });
   logAdminAction(req, 'add_knowledge_document', 'knowledge_document', String(doc._id), doc.title, { bank: bank.bankKey, kind: 'url' });
   res.status(201).json({ document: doc });
-  void ingestDocument(String(doc._id), { url: url.href }).then(() => planTopicsOfDocument(String(doc._id)));
+  void ingestDocument(String(doc._id), { url: url.href }).then(() => planTopicsOfDocument(String(doc._id), bank.bankKey));
 });
 
 router.post('/documents/text', express.json({ limit: '3mb' }), async (req: Request<{}, {}, { bank?: unknown; audience?: unknown; title?: unknown; text?: unknown }>, res: Response) => {
@@ -118,7 +119,7 @@ router.post('/documents/text', express.json({ limit: '3mb' }), async (req: Reque
   });
   logAdminAction(req, 'add_knowledge_document', 'knowledge_document', String(doc._id), doc.title, { bank: bank.bankKey, kind: 'text' });
   res.status(201).json({ document: doc });
-  void ingestDocument(String(doc._id), { text }).then(() => planTopicsOfDocument(String(doc._id)));
+  void ingestDocument(String(doc._id), { text }).then(() => planTopicsOfDocument(String(doc._id), bank.bankKey));
 });
 
 router.patch('/documents/:id', async (req: Request<{ id: string }, {}, { title?: unknown; topics?: unknown; tags?: unknown }>, res: Response) => {

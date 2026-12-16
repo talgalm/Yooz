@@ -1,12 +1,16 @@
-import type { HydratedDocument } from 'mongoose';
+import type { HydratedDocument, Types } from 'mongoose';
 import { Activity, ActivityGroup, Report, type IActivity } from '../models';
 import { israelDayString } from '../utils/israelTime';
 import { removeLearningData } from './learning/processRunner';
 
+export async function wipePlays(activityId: Types.ObjectId): Promise<void> {
+  await Report.deleteMany({ activityId });
+  await ActivityGroup.deleteMany({ activityId });
+  await removeLearningData(activityId);
+}
+
 export async function wipeActivityData(activity: HydratedDocument<IActivity>): Promise<void> {
-  await Report.deleteMany({ activityId: activity._id });
-  await ActivityGroup.deleteMany({ activityId: activity._id });
-  await removeLearningData(activity._id);
+  await wipePlays(activity._id);
   activity.orderSurveySession = undefined;
   activity.shareClicks = undefined;
   activity.shareCompleted = undefined;

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Types } from 'mongoose';
 import { israelDayOfWeek, israelHour } from '../../utils/israelTime';
-import { chooseMaterial, topicsInTurn, topicsToPlan, withBrief, type MaterialDoc } from './material';
+import { chooseMaterial, topicsInTurn, topicsOf, topicsToPlan, withBrief, type MaterialDoc } from './material';
 import { buildOrphaned, planOf, pointsOf, stationsDone, weeklyLearning, writtenLanguage } from './weeklyRunner';
 import { newWeeklyMessage } from './messages';
 import { dueSlot, isDue, lastSlot, nextPublication, publishTimeFor, shiftSlot, upcomingSlots } from './slots';
@@ -54,6 +54,13 @@ test('a topic set for the week wins over everything else', () => {
   assert.deepEqual(material?.documentIds, []);
 });
 
+test('a week set to two topics builds one activity on both', () => {
+  const material = chooseMaterial({ topic: 'עבודה בגובה + כיבוי אש', language: 'he', docs: [], since: null, weak: [], past: [] });
+  assert.deepEqual(material?.topics, ['עבודה בגובה', 'כיבוי אש']);
+  assert.match(material?.prompt ?? '', /עבודה בגובה, כיבוי אש/);
+  assert.deepEqual(topicsOf(' C++ + Excel '), ['C++', 'Excel']);
+});
+
 test('new files come first, oldest first, three a week, and the rest wait for next week', () => {
   const docs = [doc('d', '2026-11-04', ['t4']), doc('a', '2026-11-01', ['t1']), doc('c', '2026-11-03', ['t3']), doc('b', '2026-11-02', ['t1', 't2']), doc('old', '2026-10-01')];
   const material = chooseMaterial({ language: 'he', docs, since: new Date('2026-10-15'), weak: [], past: [] });
@@ -101,12 +108,13 @@ test('the worker email names the activity and links to the personal area', () =>
   assert.equal(message.dir, 'rtl');
 });
 
-test('a week can move to any future date and hour, in Israel time', () => {
+test('a week can move to any date and hour in Israel time, and a past one means now', () => {
   const now = new Date('2026-12-03T10:00:00Z');
   assert.equal(publishTimeFor('2026-12-08', 10, now)?.toISOString(), '2026-12-08T08:00:00.000Z');
   assert.equal(publishTimeFor('2026-12-04', 9, now)?.toISOString(), '2026-12-04T07:00:00.000Z');
   assert.equal(publishTimeFor('2027-01-20', 8, now)?.toISOString(), '2027-01-20T06:00:00.000Z');
-  assert.equal(publishTimeFor('2026-12-03', 9, now), null);
+  assert.equal(publishTimeFor('2026-12-03', 9, now)?.toISOString(), now.toISOString());
+  assert.equal(publishTimeFor('2026-11-20', 8, now)?.toISOString(), now.toISOString());
   assert.equal(publishTimeFor('2026-12-08', 24, now), null);
   assert.equal(publishTimeFor('8.12.2026', 10, now), null);
 });
@@ -128,7 +136,7 @@ test('new files share the week topics in turn, so a big file is not crowded out 
   assert.deepEqual(topicsInTurn([[' גובה ', ''], ['גובה']], 6), ['גובה']);
 });
 
-test('planning the weeks gives one topic a week, the files in turn, oldest file first, leaving out topics already covered', () => {
+test('planning the weeks gives one topic a week, each file spread evenly over the plan, oldest file first on a tie, leaving out topics already covered', () => {
   const docs = [doc('b', '2026-12-02', ['first aid kit', 'calling for help']), doc('a', '2026-12-01', ['harness', 'ladders', 'scaffolds'])];
   const names = (planned: { topic: string }[]) => planned.map((entry) => entry.topic);
   assert.deepEqual(names(topicsToPlan(docs, [], 10)), ['harness', 'first aid kit', 'ladders', 'calling for help', 'scaffolds']);
@@ -136,6 +144,16 @@ test('planning the weeks gives one topic a week, the files in turn, oldest file 
   assert.deepEqual(names(topicsToPlan(docs, [], 2)), ['harness', 'first aid kit']);
   assert.deepEqual(topicsToPlan([doc('c', '2026-12-03')], [], 5), [{ topic: 'file c', source: 'file c' }]);
   assert.deepEqual(topicsToPlan(docs, [], 2).map((entry) => entry.source), ['file a', 'file b']);
+});
+
+test('a file that gives the department one topic waits for the middle of the plan instead of taking an early week', () => {
+  const own = doc('plumbing', '2026-12-03', ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7']);
+  const emergency = doc('emergency', '2026-12-02', ['e1', 'e2', 'e3', 'e4', 'e5', 'e6']);
+  const electrical = doc('electrical', '2026-12-01', ['shock first aid']);
+  const names = topicsToPlan([electrical, emergency, own], [], 20).map((entry) => entry.topic);
+  assert.deepEqual(names.slice(0, 6), ['p1', 'e1', 'p2', 'e2', 'p3', 'e3']);
+  assert.equal(names.indexOf('shock first aid'), 7);
+  assert.equal(names.length, 14);
 });
 
 test('weekly activities get remedial learning by default, also for a plan saved before the setting existed', () => {
@@ -182,6 +200,14 @@ test('a plan offers several languages: written in Hebrew whenever Hebrew is in, 
   assert.deepEqual(both.languages, ['he', 'en']);
   assert.equal(both.language, 'he');
   assert.deepEqual(planOf({}, '').languages, ['he']);
+});
+
+test('a department keeps its own remedial learning, and one without a setting gets the company default', () => {
+  const company = { enabled: true, passMark: 60, daysUntilRetest: 2, hoursUntilRetest: 0 };
+  const own = { enabled: false, passMark: 80, daysUntilRetest: 1, hoursUntilRetest: 0 };
+  const organization = { learning: company, weeklyPlans: [{ audience: 'dept:a', enabled: true, dayOfWeek: 0, hour: 8, stationCount: 5, language: 'he', notifyWorkers: true, learning: own }] } as never;
+  assert.deepEqual(planOf(organization, 'dept:a').learning, own);
+  assert.deepEqual(planOf(organization, 'dept:b').learning, company);
 });
 
 test('what the company wrote for the plan reaches every weekly request, and an empty note changes nothing', () => {

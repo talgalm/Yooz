@@ -53,7 +53,8 @@ const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 export function publishTimeFor(day: unknown, hour: unknown, now: Date): Date | null {
   if (typeof day !== 'string' || !DAY_RE.test(day) || typeof hour !== 'number' || !Number.isInteger(hour) || hour < 0 || hour > 23) return null;
   const at = israelTimeOn(day, hour);
-  return Number.isNaN(at.getTime()) || at <= now ? null : at;
+  if (Number.isNaN(at.getTime())) return null;
+  return at > now ? at : now;
 }
 
 export function nextPublication(slots: Date[], rows: { slot: Date; status: string; publishAt?: Date | null }[], now: Date): Date | null {

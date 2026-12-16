@@ -37,11 +37,14 @@ export interface RefreshSettings {
 
 export type ProcessKind = 'remedial' | 'refresh';
 
+export const MAX_RETEST_HOURS = 336;
+
 export interface LearningSettings {
   enabled: boolean;
   passMark: number;
   retestQuestions: number;
   daysUntilRetest: number;
+  hoursUntilRetest: number;
   daysToComplete: number;
   reminderHoursBefore: number;
   sendHour: number;

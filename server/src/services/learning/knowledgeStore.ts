@@ -4,7 +4,7 @@ import { audiencesOf, belongsTo, workersOf, WHOLE_COMPANY } from '../audience';
 import { classifyTopics } from './content';
 import { loadGames, testGameRefs } from './gameLoader';
 import { collectAnswers, topicScores, withTopics, answerKey } from './gaps';
-import { companyTopics, OK_LEVEL, summaryOf, topicProfiles, type KnowledgePoint, type ProfileSummary, type TopicProfile, type TopicSnapshot } from './knowledge';
+import { averageLevel, companyTopics, OK_LEVEL, questionStats, summaryOf, testResults, topicProfiles, type KnowledgePoint, type TestAnswerRow, type ProfileSummary, type QuestionStat, type TopicProfile, type TopicSnapshot } from './knowledge';
 import { averageReadiness, readinessOf, scoreHistogram, type HistogramBucket, type PublishedWeek, type Readiness } from './readiness';
 import { countersFor, type LearningCounters } from './report';
 import { sanitizeLearningSettings } from './settings';
@@ -274,6 +274,12 @@ export interface CompanyTestRow {
   id: string;
   name: string;
   code: string;
+  audience: string;
+  date: Date | null;
+  passMark: number;
+  average: number | null;
+  scored: number;
+  passed: number;
   counters: LearningCounters;
   refresh: boolean;
 }
@@ -282,6 +288,7 @@ export interface CompanyKnowledge {
   totals: { workers: number; tested: number; needsAttention: number; topics: number; openProcesses: number; results: number; readiness: number | null };
   histogram: { scope: string; buckets: HistogramBucket[]; untested: number };
   topics: TopicSnapshot[];
+  questions: QuestionStat[];
   workers: CompanyWorkerRow[];
   tests: CompanyTestRow[];
 }
@@ -295,15 +302,36 @@ export function attentionOf(summary: ProfileSummary, statuses: LearningStatus[])
   return reasons;
 }
 
+export async function companyAverages(organizationIds: Types.ObjectId[], now = new Date()): Promise<Map<string, number | null>> {
+  const [records, employees] = await Promise.all([
+    KnowledgeRecord.find({ organizationId: { $in: organizationIds } }, { employeeId: 1, topic: 1, correct: 1, total: 1, percent: 1, at: 1, source: 1, activityId: 1 }).sort({ at: 1 }).lean(),
+    Employee.find({ organizationId: { $in: organizationIds } }, { organizationId: 1 }).lean(),
+  ]);
+  const pointsByWorker = new Map<string, KnowledgePoint[]>();
+  for (const row of records) {
+    const key = String(row.employeeId);
+    pointsByWorker.set(key, [...(pointsByWorker.get(key) ?? []), toPoint(row)]);
+  }
+  const levelsByOrganization = new Map<string, (number | null)[]>();
+  for (const employee of employees) {
+    const points = pointsByWorker.get(String(employee._id));
+    if (!points) continue;
+    const key = String(employee.organizationId);
+    levelsByOrganization.set(key, [...(levelsByOrganization.get(key) ?? []), summaryOf(topicProfiles(points, now)).level]);
+  }
+  return new Map([...levelsByOrganization].map(([key, levels]) => [key, averageLevel(levels)]));
+}
+
 export async function companyKnowledge(organizationId: string, now = new Date(), days = 0, audience = WHOLE_COMPANY): Promise<CompanyKnowledge> {
   const orgId = new Types.ObjectId(organizationId);
   const since = days > 0 ? { at: { $gte: new Date(now.getTime() - days * DAY_MS) } } : {};
-  const [records, employees, processes, tests, weeks] = await Promise.all([
+  const [records, employees, processes, tests, weeks, activities] = await Promise.all([
     KnowledgeRecord.find({ organizationId: orgId, ...since }, { employeeId: 1, topic: 1, correct: 1, total: 1, percent: 1, at: 1, source: 1, activityId: 1 }).sort({ at: 1 }).lean(),
     Employee.find({ organizationId: orgId, ...workersOf(audience) }, { name: 1, email: 1, username: 1, siteId: 1, departmentId: 1, importedAt: 1, registeredAt: 1, createdAt: 1 }).lean(),
     LearningProcess.find({ organizationId: orgId }, { employeeId: 1, activityId: 1, status: 1, kind: 1, round: 1, firstScore: 1, createdAt: 1, closedAt: 1, contactNotifiedAt: 1 }).sort({ createdAt: -1 }).lean(),
-    Activity.find({ organizationId: orgId, 'learning.enabled': true, learningRetestOf: { $exists: false } }, { name: 1, code: 1, learning: 1 }).lean(),
+    Activity.find({ organizationId: orgId, 'learning.enabled': true, learningRetestOf: { $exists: false } }, { name: 1, code: 1, learning: 1, audience: 1, createdAt: 1 }).sort({ createdAt: -1 }).lean(),
     WeeklyActivity.find({ organizationId: orgId, status: 'published', activityId: { $exists: true } }, { activityId: 1, audience: 1, publishedAt: 1, slot: 1 }).lean(),
+    Activity.find({ organizationId: orgId }, { module: 1 }).lean(),
   ]);
   const published: PublishedWeek[] = weeks.map((week) => ({ activityId: String(week.activityId), audience: week.audience ?? WHOLE_COMPANY, at: new Date(week.publishedAt ?? week.slot) }));
   const completions = published.length
@@ -363,11 +391,43 @@ export async function companyKnowledge(organizationId: string, now = new Date(),
   const scoped = audience !== WHOLE_COMPANY;
   const inFocus = (employeeId: unknown) => !scoped || focusIds.has(String(employeeId));
   const focusObjectIds = employees.filter((e) => focusIds.has(String(e._id))).map((e) => e._id);
-  for (const test of tests) {
-    const own = processes.filter((p) => String(p.activityId) === String(test._id) && inFocus(p.employeeId));
-    const tested = await Report.countDocuments({ activityId: test._id, completionStatus: 'completed', ...(scoped && { employeeId: { $in: focusObjectIds } }) });
-    testRows.push({ id: String(test._id), name: test.name, code: test.code ?? '', counters: countersFor(own, tested), refresh: sanitizeLearningSettings(test.learning).refresh.enabled });
+  const answersByTest = new Map<string, TestAnswerRow[]>();
+  for (const row of records) {
+    if (!row.activityId || row.source === 'retest' || row.source === 'refresh' || !inFocus(row.employeeId)) continue;
+    const key = String(row.activityId);
+    answersByTest.set(key, [...(answersByTest.get(key) ?? []), { employeeId: String(row.employeeId), correct: row.correct, total: row.total, at: row.at }]);
   }
+  for (const test of tests) {
+    const id = String(test._id);
+    const own = processes.filter((p) => String(p.activityId) === id && inFocus(p.employeeId));
+    const tested = await Report.countDocuments({ activityId: test._id, completionStatus: 'completed', ...(scoped && { employeeId: { $in: focusObjectIds } }) });
+    if (scoped && tested === 0 && own.length === 0) continue;
+    const settings = sanitizeLearningSettings(test.learning);
+    testRows.push({
+      id,
+      name: test.name,
+      code: test.code ?? '',
+      audience: test.audience ?? WHOLE_COMPANY,
+      date: published.find((week) => week.activityId === id)?.at ?? test.createdAt ?? null,
+      passMark: settings.passMark,
+      ...testResults(answersByTest.get(id) ?? [], settings.passMark),
+      counters: countersFor(own, tested),
+      refresh: settings.refresh.enabled,
+    });
+  }
+  testRows.sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0));
+  const answered = await Report.find(
+    { activityId: { $in: activities.map((a) => a._id) }, employeeId: { $in: focusObjectIds }, completionStatus: 'completed', ...(days > 0 && { sessionCompletedAt: { $gte: new Date(now.getTime() - days * DAY_MS) } }) },
+    { employeeId: 1, activityId: 1, sessionCompletedAt: 1, joinedAt: 1, 'data.itemResults': 1 },
+  ).lean();
+  const usedActivities = new Set(answered.map((r) => String(r.activityId)));
+  const games = await loadGames(activities.filter((a) => usedActivities.has(String(a._id))).flatMap(testGameRefs));
+  const questions = questionStats(answered.map((r) => ({
+    employeeId: String(r.employeeId),
+    activityId: String(r.activityId),
+    at: new Date(r.sessionCompletedAt ?? r.joinedAt ?? 0),
+    answers: collectAnswers((r.data as { itemResults?: unknown } | undefined)?.itemResults, games),
+  })));
   const severity = (w: CompanyWorkerRow) => (w.attention.some((r) => ['failed_again', 'no_response', 'error'].includes(r)) ? 0 : w.attention.includes('weak') ? 1 : w.attention.includes('forgetting') ? 2 : w.attention.length > 0 ? 3 : 4);
   workers.sort((a, b) => severity(a) - severity(b) || (a.summary.level ?? 101) - (b.summary.level ?? 101) || a.name.localeCompare(b.name));
   const topics = companyTopics(profiles);
@@ -383,6 +443,7 @@ export async function companyKnowledge(organizationId: string, now = new Date(),
     },
     histogram: { scope: audience, buckets: scoreHistogram(levels), untested: levels.filter((l) => l.level === null).length },
     topics,
+    questions,
     workers,
     tests: testRows,
   };

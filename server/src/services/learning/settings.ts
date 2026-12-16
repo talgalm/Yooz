@@ -1,11 +1,12 @@
 import { Types } from 'mongoose';
-import { LEARNING_CHANNELS, MAX_ROUNDS, MAX_TOPIC_MEDIA, RETEST_FORMATS, type DeliveryChannel, type LearningChannel, type LearningSettings, type RetestFormat, type TopicMedia } from './types';
+import { LEARNING_CHANNELS, MAX_RETEST_HOURS, MAX_ROUNDS, MAX_TOPIC_MEDIA, RETEST_FORMATS, type DeliveryChannel, type LearningChannel, type LearningSettings, type RetestFormat, type TopicMedia } from './types';
 
 export const DEFAULT_LEARNING_SETTINGS: LearningSettings = {
   enabled: false,
   passMark: 60,
   retestQuestions: 5,
   daysUntilRetest: 2,
+  hoursUntilRetest: 0,
   daysToComplete: 3,
   reminderHoursBefore: 24,
   sendHour: 9,
@@ -46,6 +47,11 @@ function intIn(raw: unknown, min: number, max: number, fallback: number): number
   return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback;
 }
 
+export function inWholeMinutes(raw: unknown, max: number): number | null {
+  const hours = Number(raw);
+  return Number.isFinite(hours) ? Math.min(max, Math.max(0, Math.round(hours * 60) / 60)) : null;
+}
+
 export function sanitizeLearningSettings(raw: unknown): LearningSettings {
   const input = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const d = DEFAULT_LEARNING_SETTINGS;
@@ -56,6 +62,7 @@ export function sanitizeLearningSettings(raw: unknown): LearningSettings {
     passMark: intIn(input.passMark, 1, 100, d.passMark),
     retestQuestions: intIn(input.retestQuestions, 3, 8, d.retestQuestions),
     daysUntilRetest: intIn(input.daysUntilRetest, 0, 14, d.daysUntilRetest),
+    hoursUntilRetest: inWholeMinutes(input.hoursUntilRetest, MAX_RETEST_HOURS) ?? d.hoursUntilRetest,
     daysToComplete: intIn(input.daysToComplete, 1, 14, d.daysToComplete),
     reminderHoursBefore: intIn(input.reminderHoursBefore, 0, 72, d.reminderHoursBefore),
     sendHour: intIn(input.sendHour, 0, 23, d.sendHour),

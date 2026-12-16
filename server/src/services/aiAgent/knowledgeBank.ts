@@ -3,6 +3,7 @@ import { KnowledgeChunk, KnowledgeDocument } from '../../models';
 import { chunkSections, wordCount } from './chunking';
 import { ExtractionError, extractSections, type DocumentKind, type TextSection } from './extraction';
 import { embed, generate, parseJson } from './gemini';
+import { transcribePdf } from './pdfTranscription';
 import { htmlTitle, htmlToText, readPublicSite } from './siteReader';
 
 export type IngestFailure = 'no_text' | 'unsupported' | 'unreadable' | 'site_unavailable' | 'ai_failed' | 'interrupted';
@@ -24,7 +25,7 @@ const TOPICS_SCHEMA = {
   required: ['topics'],
 };
 
-async function sectionsFor(kind: DocumentKind, source: IngestSource): Promise<{ sections: TextSection[]; title?: string }> {
+async function sectionsFor(kind: DocumentKind, source: IngestSource): Promise<{ sections: TextSection[]; title?: string; costUsd?: number }> {
   if (kind === 'url') {
     if (!source.url) throw new ExtractionError('unsupported', 'Missing URL');
     let response;
@@ -44,7 +45,12 @@ async function sectionsFor(kind: DocumentKind, source: IngestSource): Promise<{ 
     return { sections: [{ page: null, heading: '', text: source.text }] };
   }
   if (!source.buffer) throw new ExtractionError('unsupported', 'Missing file');
-  return { sections: await extractSections(source.buffer, kind) };
+  try {
+    return { sections: await extractSections(source.buffer, kind) };
+  } catch (err) {
+    if (kind !== 'pdf' || !(err instanceof ExtractionError) || err.reason !== 'no_text') throw err;
+    return transcribePdf(source.buffer);
+  }
 }
 
 export async function suggestTopics(title: string, text: string): Promise<{ topics: string[]; costUsd: number }> {
@@ -69,7 +75,7 @@ export async function ingestDocument(documentId: string, source: IngestSource): 
   const doc = await KnowledgeDocument.findById(documentId);
   if (!doc) return;
   try {
-    const { sections, title } = await sectionsFor(doc.kind, source);
+    const { sections, title, costUsd: readCost = 0 } = await sectionsFor(doc.kind, source);
     const chunks = chunkSections(sections);
     const { vectors, costUsd: embedCost } = await embed(chunks.map((c) => (c.heading ? `${c.heading}\n${c.text}` : c.text)), 'RETRIEVAL_DOCUMENT');
     const fullText = sections.map((s) => (s.heading ? `${s.heading}\n${s.text}` : s.text)).join('\n\n');
@@ -91,7 +97,7 @@ export async function ingestDocument(documentId: string, source: IngestSource): 
     doc.topics = topics;
     doc.status = 'ready';
     doc.error = undefined;
-    doc.costUsd = embedCost + topicCost;
+    doc.costUsd = readCost + embedCost + topicCost;
     await doc.save();
   } catch (err) {
     console.error('[knowledgeBank] ingest failed', documentId, err);

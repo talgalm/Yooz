@@ -38,7 +38,17 @@ export function formatDate(date: Date, language: LearningLanguage): string {
   }).format(date);
 }
 
+function hoursPhrase(hours: number, language: LearningLanguage): string {
+  const minutes = Math.round(hours * 60);
+  if (minutes % 60 !== 0) return language === 'en' ? `in ${minutes} minutes` : `בעוד ${minutes} דקות`;
+  if (language === 'en') return hours === 1 ? 'in an hour' : `in ${hours} hours`;
+  if (hours === 1) return 'בעוד שעה';
+  if (hours === 2) return 'בעוד שעתיים';
+  return `בעוד ${hours} שעות`;
+}
+
 function daysPhrase(days: number, language: LearningLanguage): string {
+  if (days <= 0) return language === 'en' ? 'right after you read it' : 'מיד אחרי הקריאה';
   if (language === 'en') return days === 1 ? 'tomorrow' : `in ${days} days`;
   if (days === 1) return 'מחר';
   if (days === 2) return 'בעוד יומיים';
@@ -60,9 +70,9 @@ function build(language: LearningLanguage, subject: string, lines: string[], sms
   };
 }
 
-export function lessonMessage(input: { language: LearningLanguage; name: string; testName: string; topics: string[]; daysUntilRetest: number; link: string; round?: number; afterRefresh?: boolean }): OutgoingMessage {
+export function lessonMessage(input: { language: LearningLanguage; name: string; testName: string; topics: string[]; daysUntilRetest: number; hoursUntilRetest?: number; link: string; round?: number; afterRefresh?: boolean }): OutgoingMessage {
   const { language, name, testName, topics, link } = input;
-  const when = daysPhrase(input.daysUntilRetest, language);
+  const when = input.hoursUntilRetest ? hoursPhrase(input.hoursUntilRetest, language) : daysPhrase(input.daysUntilRetest, language);
   const again = (input.round ?? 1) > 1;
   if (language === 'en') {
     const opening = input.afterRefresh
