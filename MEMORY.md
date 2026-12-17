@@ -2325,8 +2325,8 @@ retest_sent -> passed | failed_again | no_response. Also error and cancelled.
    is weak below the mark (`gaps.ts`), material comes from the organization bank (whole when small,
    per-topic search otherwise), the internet if allowed, and always the test's own questions with
    their correct answers. Gemini writes the lesson (`writeLesson`, word limit and sources checked)
-   and the retest (`writeRetest`, the agent's trivia format: exact count, 4 answers, one correct, no
-   copy of an original question, a topic per question), each with up to 2 more attempts, then error
+   and the retest station by station (`writeRetestStation`, see "Retest stations" below), each with
+   up to 2 more attempts, then error
    and an email to `ADMIN_EMAIL`. The AI never gets the employee's name, email or phone.
 3. With approval it waits (awaiting_approval); after approving in the report (lesson title and text
    editable), or directly without approval: the retest game and activity are built,
@@ -2645,7 +2645,7 @@ then drops "אין משימות פתוחות" while a week is undone (`passedSav
 Built on §19 (same process, statuses and sweep). Spec: sections 3.6 and 4 of the combined "AI agent
 and adaptive learning" doc. New settings live in the same `activity.learning` object
 (`sanitizeLearningSettings` fills defaults, so phase 1 snapshots read as before): `retestFormat`
-trivia | trueFalse | mixed (default trivia), `rounds` 1-3 (default 1), `lessonMedia` (default on),
+trivia | trueFalse | mixed (default mixed, which means every station kind), `rounds` 1-3 (default 1), `lessonMedia` (default on),
 `topicMedia` [{topic, kind image|video, url http(s), caption}] up to 12, `refresh` {enabled, afterDays
 7-365 (60), questions 3-8 (5)}, and the channel `whatsapp`. Edited in `LearningExtras.tsx` under the
 existing `LearningSection` (styles moved to `LearningSection.styled.ts`).
@@ -2660,15 +2660,29 @@ organization). `reportId` is optional now, with a partial unique index; on boot
 recreates the indexes. Analysis claims the process for 45 minutes (`ANALYSIS_LOCK_MS`), other steps
 for 10. A test finish (YOOZ or external) for a worker who already has an open process on that test
 closes the new one as cancelled (`process_open`).
-`retest` gains `statements` [{text, isTrue, topic}] and `gameIds`; `lesson` gains `media`.
+`retest` gains `statements` [{text, isTrue, topic}] and `gameIds`; `lesson` gains `media`. Since the
+retest stations, `retest` holds `stations` and `stationIds` instead, and `questions` stays empty;
+older processes keep their `questions`/`statements`, read through `retestStationsOf`.
 
-**More game kinds.** `retestItemCounts(format, n)`: trivia n questions; trueFalse at least 4
-statements; mixed half and half with at least 3 questions and 2 statements. `writeStatements`
-(content.ts) writes the statements with the same checks as the trivia retest (`statementProblems`:
-exact count, topics, sources, both values, no duplicates, no copy of a question already seen).
-`buildRetestActivity` makes one game per kind (trivia, trueFalse, topics on every item) in one
-personal activity; `evaluateRetest` grades all `gameIds`, and like the first test it waits 2 more minutes (up to 10 after the finish)
-while a game's answers are missing. The reminder writes only `retest.reminderSentAt`, and expiry
+**Retest stations.** The retest is as long as the gap: `retestStationCount(original, weak, all)` =
+ceil(stations in the test x weak topics / all topics), at least 1 and at most the test's own station
+count, so a worker who missed everything gets a retest as long as the test. `retestKinds(format, n)`
+rotates trivia, trueFalse, ballGame, order, riddle for mixed, or repeats the one kind chosen. Each
+station has `retestQuestions` items ("questions per station"), clamped to its kind's range in
+`STATION_FORMATS` (`itemsPerStation`: trueFalse at least 4, order up to 3 rounds, riddle one). A
+refresh quiz is one station with `refresh.questions` items. `writeRetestStation` (content.ts) writes
+one station in the agent's format plus a title and a topic per item, checked by
+`retestStationProblems` (the format's own checks, exact count, known topics, no copy of an original
+question), and later stations avoid the texts and titles of earlier ones. `buildRetestActivity` makes a Game
+(trivia, trueFalse, ballGame, order) or a Station (riddle) per station, tagged `learning-retest`, with
+the topic kept on every item (`retestStationSettings`), in one personal activity. Only trivia,
+trueFalse and ballGame report answers, so they carry the score; order and riddle are practice, and the
+first station is always trivia. `evaluateRetest` waits 2 more minutes (up to 10 after the finish)
+while one of those answer games is missing. The report shows every station with its correct answers;
+the public API, the worker knowledge view and the report list leave `retest.stations` out. Weekly
+tests built before this stored the old default `trivia`, which nobody chose there, so on boot
+`mixWeeklyRetests` (db/seed.ts) moves every weekly test still on `trivia` to `mixed`; admin activities
+keep what is stored. The reminder writes only `retest.reminderSentAt`, and expiry
 moves to no_response only if no finish arrived meanwhile, so a finish during either is not lost.
 
 **Images and videos in the lesson** (`lessonMedia.ts`): up to 4, only for the weak topics. First

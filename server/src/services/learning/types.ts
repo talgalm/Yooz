@@ -9,6 +9,9 @@ export type DeliveryChannel = 'email' | 'sms' | 'whatsapp';
 export const RETEST_FORMATS = ['trivia', 'trueFalse', 'mixed'] as const;
 export type RetestFormat = typeof RETEST_FORMATS[number];
 
+export const RETEST_KINDS = ['trivia', 'trueFalse', 'ballGame', 'order', 'riddle'] as const;
+export type RetestKind = typeof RETEST_KINDS[number];
+
 export const MAX_ROUNDS = 3;
 export const MAX_TOPIC_MEDIA = 12;
 export const MAX_LESSON_MEDIA = 4;
@@ -126,13 +129,21 @@ export interface RetestStatement {
   topic: string;
 }
 
+export interface RetestStation {
+  kind: RetestKind;
+  title: string;
+  content: Record<string, unknown>;
+}
+
 export interface RetestState {
   activityId?: string;
   activityCode?: string;
   gameId?: string;
   gameIds?: string[];
+  stationIds?: string[];
   questions: RetestQuestion[];
   statements?: RetestStatement[];
+  stations?: RetestStation[];
   scheduledAt?: Date;
   sentAt?: Date;
   dueAt?: Date;
@@ -152,7 +163,7 @@ export interface RoundRecord {
   lessonSentAt?: Date;
   lessonOpenedAt?: Date;
   lessonReadAt?: Date;
-  retest: { score?: number; topics?: TopicScore[]; sentAt?: Date; dueAt?: Date; finishedAt?: Date; activityId?: string; gameIds?: string[]; itemCount?: number; itemTexts?: string[] };
+  retest: { score?: number; topics?: TopicScore[]; sentAt?: Date; dueAt?: Date; finishedAt?: Date; activityId?: string; gameIds?: string[]; stationIds?: string[]; itemCount?: number; itemTexts?: string[] };
   outcome: 'failed' | 'no_response';
   closedAt: Date;
 }

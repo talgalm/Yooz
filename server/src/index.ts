@@ -19,7 +19,7 @@ import {
   requestOrigin,
 } from './utils/shareOgPage';
 import { servePrerenderedPages } from './utils/prerenderedPages';
-import { migrateActivities, migrateActivityGroups, seedSuperAdmin, seedBuiltInMission, migrateManageLoginsToUsers, seedInternalProject, dropManageProjectCodeIndex, relaxLearningReportIndex, addContentAudience } from './db/seed';
+import { migrateActivities, migrateActivityGroups, seedSuperAdmin, seedBuiltInMission, migrateManageLoginsToUsers, seedInternalProject, dropManageProjectCodeIndex, relaxLearningReportIndex, addContentAudience, mixWeeklyRetests } from './db/seed';
 import { processExpiredRewardTimers } from './services/groupRewardService';
 import { CollageJob } from './models/CollageJob';
 import { scheduleCollageEncode } from './services/collageProcessor';
@@ -243,6 +243,7 @@ async function start() {
   await dropManageProjectCodeIndex();
   await relaxLearningReportIndex();
   await addContentAudience();
+  await mixWeeklyRetests();
   startManageScheduler();
   startDailyResetScheduler();
   startScheduledReportsScheduler();

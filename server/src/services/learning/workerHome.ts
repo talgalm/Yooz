@@ -1,6 +1,7 @@
+import { retestItemCount } from './retestStations';
 import { retestDueAt } from './schedule';
 import type { WorkerMapDesign, WorkerWeeklyItem } from '../weekly/weeklyRunner';
-import type { LearningChannel, LearningLanguage, LearningSettings, LearningStatus, LessonMedia, ProcessKind, TopicScore } from './types';
+import type { LearningChannel, LearningLanguage, LearningSettings, LearningStatus, LessonMedia, ProcessKind, RetestStation, TopicScore } from './types';
 
 export type WorkerStage = 'preparing' | 'lesson' | 'retest' | 'checking' | 'passed' | 'not_passed';
 
@@ -27,11 +28,11 @@ export interface HomeProcess {
   lessonOpenedAt?: Date | null;
   lessonReadAt?: Date | null;
   settings: Pick<LearningSettings, 'passMark' | 'retestQuestions' | 'channel' | 'daysToComplete' | 'sendHour'>;
-  retest?: { questions?: unknown[]; statements?: unknown[]; scheduledAt?: Date; dueAt?: Date; reportId?: unknown; score?: number; topics?: TopicScore[]; finishedAt?: Date } | null;
+  retest?: { questions?: unknown[]; statements?: unknown[]; stations?: RetestStation[]; scheduledAt?: Date; dueAt?: Date; reportId?: unknown; score?: number; topics?: TopicScore[]; finishedAt?: Date } | null;
 }
 
 export function itemCountOf(retest: HomeProcess['retest']): number {
-  return (retest?.questions?.length ?? 0) + (retest?.statements?.length ?? 0);
+  return retestItemCount(retest);
 }
 
 export function isQuizOnly(proc: Pick<HomeProcess, 'kind' | 'round'>): boolean {
