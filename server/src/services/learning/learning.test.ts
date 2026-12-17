@@ -6,7 +6,7 @@ import { channelsFor, learningBlockers, sanitizeLearningSettings, DEFAULT_LEARNI
 import { contactMessage, lessonMessage, personalLinkMessage, retestInstructions, retestMessage } from './messages';
 import { lessonProblems, retestProblems, sourcesFor } from './content';
 import { countersFor } from './report';
-import { belongsToEmployee, normalizedEmail, originalQuestionsOf } from './processRunner';
+import { belongsToEmployee, normalizedEmail, originalQuestionsOf, parallelLimit, resumeStatusOf, sendRetryDelayMs } from './processRunner';
 import { OPEN_STATUSES } from './types';
 import { historyOf, lessonView, resultView, pickCurrent, processView, readingMinutes, stageOf, topicsWeakFirst, type HomeProcess } from './workerHome';
 import { israelDayString, israelHour } from '../../utils/israelTime';
@@ -252,6 +252,17 @@ test('worker home: the top card is the open process, else a recent result, else 
   assert.equal(pickCurrent([homeProcess('e', 'error'), homeProcess('c', 'cancelled')], now), null);
 });
 
+test('worker home: an open retest comes before a newer lesson, the one due first on top', () => {
+  const now = new Date('2026-12-20T10:00:00Z');
+  const newLesson = homeProcess('lesson', 'lesson_sent', { createdAt: new Date('2026-12-19T10:00:00Z') });
+  const lateRetest = homeProcess('late', 'retest_sent', { createdAt: new Date('2026-12-18T10:00:00Z'), retest: { dueAt: new Date('2026-12-23T07:00:00Z') } });
+  const soonRetest = homeProcess('soon', 'retest_sent', { createdAt: new Date('2026-12-10T10:00:00Z'), retest: { dueAt: new Date('2026-12-21T07:00:00Z') } });
+  assert.equal(pickCurrent([newLesson, soonRetest], now)?._id, 'soon');
+  assert.equal(pickCurrent([newLesson, lateRetest, soonRetest], now)?._id, 'soon');
+  const taken = homeProcess('taken', 'retest_sent', { retest: { dueAt: new Date('2026-12-21T07:00:00Z'), reportId: 'r1' } });
+  assert.equal(pickCurrent([newLesson, taken], now)?._id, 'lesson');
+});
+
 test('worker home: topics weakest first, reading time, scores and the retest window', () => {
   assert.deepEqual(topicsWeakFirst([
     { topic: 'ok', correct: 2, total: 2, percent: 100, weak: false },
@@ -350,4 +361,35 @@ test('the retest waits for the lesson: the email says so, and the home view know
   const base = { lesson: { text: 'a' }, lessonSentAt: now, lessonOpenedAt: now, retest: { questions: [], dueAt } };
   assert.deepEqual(processView(homeProcess('a', 'retest_sent', base), 'מבחן', null, '', now)?.lesson, { minutes: 1, opened: true, read: false });
   assert.equal(processView(homeProcess('b', 'retest_sent', { ...base, lessonReadAt: now }), 'מבחן', null, '', now)?.lesson?.read, true);
+});
+
+test('learning sends: a failed send waits longer each time, up to two hours, and gives up after about ten', () => {
+  const minutes = [1, 2, 3, 4, 5, 6, 10].map((n) => sendRetryDelayMs(n) / 60_000);
+  assert.deepEqual(minutes, [5, 10, 20, 40, 80, 120, 120]);
+  const hoursBeforeGivingUp = Array.from({ length: 9 }, (_, i) => sendRetryDelayMs(i + 1)).reduce((a, b) => a + b, 0) / 3_600_000;
+  assert.ok(hoursBeforeGivingUp > 8, `only ${hoursBeforeGivingUp} hours of retries`);
+});
+
+test('learning retry: a process in error picks up at the step that failed', () => {
+  const at = new Date('2026-12-17T09:00:00Z');
+  assert.equal(resumeStatusOf({ retest: { questions: [] } }), 'pending');
+  assert.equal(resumeStatusOf({ retest: { questions: [], scheduledAt: at } }), 'scheduled');
+  assert.equal(resumeStatusOf({ lessonSentAt: at, retest: { questions: [], scheduledAt: at } }), 'lesson_sent');
+  assert.equal(resumeStatusOf({ lessonSentAt: at, retest: { questions: [], scheduledAt: at, sentAt: at } }), null);
+});
+
+test('learning analyses: no more than the limit run at once, and every one still runs', async () => {
+  const limit = parallelLimit(2);
+  let running = 0;
+  let peak = 0;
+  const done = await Promise.all(Array.from({ length: 7 }, (_, i) => limit(async () => {
+    running += 1;
+    peak = Math.max(peak, running);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    running -= 1;
+    if (i === 3) throw new Error('boom');
+    return i;
+  }).catch(() => -1)));
+  assert.equal(peak, 2);
+  assert.deepEqual(done, [0, 1, 2, -1, 4, 5, 6]);
 });

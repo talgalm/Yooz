@@ -188,7 +188,7 @@ export async function workerForActivity(token: unknown, activityOrganizationId: 
   if (!worker || !activityOrganizationId || String(activityOrganizationId) !== worker.organizationId) return null;
   const employee = await Employee.findOne({ _id: worker.employeeId, organizationId: worker.organizationId }, { name: 1, email: 1, phone: 1, username: 1 }).lean();
   if (!employee) return null;
-  return { _id: employee._id, name: employee.name, email: employee.email ?? employee.username, phone: employee.phone };
+  return { _id: employee._id, name: employee.name, email: employee.email ?? loginEmail(employee.username) ?? undefined, phone: employee.phone };
 }
 
 export function requiresWorkerLogin(activity: { organizationId?: unknown; connectionType?: string }): boolean {

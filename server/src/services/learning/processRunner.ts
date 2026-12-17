@@ -3,6 +3,7 @@ import { Types, type HydratedDocument } from 'mongoose';
 import { ADMIN_EMAIL } from '../../config';
 import { Activity, CustomTheme, Employee, Game, KnowledgeRecord, LearningProcess, Organization, Report, bankKeyOf, type IActivity, type IEmployee, type ILearningProcess, type IOrganization } from '../../models';
 import { createParticipantSession } from '../../utils/participantAuth';
+import { loginEmail } from '../workerAccounts';
 import { STATION_FORMATS } from '../aiAgent/stationFormats';
 import { appBaseUrl, sendEmail } from '../email';
 import { emitLearningChange, type LearningChange } from '../integrations/webhooks';
@@ -46,7 +47,10 @@ const RECHECK_MS = 2 * 60_000;
 const LOCK_MS = 10 * 60_000;
 const ANALYSIS_LOCK_MS = 45 * 60_000;
 const MAX_REFRESHES_PER_TEST = 100;
-const MAX_SEND_FAILURES = 5;
+const MAX_SEND_FAILURES = 10;
+const FIRST_SEND_RETRY_MS = 5 * 60_000;
+const MAX_SEND_RETRY_MS = 2 * 60 * 60_000;
+const MAX_PARALLEL_ANALYSES = 4;
 const SWEEP_BATCH = 100;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_REFRESH_TOPICS = 4;
@@ -114,6 +118,32 @@ async function claim(filter: Record<string, unknown>, now = new Date(), lockMs =
     { returnDocument: 'after' },
   );
 }
+
+export function sendRetryDelayMs(failures: number): number {
+  return Math.min(FIRST_SEND_RETRY_MS * 2 ** Math.max(0, failures - 1), MAX_SEND_RETRY_MS);
+}
+
+function sendDue(now: Date): Record<string, unknown> {
+  return { $or: [{ sendRetryAt: null }, { sendRetryAt: { $lte: now } }] };
+}
+
+export function parallelLimit(max: number): <T>(run: () => Promise<T>) => Promise<T> {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  return async <T>(run: () => Promise<T>): Promise<T> => {
+    if (running < max) running += 1;
+    else await new Promise<void>((resolve) => waiting.push(resolve));
+    try {
+      return await run();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else running -= 1;
+    }
+  };
+}
+
+const analysisSlot = parallelLimit(MAX_PARALLEL_ANALYSES);
 
 async function release(proc: ProcessDoc): Promise<void> {
   proc.lockedUntil = undefined;
@@ -272,7 +302,7 @@ export function externalOriginals(answers: ExternalAnswer[]): OriginalQuestion[]
 async function accountEmployee(organizationId: Types.ObjectId, employeeId: Types.ObjectId, report: { email?: string; phoneNumber?: string }): Promise<EmployeeDoc | null> {
   const employee = await Employee.findOne({ _id: employeeId, organizationId });
   if (!employee) return null;
-  const email = report.email?.trim().toLowerCase() || undefined;
+  const email = loginEmail(report.email) ?? undefined;
   const phone = report.phoneNumber?.trim() || undefined;
   const missing = { ...(!employee.email && email && { email }), ...(!employee.phone && phone && { phone }) };
   if (Object.keys(missing).length === 0) return employee;
@@ -289,7 +319,7 @@ export async function resolveEmployee(organizationId: Types.ObjectId, report: { 
     const account = await accountEmployee(organizationId, report.employeeId, report);
     if (account) return account;
   }
-  const email = report.email?.trim().toLowerCase() || undefined;
+  const email = loginEmail(report.email) ?? undefined;
   const phone = report.phoneNumber?.trim() || undefined;
   const filter = email ? { organizationId, email } : { organizationId, phone };
   const update = {
@@ -319,7 +349,11 @@ function weakTopics(topics: TopicScore[] | undefined): string[] {
   return (topics ?? []).filter((t) => t.weak).map((t) => t.topic);
 }
 
-export async function analyzeProcess(processId: string, now = new Date()): Promise<void> {
+export function analyzeProcess(processId: string, now = new Date()): Promise<void> {
+  return analysisSlot(() => analyzeNow(processId, now));
+}
+
+async function analyzeNow(processId: string, now: Date): Promise<void> {
   const proc = await claim({ _id: processId, status: 'pending', analyzeAfter: { $lte: now } }, now, ANALYSIS_LOCK_MS);
   if (!proc) return;
   proc.status = 'analyzing';
@@ -593,8 +627,9 @@ async function deliver(proc: ProcessDoc, employee: IEmployee, message: OutgoingM
   return { delivered, errors };
 }
 
-async function afterFailedSend(proc: ProcessDoc, errors: string[]): Promise<void> {
+async function afterFailedSend(proc: ProcessDoc, errors: string[], now: Date): Promise<void> {
   proc.sendFailures += 1;
+  proc.sendRetryAt = new Date(now.getTime() + sendRetryDelayMs(proc.sendFailures));
   proc.lastError = errors.join('; ');
   log(proc, 'send_failed', proc.lastError);
   if (proc.sendFailures >= MAX_SEND_FAILURES) return fail(proc, 'send_failed');
@@ -607,7 +642,7 @@ async function contextOf(proc: ProcessDoc): Promise<{ employee: EmployeeDoc; act
 }
 
 export async function sendLesson(processId: string, now = new Date()): Promise<void> {
-  const proc = await claim({ _id: processId, status: 'scheduled', lessonSentAt: null }, now);
+  const proc = await claim({ _id: processId, status: 'scheduled', lessonSentAt: null, ...sendDue(now) }, now);
   if (!proc) return;
   const context = await contextOf(proc);
   if (!context) return fail(proc, 'no_contact');
@@ -624,7 +659,7 @@ export async function sendLesson(processId: string, now = new Date()): Promise<v
     afterRefresh: proc.kind === 'refresh' && proc.round === 1,
   });
   const { delivered, errors } = await deliver(proc, context.employee, message);
-  if (!delivered) return afterFailedSend(proc, errors);
+  if (!delivered) return afterFailedSend(proc, errors, now);
   proc.lessonSentAt = now;
   proc.status = 'lesson_sent';
   proc.sendFailures = 0;
@@ -645,7 +680,7 @@ async function sendQuiz(proc: ProcessDoc, context: { employee: EmployeeDoc; acti
     reminder: false,
   });
   const { delivered, errors } = await deliver(proc, context.employee, message);
-  if (!delivered) return afterFailedSend(proc, errors);
+  if (!delivered) return afterFailedSend(proc, errors, now);
   proc.retest = { ...proc.retest, sentAt: now, dueAt };
   proc.markModified('retest');
   proc.status = 'retest_sent';
@@ -655,14 +690,14 @@ async function sendQuiz(proc: ProcessDoc, context: { employee: EmployeeDoc; acti
 }
 
 export async function sendRetest(processId: string, now = new Date()): Promise<void> {
-  const proc = await claim({ _id: processId, status: 'lesson_sent', 'retest.scheduledAt': { $lte: now } }, now);
+  const proc = await claim({ _id: processId, status: 'lesson_sent', 'retest.scheduledAt': { $lte: now }, ...sendDue(now) }, now);
   if (!proc) return;
   const context = await contextOf(proc);
   if (!context) return fail(proc, 'no_contact');
   const dueAt = retestDueAt(now, proc.settings);
   const message = retestMessage({ language: proc.language, name: context.employee.name, topics: weakTopics(proc.topics), dueAt, link: personalAreaLink(context.employee), reminder: false, lessonRead: Boolean(proc.lessonReadAt) });
   const { delivered, errors } = await deliver(proc, context.employee, message);
-  if (!delivered) return afterFailedSend(proc, errors);
+  if (!delivered) return afterFailedSend(proc, errors, now);
   proc.retest = { ...proc.retest, sentAt: now, dueAt };
   proc.markModified('retest');
   proc.status = 'retest_sent';
@@ -944,6 +979,38 @@ export async function cancelProcess(processId: string, byEmail: string): Promise
   throw new LearningActionError(busy ? 'busy' : 'not_available');
 }
 
+export function resumeStatusOf(proc: Pick<ILearningProcess, 'lessonSentAt' | 'retest'>): LearningStatus | null {
+  if (proc.retest?.sentAt) return null;
+  if (proc.lessonSentAt) return 'lesson_sent';
+  return proc.retest?.scheduledAt ? 'scheduled' : 'pending';
+}
+
+export async function retryProcess(processId: string, byEmail: string): Promise<ILearningProcess> {
+  const now = new Date();
+  const proc = await claim({ _id: processId, status: 'error' }, now);
+  if (!proc) {
+    const busy = await LearningProcess.exists({ _id: processId, status: 'error' });
+    throw new LearningActionError(busy ? 'busy' : 'not_available');
+  }
+  const resumeAt = resumeStatusOf(proc);
+  if (!resumeAt) {
+    await release(proc);
+    throw new LearningActionError('not_available');
+  }
+  proc.status = resumeAt;
+  proc.analyzeAfter = now;
+  proc.sendFailures = 0;
+  proc.sendRetryAt = undefined;
+  proc.lastError = undefined;
+  proc.closedAt = undefined;
+  log(proc, 'retried', `הופעל מחדש על ידי ${byEmail}`);
+  await release(proc);
+  if (resumeAt === 'pending') queueAnalysis(processId);
+  else if (resumeAt === 'scheduled') await sendLesson(processId);
+  else await sendRetest(processId);
+  return (await LearningProcess.findById(processId).lean()) as ILearningProcess;
+}
+
 async function employeeByToken(token: string): Promise<EmployeeDoc> {
   if (!token || token.length < 20) throw new LearningActionError('not_found');
   const employee = await Employee.findOne({ accessToken: token });
@@ -1179,7 +1246,7 @@ async function each(filter: Record<string, unknown>, step: (id: string, now: Dat
 const RETEST_CLOCK_MS = 60_000;
 
 function sendDueRetests(now: Date): Promise<number> {
-  return each({ status: 'lesson_sent', 'retest.scheduledAt': { $lte: now } }, sendRetest, now);
+  return each({ status: 'lesson_sent', 'retest.scheduledAt': { $lte: now }, ...sendDue(now) }, sendRetest, now);
 }
 
 export function startRetestClock(): void {
@@ -1199,7 +1266,7 @@ export async function runLearningSweep(now = new Date()): Promise<Record<string,
   return {
     refreshes,
     analyzed: await each({ status: 'pending', analyzeAfter: { $lte: now } }, analyzeProcess, now),
-    lessons: await each({ status: 'scheduled', lessonSentAt: null }, sendLesson, now),
+    lessons: await each({ status: 'scheduled', lessonSentAt: null, ...sendDue(now) }, sendLesson, now),
     retests: await sendDueRetests(now),
     evaluated: await each({ status: 'retest_sent', 'retest.reportId': { $exists: true }, 'retest.finishedAt': null, 'retest.evaluateAfter': { $lte: now } }, evaluateRetest, now),
     reminders: await each({ status: 'retest_sent', 'retest.reminderSentAt': null, 'retest.reportId': null, 'retest.dueAt': { $gt: now } }, sendReminder, now),
