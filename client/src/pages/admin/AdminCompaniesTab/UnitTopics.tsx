@@ -322,6 +322,12 @@ export default function UnitTopics({ company, site, departmentId, onChanged }: {
   const ready = useMemo(() => (bank.documents ?? []).filter((doc) => doc.status === 'ready' && doc.topics.length > 0), [bank.documents]);
   const files = useMemo(() => filesFor(ready, company, departmentId ? `dept:${departmentId}` : `site:${site._id}`), [ready, company, departmentId, site._id]);
   const assigning = bank.assigning && assigningTopics(bank.documents ?? [], departmentIds);
+  const wasAssigning = useRef(assigning);
+
+  useEffect(() => {
+    if (wasAssigning.current && !assigning) void onChanged();
+    wasAssigning.current = assigning;
+  }, [assigning, onChanged]);
 
   if (bank.failed && !bank.documents) return <ErrorBox>{t.loadFailed}</ErrorBox>;
   if (!bank.documents) return null;
