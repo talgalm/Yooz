@@ -154,6 +154,18 @@ export async function relaxLearningReportIndex(): Promise<void> {
   }
 }
 
+export async function clearPhoneEmails(): Promise<void> {
+  const mongoose = (await import('mongoose')).default;
+  const db = mongoose.connection.db;
+  if (!db) return;
+  try {
+    const result = await db.collection('employees').updateMany({ email: { $type: 'string', $not: /@/ } }, { $unset: { email: '' } });
+    if (result.modifiedCount > 0) console.log(`✅ Cleared ${result.modifiedCount} worker emails that held a phone number`);
+  } catch (err) {
+    console.warn('⚠️  Could not clear the phone numbers saved as worker emails:', (err as Error).message);
+  }
+}
+
 export async function addContentAudience(): Promise<void> {
   const mongoose = (await import('mongoose')).default;
   const db = mongoose.connection.db;

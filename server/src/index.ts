@@ -22,6 +22,7 @@ import { servePrerenderedPages } from './utils/prerenderedPages';
 import { migrateActivities, migrateActivityGroups, seedSuperAdmin, seedBuiltInMission, migrateManageLoginsToUsers, seedInternalProject, dropManageProjectCodeIndex, relaxLearningReportIndex, addContentAudience, mixWeeklyRetests } from './db/seed';
 import { processExpiredRewardTimers } from './services/groupRewardService';
 import { CollageJob } from './models/CollageJob';
+import { clearPhoneEmails } from './db/seed';
 import { scheduleCollageEncode } from './services/collageProcessor';
 import { startMediaCleanupScheduler } from './services/mediaCleanup';
 import { isLocalMediaStore } from './services/mediaStore';
@@ -239,6 +240,7 @@ async function start() {
   await migrateActivityGroups();
   await seedSuperAdmin();
   await migrateManageLoginsToUsers();
+  await clearPhoneEmails();
   await seedInternalProject();
   await dropManageProjectCodeIndex();
   await relaxLearningReportIndex();
