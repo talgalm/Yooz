@@ -513,10 +513,11 @@ export function planTopicsOfDocument(documentId: string, bankKey: string): Promi
   const release = holdTopicAssignment(bankKey);
   topicQueue = topicQueue
     .then(async () => {
-      const doc = await KnowledgeDocument.findOne({ _id: documentId, status: 'ready' }, { bankKey: 1 }).lean();
+      const doc = await KnowledgeDocument.findOne({ _id: documentId }, { bankKey: 1, status: 1 }).lean();
       const organization = doc && Types.ObjectId.isValid(doc.bankKey) ? await Organization.findById(doc.bankKey).lean() : null;
       if (!doc || !organization) return;
       await queueTopicAssignment(doc.bankKey);
+      if (doc.status !== 'ready') return;
       for (const audience of scheduledAudiences(organization)) await planDocumentTopics(organization, audience, doc._id);
     })
     .catch((err) => console.error('[weekly] planning topics of a new file failed', documentId, err))

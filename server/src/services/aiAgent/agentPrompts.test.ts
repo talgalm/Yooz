@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzePrompt, planPrompt } from './agentPrompts';
-import type { RequestSettings } from './types';
+import { analyzePrompt, planPrompt, writePrompt } from './agentPrompts';
+import type { PlannedStation, RequestSettings } from './types';
 
 const settings: RequestSettings = {
   stationCount: 4,
@@ -51,4 +51,14 @@ test('the analysis sees the company results, weakest first, only when there are 
   assert.match(withResults, /- דיווח על מפגעים: 7 of 10 weak, average 42%/);
   assert.ok(withResults.indexOf('דיווח על מפגעים') < withResults.indexOf('עבודה בגובה'));
   assert.doesNotMatch(analyzePrompt('topic', 'עזרה ראשונה', settings), /test results by topic/);
+});
+
+test('a station is written knowing what the other stations of its activity already check', () => {
+  const station = (kind: PlannedStation['kind'], teaches: string): PlannedStation => ({ kind, title: teaches, teaches, topic: 'עזרה ראשונה', evidenceIds: [] });
+  const stations = [station('trivia', 'מה יש בארגז עזרה ראשונה'), station('trueFalse', 'למי מדווחים על פציעה')];
+  const write = (otherStations?: PlannedStation[]) => writePrompt({ settings, analysis: { audience: 'עובדים', learnerLevel: 'מתחילים' }, activityTitle: 'עזרה ראשונה', station: stations[0], otherStations, passages: [] });
+  assert.match(write(stations), /already check these, so do not ask about their facts here:\n- למי מדווחים על פציעה/);
+  assert.doesNotMatch(write(stations), /- מה יש בארגז עזרה ראשונה/);
+  assert.doesNotMatch(write(), /already check these/);
+  assert.match(write(), /Every item checks a different fact/);
 });
