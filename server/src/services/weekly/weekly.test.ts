@@ -54,6 +54,16 @@ test('a topic set for the week wins over everything else', () => {
   assert.deepEqual(material?.documentIds, []);
 });
 
+test('a week topic names the file it came from, so the build stays inside that file', () => {
+  const docs = [{ ...doc('a', '2026-11-01', ['הונאות טלפוניות', 'אימות לקוח']), title: 'זיהוי הונאות' }, doc('b', '2026-11-02', ['מזומן'])];
+  const material = chooseMaterial({ topic: 'הונאות טלפוניות', language: 'he', docs, since: null, weak: [], past: [] });
+  assert.match(material?.prompt ?? '', /מהקובץ "זיהוי הונאות"/);
+  assert.match(material?.prompt ?? '', /עוסק גם ב: אימות לקוח\./);
+  assert.doesNotMatch(material?.prompt ?? '', /מזומן/);
+  const unknown = chooseMaterial({ topic: 'כיבוי אש', language: 'he', docs, since: null, weak: [], past: [] });
+  assert.equal(unknown?.prompt, 'פעילות שבועית לעובדי החברה על: כיבוי אש');
+});
+
 test('a week set to two topics builds one activity on both', () => {
   const material = chooseMaterial({ topic: 'עבודה בגובה + כיבוי אש', language: 'he', docs: [], since: null, weak: [], past: [] });
   assert.deepEqual(material?.topics, ['עבודה בגובה', 'כיבוי אש']);

@@ -16,7 +16,7 @@ export interface IngestSource {
 
 const MAX_SITE_BYTES = 3 * 1024 * 1024;
 const MAX_SITE_CHARS = 200_000;
-const TOPIC_SAMPLE_CHARS = 12_000;
+const TOPIC_SAMPLE_CHARS = 80_000;
 export const WHOLE_BANK_WORD_LIMIT = 12_000;
 
 const TOPICS_SCHEMA = {
