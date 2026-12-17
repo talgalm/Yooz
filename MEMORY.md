@@ -85,6 +85,16 @@ only the newest runs). Until 2026-10-16 merges landing together deployed in para
 box, and an older build could finish last: five merges within a minute left production without the
 newest one until a manual re-run (`workflow_dispatch`).
 
+**One PM2 instance** (`deploy/ecosystem.config.js`, since 17.12; it was 2 in cluster mode). The
+startup recovery (`recoverInterrupted*` marks whatever is running as interrupted), the timers and
+sweeps, and the "assigning topics" flag (`isAssigningTopics`, in memory) all assume one process. With
+two, a restart of one instance failed the other's live build and started a second one. In the QA run,
+two activities went live for the same week, and every worker got the new-activity SMS twice. Ingests
+in flight were failed, the periodic company report went out twice, and about half of the polls read
+"done" while the other instance was still assigning. Before raising `instances` again, these need
+leases with an expiry (the learning steps already have `lockedUntil`) and the flag needs to move to
+the DB.
+
 `deploy/*.sh` (`1-create-secret.sh`, `2-launch-ec2.sh`, `3-deploy.sh`, `ssh.sh`, `logs.sh`)
 are first-time setup / manual ops. Lambda deploy: `.github/workflows/deploy-lambda.yml`.
 
@@ -2286,7 +2296,7 @@ A trivia question has an optional `topic` (admin form field; skipped by machine 
   {title, text, keyPoints, sources}, lessonSentAt, lessonOpenedAt, retest {questions, activityId,
   activityCode, gameId, scheduledAt, sentAt, dueAt, reminderSentAt, reportId, evaluateAfter, score,
   topics, finishedAt}, approvedAt/By, contactNotifiedAt, adminNotifiedAt, cancelledAt/By, closedAt,
-  lastError, sendFailures, costUsd, log.
+  lastError, sendFailures, sendRetryAt (when a failed send may run again), costUsd, log.
 - `Activity.learningRetestOf`: set on the personal retest activity (one per process, `status: live`,
   name login, one trivia game tagged `learning-retest`, and `customInstructions` from
   `retestInstructions` so the opening popup states the question count, topics, one attempt, the time
@@ -2335,8 +2345,16 @@ retest_sent -> passed | failed_again | no_response. Also error and cancelled.
    what is due: stuck analyses, lesson retries, sending the retest (`dueAt` = day + daysToComplete at
    sendHour), the reminder (only if not taken), expiry (no_response and the contact email), retest
    evaluation, contact email retries. Every step claims the process with `lockedUntil` through
-   `findOneAndUpdate`, because production runs two PM2 instances. A lesson or retest send that fails
-   5 times ends in error; a failed reminder is only logged and retried, and a reminder whose time is
+   `findOneAndUpdate`, so two processes can never run the same step (production ran two PM2
+   instances until 17.12). A lesson or retest send that fails waits before the next try
+   (`sendRetryAt`: 5, 10, 20, 40, 80 minutes, then every 2 hours, `sendRetryDelayMs`) and ends in
+   error after 10 failures, about 10 hours later, so an outage of a few minutes at the send hour
+   costs nothing. The sweeps skip a process whose `sendRetryAt` is still ahead. A process in error
+   goes back to the step that failed with the report's "לנסות שוב" (`POST
+   /processes/:id/retry`, `retryProcess`; `resumeStatusOf`: lesson sent -> lesson_sent, content
+   scheduled -> scheduled, else pending and a new analysis). At most 4 analyses run at once
+   (`parallelLimit`), so a whole department failing the same test does not hit Gemini together.
+   A failed reminder is only logged and retried, and a reminder whose time is
    before the retest was sent is skipped. Cancelling waits for a running step (409 `busy`).
    The 30-second analysis and retest-evaluation timers live in memory, so `recoverLearningTimers`
    (index.ts, after the other recover steps) re-arms them at startup from `analyzeAfter` and
@@ -2357,8 +2375,8 @@ Links use `APP_URL` (or `SITE_URL`).
 
 **Personal area** (`routes/learning.ts`, public, rate limited, `/api/learning`): `GET /:token`
 returns the worker home (`workerHome`, pure parts in `services/learning/workerHome.ts`): name,
-language, organization name, `current` (the one process behind the top card: the newest open one,
-else one closed in the last 14 days, else null) and `history` (passed tests other than current).
+language, organization name, `current` (the one process behind the top card: an open retest first, the one due
+soonest, so a newer lesson never hides it; else the newest open one; else one closed in the last 14 days, else null) and `history` (passed tests other than current).
 `current.stage` is what the worker sees, never an internal status: preparing (pending, analyzing,
 awaiting_approval, scheduled), lesson, retest, checking (retest taken, not scored yet), passed
 (passed, passed_first), not_passed (failed_again, no_response, or a retest past its due date);
@@ -2452,7 +2470,11 @@ page shows `WorkerActivityLogin` instead of the name/email form: a phone with a 
 straight in, anyone else signs in with the account's email and password (`POST /api/worker/login`),
 and the token goes out as `X-Worker-Token`. `POST /api/auth/login` refuses a company activity without
 a worker of that organization (401 `worker_login_required`) and takes the name, email and phone from
-the `Employee`, never from the request, so nobody can take a test under a coworker's email. The one
+the `Employee`, never from the request, so nobody can take a test under a coworker's email. The
+email is `employee.email`, else the username only if it is an email (`loginEmail`): a worker who
+signs up by phone has the phone as username, and it used to land in the report and then in
+`Employee.email`. `clearPhoneEmails` (startup, after `migrateManageLoginsToUsers`) removes any stored email
+without `@`. The one
 exception is a staff try-out: a browser with an admin session sends `X-Admin-Token`
 (`staffPreviewHeader`), `isStaffToken` accepts any admin role, and that report is not linked to a
 worker. A staff try-out of a draft (`status: 'preview'`) asks for nothing: the play page skips the
@@ -2468,7 +2490,8 @@ an account, because the lesson and retest wait in `/my`.
 `customerOwnsDoc`): `GET /activities/:id` (settings, blockers, counters tested / failedFirst /
 passedAfter / needsAttention / inProgress, a row per employee), `GET /activities/:id/export` (Excel,
 exceljs, RTL), `GET /processes/:id` (topics, lesson, retest questions, log), `POST
-/processes/:id/approve` {title?, text?}, `POST /processes/:id/cancel` (stops every future send).
+/processes/:id/approve` {title?, text?}, `POST /processes/:id/cancel` (stops every future send),
+`POST /processes/:id/retry` (a process in error, back to the step that failed).
 Client: a "למידה מתקנת" sub-tab in the activity statistics (`LearningReportSection`), shown when the
 setting is on or processes exist, never on the public share page.
 
@@ -2935,8 +2958,9 @@ admin routes.
 **Internal helpers**:
 - `validateActivityPayload(body, {isCreate?})` — name 2–100, ≥1 valid loginField, connectionType
   single|group, manager password required on create when managerEmail set.
-- `provisionActivityManager(email, pw)` → `provisionManagerCustomer` (creates/links a
-  `customer`-role User for the manager email).
+- `provisionActivityManager(req, email, pw)` → `provisionManagerCustomer` (creates/links a
+  `customer`-role User for the manager email). Only admin and super_admin: for a customer it does
+  nothing, since it would set the password of any existing account, another company's included.
 - `buildActivityData(body, existingPwHash?, existing?)` — the **big normalizer**: maps request
   → stored activity doc. Handles emailGoogle (only if email login), groups (selfService → clear
   groups + min/max/reward via `resolveGroupRewardForSave`; preset → `{name}[]`), opening

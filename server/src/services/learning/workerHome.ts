@@ -91,7 +91,13 @@ export function stageOf(proc: Pick<HomeProcess, 'status' | 'retest'>, now = new 
   return null;
 }
 
+function dueTime(proc: HomeProcess): number {
+  return new Date(proc.retest?.dueAt ?? 0).getTime();
+}
+
 export function pickCurrent<T extends HomeProcess>(newestFirst: T[], now = new Date()): T | null {
+  const [retestDueFirst] = newestFirst.filter((p) => stageOf(p, now) === 'retest').sort((a, b) => dueTime(a) - dueTime(b));
+  if (retestDueFirst) return retestDueFirst;
   const open = newestFirst.find((p) => {
     const stage = stageOf(p, now);
     return stage !== null && IN_PROGRESS.includes(stage);
