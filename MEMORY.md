@@ -2153,7 +2153,8 @@ a run also does nothing while a file of the bank is still being read (`status: '
 finish at different times, and a run in between gave the departments that had nothing yet the topics
 of the first ready file: a medication procedure reached reception and the lab. The run after the last
 file does the work. `planTopicsOfDocument` queues it for a file that failed too, so a failed last
-upload does not strand the others. The rescue answer has its own schema without `writtenFor`
+upload does not strand the others. Deleting a file queues one as well, because a file deleted while it
+is read never reaches that step. The rescue answer has its own schema without `writtenFor`
 (`RESCUE_SCHEMA`), because through `parsePicks` an owner there got every topic of the bank.
 
 **The assignment model is gemini-3.8-flash** (`AGENT_MODEL`, the user's decision on 17.12). Both topic
@@ -2168,7 +2169,8 @@ is really for.
 - The cost is time. 3.8-flash thinks: 18 seconds a file at the median, and up to two minutes on a hard
   one (10,000-20,000 thinking tokens). A bank of 50 files took 117 seconds, and the "ה-AI משייך" note
   stays up that long.
-- It costs about $0.015 a file, against $0.0015 on 2.5-flash-lite.
+- It costs about $0.015 a file, against $0.0002 on 2.5-flash-lite. Both are small next to a weekly
+  build (~$0.09).
 - The default 90-second timeout failed the same hard file in every run, hence the longer timeout.
 
 Files already assigned are not run again. Before 17.12 both calls used the site model

@@ -22,6 +22,7 @@ interface ModelPrice {
 const MODEL_PRICES: Record<string, ModelPrice> = {
   'gemini-3.8-flash': { inputPerMillion: 0.75, outputPerMillion: 3.75 },
   'gemini-3.5-flash-lite': { inputPerMillion: 0.3, outputPerMillion: 2.5 },
+  'gemini-2.5-flash-lite': { inputPerMillion: 0.1, outputPerMillion: 0.4 },
   'gemini-embedding-2': { inputPerMillion: 0.15, outputPerMillion: 0 },
   'gemini-embedding-001': { inputPerMillion: 0.15, outputPerMillion: 0 },
 };
