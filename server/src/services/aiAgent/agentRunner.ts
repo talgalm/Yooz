@@ -501,7 +501,7 @@ function analysisOf(req: RequestDoc): AnalyzeResult {
   };
 }
 
-export async function writeStation(ctx: RunContext, activityTitle: string, station: PlannedStation, extraInstruction?: string): Promise<DraftStation> {
+export async function writeStation(ctx: RunContext, activityTitle: string, station: PlannedStation, otherStations: PlannedStation[], extraInstruction?: string): Promise<DraftStation> {
   const { req } = ctx;
   const allowed = new Set(station.evidenceIds);
   const passages = req.evidence.filter((e) => allowed.has(e.id));
@@ -510,7 +510,7 @@ export async function writeStation(ctx: RunContext, activityTitle: string, stati
   for (let attempt = 1; attempt <= MAX_REWRITES + 1; attempt += 1) {
     ctx.checkLimits();
     const result = await generate({
-      contents: [{ role: 'user', parts: [{ text: writePrompt({ settings: req.settings, analysis: analysisOf(req), activityTitle, station, passages, extraInstruction, previousProblems }) }] }],
+      contents: [{ role: 'user', parts: [{ text: writePrompt({ settings: req.settings, analysis: analysisOf(req), activityTitle, station, otherStations, passages, extraInstruction, previousProblems }) }] }],
       jsonSchema: writeSchema(station.kind),
       temperature: 0.6,
     });
@@ -544,7 +544,7 @@ async function writeAll(ctx: RunContext): Promise<void> {
   await ctx.progress('writing', 0, total);
   const written: (DraftStation | undefined)[][] = req.plan.activities.map((a) => a.stations.map(() => undefined));
   const results = await Promise.allSettled(req.plan.activities.flatMap((activity, ai) => activity.stations.map(async (station, si) => {
-    written[ai][si] = await writeStation(ctx, activity.title, station);
+    written[ai][si] = await writeStation(ctx, activity.title, station, activity.stations);
     const waiting = written[ai].indexOf(undefined);
     req.drafts[ai].stations = written[ai].slice(0, waiting < 0 ? undefined : waiting) as DraftStation[];
     done += 1;
@@ -708,7 +708,7 @@ export function regenerateStation(requestId: string, activityIndex: number, stat
     const extra = instruction?.trim().slice(0, 500) ?? '';
     const topicEvidence = req.coverage.find((c) => c.topic === planned.topic)?.evidenceIds ?? [];
     const station = extra ? withExtraEvidence(planned, [...topicEvidence, ...(await instructionEvidence(ctx, extra))]) : planned;
-    const draft = await writeStation(ctx, draftActivity.title, station, extra || undefined);
+    const draft = await writeStation(ctx, draftActivity.title, station, req.plan.activities[activityIndex].stations.filter((_, i) => i !== stationIndex), extra || undefined);
     if (station !== planned) {
       req.plan.activities[activityIndex].stations[stationIndex] = station;
       req.markModified('plan');

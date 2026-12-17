@@ -55,6 +55,27 @@ const PROMPTS: Record<Language, Record<MaterialSource, (titles: string[], topics
   },
 };
 
+const SOURCE_LINES: Record<Language, { one: (title: string, others: string[]) => string; many: (titles: string[]) => string; stay: string }> = {
+  he: {
+    one: (title, others) => `הנושא לקוח מהקובץ "${title}" של החברה${others.length ? `, שעוסק גם ב: ${others.join(', ')}` : ''}.`,
+    many: (titles) => `הנושאים לקוחים מהקבצים של החברה: ${titles.map((title) => `"${title}"`).join(', ')}.`,
+    stay: 'בונים את הפעילות רק ממה שהקבצים מלמדים על הנושא, בלי להרחיב לנושאים שאינם בהם.',
+  },
+  en: {
+    one: (title, others) => `The topic comes from the company file "${title}"${others.length ? `, which also covers: ${others.join(', ')}` : ''}.`,
+    many: (titles) => `The topics come from the company files: ${titles.map((title) => `"${title}"`).join(', ')}.`,
+    stay: 'Build the activity only from what the files teach about the topic, without widening it to subjects they do not cover.',
+  },
+};
+
+export function withSources(prompt: string, topics: string[], docs: MaterialDoc[], language: Language): string {
+  const sources = docs.filter((doc) => doc.topics.some((topic) => topics.includes(topic)));
+  if (sources.length === 0) return prompt;
+  const lines = SOURCE_LINES[language];
+  const origin = sources.length === 1 ? lines.one(sources[0].title, sources[0].topics.filter((topic) => !topics.includes(topic))) : lines.many(sources.map((doc) => doc.title));
+  return `${prompt.replace(/\.?$/, '.')} ${origin} ${lines.stay}`;
+}
+
 function unique(values: string[]): string[] {
   const seen = new Set<string>();
   return values.map((v) => v.trim()).filter((v) => v && !seen.has(v) && seen.add(v));
@@ -90,7 +111,7 @@ function lastUsed(past: PastWeek[]): Map<string, number> {
 export function chooseMaterial(input: { topic?: string; language: Language; docs: MaterialDoc[]; since: Date | null; weak: WeakTopic[]; past: PastWeek[] }): Material | null {
   const prompts = PROMPTS[input.language];
   const chosen = topicsOf(input.topic);
-  if (chosen.length > 0) return { source: 'topic', mode: 'topic', prompt: prompts.topic([], chosen), documentIds: [], topics: chosen };
+  if (chosen.length > 0) return { source: 'topic', mode: 'topic', prompt: withSources(prompts.topic([], chosen), chosen, input.docs, input.language), documentIds: [], topics: chosen };
 
   const fresh = input.docs
     .filter((doc) => !input.since || doc.createdAt > input.since)
@@ -119,7 +140,7 @@ export function chooseMaterial(input: { topic?: string; language: Language; docs
     .sort((a, b) => a.at - b.at || a.index - b.index)
     .slice(0, BANK_TOPICS)
     .map((entry) => entry.name);
-  if (rotation.length > 0) return { source: 'bank', mode: 'topic', prompt: prompts.bank([], rotation), documentIds: [], topics: rotation };
+  if (rotation.length > 0) return { source: 'bank', mode: 'topic', prompt: withSources(prompts.bank([], rotation), rotation, input.docs, input.language), documentIds: [], topics: rotation };
   return null;
 }
 

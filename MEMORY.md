@@ -54,7 +54,8 @@ API and the built React SPA — no separate frontend host.
   `server/src/lambda/collageHandler.ts`). The only ffmpeg still run on the box is the legacy
   synchronous `POST /api/collage/generate`.
 - **AI**: Google Gemini (`GEMINI_MODEL`, default `gemini-2.5-flash-lite`; production sets no `GEMINI_MODEL`, so the default is what runs. It is the cheapest Gemini text model ($0.10 in / $0.40 out per 1M tokens, against $0.30 / $2.50 for 3.5 Flash-Lite), has no shutdown date, and does not think by default, so the 10-token answer check gets its one-word reply. Only `gemini-2.5-flash` shut down on 2026-12-01; the brief move to 3.5 Flash-Lite on 2026-11-29 was reverted on 2026-12-14) for help/report/
-  avatar chat + answer checking. Azure Speech for TTS. TextMe (textme.co.il) for SMS.
+  avatar chat + answer checking. The company bank's department assignment uses the agent model
+  (gemini-3.8-flash) instead, since 17.12 (see "One company bank"). Azure Speech for TTS. TextMe (textme.co.il) for SMS.
 
 ### Dev commands (from repo root)
 ```bash
@@ -1976,7 +1977,10 @@ lines, but never forms or folded-away answers) or pasted text. Chunks of about 4
 40-word overlap and the page/heading they start on (`chunking.ts`). Text with numbered sections,
 definitions or questions (regulations, procedures, Q&A) is cut there instead (`sectionChunks.ts`): up
 to 150 words, one definition per chunk, headed by its section title. Documents keep the chunks of
-their last ingest. Embeddings in batches of 100, AI topic suggestions, then ready. Uploads go
+their last ingest. Embeddings in batches of 100, AI topic suggestions, then ready. The topic call reads
+up to 80,000 characters of the file (`TOPIC_SAMPLE_CHARS`). Until 17.12 it read 12,000, and topics from
+the end of a long procedure went missing. On 50 files from 10 industries, the files a judge model scored
+3 or less out of 5 went from 9 to 3. Uploads go
 through `FileUploadButton` to S3 first; the server downloads them back only from our media URL
 (`isMediaUrl`). `mediaInUse` lists knowledge documents so the 30-day cleanup keeps their files.
 
@@ -2004,7 +2008,10 @@ cluster tier without Vector Search and on a local mongod.
    plan (`no_material`). With approvePlan it stops at `awaiting_plan`; `PUT /requests/:id/plan`
    continues.
 5. Write each station (JSON schema per kind, `stationFormats.ts`), validate, rewrite up to 2 times
-   with the failed checks, keep the best attempt with its problems for review. Since 14.12 every
+   with the failed checks, keep the best attempt with its problems for review. Each station's prompt
+   lists what the other stations of the activity teach (`otherStations`), and `WRITING_RULES` asks for
+   a different fact in every item (17.12). Written in parallel, without that, 17 of 48 weekly tests
+   asked the same fact again; on those 17, repeated items went from 19.9% to 8.2%. Since 14.12 every
    station of the run is written at once (`writeAll`, `Promise.allSettled`; one failure or limit is
    thrown only after all finish, so nothing writes after the run stopped). `req.drafts` holds the
    finished stations as a prefix in plan order, because the builder screen matches drafts to plan
@@ -2141,10 +2148,31 @@ retry, or a freshly ingested file is being planned). The note and the polling ne
 `assigningTopics` (a department missing from some ready file). Until 14.12 the client used only the
 second, so a failed run (a Gemini timeout at startup) showed "ה-AI משייך עכשיו נושאים" forever. A file
 whose Gemini call fails is skipped, the rest still get their topics, the rescue step waits until no
-file failed, and the job retries up to 3 times, a minute apart (`ATTEMPTS`, `RETRY_MS`). Both topic
-calls use the site model (`GEMINI_MODEL`, gemini-2.5-flash-lite), and every file goes at once. On the
-agent model, gemini-3.8-flash spent ~14,600 thinking tokens and ~100 seconds a file, so the demo's 16
-files took 11 minutes one by one; now about a second. `PICK_SYSTEM` has two rules 2.5 needs: a
+file failed, and the job retries up to 3 times, a minute apart (`ATTEMPTS`, `RETRY_MS`). Since 17.12
+a run also does nothing while a file of the bank is still being read (`status: 'processing'`). Files
+finish at different times, and a run in between gave the departments that had nothing yet the topics
+of the first ready file: a medication procedure reached reception and the lab. The run after the last
+file does the work. `planTopicsOfDocument` queues it for a file that failed too, so a failed last
+upload does not strand the others. The rescue answer has its own schema without `writtenFor`
+(`RESCUE_SCHEMA`), because through `parsePicks` an owner there got every topic of the bank.
+
+**The assignment model is gemini-3.8-flash** (`AGENT_MODEL`, the user's decision on 17.12). Both topic
+calls use it with a 4-minute timeout (`ASSIGN_TIMEOUT_MS`), and every file goes at once. It was
+measured on 50 files of 10 made-up companies in 10 industries (clinic, restaurant, logistics,
+software, bank, plant, hotel, retail, school, insurance). The answer key was the departments each file
+is really for.
+- gemini-2.5-flash-lite gave exactly the right departments for 71% of the files. It made the same
+  mistakes in every run: a food safety procedure went to waiters and dishwashers, a lift truck page to
+  pickers and drivers, a sales CRM guide to developers. A better prompt did not move it (70%).
+- 3.8-flash with that prompt: 86%.
+- The cost is time. 3.8-flash thinks: 18 seconds a file at the median, and up to two minutes on a hard
+  one (10,000-20,000 thinking tokens). A bank of 50 files took 117 seconds, and the "ה-AI משייך" note
+  stays up that long.
+- It costs about $0.015 a file, against $0.0015 on 2.5-flash-lite.
+- The default 90-second timeout failed the same hard file in every run, hence the longer timeout.
+
+Files already assigned are not run again. Before 17.12 both calls used the site model
+(`GEMINI_MODEL`); 3.8-flash, one file at a time, had taken 11 minutes for the demo's 16 files. `PICK_SYSTEM` has two rules 2.5 needs: a
 department gets every topic of a document written for its own trade (since 15.12 done in code through
 `writtenFor`, below), and departments with the same
 name at different sites get the same topics. Without them it dropped plumbing topics from plumbing
@@ -2163,7 +2191,11 @@ trade is the file's subject. **Since 15.12 only those departments get a file, al
 no longer used by `pickTopics` (the rescue call still uses them through `parsePicks`), but they
 stay in the schema on purpose: asking for `writtenFor` alone, same rules, made the owners worse
 (Helm 41% foreign topics instead of 0%). A file no department's job is about (an emergency procedure
-on a construction site) is listed for every department it applies to. Measured with
+on a construction site) is listed for every department it applies to. Since 17.12 the prompt says so
+outright. A file for every worker whatever their job is written for every department: general
+safety, emergencies, first aid, fire, manual handling, information security, privacy, ethics or
+workers' rights. The old line said such a department is not in `writtenFor`, but only `writtenFor`
+gets a file, so on 3.8-flash those files reached no one. Measured with
 `scratchpad/demo-e2e/16-strict-lab.ts` on 6 banks (Helm's handbooks, two construction banks, and
 made-up SaaS, Hebrew logistics and clinic banks with names like "Support", "תפעול" and "קבלה"), 5 runs:
 owners get 100% of their files and 2% of the other department-topic pairs are given (0% on Helm,
@@ -2173,8 +2205,9 @@ handbooks. What is left: a file that says it applies to every worker of a site s
 every department there, and "anyone who supports a deal, from marketing" made Marketing an owner of
 the sales playbook. Rules that tried to fix those (a subject's own department takes the file alone;
 a stricter ownership prompt; one line on what each department does, from the company's other files)
-cost owners or added mistakes. Two more rules keep it from spreading: a plant's file is not written for a
-construction site or an office and the other way round, and visitors, drivers, suppliers or
+cost owners or added mistakes. Two more rules keep it from spreading: a file for one kind of site is not written for
+departments at another kind of site (until 17.12 it named plants, construction sites and offices),
+and visitors, drivers, suppliers or
 subcontractors in the opening are not departments. `writtenFor` comes first in `PICK_SCHEMA` on
 purpose: Gemini writes the fields in schema order, and deciding the topics before the owners gave
 29 of 165 unrelated departments a whole file. Measured over 10 runs of the 8 files: owners got 86%
@@ -2559,7 +2592,11 @@ document is not crowded out by a short one uploaded just before it; 3. else the 
 days, most frequent first, up to 3, leaving out topics of the last two published weeks), agent mode
 `gaps`; 4. else up to two topics from the files' `topics` (titles when a file has none) that never
 came up or came up longest ago. Nothing at all (or no ready file and internet off) fails with
-`no_material`.
+`no_material`. Since 17.12, branches 1 and 4 name the file a topic came from in the prompt, with
+its other topics, and say to build only from what the files teach (`withSources`, tested). Before
+that, the analyze step widened a topic into sub-topics from general knowledge that no passage
+covered: 6 of 64 weekly builds failed with `no_material`. A lab rebuild of those weeks failed 4 of
+10 times before the change and 0 of 10 after.
 
 **Build.** A normal `GenerationRequest` (mode, prompt from `PROMPTS`, activityCount 1, approvePlan
 false, the company's internet default), awaited with `runRequest` (the awaitable form of
