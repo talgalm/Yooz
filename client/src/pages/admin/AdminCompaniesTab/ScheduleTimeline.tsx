@@ -9,6 +9,7 @@ import { BuildBar, Dot, EarlierItem, LinkButton, NodeCard, StatusPill, TailItem,
 import { dayMonthOf, daysUntil, hourLabel, israelDayOf, israelHourOf, timeOf, weekdayOf } from './scheduleFormat';
 import type { WeekDecision } from './agentPlan';
 import { PAST_SHOWN, timelineEntries } from './timelineEntries';
+import { WeekDeadline } from './WeeklyDeadlineFields';
 import type { NextMaterial, PastWeek, UpcomingWeek, WeeklySchedule, WeeklySource } from './weeklyApi';
 
 type Texts = typeof texts.he;
@@ -122,8 +123,14 @@ function pastTitle(week: PastWeek, t: Texts): string {
   return week.status === 'building' ? t.buildingTitle : t.queuedTitle;
 }
 
-function pastSub(week: PastWeek, t: Texts): string {
-  if (week.status === 'failed') return errorText(week.error, t);
+function failedNote(week: PastWeek, locale: string, t: Texts): string {
+  if (week.retryAt) return t.retryingAt(timeOf(week.retryAt, locale));
+  return week.alerted ? t.alertSent(week.attempts) : '';
+}
+
+function pastSub(week: PastWeek, locale: string, t: Texts): string {
+  if (week.status === 'failed') return [errorText(week.error, t), failedNote(week, locale, t)].filter(Boolean).join(' ');
+  if (week.status === 'skipped' && week.error === 'no_workers') return t.skippedNoWorkers;
   const material = week.source ? describeMaterial(week.source, week.topics, week.documents, week.topic, t) : week.status === 'building' || week.status === 'planned' ? t.choosing : '';
   return [material, week.extra ? t.outOfPlan : ''].filter(Boolean).join(' · ');
 }
@@ -140,7 +147,7 @@ interface PastProps {
 
 function PastNode({ week, workers, locale, t, disabled, onRetry, cardRef }: PastProps) {
   const navigate = useNavigate();
-  const sub = pastSub(week, t);
+  const sub = pastSub(week, locale, t);
   const { activity, requestId } = week;
   const foot = week.status === 'published' || (week.status === 'building' && requestId) || week.status === 'failed';
   return (
@@ -148,6 +155,7 @@ function PastNode({ week, workers, locale, t, disabled, onRetry, cardRef }: Past
       <Top when={<When iso={week.publishedAt ?? week.slot} locale={locale} t={t} />} pill={pastPill(week.status, t)} />
       <p className="title"><bdi>{pastTitle(week, t)}</bdi></p>
       {sub && <span className="sub"><bdi>{sub}</bdi></span>}
+      <WeekDeadline week={week} locale={locale} />
       {week.status === 'building' && <BuildBar aria-hidden />}
       {foot && (
         <span className="foot">

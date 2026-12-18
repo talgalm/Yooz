@@ -3,6 +3,7 @@ import { styled } from '@mui/material/styles';
 import { useLang, useTranslations } from '../../../context/LanguageContext';
 import { languageOf } from '../../../utils/languages';
 import FileUploadButton from '../../../components/FileUploadButton';
+import ScoreHistogram from '../../../components/ScoreHistogram';
 import { CLOSABLE_STATUSES, MAX_LESSON_MEDIA, mediaKindOfUrl, type LearningStatus, type LessonMedia } from '../../../utils/learning';
 import {
   approveLearningProcess,
@@ -56,6 +57,8 @@ const Note = styled('div')({ fontSize: 13, color: '#697586', lineHeight: 1.6 });
 const Muted = styled('span')({ fontSize: 12, color: '#697586' });
 
 const TableScroll = styled('div')({ overflowX: 'auto' });
+
+const HistogramBox = styled('div')({ marginTop: 22, paddingTop: 18, borderTop: '1px solid #ecebf3' });
 
 const DetailCell = styled('td')({ background: '#fbfaff' });
 
@@ -150,9 +153,11 @@ function itemsOf(detail: LearningProcessDetail): number {
   return detail.retest.questions.length + (detail.retest.statements?.length ?? 0) + stationItems;
 }
 
+const ISRAEL_TIME_ZONE = 'Asia/Jerusalem';
+
 function formatDate(value: string | undefined, locale: string): string {
   if (!value) return '';
-  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
+  return new Intl.DateTimeFormat(locale, { timeZone: ISRAEL_TIME_ZONE, day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
 }
 
 function errorText(t: Texts, code?: string): string {
@@ -174,12 +179,16 @@ export default function LearningReportSection({ activityId, report, onChanged }:
   const locale = languageOf(lang).locale;
   const [openId, setOpenId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [exportFailed, setExportFailed] = useState(false);
   const { counters, rows, settings } = report;
 
   const exportExcel = async () => {
     setExporting(true);
+    setExportFailed(false);
     try {
       await downloadLearningExcel(activityId);
+    } catch {
+      setExportFailed(true);
     } finally {
       setExporting(false);
     }
@@ -203,6 +212,9 @@ export default function LearningReportSection({ activityId, report, onChanged }:
             <MetricCard tone="purple"><MetricLabel>{t.refreshes(counters.refreshPassed ?? 0)}</MetricLabel><MetricValue>{counters.refreshes}</MetricValue></MetricCard>
           )}
         </MetricGrid>
+        <HistogramBox>
+          <ScoreHistogram bands={report.histogram.buckets} passMark={settings?.passMark ?? null} title={t.histogramTitle} caption={t.histogramSub} />
+        </HistogramBox>
       </FullPanel>
 
       <FullPanel>
@@ -210,6 +222,7 @@ export default function LearningReportSection({ activityId, report, onChanged }:
           <PanelTitle style={{ margin: 0 }}>{t.employeesTitle}</PanelTitle>
           <ActionButton type="button" variant="primary" disabled={exporting || rows.length === 0} onClick={exportExcel}>{t.exportExcel}</ActionButton>
         </PanelHead>
+        {exportFailed && <Note role="alert" style={{ marginBottom: 12, color: '#b42318', fontWeight: 600 }}>{t.exportFailed}</Note>}
         {rows.length === 0 ? (
           <EmptyState>{t.empty}</EmptyState>
         ) : (

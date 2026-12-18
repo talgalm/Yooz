@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchDocuments, type KnowledgeDocument } from './aiAgentApi';
+import { retryDelay, worthRetrying } from './pollBackoff';
 
 const POLL_MS = 3000;
 
@@ -9,6 +10,7 @@ export interface BankDocuments {
   assigning: boolean;
   failed: boolean;
   reload: () => void;
+  patch: (changed: KnowledgeDocument[]) => void;
 }
 
 export function useBankDocuments(bank: string, waitFor?: (documents: KnowledgeDocument[]) => boolean): BankDocuments {
@@ -22,16 +24,23 @@ export function useBankDocuments(bank: string, waitFor?: (documents: KnowledgeDo
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
+    let stillChanging = true;
     const tick = async () => {
       try {
         const data = await fetchDocuments(bank);
         if (cancelled) return;
+        failures = 0;
         setFailed(false);
         setDocuments(data.documents);
         setAssigning(Boolean(data.assigning));
-        if (data.documents.some((d) => d.status === 'processing') || (data.assigning && waiting.current?.(data.documents))) timer = setTimeout(tick, POLL_MS);
-      } catch {
-        if (!cancelled) setFailed(true);
+        stillChanging = data.documents.some((d) => d.status === 'processing') || Boolean(data.assigning && waiting.current?.(data.documents));
+        if (stillChanging) timer = setTimeout(tick, POLL_MS);
+      } catch (err) {
+        if (cancelled) return;
+        failures += 1;
+        setFailed(true);
+        if (stillChanging && worthRetrying(err)) timer = setTimeout(tick, retryDelay(failures, POLL_MS));
       }
     };
     void tick();
@@ -43,5 +52,10 @@ export function useBankDocuments(bank: string, waitFor?: (documents: KnowledgeDo
 
   const reload = useCallback(() => setPollKey((k) => k + 1), []);
 
-  return { bank, documents, assigning, failed, reload };
+  const patch = useCallback((changed: KnowledgeDocument[]) => {
+    const byId = new Map(changed.map((doc) => [doc._id, doc]));
+    setDocuments((current) => current && current.map((doc) => byId.get(doc._id) ?? doc));
+  }, []);
+
+  return { bank, documents, assigning, failed, reload, patch };
 }

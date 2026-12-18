@@ -3,18 +3,34 @@ import { useTranslations } from '../../../context/LanguageContext';
 import type { Organization } from '../AdminAiAgentTab/aiAgentApi';
 import { Button, Card, CardTitle, ErrorBox, Hint, IconButton, Row, TextInput } from '../AdminAiAgentTab/styled';
 import { CompanyIcon } from './AdminCompaniesTab.icons';
-import { saveStructure, siteDrafts, type SiteDraft } from './companyApi';
+import { errorBodyOf, errorCodeOf, saveStructure, siteDrafts, type SiteDraft } from './companyApi';
 import { texts } from './CompanyStructure.i18n';
 import { DepartmentPill, DepartmentRow, PillRemove, SiteBlock, SiteHead, SiteList, UnitIcon } from './CompanyStructure.styled';
+import { duplicateUnitName } from './structureNames';
 
 export default function CompanyStructure({ company, onChanged }: { company: Organization; onChanged: () => Promise<void> }) {
   const t = useTranslations(texts);
   const [sites, setSites] = useState<SiteDraft[]>(() => siteDrafts(company));
+  const companySites = JSON.stringify(siteDrafts(company));
+  const [base, setBase] = useState(companySites);
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const dirty = JSON.stringify(sites) !== JSON.stringify(siteDrafts(company));
+  if (base !== companySites) {
+    setBase(companySites);
+    if (JSON.stringify(sites) === base) setSites(siteDrafts(company));
+  }
+  const dirty = JSON.stringify(sites) !== companySites;
+
+  const errorText = (err: unknown): string => {
+    const code = errorCodeOf(err);
+    const body = errorBodyOf(err);
+    if (code === 'duplicate_name') return t.duplicate(String(body.name ?? ''));
+    if (code === 'structure_building') return t.building;
+    if (code === 'structure_in_use') return t.inUse(Array.isArray(body.units) ? body.units.map(String).join(', ') : '');
+    return t.failed;
+  };
 
   const update = (next: SiteDraft[]) => {
     setSites(next);
@@ -36,6 +52,11 @@ export default function CompanyStructure({ company, onChanged }: { company: Orga
       setError(t.missingName);
       return;
     }
+    const duplicate = duplicateUnitName(sites);
+    if (duplicate) {
+      setError(t.duplicate(duplicate));
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -44,7 +65,7 @@ export default function CompanyStructure({ company, onChanged }: { company: Orga
       setSites(siteDrafts(result));
       setSaved(true);
     } catch (err) {
-      setError(err instanceof Error && err.message === 'structure_in_use' ? t.inUse : t.failed);
+      setError(errorText(err));
     }
     setBusy(false);
   };

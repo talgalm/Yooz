@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { adminApiFetch } from '../../../utils/adminApi';
 import { authHeaders, triggerBlobDownload } from '../../../hooks/useAnalytics';
+import { langHeader } from '../../../utils/currentLang';
 import type { LearningSettings, LearningStatus, LessonMedia } from '../../../utils/learning';
+import type { ScoreBand } from '../../../components/scoreBands';
 
 export interface LearningRow {
   _id: string;
@@ -40,6 +42,7 @@ export interface LearningReport {
   blockers: string[];
   counters: LearningCounters;
   rows: LearningRow[];
+  histogram: { buckets: ScoreBand[] };
 }
 
 export interface TopicScore {
@@ -106,7 +109,7 @@ export const cancelLearningProcess = (id: string) =>
   adminApiFetch<{ process: LearningProcessDetail }>(`/api/admin/learning/processes/${id}/cancel`, { method: 'POST' });
 
 export async function downloadLearningExcel(activityId: string): Promise<void> {
-  const res = await fetch(`/api/admin/learning/activities/${activityId}/export`, { headers: authHeaders() });
+  const res = await fetch(`/api/admin/learning/activities/${activityId}/export`, { headers: { ...authHeaders(), ...langHeader() } });
   await triggerBlobDownload(res, 'learning.xlsx');
 }
 

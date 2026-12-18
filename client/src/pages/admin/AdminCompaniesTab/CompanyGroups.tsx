@@ -4,7 +4,7 @@ import { languageOf } from '../../../utils/languages';
 import type { CompanySite, Organization } from '../AdminAiAgentTab/aiAgentApi';
 import { Button, ErrorBox, Row, Spacer, TextInput } from '../AdminAiAgentTab/styled';
 import { CompanyIcon } from './AdminCompaniesTab.icons';
-import { fetchGroups, saveStructure, siteDrafts, type GroupSummaries, type GroupSummary } from './companyApi';
+import { fetchGroups, saveStructure, siteDrafts, type GroupSummaries, type GroupSummary, type UnitScheduleState } from './companyApi';
 import { texts } from './CompanyGroups.i18n';
 import { GroupIcon, GroupNext, GroupsHead, GroupStats, GroupTile, GroupTop, NewGroupCard, UnitAdd, UnitAddForm, UnitItem, UnitLabel, UnitRail } from './CompanyGroups.styled';
 import { UnplacedWorkers } from './CompanyWorkers';
@@ -30,6 +30,22 @@ export function useGroupSummaries(companyId: string | null) {
   return { summaries, reload };
 }
 
+type ScheduleTexts = Pick<(typeof texts)['he'], 'noNext' | 'schedulePaused' | 'scheduleEnded' | 'scheduleIdle'>;
+
+const STATE_RANK: UnitScheduleState[] = ['active', 'paused', 'ended', 'none'];
+
+export function scheduleStateText(state: UnitScheduleState | undefined, t: ScheduleTexts): string {
+  if (state === 'active') return t.scheduleIdle;
+  if (state === 'paused') return t.schedulePaused;
+  if (state === 'ended') return t.scheduleEnded;
+  return t.noNext;
+}
+
+const groupScheduleState = (summary?: GroupSummary): UnitScheduleState | undefined => {
+  const states = Object.values(summary?.units ?? {}).map((unit) => unit.schedule);
+  return STATE_RANK.find((state) => states.includes(state));
+};
+
 function GroupCard({ site, summary, color, onOpen }: { site: CompanySite; summary?: GroupSummary; color: string; onOpen: () => void }) {
   const t = useTranslations(texts);
   const { lang } = useLang();
@@ -51,7 +67,7 @@ function GroupCard({ site, summary, color, onOpen }: { site: CompanySite; summar
       </GroupStats>
       <GroupNext>
         <CompanyIcon name="calendar" size={15} />
-        {summary?.nextAt ? t.next(`${weekdayOf(summary.nextAt, locale)} ${dayMonthOf(summary.nextAt, locale)}, ${timeOf(summary.nextAt, locale)}`) : t.noNext}
+        {summary?.nextAt ? t.next(`${weekdayOf(summary.nextAt, locale)} ${dayMonthOf(summary.nextAt, locale)}, ${timeOf(summary.nextAt, locale)}`) : scheduleStateText(groupScheduleState(summary), t)}
       </GroupNext>
     </GroupTile>
   );
@@ -173,7 +189,7 @@ export function GroupUnits({ company, site, active, counts, limited, onSelect, o
   const unitOf = (id: string) => counts?.units[id];
   const scheduleOf = (id: string) => {
     const next = unitOf(id)?.nextAt;
-    return next ? t.unitSchedule(weekdayOf(next, locale), timeOf(next, locale)) : t.noNext;
+    return next ? t.unitSchedule(weekdayOf(next, locale), timeOf(next, locale)) : scheduleStateText(unitOf(id)?.schedule, t);
   };
 
   const add = async (event: FormEvent) => {

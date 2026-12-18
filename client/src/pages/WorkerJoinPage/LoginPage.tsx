@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import LangDrawer from '../../components/LangDrawer';
+import { useAuth } from '../../context/AuthContext';
 import { useLang, useTranslations } from '../../context/LanguageContext';
 import { HttpError } from '../../utils/fetchErrors';
 import { languageOf } from '../../utils/languages';
-import { saveWorkerToken, workerToken } from '../../utils/workerSession';
+import { belongsToAnotherWorker, saveWorkerToken, workerReturnPath, workerToken } from '../../utils/workerSession';
 import AccessForm, { type AccessErrors } from './AccessForm';
 import { loginWorker } from './workerAccountApi';
 import { texts } from './WorkerJoinPage.i18n';
@@ -17,8 +18,11 @@ export default function WorkerLoginPage() {
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<AccessErrors>({});
   const language = languageOf(lang);
+  const [params] = useSearchParams();
+  const next = workerReturnPath(params.get('next'));
+  const { token: gameToken, logout } = useAuth();
 
-  if (workerToken()) return <Navigate to="/my" replace />;
+  if (workerToken()) return <Navigate to={next} replace />;
 
   const signIn = async (login: string, password: string) => {
     setBusy(true);
@@ -26,8 +30,9 @@ export default function WorkerLoginPage() {
     try {
       const { token, language: accountLanguage } = await loginWorker({ login, password });
       saveWorkerToken(token);
+      if (gameToken && belongsToAnotherWorker(gameToken)) logout();
       setLang(accountLanguage);
-      navigate('/my', { replace: true });
+      navigate(next, { replace: true });
     } catch (err) {
       const status = err instanceof HttpError ? err.status : 0;
       setErrors({ form: status === 401 ? t.badCredentials : status === 429 ? t.tooMany : t.failed });

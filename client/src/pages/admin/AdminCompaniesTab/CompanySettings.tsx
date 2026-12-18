@@ -15,6 +15,7 @@ import CompanyLearningCard from './CompanyLearningCard';
 import { CompanyReportCard, WorkerLoginCard } from './CompanyPeopleSettings';
 import CompanyStructure from './CompanyStructure';
 import CompanyThemeCard from './CompanyThemeCard';
+import CompanyWeeklyDeadlineCard from './CompanyWeeklyDeadlineCard';
 import { InviteCard } from './CompanyWorkers';
 import { DangerCard, Divider, FieldBlock, FieldTitle, LogoRow } from './styled';
 
@@ -115,7 +116,9 @@ export default function CompanySettings({ company, onChanged }: { company: Organ
 
       <CompanyLearningCard company={company} onChanged={onChanged} />
 
-      <CompanyStructure key={JSON.stringify(company.sites ?? [])} company={company} onChanged={onChanged} />
+      <CompanyWeeklyDeadlineCard key={`deadline-${company._id}`} company={company} onChanged={onChanged} />
+
+      <CompanyStructure key={company._id} company={company} onChanged={onChanged} />
 
       <InviteCard company={company} onChanged={onChanged} />
 

@@ -468,6 +468,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
       questionIndex: currentQuestion,
       questionText: question.text,
       selectedAnswers: Array.from(selectedAnswers),
+      selectedInAuthoredOrder: Array.from(selectedAnswers, (i) => questions[currentQuestion]?.answers.indexOf(question.answers[i]) ?? -1),
       correctAnswers: correctAnswerIndices,
       isCorrect: selectedCorrectCount === totalCorrectInQuestion && selectedWrongCount === 0,
       pointsEarned: points,

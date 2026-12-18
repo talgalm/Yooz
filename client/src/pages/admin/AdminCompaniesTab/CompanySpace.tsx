@@ -12,7 +12,7 @@ import { useBankDocuments } from '../AdminAiAgentTab/useBankDocuments';
 import { texts } from './AdminCompaniesTab.i18n';
 import { CompanyIcon, type CompanyIconName } from './AdminCompaniesTab.icons';
 import CompanyActivities from './CompanyActivities';
-import CompanyGroups, { GroupUnits, useGroupSummaries } from './CompanyGroups';
+import CompanyGroups, { GroupUnits, scheduleStateText, useGroupSummaries } from './CompanyGroups';
 import { texts as groupTexts } from './CompanyGroups.i18n';
 import { GroupMark, LineTab, LineTabs, SchedulePill, UnitHead, UnitLayout } from './CompanyGroups.styled';
 import CompanyKnowledge from './CompanyKnowledge';
@@ -29,7 +29,7 @@ import { Cover, CoverActions, CoverText, CoverTop, EmptyNote, SectionBody, Tab, 
 import type { Companies } from './useCompanies';
 
 const DEPARTMENT_SECTIONS: CompanySection[] = ['activities', 'schedule', 'knowledge', 'files', 'workers'];
-const SITE_SECTIONS: CompanySection[] = ['activities', 'knowledge', 'files', 'workers'];
+const SITE_SECTIONS: CompanySection[] = ['activities', 'schedule', 'knowledge', 'files', 'workers'];
 const GENERAL_SECTIONS: CompanySection[] = ['agent', 'files'];
 const LIMITED_SECTIONS: CompanySection[] = ['activities', 'knowledge', 'files'];
 const YOOZ_LOGO = '/images/logo-purple.png';
@@ -244,10 +244,10 @@ export default function CompanySpace({ bank, section, group = null, department =
             <UnitHead>
               <h2>{unitName}</h2>
               {unit && <p>{departmentId ? gt.workersCount(unit.workers) : gt.generalMeta(unit.workers)}</p>}
-              {departmentId && unit && (
+              {unit && (departmentId || !limited) && (
                 <SchedulePill $on={nextAt !== null}>
                   <CompanyIcon name="calendar" size={14} />
-                  {nextAt ? gt.next(`${weekdayOf(nextAt, locale)} ${dayMonthOf(nextAt, locale)}, ${timeOf(nextAt, locale)}`) : gt.noNext}
+                  {nextAt ? gt.next(`${weekdayOf(nextAt, locale)} ${dayMonthOf(nextAt, locale)}, ${timeOf(nextAt, locale)}`) : scheduleStateText(unit.schedule, gt)}
                 </SchedulePill>
               )}
             </UnitHead>

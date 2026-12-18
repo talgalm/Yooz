@@ -1,5 +1,5 @@
 import { useTranslations } from '../../../context/LanguageContext';
-import type { Organization, OrganizationInput, WebSearchLevel } from '../AdminAiAgentTab/aiAgentApi';
+import { EMAIL_LANGUAGES, type EmailLanguage, type Organization, type OrganizationInput, type WebSearchLevel } from '../AdminAiAgentTab/aiAgentApi';
 import { Field, Hint, Segment, Segments, TextInput } from '../AdminAiAgentTab/styled';
 import { texts } from './AdminCompaniesTab.i18n';
 import ColorPicker from './ColorPicker';
@@ -17,6 +17,7 @@ export interface CompanyDraft {
   webSearchDefault: WebSearchLevel;
   color: string;
   managers: string;
+  emailLanguage: EmailLanguage;
 }
 
 export function draftOf(company: Organization): CompanyDraft {
@@ -27,17 +28,19 @@ export function draftOf(company: Organization): CompanyDraft {
     webSearchDefault: company.webSearchDefault,
     color: companyColor(company),
     managers: (company.customerEmails ?? []).join(', '),
+    emailLanguage: company.emailLanguage ?? 'he',
   };
 }
 
 export function inputOf(draft: CompanyDraft): OrganizationInput {
   return {
     name: draft.name.trim(),
-    industry: draft.industry.trim() || undefined,
-    contactEmail: draft.contactEmail.trim() || undefined,
+    industry: draft.industry.trim(),
+    contactEmail: draft.contactEmail.trim(),
     webSearchDefault: draft.webSearchDefault,
     color: draft.color,
     customerEmails: managerEmails(draft.managers),
+    emailLanguage: draft.emailLanguage,
   };
 }
 
@@ -67,6 +70,7 @@ export default function CompanyFields({ draft, onChange, autoFocus }: { draft: C
         <Field>
           {t.contactEmail}
           <TextInput type="email" dir="ltr" value={draft.contactEmail} onChange={(e) => set('contactEmail', e.target.value)} />
+          {!draft.contactEmail.trim() && <Hint style={{ fontWeight: 400 }}>{t.contactEmailMissing}</Hint>}
         </Field>
       </FormGrid>
       <FieldBlock>
@@ -75,6 +79,15 @@ export default function CompanyFields({ draft, onChange, autoFocus }: { draft: C
           <TextInput dir="ltr" value={draft.managers} placeholder="manager@company.co.il" onChange={(e) => set('managers', e.target.value)} />
         </Field>
         <Hint>{t.managersHint}</Hint>
+      </FieldBlock>
+      <FieldBlock>
+        <FieldTitle>{t.emailLanguage}</FieldTitle>
+        <Segments>
+          {EMAIL_LANGUAGES.map((language) => (
+            <Segment key={language} type="button" $active={draft.emailLanguage === language} onClick={() => set('emailLanguage', language)}>{t.emailLanguageNames[language]}</Segment>
+          ))}
+        </Segments>
+        <Hint>{t.emailLanguageHint}</Hint>
       </FieldBlock>
       <FieldBlock>
         <FieldTitle>{t.color}</FieldTitle>
