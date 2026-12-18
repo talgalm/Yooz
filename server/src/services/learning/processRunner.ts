@@ -1,14 +1,14 @@
 import crypto from 'node:crypto';
 import { Types, type HydratedDocument } from 'mongoose';
 import { ADMIN_EMAIL } from '../../config';
-import { Activity, CustomTheme, Employee, Game, KnowledgeRecord, LearningProcess, Organization, Report, bankKeyOf, type IActivity, type IEmployee, type ILearningProcess, type IOrganization } from '../../models';
+import { Activity, CustomTheme, Employee, Game, KnowledgeRecord, LearningProcess, Organization, Report, Station, bankKeyOf, type IActivity, type IEmployee, type ILearningProcess, type IOrganization } from '../../models';
 import { createParticipantSession } from '../../utils/participantAuth';
 import { STATION_FORMATS } from '../aiAgent/stationFormats';
 import { appBaseUrl, sendEmail } from '../email';
 import { emitLearningChange, type LearningChange } from '../integrations/webhooks';
 import { getSmsProvider } from '../sms/smsProvider';
 import { sendWhatsApp } from '../whatsapp/whatsapp';
-import { classifyTopics, gatherMaterial, LearningError, writeLesson, writeRetest, writeStatements, type CostMeter, type OriginalQuestion } from './content';
+import { classifyTopics, gatherMaterial, LearningError, writeLesson, writeRetestStation, type CostMeter, type OriginalQuestion } from './content';
 import { loadGames, testGameRefs } from './gameLoader';
 import { answerKey, collectAnswers, passes, scoreOf, topicScores, withTopics, type GameForGrading } from './gaps';
 import { nextRoundTopics, refreshDue, refreshTopics, topicProfiles } from './knowledge';
@@ -16,7 +16,8 @@ import { pointsFor, recordActivityKnowledge, recordTopics } from './knowledgeSto
 import { pickLessonMedia, questionMediaOf } from './lessonMedia';
 import { adminErrorMessage, contactMessage, formatDate, lessonMessage, personalLinkMessage, refreshMessage, retestInstructions, retestMessage, type OutgoingMessage } from './messages';
 import { personalAreaOpen, reminderAt, retestDueAt, retestSendAt } from './schedule';
-import { channelsFor, learningBlockers, retestItemCounts, sanitizeLearningSettings } from './settings';
+import { itemsPerStation, retestItemCount, retestStationSettings, retestStationsOf, stationItemTexts } from './retestStations';
+import { channelsFor, learningBlockers, retestKinds, retestStationCount, sanitizeLearningSettings } from './settings';
 import { historyOf, lessonView, pickCurrent, processView, resultView, type WorkerHome, type WorkerTheme } from './workerHome';
 import { mapDesignOf, nextWeeklyFor, weeklyForWorker, weeklySessionFor } from '../weekly/weeklyRunner';
 import {
@@ -32,6 +33,7 @@ import {
   type LearningStatus,
   type Lesson,
   type LessonMedia,
+  type RetestStation,
   type RetestState,
   type RoundRecord,
   type TopicScore,
@@ -89,8 +91,12 @@ function isRefreshQuiz(proc: Pick<ILearningProcess, 'kind' | 'round'>): boolean 
   return proc.kind === 'refresh' && (proc.round ?? 1) === 0;
 }
 
-export function retestItems(retest: Pick<RetestState, 'questions' | 'statements'> | null | undefined): number {
-  return (retest?.questions?.length ?? 0) + (retest?.statements?.length ?? 0);
+export function retestItems(retest: Pick<RetestState, 'questions' | 'statements' | 'stations'> | null | undefined): number {
+  return retestItemCount(retest);
+}
+
+function stationsFor(activity: Pick<IActivity, 'module'>, topics: TopicScore[] | undefined): number {
+  return retestStationCount((activity.module?.items ?? []).length, weakTopics(topics).length, (topics ?? []).length);
 }
 
 function retestGameIds(retest: Pick<RetestState, 'gameIds' | 'gameId'> | null | undefined): string[] {
@@ -423,7 +429,7 @@ async function gradeFirstTest(proc: ProcessDoc, activity: IActivity, organizatio
 
   const weak = weakTopics(proc.topics);
   log(proc, 'analyze', `ציון ${score.percent}%, נושאים חלשים: ${weak.join(', ')}`);
-  await writeRoundContent(proc, activity, organization, { topics: weak, games, graded, withLesson: true, avoid: [], count: proc.settings.retestQuestions });
+  await writeRoundContent(proc, activity, organization, { topics: weak, games, graded, withLesson: true, avoid: [], stations: stationsFor(activity, proc.topics), perStation: proc.settings.retestQuestions });
   return 'content';
 }
 
@@ -452,14 +458,15 @@ async function prepareNextRound(proc: ProcessDoc, activity: IActivity, organizat
     withLesson: true,
     ...(lastLesson && { previousLesson: { title: lastLesson.lessonTitle ?? '', text: lastLesson.lessonText ?? '' } }),
     avoid,
-    count: proc.settings.retestQuestions,
+    stations: stationsFor(activity, proc.topics),
+    perStation: proc.settings.retestQuestions,
   });
   return 'content';
 }
 
 async function prepareRefreshQuiz(proc: ProcessDoc, activity: IActivity, organization: IOrganization): Promise<ContentOutcome> {
   const games = await loadGames(testGameRefs(activity));
-  await writeRoundContent(proc, activity, organization, { topics: weakTopics(proc.topics), games, withLesson: false, avoid: [], count: settingsOf(proc).refresh.questions });
+  await writeRoundContent(proc, activity, organization, { topics: weakTopics(proc.topics), games, withLesson: false, avoid: [], stations: 1, perStation: settingsOf(proc).refresh.questions });
   return 'content';
 }
 
@@ -467,7 +474,7 @@ async function writeRoundContent(
   proc: ProcessDoc,
   activity: IActivity,
   organization: IOrganization,
-  input: { topics: string[]; games: Map<string, GameForGrading>; graded?: GradedAnswer[]; withLesson: boolean; previousLesson?: { title: string; text: string }; avoid: string[]; count: number },
+  input: { topics: string[]; games: Map<string, GameForGrading>; graded?: GradedAnswer[]; withLesson: boolean; previousLesson?: { title: string; text: string }; avoid: string[]; stations: number; perStation: number },
 ): Promise<void> {
   const settings = settingsOf(proc);
   const meter = meterFor(proc);
@@ -492,37 +499,51 @@ async function writeRoundContent(
       if (media.length > 0) lesson = { ...lesson, media };
     }
   }
-  const counts = retestItemCounts(settings.retestFormat, input.count);
-  const shared = { topics: input.topics, passages, lesson, originalQuestions: originals, avoid: input.avoid, language: proc.language, meter };
-  const questions = counts.questions > 0 ? await writeRetest({ ...shared, count: counts.questions }) : [];
-  const statements = counts.statements > 0 ? await writeStatements({ ...shared, count: counts.statements }) : [];
+  const stations: RetestStation[] = [];
+  for (const kind of retestKinds(settings.retestFormat, input.stations)) {
+    const avoid = [...input.avoid, ...stations.flatMap(stationItemTexts)];
+    stations.push(await writeRetestStation({ kind, count: itemsPerStation(kind, input.perStation), topics: input.topics, passages, lesson, originalQuestions: originals, avoid, takenTitles: stations.map((s) => s.title), language: proc.language, meter }));
+  }
   proc.lesson = lesson;
-  proc.retest = { questions, ...(statements.length > 0 && { statements }) };
+  proc.retest = { questions: [], stations };
   proc.markModified('lesson');
   proc.markModified('retest');
-  const parts = [lesson ? 'קטע לימוד' : '', questions.length ? `${questions.length} שאלות` : '', statements.length ? `${statements.length} היגדי נכון/לא נכון` : ''].filter(Boolean);
-  log(proc, 'content', `נכתבו ${parts.join(' ו-')}${proc.round > 1 ? ` (סבב ${proc.round})` : ''}`);
+  const parts = [lesson ? 'קטע לימוד' : '', `${stations.length} תחנות (${stations.map((s) => s.kind).join(', ')}) עם ${retestItemCount(proc.retest)} פריטים`];
+  log(proc, 'content', `נכתבו ${parts.filter(Boolean).join(' ו-')}${proc.round > 1 ? ` (סבב ${proc.round})` : ''}`);
 }
 
-export async function buildRetestActivity(proc: ProcessDoc, test: Pick<IActivity, 'name' | 'createdByEmail' | 'organizationId'>): Promise<{ activityId: string; activityCode: string; gameId: string; gameIds: string[] }> {
+export async function buildRetestActivity(proc: ProcessDoc, test: Pick<IActivity, 'name' | 'createdByEmail' | 'organizationId'>): Promise<{ activityId: string; activityCode: string; gameId: string; gameIds: string[]; stationIds: string[] }> {
   const refresh = isRefreshQuiz(proc);
   const label = refresh ? REFRESH_NAME[proc.language] : RETEST_NAME[proc.language];
   const roundSuffix = !refresh && proc.round > 1 ? ` (${ROUND_NAME[proc.language]} ${proc.round})` : '';
   const name = `${test.name} - ${label}${roundSuffix}`.slice(0, 100);
-  const games: { type: string; settings: Record<string, unknown> }[] = [];
+  const gameIds: string[] = [];
+  const stationIds: string[] = [];
+  const items: { type: 'game' | 'station'; ref: Types.ObjectId }[] = [];
   let secondsPerQuestion: number | undefined;
-  if (proc.retest.questions.length > 0) {
-    const settings = STATION_FORMATS.trivia.toSettings({ questions: proc.retest.questions.map((q) => ({ ...q, sourceIds: [] })) }) as { questions: Record<string, unknown>[]; scoring?: { timeLimitSeconds?: number } };
-    settings.questions = settings.questions.map((q, i) => ({ ...q, topic: proc.retest.questions[i].topic }));
-    secondsPerQuestion = settings.scoring?.timeLimitSeconds;
-    games.push({ type: 'trivia', settings });
-  }
-  const statements = proc.retest.statements ?? [];
-  if (statements.length > 0) {
-    const settings = STATION_FORMATS.trueFalse.toSettings({ statements: statements.map((s) => ({ ...s, sourceIds: [] })) }) as { statements: Record<string, unknown>[]; scoring?: { timeLimitSeconds?: number } };
-    settings.statements = settings.statements.map((s, i) => ({ ...s, topic: statements[i].topic }));
-    secondsPerQuestion ??= settings.scoring?.timeLimitSeconds;
-    games.push({ type: 'trueFalse', settings });
+  const removeCreated = () => Promise.all([
+    gameIds.length && Game.deleteMany({ _id: { $in: gameIds } }),
+    stationIds.length && Station.deleteMany({ _id: { $in: stationIds } }),
+  ]).catch(() => undefined);
+  try {
+    for (const station of retestStationsOf(proc.retest)) {
+      const format = STATION_FORMATS[station.kind];
+      const settings = retestStationSettings(station);
+      const doc = { name: (station.title.trim() || name).slice(0, 100), type: format.modelType, settings, createdByEmail: test.createdByEmail, tags: ['ai', LEARNING_RETEST_TAG] };
+      if (format.docType === 'game') {
+        const game = await Game.create(doc);
+        gameIds.push(String(game._id));
+        items.push({ type: 'game', ref: game._id });
+        secondsPerQuestion ??= (settings.scoring as { timeLimitSeconds?: number } | undefined)?.timeLimitSeconds;
+      } else {
+        const created = await Station.create({ ...doc, description: '' });
+        stationIds.push(String(created._id));
+        items.push({ type: 'station', ref: created._id });
+      }
+    }
+  } catch (err) {
+    await removeCreated();
+    throw err;
   }
   const customInstructions = retestInstructions({
     language: proc.language,
@@ -532,25 +553,23 @@ export async function buildRetestActivity(proc: ProcessDoc, test: Pick<IActivity
     passMark: proc.settings.passMark,
     refresh,
   });
-  const created = await Game.insertMany(games.map((g) => ({ name, type: g.type, settings: g.settings, createdByEmail: test.createdByEmail, tags: ['ai', LEARNING_RETEST_TAG] })));
-  const gameIds = created.map((g) => String(g._id));
   const theme = (await Activity.findById(proc.activityId, { 'module.theme': 1 }).lean())?.module?.theme;
   const activity = await Activity.create({
     name,
     status: 'live',
     loginFields: ['name'],
     connectionType: 'single',
-    module: { type: 'story', items: created.map((g) => ({ type: 'game', ref: g._id })), popups: [], ...(theme && { theme }) },
+    module: { type: 'story', items, popups: [], ...(theme && { theme }) },
     createdByEmail: test.createdByEmail,
     organizationId: test.organizationId,
     learningRetestOf: proc._id,
     customInstructions,
     ...(proc.language === 'en' && { languages: ['en'], defaultLanguage: 'en' }),
   }).catch(async (err: unknown) => {
-    await Game.deleteMany({ _id: { $in: gameIds } }).catch(() => undefined);
+    await removeCreated();
     throw err;
   });
-  return { activityId: String(activity._id), activityCode: activity.code, gameId: gameIds[0], gameIds };
+  return { activityId: String(activity._id), activityCode: activity.code, gameId: gameIds[0], gameIds, stationIds };
 }
 
 async function scheduleContent(proc: ProcessDoc, test: Pick<IActivity, 'name' | 'createdByEmail' | 'organizationId'>, now = new Date()): Promise<void> {
@@ -718,11 +737,12 @@ export async function evaluateRetest(processId: string, now = new Date()): Promi
   const games = await loadGames(retestGameIds(proc.retest));
   const answers = collectAnswers((report?.data as { itemResults?: unknown })?.itemResults, games);
   const answeredGames = new Set(answers.map((a) => a.gameId)).size;
+  const expectedGames = [...games.values()].filter((g) => ANSWER_GAME_TYPES.includes(g.type)).length;
   const finishedAt = report?.sessionCompletedAt ? new Date(report.sessionCompletedAt).getTime() : 0;
-  if (answeredGames < games.size && Date.now() - finishedAt < LATE_RESULT_WINDOW_MS) {
+  if (answeredGames < expectedGames && Date.now() - finishedAt < LATE_RESULT_WINDOW_MS) {
     proc.retest = { ...proc.retest, evaluateAfter: new Date(now.getTime() + RECHECK_MS) };
     proc.markModified('retest');
-    log(proc, 'retest_wait', `ממתין לתשובות: ${answeredGames} מתוך ${games.size} משחקים`);
+    log(proc, 'retest_wait', `ממתין לתשובות: ${answeredGames} מתוך ${expectedGames} משחקים`);
     await release(proc);
     scheduleEvaluation(String(proc._id), RECHECK_MS);
     return;
@@ -785,8 +805,9 @@ function archiveRound(proc: ProcessDoc, outcome: RoundRecord['outcome'], now: Da
       ...(retest.finishedAt && { finishedAt: retest.finishedAt }),
       ...(retest.activityId && { activityId: retest.activityId }),
       gameIds: retestGameIds(retest),
+      ...(retest.stationIds?.length && { stationIds: retest.stationIds }),
       itemCount: retestItems(retest),
-      itemTexts: [...(retest.questions ?? []).map((q) => q.text), ...(retest.statements ?? []).map((s) => s.text)],
+      itemTexts: retestStationsOf(retest).flatMap(stationItemTexts),
     },
     outcome,
     closedAt: now,
@@ -1212,10 +1233,12 @@ export async function removeLearningData(activityId: Types.ObjectId): Promise<vo
   const processes = await LearningProcess.find({ activityId }, { retest: 1, rounds: 1 }).lean();
   const retestActivities = processes.flatMap((p) => [p.retest?.activityId, ...(p.rounds ?? []).map((r) => r.retest.activityId)]).filter((id): id is string => Boolean(id));
   const retestGames = processes.flatMap((p) => [...retestGameIds(p.retest), ...(p.rounds ?? []).flatMap((r) => r.retest.gameIds ?? [])]);
+  const retestStations = processes.flatMap((p) => [...(p.retest?.stationIds ?? []), ...(p.rounds ?? []).flatMap((r) => r.retest.stationIds ?? [])]);
   await Promise.all([
     retestActivities.length && Report.deleteMany({ activityId: { $in: retestActivities } }),
     retestActivities.length && Activity.deleteMany({ _id: { $in: retestActivities }, learningRetestOf: { $exists: true } }),
     retestGames.length && Game.deleteMany({ _id: { $in: retestGames }, tags: LEARNING_RETEST_TAG }),
+    retestStations.length && Station.deleteMany({ _id: { $in: retestStations }, tags: LEARNING_RETEST_TAG }),
     KnowledgeRecord.deleteMany({ activityId }),
   ]);
   await LearningProcess.deleteMany({ activityId });

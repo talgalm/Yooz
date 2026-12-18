@@ -4,7 +4,7 @@ import { collectAnswers, passes, scoreOf, topicScores, withTopics, answerKey, ty
 import { israelDayAt, personalAreaOpen, reminderAt, retestDueAt, retestSendAt } from './schedule';
 import { channelsFor, learningBlockers, sanitizeLearningSettings, DEFAULT_LEARNING_SETTINGS } from './settings';
 import { contactMessage, lessonMessage, personalLinkMessage, retestInstructions, retestMessage } from './messages';
-import { lessonProblems, retestProblems, sourcesFor } from './content';
+import { lessonProblems, retestStationProblems, sourcesFor } from './content';
 import { countersFor } from './report';
 import { belongsToEmployee, normalizedEmail, originalQuestionsOf } from './processRunner';
 import { OPEN_STATUSES } from './types';
@@ -165,13 +165,14 @@ test('a lesson over the word limit, without sources or with unknown sources is s
 });
 
 test('a retest must have the exact count, real topics, and no question copied from the original', () => {
-  const question = (text: string, topic = 'עבודה בגובה') => ({ text, answers: ['א', 'ב', 'ג', 'ד'], correctIndex: 1, explanation: 'הסבר', topic, sourceIds: ['D1'] });
+  const question = (text: string, topic = 'עבודה בגובה') => ({ text, answers: ['רתמה', 'קסדה', 'כפפות', 'משקפיים'], correctIndex: 1, explanation: 'הסבר', topic, sourceIds: ['D1'] });
   const ids = new Set(['D1']);
   const good = [question('מה הגובה שדורש רתמה?'), question('מי מאשר עבודה בגובה?'), question('מתי בודקים את הציוד?')];
-  assert.deepEqual(retestProblems(good, 3, ['עבודה בגובה'], ids, ['שאלה אחרת']), []);
-  assert.ok(retestProblems(good.slice(0, 2), 3, ['עבודה בגובה'], ids, []).some((p) => p.includes('exactly 3')));
-  assert.ok(retestProblems(good, 3, ['עבודה בגובה'], ids, ['מה הגובה שדורש רתמה']).some((p) => p.includes('word for word')));
-  assert.ok(retestProblems([...good.slice(0, 2), question('שאלה על נושא אחר?', 'אחר')], 3, ['עבודה בגובה'], ids, []).some((p) => p.includes('unknown topic')));
+  const problems = (questions: unknown[], original: string[] = []) => retestStationProblems('trivia', { questions }, 3, ['עבודה בגובה'], ids, original);
+  assert.deepEqual(problems(good, ['שאלה אחרת']), []);
+  assert.ok(problems(good.slice(0, 2)).some((p) => p.includes('exactly 3')));
+  assert.ok(problems(good, ['מה הגובה שדורש רתמה']).some((p) => p.includes('word for word')));
+  assert.ok(problems([...good.slice(0, 2), question('שאלה על נושא אחר?', 'אחר')]).some((p) => p.includes('unknown topic')));
 });
 
 test('the original questions become material with their correct answers', () => {
