@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, type RequestHandler } from 'express';
 import multer from 'multer';
 import sharp from 'sharp';
 import { authenticateAdmin } from '../middleware/adminAuth';
@@ -8,10 +8,22 @@ import { isMediaConfigured, putMedia, storePosterFor } from '../services/mediaSt
 
 const router = Router();
 
+const MAX_UPLOAD_MB = 100;
+
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 100 * 1024 * 1024 },
+  limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024 },
 });
+
+const receiveFile: RequestHandler = (req, res, next) => {
+  upload.single('file')(req, res, (err: unknown) => {
+    if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+      res.status(413).json({ error: `File too large. The limit is ${MAX_UPLOAD_MB} MB`, code: 'too_large', maxMb: MAX_UPLOAD_MB });
+      return;
+    }
+    next(err);
+  });
+};
 
 const MAX_IMAGE_EDGE = 2000;
 const RESIZABLE_IMAGES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -38,7 +50,7 @@ async function fitImage(buffer: Buffer, mimetype: string): Promise<Buffer> {
     .toBuffer();
 }
 
-router.post('/', authenticateAdmin, upload.single('file'), async (req: Request, res: Response) => {
+router.post('/', authenticateAdmin, receiveFile, async (req: Request, res: Response) => {
   if (!isMediaConfigured()) {
     res.status(500).json({ error: 'Media storage not configured. Add MEDIA_BUCKET and MEDIA_CDN_URL to .env' });
     return;

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { htmlTitle, htmlToText, isPublicAddress, publicUrl, readPublicSite } from './siteReader';
+import { htmlTitle, htmlToText, isHeadingsAndLinks, isPublicAddress, publicUrl, readPage, readPublicSite } from './siteReader';
 
 test('only public HTTPS addresses can be read', () => {
   for (const url of ['http://example.com', 'https://127.0.0.1', 'https://[::1]', 'https://localhost', 'https://app.local', 'https://user:secret@example.com', 'https://example.com:444', 'file:///etc/hosts']) {
@@ -66,5 +66,25 @@ test('an unclosed menu or a nearly empty main part does not swallow the page', (
 test('thousands of unclosed menus are read quickly', () => {
   const started = Date.now();
   assert.match(htmlToText(`${'<nav>'.repeat(50000)}<p>נוהל</p>`, 1000), /נוהל/);
+  assert.ok(Date.now() - started < 5000);
+});
+
+test('an index page of headings and links has no content to read, an article or a short page does', () => {
+  const links = Array.from({ length: 40 }, (_, i) => `<li><a href="/p${i}">נוהל בטיחות מספר ${i} לעבודה באתר</a></li>`).join('');
+  const index = `<main><h1>כל הנהלים</h1><h2>בטיחות</h2><ul>${links}</ul><h2>חירום</h2><ul>${links}</ul></main>`;
+  const page = readPage(index, 100_000);
+  assert.ok(page.text.length > 1000);
+  assert.equal(isHeadingsAndLinks(page), true);
+  const intro = 'בעמוד הזה ריכזנו את כל הנהלים של החברה, לפי נושאים, כדי שיהיה קל למצוא אותם בזמן העבודה באתר. ';
+  assert.equal(isHeadingsAndLinks(readPage(`<main><h1>כל הנהלים</h1><p>${intro.repeat(2)}</p><ul>${links}</ul></main>`, 100_000)), true);
+  const article = `<main><h1>עבודה בגובה</h1><p>${LONG}</p><a href="/x">עוד</a></main>`;
+  assert.equal(isHeadingsAndLinks(readPage(article, 100_000)), false);
+  assert.equal(readPage(article, 100_000).text, htmlToText(article, 100_000));
+  assert.equal(isHeadingsAndLinks(readPage(`<nav><a href="/">בית</a></nav><h1>שעות פתיחה</h1><p>${intro.repeat(3)}</p>`, 100_000)), false);
+});
+
+test('thousands of unclosed links are measured quickly', () => {
+  const started = Date.now();
+  assert.ok(readPage(`${'<a href="/x">קישור '.repeat(50000)}<p>${LONG}</p>`, 1000).bodyLetters >= 0);
   assert.ok(Date.now() - started < 5000);
 });

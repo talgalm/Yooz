@@ -502,6 +502,20 @@ export function needsSources(kind: StationKind): boolean {
   return !SOURCELESS_KINDS.includes(kind);
 }
 
+const ITEM_LISTS: Partial<Record<StationKind, string>> = { trivia: 'questions', trueFalse: 'statements', order: 'rounds', ballGame: 'questions', enteringText: 'fields' };
+
+function isSourced(item: Record<string, unknown>, allowedSources: Set<string>): boolean {
+  const ids = strings(item.sourceIds);
+  return ids.length > 0 && ids.every((id) => allowedSources.has(id));
+}
+
+export function sourcedContent(kind: StationKind, content: Record<string, unknown>, allowedSources: Set<string>): Record<string, unknown> | null {
+  if (!needsSources(kind)) return content;
+  const listKey = ITEM_LISTS[kind];
+  if (!listKey) return isSourced(content, allowedSources) ? content : null;
+  return { ...content, [listKey]: list(content[listKey]).filter((item) => isSourced(item, allowedSources)) };
+}
+
 export function validateStation(kind: StationKind, content: Record<string, unknown>, allowedSources: Set<string>): Problem[] {
   return STATION_FORMATS[kind].validate(content, allowedSources);
 }

@@ -2,10 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Types } from 'mongoose';
 import { israelDayOfWeek, israelHour } from '../../utils/israelTime';
-import { chooseMaterial, topicsInTurn, topicsOf, topicsToPlan, withBrief, type MaterialDoc } from './material';
-import { buildOrphaned, planOf, pointsOf, stationsDone, weeklyLearning, writtenLanguage } from './weeklyRunner';
-import { newWeeklyMessage } from './messages';
-import { dueSlot, isDue, lastSlot, nextPublication, publishTimeFor, shiftSlot, upcomingSlots } from './slots';
+import { chooseMaterial, TOPIC_MAX, topicsInTurn, topicsOf, topicsToPlan, unitMaterialDoc, weekTopic, withBrief, type MaterialDoc } from './material';
+import { planOf, pointsOf, preparationLease, scheduleState, scheduleUrl, stationsDone, unitDepartments, weeklyLearning, writtenLanguage } from './weeklyRunner';
+import { leaseExpired } from '../leases';
+import { newWeeklyMessage, weeklyFailedMessage } from './messages';
+import { BUILD_ATTEMPTS, dueSlot, isDue, lastSlot, nextPublication, publishTimeFor, reslotWeeks, retryAtFor, shiftSlot, upcomingSlots } from './slots';
 
 const SUNDAY_8 = { dayOfWeek: 0, hour: 8 };
 
@@ -52,6 +53,16 @@ test('a topic set for the week wins over everything else', () => {
   assert.equal(material?.source, 'topic');
   assert.deepEqual(material?.topics, ['עבודה בגובה']);
   assert.deepEqual(material?.documentIds, []);
+});
+
+test('a week topic names the file it came from, so the build stays inside that file', () => {
+  const docs = [{ ...doc('a', '2026-11-01', ['הונאות טלפוניות', 'אימות לקוח']), title: 'זיהוי הונאות' }, doc('b', '2026-11-02', ['מזומן'])];
+  const material = chooseMaterial({ topic: 'הונאות טלפוניות', language: 'he', docs, since: null, weak: [], past: [] });
+  assert.match(material?.prompt ?? '', /מהקובץ "זיהוי הונאות"/);
+  assert.match(material?.prompt ?? '', /עוסק גם ב: אימות לקוח\./);
+  assert.doesNotMatch(material?.prompt ?? '', /מזומן/);
+  const unknown = chooseMaterial({ topic: 'כיבוי אש', language: 'he', docs, since: null, weak: [], past: [] });
+  assert.equal(unknown?.prompt, 'פעילות שבועית לעובדי החברה על: כיבוי אש');
 });
 
 test('a week set to two topics builds one activity on both', () => {
@@ -230,16 +241,100 @@ test('a plan for a number of weeks ends on its last week: no slot and no build a
   assert.equal(lastSlot({ ...SUNDAY_8, weeks: null, enabledAt }), null);
 });
 
-test('a build whose own agent request already failed is released at once, a running one waits for the stale limit', () => {
-  const stale = new Date('2026-12-10T12:00:00Z');
-  const startedAt = new Date('2026-12-10T12:30:00Z');
-  const dead = new Types.ObjectId();
-  const earlierAttempt = new Types.ObjectId();
-  const running = new Types.ObjectId();
-  const failed = new Map([[String(dead), new Date('2026-12-10T12:30:05Z')], [String(earlierAttempt), new Date('2026-12-10T12:10:00Z')]]);
-  assert.equal(buildOrphaned({ requestId: dead, startedAt }, failed, stale), true);
-  assert.equal(buildOrphaned({ requestId: earlierAttempt, startedAt }, failed, stale), false);
-  assert.equal(buildOrphaned({ requestId: running, startedAt }, failed, stale), false);
-  assert.equal(buildOrphaned({ startedAt }, failed, stale), false);
-  assert.equal(buildOrphaned({ requestId: running, startedAt: new Date('2026-12-10T11:00:00Z') }, failed, stale), true);
+test('a preparation is recovered by its own lease, not by how long it has been running', () => {
+  const now = new Date('2026-12-10T12:30:00Z');
+  const startedLongAgo = new Date('2026-12-10T09:00:00Z');
+  const alive = { prepare: { leaseUntil: new Date('2026-12-10T12:31:00Z'), startedAt: startedLongAgo }, updatedAt: startedLongAgo };
+  const dead = { prepare: { leaseUntil: new Date('2026-12-10T12:29:00Z'), startedAt: startedLongAgo }, updatedAt: new Date('2026-12-10T12:29:50Z') };
+  assert.equal(leaseExpired(preparationLease(alive), now), false);
+  assert.equal(leaseExpired(preparationLease(dead), now), true);
+  assert.equal(leaseExpired(preparationLease({ prepare: {}, updatedAt: new Date('2026-12-10T12:29:30Z') }), now), false);
+  assert.equal(leaseExpired(preparationLease({ prepare: {}, updatedAt: startedLongAgo }), now), true);
+});
+
+test('moving the plan from Sunday to Thursday on a Friday keeps every coming week, each in the next free Thursday', () => {
+  const now = new Date('2026-12-18T10:00:00Z');
+  const sundays = upcomingSlots(SUNDAY_8, now, 2);
+  const thursday = { dayOfWeek: 4, hour: 8 };
+  const placed = reslotWeeks(sundays.map((slot, index) => ({ id: `w${index}`, slot })), thursday, now, []);
+  const first = placed.get('w0');
+  const second = placed.get('w1');
+  assert.ok(first && second);
+  assert.ok(first > now);
+  assert.equal(israelDayOfWeek(first), 4);
+  assert.equal(israelHour(first), 8);
+  assert.equal(second.getTime() - first.getTime(), 7 * 24 * 3600 * 1000);
+  const taken = reslotWeeks([{ id: 'w0', slot: sundays[0] }], thursday, now, [first]);
+  assert.equal(taken.get('w0')?.getTime(), second.getTime());
+  const ended = reslotWeeks([{ id: 'w0', slot: sundays[1] }], { ...thursday, weeks: 1, enabledAt: now }, now, [first]);
+  assert.equal(ended.get('w0'), null);
+});
+
+test('a failed build is retried after 10 and then 30 minutes while the week is current, and no more after three attempts', () => {
+  const due = new Date('2026-12-13T06:00:00Z');
+  const now = new Date('2026-12-13T06:05:00Z');
+  assert.equal(retryAtFor(1, due, now)?.toISOString(), '2026-12-13T06:15:00.000Z');
+  assert.equal(retryAtFor(2, due, now)?.toISOString(), '2026-12-13T06:35:00.000Z');
+  assert.equal(retryAtFor(BUILD_ATTEMPTS, due, now), null);
+  assert.equal(retryAtFor(1, due, new Date('2026-12-13T17:55:00Z')), null);
+  assert.equal(retryAtFor(1, due, now, true)?.toISOString(), now.toISOString());
+});
+
+test('the department own files lead the plan, so week 1 differs between departments that share a fire file', () => {
+  const production = ['production'];
+  const departments = 3;
+  const entries = (departmentIds: string[], topics: string[]) => departmentIds.flatMap((departmentId) => topics.map((topic) => ({ departmentId, topic })));
+  const injection = { _id: 'inj', title: 'מכונות הזרקה', topics: ['i1', 'i2', 'i3', 'i4', 'i5', 'i6', 'i7'], createdAt: new Date('2026-12-03') };
+  const fire = { _id: 'fire', title: 'שריפות', topics: ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8'], createdAt: new Date('2026-12-01') };
+  const docs = [
+    unitMaterialDoc({ ...injection, departmentTopics: entries(['production'], injection.topics) }, production, departments),
+    unitMaterialDoc({ ...fire, departmentTopics: entries(['production', 'maintenance', 'quality'], fire.topics) }, production, departments),
+  ];
+  assert.deepEqual(docs.map((d) => [d.own, d.reach]), [[true, 1], [false, 3]]);
+  const names = topicsToPlan(docs, [], 4).map((entry) => entry.topic);
+  assert.deepEqual(names, ['i1', 'f1', 'i2', 'f2']);
+  const maintenance = topicsToPlan([unitMaterialDoc({ ...fire, departmentTopics: entries(['production', 'maintenance', 'quality'], fire.topics) }, ['maintenance'], departments)], [], 1);
+  assert.deepEqual(maintenance.map((entry) => entry.topic), ['f1']);
+});
+
+test('a unit reads only the topics of its departments: a site the union of its own, a site with no departments the whole bank', () => {
+  const company = { sites: [{ _id: new Types.ObjectId(), name: 'אתר', departments: [{ _id: new Types.ObjectId(), name: 'גבס' }, { _id: new Types.ObjectId(), name: 'חשמל' }] }, { _id: new Types.ObjectId(), name: 'משרד', departments: [] }] } as never as Parameters<typeof unitDepartments>[0];
+  const [site, office] = company.sites!;
+  const [drywall, electric] = site.departments.map((d) => String(d._id));
+  assert.deepEqual(unitDepartments(company, `site:${site._id}`), [drywall, electric]);
+  assert.deepEqual(unitDepartments(company, `dept:${electric}`), [electric]);
+  assert.equal(unitDepartments(company, `site:${office._id}`), null);
+  assert.equal(unitDepartments(company, ''), null);
+  const doc = { _id: 'd', title: 'נוהל', topics: ['a', 'b', 'c'], departmentTopics: [{ departmentId: drywall, topic: 'a' }, { departmentId: electric, topic: 'b' }], createdAt: new Date('2026-12-01') };
+  assert.deepEqual(unitMaterialDoc(doc, [drywall, electric], 2).topics, ['a', 'b']);
+  assert.deepEqual(unitMaterialDoc(doc, [drywall], 2).topics, ['a']);
+  assert.deepEqual(unitMaterialDoc(doc, null, 2).topics, ['a', 'b', 'c']);
+});
+
+test('two topics of a week are each kept up to the limit, so the second one is never cut by the first', () => {
+  const long = 'א'.repeat(150);
+  const second = 'עבודה בגובה';
+  assert.equal(weekTopic(`${long} + ${second}`), `${long} + ${second}`);
+  assert.equal(weekTopic(`${'ב'.repeat(TOPIC_MAX + 50)} + ${second}`), `${'ב'.repeat(TOPIC_MAX)} + ${second}`);
+  assert.equal(weekTopic('   '), '');
+});
+
+test('a schedule is none, paused, active or ended, and the failure email links to the unit schedule', () => {
+  const plan = { enabled: true, dayOfWeek: 0, hour: 8, stationCount: 5, language: 'he', notifyWorkers: true };
+  const now = new Date('2026-12-18T10:00:00Z');
+  const organization = { weeklyPlans: [{ ...plan, audience: 'dept:a' }, { ...plan, audience: 'dept:b', enabled: false }, { ...plan, audience: 'dept:c', weeks: 2, enabledAt: new Date('2026-11-01T10:00:00Z') }] } as never;
+  assert.equal(scheduleState(organization, 'dept:a', now), 'active');
+  assert.equal(scheduleState(organization, 'dept:b', now), 'paused');
+  assert.equal(scheduleState(organization, 'dept:c', now), 'ended');
+  assert.equal(scheduleState(organization, 'dept:d', now), 'none');
+  const siteId = new Types.ObjectId();
+  const departmentId = new Types.ObjectId();
+  const company = { _id: new Types.ObjectId(), sites: [{ _id: siteId, name: 'אתר', departments: [{ _id: departmentId, name: 'גבס' }] }] } as never;
+  assert.match(scheduleUrl(company, `dept:${departmentId}`), new RegExp(`section=schedule&group=${siteId}&dept=${departmentId}$`));
+  assert.match(scheduleUrl(company, `site:${siteId}`), new RegExp(`section=schedule&group=${siteId}$`));
+  const message = weeklyFailedMessage({ organization: 'חברה', unit: 'אתר - גבס', when: now, reason: 'no_valid_stations', attempts: 3, url: 'https://yooz.test/x' });
+  assert.match(message.subject, /אתר - גבס/);
+  assert.match(message.text, /מספיק תחנות תקינות/);
+  assert.match(message.text, /3 פעמים/);
+  assert.doesNotMatch(message.text, /[–—־]/);
 });

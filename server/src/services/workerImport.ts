@@ -3,19 +3,23 @@ import { Types } from 'mongoose';
 import * as XLSX from 'xlsx';
 import { Employee, Organization, type IOrganization, type ISite } from '../models';
 import { loginEmail, loginPhone } from './workerAccounts';
+import { OFFICE_ZIP_LIMITS, readZipTexts } from '../utils/zipArchive';
 
 export const MAX_IMPORT_ROWS = 2000;
-export const DEFAULT_SITE_NAME = 'ראשי';
+export const DEFAULT_SITE_NAMES = { he: 'ראשי', en: 'Main' } as const;
+export const DEFAULT_SITE_NAME = DEFAULT_SITE_NAMES.he;
+export type ImportLanguage = keyof typeof DEFAULT_SITE_NAMES;
 const MAX_NAME = 80;
+const HEBREW_LETTER = /[\u05d0-\u05ea]/;
 
 type Column = 'name' | 'phone' | 'email' | 'site' | 'department';
 
 const HEADERS: Record<Column, string[]> = {
-  name: ['שם', 'שם מלא', 'שם העובד', 'עובד', 'name', 'full name', 'employee'],
-  phone: ['טלפון', 'נייד', 'מספר טלפון', 'מספר', 'פלאפון', 'phone', 'mobile', 'phone number'],
-  email: ['אימייל', 'מייל', 'דוא"ל', 'דואל', 'email', 'e-mail', 'mail'],
-  site: ['קבוצה', 'אתר', 'משרד', 'סניף', 'מפעל', 'group', 'site', 'office', 'branch', 'location'],
-  department: ['מחלקה', 'צוות', 'תחום', 'department', 'team'],
+  name: ['שם', 'שם מלא', 'שם העובד', 'עובד', 'name', 'full name', 'employee', 'employee name', 'worker', 'worker name'],
+  phone: ['טלפון', 'נייד', 'מספר טלפון', 'מספר', 'פלאפון', 'phone', 'mobile', 'phone number', 'mobile phone', 'cell', 'cell phone', 'telephone'],
+  email: ['אימייל', 'מייל', 'דוא"ל', 'דואל', 'email', 'e-mail', 'mail', 'email address', 'e-mail address'],
+  site: ['קבוצה', 'אתר', 'משרד', 'סניף', 'מפעל', 'group', 'site', 'office', 'branch', 'location', 'factory', 'plant'],
+  department: ['מחלקה', 'צוות', 'תחום', 'department', 'team', 'dept'],
 };
 
 export type ImportProblem = 'no_name' | 'no_contact' | 'bad_phone' | 'bad_email' | 'duplicate';
@@ -78,16 +82,27 @@ export function parseWorkerRows(table: unknown[][]): ImportRow[] {
   return parsed;
 }
 
+const ZIP_LOCAL_SIGNATURE = 0x04034b50;
+
+function assertUnpacksWithinLimits(buffer: Buffer): void {
+  if (buffer.length >= 4 && buffer.readUInt32LE(0) === ZIP_LOCAL_SIGNATURE) readZipTexts(buffer, () => true, OFFICE_ZIP_LIMITS);
+}
+
 export function readWorkerFile(buffer: Buffer): ImportRow[] {
+  assertUnpacksWithinLimits(buffer);
   const workbook = XLSX.read(buffer, { type: 'buffer' });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   if (!sheet) return [];
   return parseWorkerRows(XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' }) as unknown[][]);
 }
 
+export function importLanguage(rows: ImportRow[]): ImportLanguage {
+  return rows.some((row) => HEBREW_LETTER.test(`${row.name} ${row.site} ${row.department}`)) ? 'he' : 'en';
+}
+
 type Structure = Pick<ISite, '_id' | 'name' | 'departments'>[];
 
-export function placeRows(sites: Structure, rows: ImportRow[], defaultSiteId?: string, departmentId?: string) {
+export function placeRows(sites: Structure, rows: ImportRow[], defaultSiteId?: string, departmentId?: string, language: ImportLanguage = 'he') {
   const next: Structure = sites.map((site) => ({ _id: site._id, name: site.name, departments: site.departments.map((d) => ({ _id: d._id, name: d.name })) }));
   const createdSites: string[] = [];
   const createdDepartments: string[] = [];
@@ -98,9 +113,9 @@ export function placeRows(sites: Structure, rows: ImportRow[], defaultSiteId?: s
   const fallback = () => {
     const chosen = next.find((site) => String(site._id) === defaultSiteId) ?? (next.length === 1 ? next[0] : undefined);
     if (chosen) return chosen;
-    const existing = next.find((site) => sameName(site.name, DEFAULT_SITE_NAME));
+    const existing = next.find((site) => Object.values(DEFAULT_SITE_NAMES).some((name) => sameName(site.name, name)));
     if (existing) return existing;
-    const site = { _id: new Types.ObjectId(), name: DEFAULT_SITE_NAME, departments: [] };
+    const site = { _id: new Types.ObjectId(), name: DEFAULT_SITE_NAMES[language], departments: [] };
     next.push(site);
     createdSites.push(site.name);
     return site;
@@ -127,7 +142,7 @@ export function placeRows(sites: Structure, rows: ImportRow[], defaultSiteId?: s
 
 export async function importWorkers(organization: Pick<IOrganization, '_id' | 'sites'>, buffer: Buffer, options: { commit: boolean; siteId?: string; departmentId?: string }) {
   const rows = readWorkerFile(buffer);
-  const { sites, placements, createdSites, createdDepartments } = placeRows(organization.sites ?? [], rows, options.siteId, options.departmentId);
+  const { sites, placements, createdSites, createdDepartments } = placeRows(organization.sites ?? [], rows, options.siteId, options.departmentId, importLanguage(rows));
   const phones = rows.flatMap((row) => (row.phone ? [row.phone] : []));
   const emails = rows.flatMap((row) => (row.email ? [row.email] : []));
   const existing = await Employee.find({ organizationId: organization._id, $or: [{ phone: { $in: phones } }, { email: { $in: emails } }] }, { phone: 1, email: 1 }).lean();

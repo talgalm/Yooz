@@ -1,6 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { costOf, parseGenerateResponse, parseJson, requestBody, WEB_SEARCH_PRICE_USD } from './gemini';
+import { costOf, finishOutcome, parseGenerateResponse, parseJson, requestBody, WEB_SEARCH_PRICE_USD } from './gemini';
+
+test('only a natural stop is a complete answer, a cut or blocked one is an error and a glitch is tried again', () => {
+  assert.equal(finishOutcome('STOP'), 'complete');
+  for (const reason of ['MAX_TOKENS', 'SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'LANGUAGE']) assert.equal(finishOutcome(reason), 'fail', reason);
+  for (const reason of ['OTHER', 'MALFORMED_FUNCTION_CALL', 'RECITATION', 'UNKNOWN']) assert.equal(finishOutcome(reason), 'retry', reason);
+});
+
+test('a prompt blocked before any candidate reports why', () => {
+  const blocked = parseGenerateResponse({ promptFeedback: { blockReason: 'SAFETY' } }, 'gemini-3.8-flash', false);
+  assert.equal(blocked.finishReason, 'SAFETY');
+  assert.equal(blocked.text, '');
+  const cut = parseGenerateResponse({ candidates: [{ content: { parts: [{ text: '{"topics": ["a' }] }, finishReason: 'MAX_TOKENS' }] }, 'gemini-3.8-flash', false);
+  assert.equal(finishOutcome(cut.finishReason), 'fail');
+});
 
 test('a reply with thinking keeps the thought out of the text but bills its tokens', () => {
   const result = parseGenerateResponse({

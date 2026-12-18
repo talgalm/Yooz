@@ -24,7 +24,7 @@ interface ChunkRow {
 }
 
 const INDEX_RECHECK_MS = 10 * 60_000;
-const FALLBACK_CANDIDATE_CAP = 6000;
+const FALLBACK_BATCH = 500;
 
 let indexReady = false;
 let indexCheckedAt = 0;
@@ -46,11 +46,17 @@ export function similarityScore(a: number[], b: number[]): number {
   return (1 + cosine(a, b)) / 2;
 }
 
-export function topBySimilarity<T extends { embedding?: number[] }>(query: number[], items: T[], limit: number): (T & { score: number })[] {
-  return items
-    .map((item) => ({ ...item, score: similarityScore(query, item.embedding ?? []) }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit);
+export function keepTop<T extends { score: number }>(top: T[], item: T, limit: number): void {
+  if (limit <= 0 || (top.length >= limit && item.score <= top[top.length - 1].score)) return;
+  const at = top.findIndex((kept) => item.score > kept.score);
+  top.splice(at < 0 ? top.length : at, 0, item);
+  if (top.length > limit) top.pop();
+}
+
+export function topBySimilarity<T extends { embedding?: number[] }>(query: number[], items: Iterable<T>, limit: number): (T & { score: number })[] {
+  const top: (T & { score: number })[] = [];
+  for (const item of items) keepTop(top, { ...item, score: similarityScore(query, item.embedding ?? []) }, limit);
+  return top;
 }
 
 function toScored(row: ChunkRow): ScoredChunk {
@@ -119,8 +125,12 @@ export async function searchChunks(options: { bankKey: string; documentIds: stri
   const documentIds = options.documentIds.length > 0 ? options.documentIds.map((id) => new Types.ObjectId(id)) : null;
   const fromAtlas = await atlasSearch(options.bankKey, documentIds, vector, options.limit);
   if (fromAtlas) return { chunks: fromAtlas, costUsd };
-  const candidates = await KnowledgeChunk.find({ bankKey: options.bankKey, ...(documentIds && { documentId: { $in: documentIds } }) })
-    .limit(FALLBACK_CANDIDATE_CAP)
-    .lean<ChunkRow[]>();
-  return { chunks: topBySimilarity(vector, candidates, options.limit).map(toScored), costUsd };
+  const top: ScoredChunk[] = [];
+  const rows = KnowledgeChunk.find({ bankKey: options.bankKey, ...(documentIds && { documentId: { $in: documentIds } }) })
+    .lean<ChunkRow[]>()
+    .cursor({ batchSize: FALLBACK_BATCH });
+  for await (const row of rows as AsyncIterable<ChunkRow>) {
+    keepTop(top, toScored({ ...row, score: similarityScore(vector, row.embedding ?? []) }), options.limit);
+  }
+  return { chunks: top, costUsd };
 }

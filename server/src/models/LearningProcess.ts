@@ -42,12 +42,16 @@ export interface ILearningProcess {
   approvedAt?: Date;
   approvedByEmail?: string;
   contactNotifiedAt?: Date;
+  contactSkippedAt?: Date;
   adminNotifiedAt?: Date;
   cancelledAt?: Date;
   cancelledByEmail?: string;
   closedAt?: Date;
   lastError?: string;
   sendFailures: number;
+  sendRetryAt?: Date;
+  aiFailures?: number;
+  costCapWaivedAt?: Date;
   costUsd: number;
   log: LearningLogEntry[];
   createdAt: Date;
@@ -83,12 +87,16 @@ const learningProcessSchema = new Schema<ILearningProcess>(
     approvedAt: { type: Date },
     approvedByEmail: { type: String },
     contactNotifiedAt: { type: Date },
+    contactSkippedAt: { type: Date },
     adminNotifiedAt: { type: Date },
     cancelledAt: { type: Date },
     cancelledByEmail: { type: String },
     closedAt: { type: Date },
     lastError: { type: String },
     sendFailures: { type: Number, default: 0 },
+    sendRetryAt: { type: Date },
+    aiFailures: { type: Number, default: 0 },
+    costCapWaivedAt: { type: Date },
     costUsd: { type: Number, default: 0 },
     log: { type: Schema.Types.Mixed, default: () => [] },
   },
@@ -100,5 +108,6 @@ learningProcessSchema.index({ reportId: 1 }, { unique: true, partialFilterExpres
 learningProcessSchema.index({ refreshOf: 1 }, { unique: true, partialFilterExpression: { refreshOf: { $type: 'objectId' } } });
 learningProcessSchema.index({ organizationId: 1, externalId: 1 }, { unique: true, partialFilterExpression: { externalId: { $type: 'string' } } });
 learningProcessSchema.index({ activityId: 1, employeeId: 1, createdAt: -1 });
+learningProcessSchema.index({ organizationId: 1, updatedAt: -1 });
 
 export const LearningProcess = model<ILearningProcess>('LearningProcess', learningProcessSchema, 'learning_processes');

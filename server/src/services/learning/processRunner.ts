@@ -1,22 +1,27 @@
 import crypto from 'node:crypto';
 import { Types, type HydratedDocument } from 'mongoose';
 import { ADMIN_EMAIL } from '../../config';
-import { Activity, CustomTheme, Employee, Game, KnowledgeRecord, LearningProcess, Organization, Report, bankKeyOf, type IActivity, type IEmployee, type ILearningProcess, type IOrganization } from '../../models';
+import { Activity, CustomTheme, Employee, Game, KnowledgeRecord, LearningProcess, Organization, Report, Station, bankKeyOf, type IActivity, type IEmployee, type ILearningProcess, type IOrganization } from '../../models';
 import { createParticipantSession } from '../../utils/participantAuth';
+import { emailLanguageOf } from '../../utils/organizationLanguage';
+import { loginEmail } from '../workerAccounts';
+import { USD_TO_ILS } from '../aiAgent/gemini';
 import { STATION_FORMATS } from '../aiAgent/stationFormats';
 import { appBaseUrl, sendEmail } from '../email';
 import { emitLearningChange, type LearningChange } from '../integrations/webhooks';
 import { getSmsProvider } from '../sms/smsProvider';
+import { onlyLeader } from '../leases';
 import { sendWhatsApp } from '../whatsapp/whatsapp';
-import { classifyTopics, gatherMaterial, LearningError, writeLesson, writeRetest, writeStatements, type CostMeter, type OriginalQuestion } from './content';
+import { classifyTopics, gatherMaterial, LearningError, sequenceEvidence, weakTopicQuestions, writeLesson, writeRetestStation, type CostMeter, type OriginalQuestion, type Passage } from './content';
 import { loadGames, testGameRefs } from './gameLoader';
-import { answerKey, collectAnswers, passes, scoreOf, topicScores, withTopics, type GameForGrading } from './gaps';
+import { answerKey, collectAnswers, passes, scoredItemAnswers, scoreOf, topicScores, withTopics, type GameForGrading, type ScoredItem } from './gaps';
 import { nextRoundTopics, refreshDue, refreshTopics, topicProfiles } from './knowledge';
 import { pointsFor, recordActivityKnowledge, recordTopics } from './knowledgeStore';
 import { pickLessonMedia, questionMediaOf } from './lessonMedia';
 import { adminErrorMessage, contactMessage, formatDate, lessonMessage, personalLinkMessage, refreshMessage, retestInstructions, retestMessage, type OutgoingMessage } from './messages';
-import { personalAreaOpen, reminderAt, retestDueAt, retestSendAt } from './schedule';
-import { channelsFor, learningBlockers, retestItemCounts, sanitizeLearningSettings } from './settings';
+import { isQuietTime, nextSendTime, personalAreaOpen, reminderSendAt, RETEST_FINISH_GRACE_MS, retestClosesAt, retestDueAt, retestSendAt } from './schedule';
+import { itemsPerStation, retestDocsOf, retestItemCount, retestStationSettings, retestStationsOf, stationItemTexts } from './retestStations';
+import { channelsFor, learningBlockers, retestKinds, retestStationCount, sanitizeLearningSettings } from './settings';
 import { historyOf, lessonView, pickCurrent, processView, resultView, type WorkerHome, type WorkerTheme } from './workerHome';
 import { mapDesignOf, nextWeeklyFor, weeklyForWorker, weeklySessionFor } from '../weekly/weeklyRunner';
 import {
@@ -25,6 +30,7 @@ import {
   LEARNING_RETEST_TAG,
   MAX_LESSON_MEDIA,
   OPEN_STATUSES,
+  SCORE_GRADED_KINDS,
   type ExternalAnswer,
   type GradedAnswer,
   type LearningLanguage,
@@ -32,6 +38,7 @@ import {
   type LearningStatus,
   type Lesson,
   type LessonMedia,
+  type RetestStation,
   type RetestState,
   type RoundRecord,
   type TopicScore,
@@ -46,9 +53,20 @@ const RECHECK_MS = 2 * 60_000;
 const LOCK_MS = 10 * 60_000;
 const ANALYSIS_LOCK_MS = 45 * 60_000;
 const MAX_REFRESHES_PER_TEST = 100;
-const MAX_SEND_FAILURES = 5;
+const MAX_SEND_FAILURES = 10;
+const FIRST_SEND_RETRY_MS = 5 * 60_000;
+const MAX_SEND_RETRY_MS = 2 * 60 * 60_000;
+const MAX_PARALLEL_ANALYSES = 4;
 const SWEEP_BATCH = 100;
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+const MAX_AI_FAILURES = 5;
+const FIRST_AI_RETRY_MS = 10 * 60_000;
+const MAX_AI_RETRY_MS = 2 * HOUR_MS;
+export const LEARNING_COST_CAP_USD = Number(process.env.LEARNING_COST_CAP_ILS || 500) / USD_TO_ILS;
+const COST_WINDOW_MS = 30 * DAY_MS;
+const COST_CAP_WAIVER_MS = DAY_MS;
+export const LINK_TTL_MS = 30 * DAY_MS;
 const MAX_REFRESH_TOPICS = 4;
 const KNOWLEDGE_DELAY_MS = ANALYZE_DELAY_MS + 15_000;
 export const LINK_RESEND_GAP_MS = 5 * 60_000;
@@ -89,8 +107,12 @@ function isRefreshQuiz(proc: Pick<ILearningProcess, 'kind' | 'round'>): boolean 
   return proc.kind === 'refresh' && (proc.round ?? 1) === 0;
 }
 
-export function retestItems(retest: Pick<RetestState, 'questions' | 'statements'> | null | undefined): number {
-  return (retest?.questions?.length ?? 0) + (retest?.statements?.length ?? 0);
+export function retestItems(retest: Pick<RetestState, 'questions' | 'statements' | 'stations'> | null | undefined): number {
+  return retestItemCount(retest);
+}
+
+function stationsFor(activity: Pick<IActivity, 'module'>, topics: TopicScore[] | undefined): number {
+  return retestStationCount((activity.module?.items ?? []).length, weakTopics(topics).length, (topics ?? []).length);
 }
 
 function retestGameIds(retest: Pick<RetestState, 'gameIds' | 'gameId'> | null | undefined): string[] {
@@ -114,6 +136,124 @@ async function claim(filter: Record<string, unknown>, now = new Date(), lockMs =
     { returnDocument: 'after' },
   );
 }
+
+export function sendRetryDelayMs(failures: number): number {
+  return Math.min(FIRST_SEND_RETRY_MS * 2 ** Math.max(0, failures - 1), MAX_SEND_RETRY_MS);
+}
+
+function sendDue(now: Date): Record<string, unknown> {
+  return { $or: [{ sendRetryAt: null }, { sendRetryAt: { $lte: now } }] };
+}
+
+export function aiRetryDelayMs(failures: number): number {
+  return Math.min(FIRST_AI_RETRY_MS * 3 ** Math.max(0, failures - 1), MAX_AI_RETRY_MS);
+}
+
+export function aiFailureOutcome(code: LearningError['code'], failures: number): 'retry' | 'error' | 'hold' {
+  if (code === 'cost_cap') return 'hold';
+  if (code === 'no_material' || failures >= MAX_AI_FAILURES) return 'error';
+  return 'retry';
+}
+
+export function overCostCap(spentUsd: number, capUsd: number): boolean {
+  return capUsd > 0 && spentUsd >= capUsd;
+}
+
+export function linkExpired(employee: Pick<IEmployee, 'accessTokenExpiresAt'>, now: Date): boolean {
+  return Boolean(employee.accessTokenExpiresAt && new Date(employee.accessTokenExpiresAt) <= now);
+}
+
+export function expiryDue(now: Date): Record<string, unknown> {
+  return { $or: [{ 'retest.startedAt': null, 'retest.dueAt': { $lte: now } }, { 'retest.dueAt': { $lte: new Date(now.getTime() - RETEST_FINISH_GRACE_MS) } }] };
+}
+
+const PLANNED_REMINDER = { $subtract: ['$retest.dueAt', { $multiply: ['$settings.reminderHoursBefore', HOUR_MS] }] };
+
+export function remindersDue(now: Date): Record<string, unknown> {
+  return {
+    status: 'retest_sent',
+    'retest.reminderSentAt': null,
+    'retest.reportId': null,
+    'retest.dueAt': { $gt: now },
+    'settings.reminderHoursBefore': { $gt: 0 },
+    $expr: { $and: [{ $lte: [PLANNED_REMINDER, now] }, { $gt: [PLANNED_REMINDER, { $ifNull: ['$retest.sentAt', new Date(0)] }] }] },
+  };
+}
+
+class CostCapReached extends LearningError {
+  constructor(readonly spentUsd: number) {
+    super('cost_cap');
+  }
+}
+
+async function learningSpendUsd(organizationId: Types.ObjectId, now: Date): Promise<number> {
+  const [row] = await LearningProcess.aggregate<{ total: number }>([
+    { $match: { organizationId: new Types.ObjectId(String(organizationId)), updatedAt: { $gte: new Date(now.getTime() - COST_WINDOW_MS) } } },
+    { $group: { _id: null, total: { $sum: '$costUsd' } } },
+  ]);
+  return row?.total ?? 0;
+}
+
+async function ensureAiBudget(proc: ProcessDoc, now: Date): Promise<void> {
+  if (proc.costCapWaivedAt && now.getTime() - new Date(proc.costCapWaivedAt).getTime() < COST_CAP_WAIVER_MS) return;
+  const spent = await learningSpendUsd(proc.organizationId, now);
+  if (overCostCap(spent, LEARNING_COST_CAP_USD)) throw new CostCapReached(spent);
+}
+
+function ils(usd: number): string {
+  return (usd * USD_TO_ILS).toFixed(2);
+}
+
+async function workerDisabled(employeeId: Types.ObjectId | undefined): Promise<boolean> {
+  return Boolean(employeeId && await Employee.exists({ _id: employeeId, disabledAt: { $ne: null } }));
+}
+
+async function cancelForDisabledWorker(proc: ProcessDoc, now: Date): Promise<void> {
+  proc.status = 'cancelled';
+  proc.cancelledAt = now;
+  proc.closedAt = now;
+  proc.lastError = 'worker_disabled';
+  log(proc, 'cancelled', 'העובד הושבת, ולכן התהליך בוטל ולא יישלח לו דבר');
+  await release(proc);
+}
+
+function newAccessToken(): string {
+  return crypto.randomBytes(24).toString('base64url');
+}
+
+type LinkHolder = Pick<IEmployee, '_id' | 'accessToken' | 'accessTokenExpiresAt' | 'username'>;
+
+async function freshAreaLink(employee: LinkHolder, now: Date): Promise<string> {
+  if (employee.username) return personalAreaLink(employee);
+  const accessTokenExpiresAt = new Date(now.getTime() + LINK_TTL_MS);
+  const projection = { accessToken: 1, username: 1 };
+  const renewed = await Employee.findOneAndUpdate(
+    { _id: employee._id, accessToken: employee.accessToken },
+    { $set: { accessTokenExpiresAt, ...(linkExpired(employee, now) && { accessToken: newAccessToken() }) } },
+    { returnDocument: 'after', projection },
+  ).lean();
+  if (renewed) return personalAreaLink(renewed);
+  const current = await Employee.findOneAndUpdate({ _id: employee._id }, { $set: { accessTokenExpiresAt } }, { returnDocument: 'after', projection }).lean();
+  return personalAreaLink(current ?? employee);
+}
+
+export function parallelLimit(max: number): <T>(run: () => Promise<T>) => Promise<T> {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  return async <T>(run: () => Promise<T>): Promise<T> => {
+    if (running < max) running += 1;
+    else await new Promise<void>((resolve) => waiting.push(resolve));
+    try {
+      return await run();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else running -= 1;
+    }
+  };
+}
+
+const analysisSlot = parallelLimit(MAX_PARALLEL_ANALYSES);
 
 async function release(proc: ProcessDoc): Promise<void> {
   proc.lockedUntil = undefined;
@@ -140,6 +280,8 @@ export async function onReportCompleted(activity: IActivity, report: { _id: Type
     await markRetestFinished(activity._id as Types.ObjectId, activity.learningRetestOf, report);
     return;
   }
+  if (activity.status === 'preview') return;
+  if (await workerDisabled(report.employeeId)) return;
   const settings = activity.learning ? sanitizeLearningSettings(activity.learning) : null;
   if (!settings?.enabled) {
     scheduleActivityKnowledge(activity, report);
@@ -192,6 +334,10 @@ function scheduleEvaluation(processId: string, delayMs: number): void {
 
 function msUntil(at: Date | null | undefined, now: Date): number {
   return at ? Math.max(0, new Date(at).getTime() - now.getTime()) : 0;
+}
+
+async function markRetestStarted(processId: Types.ObjectId, now: Date): Promise<void> {
+  await LearningProcess.updateOne({ _id: processId, status: 'retest_sent', 'retest.startedAt': null }, { $set: { 'retest.startedAt': now } });
 }
 
 async function releaseStaleLocks(now: Date): Promise<void> {
@@ -272,7 +418,7 @@ export function externalOriginals(answers: ExternalAnswer[]): OriginalQuestion[]
 async function accountEmployee(organizationId: Types.ObjectId, employeeId: Types.ObjectId, report: { email?: string; phoneNumber?: string }): Promise<EmployeeDoc | null> {
   const employee = await Employee.findOne({ _id: employeeId, organizationId });
   if (!employee) return null;
-  const email = report.email?.trim().toLowerCase() || undefined;
+  const email = loginEmail(report.email) ?? undefined;
   const phone = report.phoneNumber?.trim() || undefined;
   const missing = { ...(!employee.email && email && { email }), ...(!employee.phone && phone && { phone }) };
   if (Object.keys(missing).length === 0) return employee;
@@ -289,7 +435,7 @@ export async function resolveEmployee(organizationId: Types.ObjectId, report: { 
     const account = await accountEmployee(organizationId, report.employeeId, report);
     if (account) return account;
   }
-  const email = report.email?.trim().toLowerCase() || undefined;
+  const email = loginEmail(report.email) ?? undefined;
   const phone = report.phoneNumber?.trim() || undefined;
   const filter = email ? { organizationId, email } : { organizationId, phone };
   const update = {
@@ -319,9 +465,14 @@ function weakTopics(topics: TopicScore[] | undefined): string[] {
   return (topics ?? []).filter((t) => t.weak).map((t) => t.topic);
 }
 
-export async function analyzeProcess(processId: string, now = new Date()): Promise<void> {
+export function analyzeProcess(processId: string, now = new Date()): Promise<void> {
+  return analysisSlot(() => analyzeNow(processId, now));
+}
+
+async function analyzeNow(processId: string, now: Date): Promise<void> {
   const proc = await claim({ _id: processId, status: 'pending', analyzeAfter: { $lte: now } }, now, ANALYSIS_LOCK_MS);
   if (!proc) return;
+  if (await workerDisabled(proc.employeeId)) return cancelForDisabledWorker(proc, now);
   proc.status = 'analyzing';
   await proc.save();
   try {
@@ -329,11 +480,12 @@ export async function analyzeProcess(processId: string, now = new Date()): Promi
     if (!activity) return await fail(proc, 'no_answers', false);
     if (!organization) return await fail(proc, 'no_organization');
     const outcome = isRefreshQuiz(proc)
-      ? await prepareRefreshQuiz(proc, activity, organization)
+      ? await prepareRefreshQuiz(proc, activity, organization, now)
       : (proc.rounds ?? []).length > 0
-        ? await prepareNextRound(proc, activity, organization)
+        ? await prepareNextRound(proc, activity, organization, now)
         : await gradeFirstTest(proc, activity, organization, now);
     if (outcome === 'done') return;
+    proc.aiFailures = 0;
     if (proc.settings.requireApproval) {
       proc.status = 'awaiting_approval';
       return await release(proc);
@@ -342,10 +494,33 @@ export async function analyzeProcess(processId: string, now = new Date()): Promi
     await release(proc);
   } catch (err) {
     console.error('[learning] analysis error', processId, err);
-    await fail(proc, err instanceof LearningError ? err.code : 'ai_failed');
+    await afterFailedAnalysis(proc, err);
     return;
   }
   await sendLesson(String(proc._id));
+}
+
+async function afterFailedAnalysis(proc: ProcessDoc, err: unknown): Promise<void> {
+  const code = err instanceof LearningError ? err.code : 'ai_failed';
+  const failures = code === 'ai_failed' ? (proc.aiFailures ?? 0) + 1 : proc.aiFailures ?? 0;
+  const outcome = aiFailureOutcome(code, failures);
+  if (outcome === 'hold') return holdForCostCap(proc, err instanceof CostCapReached ? err.spentUsd : 0);
+  if (outcome === 'error') return fail(proc, code);
+  const delayMs = aiRetryDelayMs(failures);
+  const retryAt = new Date(Date.now() + delayMs);
+  proc.aiFailures = failures;
+  proc.status = 'pending';
+  proc.analyzeAfter = retryAt;
+  proc.lastError = code;
+  log(proc, 'ai_retry', `כתיבת התוכן עם AI נכשלה (ניסיון ${failures} מתוך ${MAX_AI_FAILURES}), ניסיון נוסף ב-${formatDate(retryAt, 'he')}`);
+  await release(proc);
+  scheduleAnalysis(String(proc._id), delayMs);
+}
+
+async function holdForCostCap(proc: ProcessDoc, spentUsd: number): Promise<void> {
+  const firstToday = !(await LearningProcess.exists({ _id: { $ne: proc._id }, organizationId: proc.organizationId, status: 'error', lastError: 'cost_cap', updatedAt: { $gte: new Date(Date.now() - DAY_MS) } }));
+  log(proc, 'cost_cap', `ההוצאה על AI בלמידה המתקנת של החברה הגיעה לתקרה (${ils(spentUsd)} מתוך ${ils(LEARNING_COST_CAP_USD)} ש"ח ב-30 הימים האחרונים), ולכן התהליך הושהה בלי לפנות ל-AI. "לנסות שוב" בדוח הלמידה ממשיך אותו מעבר לתקרה`);
+  await fail(proc, 'cost_cap', firstToday);
 }
 
 async function gradeFirstTest(proc: ProcessDoc, activity: IActivity, organization: IOrganization, now: Date): Promise<ContentOutcome> {
@@ -356,12 +531,16 @@ async function gradeFirstTest(proc: ProcessDoc, activity: IActivity, organizatio
     return 'done';
   }
   if (report && !report.employeeId && !report.email && !report.phoneNumber) {
-    await fail(proc, 'no_contact');
+    await fail(proc, 'no_contact', false);
     return 'done';
   }
   if (report) {
     const employee = await resolveEmployee(organization._id, report, proc.language);
     proc.employeeId = employee._id;
+    if (employee.disabledAt) {
+      await cancelForDisabledWorker(proc, now);
+      return 'done';
+    }
   }
   if (proc.employeeId && await LearningProcess.exists({ _id: { $ne: proc._id }, activityId: proc.activityId, employeeId: proc.employeeId, status: { $in: OPEN_STATUSES } })) {
     proc.status = 'cancelled';
@@ -396,7 +575,7 @@ async function gradeFirstTest(proc: ProcessDoc, activity: IActivity, organizatio
   proc.firstScore = score.percent;
   proc.answeredCount = score.total;
   const passed = passes(score.correct, score.total, proc.settings.passMark);
-  const graded = await gradeTopics(proc, answers, passed);
+  const graded = await gradeTopics(proc, answers, passed, now);
   proc.topics = topicScores(graded, proc.settings.passMark);
   proc.markModified('topics');
   const takenAt = external ? new Date(external.completedAt) : report?.sessionCompletedAt ? new Date(report.sessionCompletedAt) : now;
@@ -423,15 +602,16 @@ async function gradeFirstTest(proc: ProcessDoc, activity: IActivity, organizatio
 
   const weak = weakTopics(proc.topics);
   log(proc, 'analyze', `ציון ${score.percent}%, נושאים חלשים: ${weak.join(', ')}`);
-  await writeRoundContent(proc, activity, organization, { topics: weak, games, graded, withLesson: true, avoid: [], count: proc.settings.retestQuestions });
+  await writeRoundContent(proc, activity, organization, { topics: weak, games, graded, withLesson: true, avoid: [], stations: stationsFor(activity, proc.topics), perStation: proc.settings.retestQuestions }, now);
   return 'content';
 }
 
-async function gradeTopics(proc: ProcessDoc, answers: GradedAnswer[], passed: boolean): Promise<GradedAnswer[]> {
+async function gradeTopics(proc: ProcessDoc, answers: GradedAnswer[], passed: boolean, now: Date): Promise<GradedAnswer[]> {
   const missing = answers.filter((a) => !a.topic);
   if (missing.length === 0) return answers;
-  const knownTopics = [...new Set(answers.map((a) => a.topic).filter((t): t is string => Boolean(t)))];
+  const knownTopics = [...new Set([...answers.map((a) => a.topic), ...(proc.topics ?? []).map((t) => t.topic)].filter((t): t is string => Boolean(t)))];
   try {
+    await ensureAiBudget(proc, now);
     const classified = await classifyTopics(missing.map((a) => ({ key: answerKey(a), text: a.text })), proc.language, knownTopics, meterFor(proc));
     return withTopics(answers, classified).map((a) => (a.topic || passed ? a : { ...a, topic: GENERAL_TOPIC[proc.language] }));
   } catch (err) {
@@ -441,7 +621,7 @@ async function gradeTopics(proc: ProcessDoc, answers: GradedAnswer[], passed: bo
   }
 }
 
-async function prepareNextRound(proc: ProcessDoc, activity: IActivity, organization: IOrganization): Promise<ContentOutcome> {
+async function prepareNextRound(proc: ProcessDoc, activity: IActivity, organization: IOrganization, now: Date): Promise<ContentOutcome> {
   const games = await loadGames(testGameRefs(activity));
   const previous = (proc.rounds ?? []).filter((r) => r.lessonText);
   const lastLesson = previous[previous.length - 1];
@@ -452,23 +632,35 @@ async function prepareNextRound(proc: ProcessDoc, activity: IActivity, organizat
     withLesson: true,
     ...(lastLesson && { previousLesson: { title: lastLesson.lessonTitle ?? '', text: lastLesson.lessonText ?? '' } }),
     avoid,
-    count: proc.settings.retestQuestions,
-  });
+    stations: stationsFor(activity, proc.topics),
+    perStation: proc.settings.retestQuestions,
+  }, now);
   return 'content';
 }
 
-async function prepareRefreshQuiz(proc: ProcessDoc, activity: IActivity, organization: IOrganization): Promise<ContentOutcome> {
+async function prepareRefreshQuiz(proc: ProcessDoc, activity: IActivity, organization: IOrganization, now: Date): Promise<ContentOutcome> {
   const games = await loadGames(testGameRefs(activity));
-  await writeRoundContent(proc, activity, organization, { topics: weakTopics(proc.topics), games, withLesson: false, avoid: [], count: settingsOf(proc).refresh.questions });
+  await writeRoundContent(proc, activity, organization, { topics: weakTopics(proc.topics), games, withLesson: false, avoid: [], stations: 1, perStation: settingsOf(proc).refresh.questions }, now);
   return 'content';
+}
+
+async function writeStation(input: Parameters<typeof writeRetestStation>[0], perStation: number, onSkipped: () => void): Promise<RetestStation> {
+  const written = await writeRetestStation({ ...input, count: itemsPerStation(input.kind, perStation) });
+  if (written) return written;
+  onSkipped();
+  const instead = await writeRetestStation({ ...input, kind: 'trivia', count: itemsPerStation('trivia', perStation) });
+  if (!instead) throw new LearningError('ai_failed');
+  return instead;
 }
 
 async function writeRoundContent(
   proc: ProcessDoc,
   activity: IActivity,
   organization: IOrganization,
-  input: { topics: string[]; games: Map<string, GameForGrading>; graded?: GradedAnswer[]; withLesson: boolean; previousLesson?: { title: string; text: string }; avoid: string[]; count: number },
+  input: { topics: string[]; games: Map<string, GameForGrading>; graded?: GradedAnswer[]; withLesson: boolean; previousLesson?: { title: string; text: string }; avoid: string[]; stations: number; perStation: number },
+  now: Date,
 ): Promise<void> {
+  await ensureAiBudget(proc, now);
   const settings = settingsOf(proc);
   const meter = meterFor(proc);
   const originals = proc.external ? externalOriginals(proc.external.answers) : originalQuestionsOf(input.games, proc.language);
@@ -492,37 +684,53 @@ async function writeRoundContent(
       if (media.length > 0) lesson = { ...lesson, media };
     }
   }
-  const counts = retestItemCounts(settings.retestFormat, input.count);
-  const shared = { topics: input.topics, passages, lesson, originalQuestions: originals, avoid: input.avoid, language: proc.language, meter };
-  const questions = counts.questions > 0 ? await writeRetest({ ...shared, count: counts.questions }) : [];
-  const statements = counts.statements > 0 ? await writeStatements({ ...shared, count: counts.statements }) : [];
+  const evidence: Passage[] = sequenceEvidence(lesson, weakTopicQuestions(originals, input.graded ?? (proc.external ? externalGraded(proc.external.answers) : []), input.topics));
+  const stations: RetestStation[] = [];
+  for (const kind of retestKinds(settings.retestFormat, input.stations)) {
+    const avoid = [...input.avoid, ...stations.flatMap(stationItemTexts)];
+    const skipped = () => log(proc, 'content', 'לנושאים החלשים אין סדר שלבים אמיתי בחומר, ולכן במקום תחנת סידור נכתבה תחנת שאלות');
+    stations.push(await writeStation({ kind, count: 0, topics: input.topics, passages, lesson, evidence, originalQuestions: originals, avoid, takenTitles: stations.map((s) => s.title), language: proc.language, meter }, input.perStation, skipped));
+  }
   proc.lesson = lesson;
-  proc.retest = { questions, ...(statements.length > 0 && { statements }) };
+  proc.retest = { questions: [], stations };
   proc.markModified('lesson');
   proc.markModified('retest');
-  const parts = [lesson ? 'קטע לימוד' : '', questions.length ? `${questions.length} שאלות` : '', statements.length ? `${statements.length} היגדי נכון/לא נכון` : ''].filter(Boolean);
-  log(proc, 'content', `נכתבו ${parts.join(' ו-')}${proc.round > 1 ? ` (סבב ${proc.round})` : ''}`);
+  const parts = [lesson ? 'קטע לימוד' : '', `${stations.length} תחנות (${stations.map((s) => s.kind).join(', ')}) עם ${retestItemCount(proc.retest)} פריטים`];
+  log(proc, 'content', `נכתבו ${parts.filter(Boolean).join(' ו-')}${proc.round > 1 ? ` (סבב ${proc.round})` : ''}`);
 }
 
-export async function buildRetestActivity(proc: ProcessDoc, test: Pick<IActivity, 'name' | 'createdByEmail' | 'organizationId'>): Promise<{ activityId: string; activityCode: string; gameId: string; gameIds: string[] }> {
+export async function buildRetestActivity(proc: ProcessDoc, test: Pick<IActivity, 'name' | 'createdByEmail' | 'organizationId'>): Promise<{ activityId: string; activityCode: string; gameId: string; gameIds: string[]; stationIds: string[] }> {
   const refresh = isRefreshQuiz(proc);
   const label = refresh ? REFRESH_NAME[proc.language] : RETEST_NAME[proc.language];
   const roundSuffix = !refresh && proc.round > 1 ? ` (${ROUND_NAME[proc.language]} ${proc.round})` : '';
   const name = `${test.name} - ${label}${roundSuffix}`.slice(0, 100);
-  const games: { type: string; settings: Record<string, unknown> }[] = [];
+  const gameIds: string[] = [];
+  const stationIds: string[] = [];
+  const items: { type: 'game' | 'station'; ref: Types.ObjectId }[] = [];
   let secondsPerQuestion: number | undefined;
-  if (proc.retest.questions.length > 0) {
-    const settings = STATION_FORMATS.trivia.toSettings({ questions: proc.retest.questions.map((q) => ({ ...q, sourceIds: [] })) }) as { questions: Record<string, unknown>[]; scoring?: { timeLimitSeconds?: number } };
-    settings.questions = settings.questions.map((q, i) => ({ ...q, topic: proc.retest.questions[i].topic }));
-    secondsPerQuestion = settings.scoring?.timeLimitSeconds;
-    games.push({ type: 'trivia', settings });
-  }
-  const statements = proc.retest.statements ?? [];
-  if (statements.length > 0) {
-    const settings = STATION_FORMATS.trueFalse.toSettings({ statements: statements.map((s) => ({ ...s, sourceIds: [] })) }) as { statements: Record<string, unknown>[]; scoring?: { timeLimitSeconds?: number } };
-    settings.statements = settings.statements.map((s, i) => ({ ...s, topic: statements[i].topic }));
-    secondsPerQuestion ??= settings.scoring?.timeLimitSeconds;
-    games.push({ type: 'trueFalse', settings });
+  const removeCreated = () => Promise.all([
+    gameIds.length && Game.deleteMany({ _id: { $in: gameIds } }),
+    stationIds.length && Station.deleteMany({ _id: { $in: stationIds } }),
+  ]).catch(() => undefined);
+  try {
+    for (const station of retestStationsOf(proc.retest)) {
+      const format = STATION_FORMATS[station.kind];
+      const settings = retestStationSettings(station);
+      const doc = { name: (station.title.trim() || name).slice(0, 100), type: format.modelType, settings, createdByEmail: test.createdByEmail, tags: ['ai', LEARNING_RETEST_TAG] };
+      if (format.docType === 'game') {
+        const game = await Game.create(doc);
+        gameIds.push(String(game._id));
+        items.push({ type: 'game', ref: game._id });
+        secondsPerQuestion ??= (settings.scoring as { timeLimitSeconds?: number } | undefined)?.timeLimitSeconds;
+      } else {
+        const created = await Station.create({ ...doc, description: '' });
+        stationIds.push(String(created._id));
+        items.push({ type: 'station', ref: created._id });
+      }
+    }
+  } catch (err) {
+    await removeCreated();
+    throw err;
   }
   const customInstructions = retestInstructions({
     language: proc.language,
@@ -532,25 +740,23 @@ export async function buildRetestActivity(proc: ProcessDoc, test: Pick<IActivity
     passMark: proc.settings.passMark,
     refresh,
   });
-  const created = await Game.insertMany(games.map((g) => ({ name, type: g.type, settings: g.settings, createdByEmail: test.createdByEmail, tags: ['ai', LEARNING_RETEST_TAG] })));
-  const gameIds = created.map((g) => String(g._id));
   const theme = (await Activity.findById(proc.activityId, { 'module.theme': 1 }).lean())?.module?.theme;
   const activity = await Activity.create({
     name,
     status: 'live',
     loginFields: ['name'],
     connectionType: 'single',
-    module: { type: 'story', items: created.map((g) => ({ type: 'game', ref: g._id })), popups: [], ...(theme && { theme }) },
+    module: { type: 'story', items, popups: [], ...(theme && { theme }) },
     createdByEmail: test.createdByEmail,
     organizationId: test.organizationId,
     learningRetestOf: proc._id,
     customInstructions,
     ...(proc.language === 'en' && { languages: ['en'], defaultLanguage: 'en' }),
   }).catch(async (err: unknown) => {
-    await Game.deleteMany({ _id: { $in: gameIds } }).catch(() => undefined);
+    await removeCreated();
     throw err;
   });
-  return { activityId: String(activity._id), activityCode: activity.code, gameId: gameIds[0], gameIds };
+  return { activityId: String(activity._id), activityCode: activity.code, gameId: gameIds[0], gameIds, stationIds };
 }
 
 async function scheduleContent(proc: ProcessDoc, test: Pick<IActivity, 'name' | 'createdByEmail' | 'organizationId'>, now = new Date()): Promise<void> {
@@ -593,8 +799,9 @@ async function deliver(proc: ProcessDoc, employee: IEmployee, message: OutgoingM
   return { delivered, errors };
 }
 
-async function afterFailedSend(proc: ProcessDoc, errors: string[]): Promise<void> {
+async function afterFailedSend(proc: ProcessDoc, errors: string[], now: Date): Promise<void> {
   proc.sendFailures += 1;
+  proc.sendRetryAt = new Date(now.getTime() + sendRetryDelayMs(proc.sendFailures));
   proc.lastError = errors.join('; ');
   log(proc, 'send_failed', proc.lastError);
   if (proc.sendFailures >= MAX_SEND_FAILURES) return fail(proc, 'send_failed');
@@ -606,11 +813,22 @@ async function contextOf(proc: ProcessDoc): Promise<{ employee: EmployeeDoc; act
   return employee && activity ? { employee, activity } : null;
 }
 
+async function deferForQuietHours(proc: ProcessDoc, now: Date, defer: (at: Date) => void): Promise<boolean> {
+  if (!isQuietTime(now)) return false;
+  const at = nextSendTime(now);
+  defer(at);
+  log(proc, 'quiet_hours', `לא שולחים לעובדים בלילה ובשבת, ההודעה תצא ב-${formatDate(at, 'he')}`);
+  await release(proc);
+  return true;
+}
+
 export async function sendLesson(processId: string, now = new Date()): Promise<void> {
-  const proc = await claim({ _id: processId, status: 'scheduled', lessonSentAt: null }, now);
+  const proc = await claim({ _id: processId, status: 'scheduled', lessonSentAt: null, ...sendDue(now) }, now);
   if (!proc) return;
   const context = await contextOf(proc);
-  if (!context) return fail(proc, 'no_contact');
+  if (!context) return fail(proc, 'no_contact', false);
+  if (context.employee.disabledAt) return cancelForDisabledWorker(proc, now);
+  if (await deferForQuietHours(proc, now, (at) => { proc.sendRetryAt = at; })) return;
   if (!proc.lesson) return sendQuiz(proc, context, now);
   const message = lessonMessage({
     language: proc.language,
@@ -619,13 +837,15 @@ export async function sendLesson(processId: string, now = new Date()): Promise<v
     topics: weakTopics(proc.topics),
     daysUntilRetest: proc.settings.daysUntilRetest,
     hoursUntilRetest: proc.settings.hoursUntilRetest,
-    link: lessonLink(context.employee, String(proc._id)),
+    link: `${await freshAreaLink(context.employee, now)}/lesson/${proc._id}`,
     round: proc.round,
     afterRefresh: proc.kind === 'refresh' && proc.round === 1,
   });
   const { delivered, errors } = await deliver(proc, context.employee, message);
-  if (!delivered) return afterFailedSend(proc, errors);
+  if (!delivered) return afterFailedSend(proc, errors, now);
   proc.lessonSentAt = now;
+  proc.retest = { ...proc.retest, scheduledAt: retestSendAt(now, proc.settings) };
+  proc.markModified('retest');
   proc.status = 'lesson_sent';
   proc.sendFailures = 0;
   log(proc, 'lesson_sent', errors.length ? `נשלח, חלק מהערוצים נכשלו: ${errors.join('; ')}` : 'קטע הלימוד נשלח');
@@ -641,11 +861,11 @@ async function sendQuiz(proc: ProcessDoc, context: { employee: EmployeeDoc; acti
     topics: weakTopics(proc.topics),
     questionCount: retestItems(proc.retest),
     dueAt,
-    link: personalAreaLink(context.employee),
+    link: await freshAreaLink(context.employee, now),
     reminder: false,
   });
   const { delivered, errors } = await deliver(proc, context.employee, message);
-  if (!delivered) return afterFailedSend(proc, errors);
+  if (!delivered) return afterFailedSend(proc, errors, now);
   proc.retest = { ...proc.retest, sentAt: now, dueAt };
   proc.markModified('retest');
   proc.status = 'retest_sent';
@@ -655,14 +875,20 @@ async function sendQuiz(proc: ProcessDoc, context: { employee: EmployeeDoc; acti
 }
 
 export async function sendRetest(processId: string, now = new Date()): Promise<void> {
-  const proc = await claim({ _id: processId, status: 'lesson_sent', 'retest.scheduledAt': { $lte: now } }, now);
+  const proc = await claim({ _id: processId, status: 'lesson_sent', 'retest.scheduledAt': { $lte: now }, ...sendDue(now) }, now);
   if (!proc) return;
   const context = await contextOf(proc);
-  if (!context) return fail(proc, 'no_contact');
+  if (!context) return fail(proc, 'no_contact', false);
+  if (context.employee.disabledAt) return cancelForDisabledWorker(proc, now);
+  const deferRetest = (at: Date) => {
+    proc.retest = { ...proc.retest, scheduledAt: at };
+    proc.markModified('retest');
+  };
+  if (await deferForQuietHours(proc, now, deferRetest)) return;
   const dueAt = retestDueAt(now, proc.settings);
-  const message = retestMessage({ language: proc.language, name: context.employee.name, topics: weakTopics(proc.topics), dueAt, link: personalAreaLink(context.employee), reminder: false, lessonRead: Boolean(proc.lessonReadAt) });
+  const message = retestMessage({ language: proc.language, name: context.employee.name, topics: weakTopics(proc.topics), dueAt, link: await freshAreaLink(context.employee, now), reminder: false, lessonRead: Boolean(proc.lessonReadAt) });
   const { delivered, errors } = await deliver(proc, context.employee, message);
-  if (!delivered) return afterFailedSend(proc, errors);
+  if (!delivered) return afterFailedSend(proc, errors, now);
   proc.retest = { ...proc.retest, sentAt: now, dueAt };
   proc.markModified('retest');
   proc.status = 'retest_sent';
@@ -676,11 +902,12 @@ export async function sendReminder(processId: string, now = new Date()): Promise
   if (!proc) return;
   const dueAt = proc.retest.dueAt ? new Date(proc.retest.dueAt) : null;
   const sentAt = proc.retest.sentAt ? new Date(proc.retest.sentAt) : null;
-  const remindAt = dueAt ? reminderAt(dueAt, proc.settings) : null;
-  if (!dueAt || !remindAt || remindAt > now || dueAt <= now || (sentAt && remindAt <= sentAt)) return release(proc);
+  const remindAt = dueAt ? reminderSendAt(dueAt, proc.settings, sentAt) : null;
+  if (!dueAt || !remindAt || remindAt > now || dueAt <= now || isQuietTime(now)) return release(proc);
   const context = await contextOf(proc);
   if (!context) return release(proc);
-  const link = personalAreaLink(context.employee);
+  if (context.employee.disabledAt) return cancelForDisabledWorker(proc, now);
+  const link = await freshAreaLink(context.employee, now);
   const message = isRefreshQuiz(proc)
     ? refreshMessage({ language: proc.language, name: context.employee.name, testName: context.activity.name, topics: weakTopics(proc.topics), questionCount: retestItems(proc.retest), dueAt, link, reminder: true })
     : retestMessage({ language: proc.language, name: context.employee.name, topics: weakTopics(proc.topics), dueAt, link, reminder: true, lessonRead: Boolean(proc.lessonReadAt) });
@@ -695,7 +922,7 @@ export async function sendReminder(processId: string, now = new Date()): Promise
 }
 
 export async function expireRetest(processId: string, now = new Date()): Promise<void> {
-  const proc = await claim({ _id: processId, status: 'retest_sent', 'retest.reportId': null, 'retest.dueAt': { $lte: now } }, now);
+  const proc = await claim({ _id: processId, status: 'retest_sent', 'retest.reportId': null, ...expiryDue(now) }, now);
   if (!proc) return;
   const message = isRefreshQuiz(proc) ? 'מבחן הרענון לא בוצע בזמן' : 'המבחן החוזר לא בוצע בזמן';
   const expired = await LearningProcess.findOneAndUpdate(
@@ -711,18 +938,32 @@ export async function expireRetest(processId: string, now = new Date()): Promise
   await notifyContact(String(proc._id));
 }
 
+export function retestAnswers(itemResults: unknown, games: Map<string, GameForGrading>, docs: Map<string, ScoredItem>): GradedAnswer[] {
+  return [...collectAnswers(itemResults, games), ...scoredItemAnswers(itemResults, docs)];
+}
+
+export function gradedRetestItems(games: Map<string, GameForGrading>, docs: Map<string, ScoredItem>): number {
+  const answerGames = [...games].filter(([, game]) => ANSWER_GAME_TYPES.includes(game.type)).map(([id]) => id);
+  const scoredItems = [...docs].filter(([, doc]) => SCORE_GRADED_KINDS.includes(doc.kind)).map(([id]) => id);
+  return new Set([...answerGames, ...scoredItems]).size;
+}
+
 export async function evaluateRetest(processId: string, now = new Date()): Promise<void> {
   const proc = await claim({ _id: processId, status: 'retest_sent', 'retest.reportId': { $exists: true }, 'retest.finishedAt': null, 'retest.evaluateAfter': { $lte: now } }, now);
   if (!proc) return;
+  if (await workerDisabled(proc.employeeId)) return cancelForDisabledWorker(proc, now);
   const report = await Report.findById(proc.retest.reportId).lean();
-  const games = await loadGames(retestGameIds(proc.retest));
-  const answers = collectAnswers((report?.data as { itemResults?: unknown })?.itemResults, games);
+  const gameIds = retestGameIds(proc.retest);
+  const games = await loadGames(gameIds);
+  const docs = retestDocsOf(proc.retest, gameIds);
+  const answers = retestAnswers((report?.data as { itemResults?: unknown })?.itemResults, games, docs);
   const answeredGames = new Set(answers.map((a) => a.gameId)).size;
+  const expectedGames = gradedRetestItems(games, docs);
   const finishedAt = report?.sessionCompletedAt ? new Date(report.sessionCompletedAt).getTime() : 0;
-  if (answeredGames < games.size && Date.now() - finishedAt < LATE_RESULT_WINDOW_MS) {
+  if (answeredGames < expectedGames && Date.now() - finishedAt < LATE_RESULT_WINDOW_MS) {
     proc.retest = { ...proc.retest, evaluateAfter: new Date(now.getTime() + RECHECK_MS) };
     proc.markModified('retest');
-    log(proc, 'retest_wait', `ממתין לתשובות: ${answeredGames} מתוך ${games.size} משחקים`);
+    log(proc, 'retest_wait', `ממתין לתשובות: ${answeredGames} מתוך ${expectedGames} תחנות`);
     await release(proc);
     scheduleEvaluation(String(proc._id), RECHECK_MS);
     return;
@@ -785,8 +1026,9 @@ function archiveRound(proc: ProcessDoc, outcome: RoundRecord['outcome'], now: Da
       ...(retest.finishedAt && { finishedAt: retest.finishedAt }),
       ...(retest.activityId && { activityId: retest.activityId }),
       gameIds: retestGameIds(retest),
+      ...(retest.stationIds?.length && { stationIds: retest.stationIds }),
       itemCount: retestItems(retest),
-      itemTexts: [...(retest.questions ?? []).map((q) => q.text), ...(retest.statements ?? []).map((s) => s.text)],
+      itemTexts: retestStationsOf(retest).flatMap(stationItemTexts),
     },
     outcome,
     closedAt: now,
@@ -813,7 +1055,9 @@ async function startNextRound(proc: ProcessDoc, outcome: RoundRecord['outcome'],
   proc.approvedByEmail = undefined;
   proc.closedAt = undefined;
   proc.contactNotifiedAt = undefined;
+  proc.contactSkippedAt = undefined;
   proc.sendFailures = 0;
+  proc.aiFailures = 0;
   proc.lastError = undefined;
   proc.status = 'pending';
   proc.analyzeAfter = now;
@@ -839,12 +1083,14 @@ function contactAddress(proc: ILearningProcess, activity: IActivity, organizatio
 }
 
 export async function notifyContact(processId: string, now = new Date()): Promise<void> {
-  const proc = await claim({ _id: processId, status: { $in: ['failed_again', 'no_response'] }, contactNotifiedAt: null }, now);
+  const proc = await claim({ _id: processId, status: { $in: ['failed_again', 'no_response'] }, contactNotifiedAt: null, contactSkippedAt: null }, now);
   if (!proc) return;
   const context = await contextOf(proc);
   if (!context) return release(proc);
+  if (context.employee.disabledAt) return skipContact(proc, now, 'העובד הושבת, ולכן לא נשלחה עליו הודעה לאיש הקשר');
   const organization = await Organization.findById(proc.organizationId).lean();
   const to = contactAddress(proc, context.activity, organization?.contactEmail);
+  if (!to) return skipContact(proc, now, 'לחברה ולמבחן אין מייל של איש קשר, ולכן ההודעה על העובד לא נשלחה לאף אחד');
   const stillWeak = proc.status === 'failed_again' ? weakTopics(proc.retest.topics) : weakTopics(proc.topics);
   const message = contactMessage({
     employeeName: context.employee.name,
@@ -860,14 +1106,21 @@ export async function notifyContact(processId: string, now = new Date()): Promis
     reportLink: learningReportLink(String(proc.activityId)),
     rounds: Math.max(1, proc.round ?? 1),
     refresh: proc.kind === 'refresh',
+    language: emailLanguageOf(organization),
   });
-  const result = await sendEmail({ to: [to || ADMIN_EMAIL], subject: message.subject, text: message.text, html: message.html, fromName: 'YOOZ' });
+  const result = await sendEmail({ to: [to], subject: message.subject, text: message.text, html: message.html, fromName: 'YOOZ' });
   if (!result.success) {
     log(proc, 'contact_failed', result.error ?? '');
     return release(proc);
   }
   proc.contactNotifiedAt = now;
-  log(proc, 'contact', `נשלחה הודעה לאיש הקשר${to ? '' : ' (למנהל המערכת, אין איש קשר)'}`);
+  log(proc, 'contact', 'נשלחה הודעה לאיש הקשר');
+  await release(proc);
+}
+
+async function skipContact(proc: ProcessDoc, now: Date, reason: string): Promise<void> {
+  proc.contactSkippedAt = now;
+  log(proc, 'contact_skipped', reason);
   await release(proc);
 }
 
@@ -944,10 +1197,46 @@ export async function cancelProcess(processId: string, byEmail: string): Promise
   throw new LearningActionError(busy ? 'busy' : 'not_available');
 }
 
-async function employeeByToken(token: string): Promise<EmployeeDoc> {
+export function resumeStatusOf(proc: Pick<ILearningProcess, 'lessonSentAt' | 'retest'>): LearningStatus | null {
+  if (proc.retest?.sentAt) return null;
+  if (proc.lessonSentAt) return 'lesson_sent';
+  return proc.retest?.scheduledAt ? 'scheduled' : 'pending';
+}
+
+export async function retryProcess(processId: string, byEmail: string): Promise<ILearningProcess> {
+  const now = new Date();
+  const proc = await claim({ _id: processId, status: 'error' }, now);
+  if (!proc) {
+    const busy = await LearningProcess.exists({ _id: processId, status: 'error' });
+    throw new LearningActionError(busy ? 'busy' : 'not_available');
+  }
+  const resumeAt = resumeStatusOf(proc);
+  if (!resumeAt) {
+    await release(proc);
+    throw new LearningActionError('not_available');
+  }
+  const pastCostCap = proc.lastError === 'cost_cap';
+  proc.status = resumeAt;
+  proc.analyzeAfter = now;
+  proc.sendFailures = 0;
+  proc.sendRetryAt = undefined;
+  proc.aiFailures = 0;
+  if (pastCostCap) proc.costCapWaivedAt = now;
+  proc.lastError = undefined;
+  proc.closedAt = undefined;
+  log(proc, 'retried', `הופעל מחדש על ידי ${byEmail}${pastCostCap ? ', מעבר לתקרת העלות של ה-AI ל-24 השעות הקרובות' : ''}`);
+  await release(proc);
+  if (resumeAt === 'pending') queueAnalysis(processId);
+  else if (resumeAt === 'scheduled') await sendLesson(processId);
+  else await sendRetest(processId);
+  return (await LearningProcess.findById(processId).lean()) as ILearningProcess;
+}
+
+async function employeeByToken(token: string, now = new Date()): Promise<EmployeeDoc> {
   if (!token || token.length < 20) throw new LearningActionError('not_found');
   const employee = await Employee.findOne({ accessToken: token });
   if (!employee) throw new LearningActionError('not_found');
+  if (employee.disabledAt || linkExpired(employee, now)) throw new LearningActionError('expired');
   return employee;
 }
 
@@ -959,7 +1248,7 @@ export function normalizedEmail(value: unknown): string | null {
 export async function sendPersonalLinks(rawEmail: unknown, now = new Date()): Promise<number> {
   const email = normalizedEmail(rawEmail);
   if (!email) throw new LearningActionError('invalid');
-  const employees = await Employee.find({ email }).lean();
+  const employees = await Employee.find({ email, disabledAt: null }).lean();
   let sent = 0;
   for (const employee of employees) {
     const processes = await LearningProcess.find({ employeeId: employee._id }, { status: 1, closedAt: 1 }).lean();
@@ -969,7 +1258,7 @@ export async function sendPersonalLinks(rawEmail: unknown, now = new Date()): Pr
       { $set: { linkSentAt: now } },
     );
     if (!claimed) continue;
-    const message = personalLinkMessage({ language: employee.language, name: employee.name, link: personalAreaLink(employee) });
+    const message = personalLinkMessage({ language: employee.language, name: employee.name, link: await freshAreaLink(employee, now) });
     const result = await sendEmail({ to: [email], subject: message.subject, text: message.text, html: message.html, fromName: 'YOOZ' });
     if (result.success) {
       sent++;
@@ -1080,15 +1369,18 @@ export async function startRetestSession(token: string, processId: string, lang?
 
 export async function retestSessionFor(employee: EmployeeDoc, processId: string, lang?: string, now = new Date()) {
   if (!Types.ObjectId.isValid(processId)) throw new LearningActionError('not_found');
+  if (employee.disabledAt) throw new LearningActionError('not_available');
   const proc = await LearningProcess.findOne({ _id: processId, employeeId: employee._id }).lean();
   if (!proc || !proc.retest?.activityId) throw new LearningActionError('not_found');
   if (proc.retest.reportId || proc.retest.finishedAt) throw new LearningActionError('done');
   if (proc.status !== 'retest_sent') throw new LearningActionError('not_available');
   if (proc.lesson && !proc.lessonReadAt) throw new LearningActionError('lesson_first');
-  if (!proc.retest.dueAt || new Date(proc.retest.dueAt) <= now) throw new LearningActionError('expired');
+  const closesAt = retestClosesAt(proc.retest);
+  if (!closesAt || closesAt <= now) throw new LearningActionError('expired');
   const activity = await Activity.findById(proc.retest.activityId);
   if (!activity) throw new LearningActionError('not_found');
   if (await Report.exists({ activityId: activity._id, completionStatus: 'completed' })) throw new LearningActionError('done');
+  await markRetestStarted(proc._id, now);
   return createParticipantSession(activity, {
     activityCode: activity.code,
     displayName: employee.name,
@@ -1132,7 +1424,7 @@ export async function scheduleRefreshes(now = new Date()): Promise<number> {
     for (const row of latest) {
       if (createdForTest >= MAX_REFRESHES_PER_TEST) break;
       if (!refreshDue(row, settings.refresh.afterDays, now)) continue;
-      const employee = await Employee.findOne({ _id: row._id, organizationId: test.organizationId }, { language: 1, email: 1, phone: 1, username: 1 }).lean();
+      const employee = await Employee.findOne({ _id: row._id, organizationId: test.organizationId, disabledAt: null }, { language: 1, email: 1, phone: 1, username: 1 }).lean();
       if (!employee || (!employee.email && !employee.phone && !employee.username)) continue;
       const earlier = await LearningProcess.find({ activityId: test._id, employeeId: employee._id }, { topics: 1 }).lean();
       const candidates = [...gameTopics, ...earlier.flatMap((p) => (p.topics ?? []).map((t) => t.topic))].filter((t) => t !== GENERAL_TOPIC.he && t !== GENERAL_TOPIC.en);
@@ -1164,28 +1456,57 @@ export async function scheduleRefreshes(now = new Date()): Promise<number> {
   return created;
 }
 
-async function each(filter: Record<string, unknown>, step: (id: string, now: Date) => Promise<void>, now: Date): Promise<number> {
-  const rows = await LearningProcess.find(filter, { _id: 1 }).limit(SWEEP_BATCH).lean();
-  for (const row of rows) {
-    try {
-      await step(String(row._id), now);
-    } catch (err) {
-      console.error('[learning] sweep step failed', String(row._id), err);
-    }
+type SweepStep = (id: string, now: Date) => Promise<void>;
+
+async function runStep(id: string, step: SweepStep, now: Date): Promise<void> {
+  try {
+    await step(id, now);
+  } catch (err) {
+    console.error('[learning] sweep step failed', id, err);
   }
+}
+
+async function each(filter: Record<string, unknown>, step: SweepStep, now: Date): Promise<number> {
+  const rows = await LearningProcess.find(filter, { _id: 1 }).limit(SWEEP_BATCH).lean();
+  for (const row of rows) await runStep(String(row._id), step, now);
   return rows.length;
+}
+
+export function afterDuePage(last: { dueAt: Date; id: Types.ObjectId }): Record<string, unknown> {
+  return { $or: [{ 'retest.dueAt': { $gt: last.dueAt } }, { 'retest.dueAt': last.dueAt, _id: { $gt: last.id } }] };
+}
+
+async function eachByDueTime(filter: Record<string, unknown>, step: SweepStep, now: Date): Promise<number> {
+  let handled = 0;
+  let last: { dueAt: Date; id: Types.ObjectId } | null = null;
+  for (;;) {
+    const page: Record<string, unknown> = last ? { $and: [filter, afterDuePage(last)] } : filter;
+    const rows: { _id: Types.ObjectId; retest?: { dueAt?: Date } }[] = await LearningProcess.find(page, { 'retest.dueAt': 1 }).sort({ 'retest.dueAt': 1, _id: 1 }).limit(SWEEP_BATCH).lean();
+    for (const row of rows) await runStep(String(row._id), step, now);
+    handled += rows.length;
+    const tail = rows[rows.length - 1];
+    if (rows.length < SWEEP_BATCH || !tail?.retest?.dueAt) return handled;
+    last = { dueAt: new Date(tail.retest.dueAt), id: tail._id };
+  }
 }
 
 const RETEST_CLOCK_MS = 60_000;
 
+function sendDueLessons(now: Date): Promise<number> {
+  return each({ status: 'scheduled', lessonSentAt: null, ...sendDue(now) }, sendLesson, now);
+}
+
 function sendDueRetests(now: Date): Promise<number> {
-  return each({ status: 'lesson_sent', 'retest.scheduledAt': { $lte: now } }, sendRetest, now);
+  return each({ status: 'lesson_sent', 'retest.scheduledAt': { $lte: now }, ...sendDue(now) }, sendRetest, now);
 }
 
 export function startRetestClock(): void {
-  setInterval(() => {
-    sendDueRetests(new Date()).catch((err) => console.error('[learning] retest clock failed', err));
-  }, RETEST_CLOCK_MS).unref();
+  setInterval(onlyLeader(() => {
+    const now = new Date();
+    return sendDueLessons(now)
+      .then(() => sendDueRetests(now))
+      .catch((err) => console.error('[learning] retest clock failed', err));
+  }), RETEST_CLOCK_MS).unref();
 }
 
 export async function runLearningSweep(now = new Date()): Promise<Record<string, number>> {
@@ -1199,12 +1520,12 @@ export async function runLearningSweep(now = new Date()): Promise<Record<string,
   return {
     refreshes,
     analyzed: await each({ status: 'pending', analyzeAfter: { $lte: now } }, analyzeProcess, now),
-    lessons: await each({ status: 'scheduled', lessonSentAt: null }, sendLesson, now),
+    lessons: await sendDueLessons(now),
     retests: await sendDueRetests(now),
     evaluated: await each({ status: 'retest_sent', 'retest.reportId': { $exists: true }, 'retest.finishedAt': null, 'retest.evaluateAfter': { $lte: now } }, evaluateRetest, now),
-    reminders: await each({ status: 'retest_sent', 'retest.reminderSentAt': null, 'retest.reportId': null, 'retest.dueAt': { $gt: now } }, sendReminder, now),
-    expired: await each({ status: 'retest_sent', 'retest.reportId': null, 'retest.dueAt': { $lte: now } }, expireRetest, now),
-    contacts: await each({ status: { $in: ['failed_again', 'no_response'] }, contactNotifiedAt: null }, notifyContact, now),
+    reminders: await eachByDueTime(remindersDue(now), sendReminder, now),
+    expired: await each({ status: 'retest_sent', 'retest.reportId': null, ...expiryDue(now) }, expireRetest, now),
+    contacts: await each({ status: { $in: ['failed_again', 'no_response'] }, contactNotifiedAt: null, contactSkippedAt: null }, notifyContact, now),
   };
 }
 
@@ -1212,10 +1533,12 @@ export async function removeLearningData(activityId: Types.ObjectId): Promise<vo
   const processes = await LearningProcess.find({ activityId }, { retest: 1, rounds: 1 }).lean();
   const retestActivities = processes.flatMap((p) => [p.retest?.activityId, ...(p.rounds ?? []).map((r) => r.retest.activityId)]).filter((id): id is string => Boolean(id));
   const retestGames = processes.flatMap((p) => [...retestGameIds(p.retest), ...(p.rounds ?? []).flatMap((r) => r.retest.gameIds ?? [])]);
+  const retestStations = processes.flatMap((p) => [...(p.retest?.stationIds ?? []), ...(p.rounds ?? []).flatMap((r) => r.retest.stationIds ?? [])]);
   await Promise.all([
     retestActivities.length && Report.deleteMany({ activityId: { $in: retestActivities } }),
     retestActivities.length && Activity.deleteMany({ _id: { $in: retestActivities }, learningRetestOf: { $exists: true } }),
     retestGames.length && Game.deleteMany({ _id: { $in: retestGames }, tags: LEARNING_RETEST_TAG }),
+    retestStations.length && Station.deleteMany({ _id: { $in: retestStations }, tags: LEARNING_RETEST_TAG }),
     KnowledgeRecord.deleteMany({ activityId }),
   ]);
   await LearningProcess.deleteMany({ activityId });

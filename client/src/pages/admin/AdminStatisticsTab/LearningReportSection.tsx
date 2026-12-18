@@ -9,10 +9,12 @@ import {
   cancelLearningProcess,
   downloadLearningExcel,
   fetchLearningProcess,
+  retryLearningProcess,
   startLearningRound,
   type LearningProcessDetail,
   type LearningReport,
   type LearningRow,
+  type RetestStation,
 } from './learningApi';
 import { texts } from './LearningReportSection.i18n';
 import {
@@ -121,8 +123,31 @@ const Thumb = styled('li')({
 
 const ROUND_TAG_TONE = 'neutral' as const;
 
+type Row = Record<string, unknown>;
+
+const rowsOf = (value: unknown): Row[] => (Array.isArray(value) ? value.filter((item): item is Row => Boolean(item) && typeof item === 'object') : []);
+
+const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+function stationRows(station: RetestStation, yes: string, no: string): { text: string; answer: string; topic: string }[] {
+  const { content } = station;
+  switch (station.kind) {
+    case 'trivia':
+      return rowsOf(content.questions).map((q) => ({ text: textOf(q.text), answer: textOf((Array.isArray(q.answers) ? q.answers : [])[Number(q.correctIndex)]), topic: textOf(q.topic) }));
+    case 'ballGame':
+      return rowsOf(content.questions).map((q) => ({ text: textOf(q.text), answer: textOf(q.correct), topic: textOf(q.topic) }));
+    case 'trueFalse':
+      return rowsOf(content.statements).map((st) => ({ text: textOf(st.text), answer: st.isTrue === true ? yes : no, topic: textOf(st.topic) }));
+    case 'order':
+      return rowsOf(content.rounds).map((r) => ({ text: textOf(r.title), answer: (Array.isArray(r.cards) ? r.cards : []).map((card, i) => `${i + 1}. ${textOf(card)}`).join('   '), topic: textOf(r.topic) }));
+    default:
+      return [{ text: textOf(content.clue), answer: textOf(content.answer), topic: textOf(content.topic) }];
+  }
+}
+
 function itemsOf(detail: LearningProcessDetail): number {
-  return detail.retest.questions.length + (detail.retest.statements?.length ?? 0);
+  const stationItems = (detail.retest.stations ?? []).reduce((sum, station) => sum + stationRows(station, '', '').length, 0);
+  return detail.retest.questions.length + (detail.retest.statements?.length ?? 0) + stationItems;
 }
 
 function formatDate(value: string | undefined, locale: string): string {
@@ -397,6 +422,20 @@ function ProcessDetail({ id, t, locale, onChanged }: { id: string; t: Texts; loc
             </List>
           </>
         )}
+        {(detail.retest.stations ?? []).map((station, index) => (
+          <Fragment key={`${index}-${station.kind}`}>
+            <BlockTitle>{t.stationTitle(index + 1, t.stationKind[station.kind] ?? station.kind, station.title)}</BlockTitle>
+            <List as="ol">
+              {stationRows(station, t.statementTrue, t.statementFalse).map((row, i) => (
+                <Question key={`${i}-${row.text}`}>
+                  <div style={{ fontWeight: 700 }}>{row.text}</div>
+                  <Correct>{row.answer}</Correct>
+                  <div><Muted>{row.topic}</Muted></div>
+                </Question>
+              ))}
+            </List>
+          </Fragment>
+        ))}
         {detail.lastError && <Note>{errorText(t, detail.lastError)}</Note>}
         <BlockTitle>{t.logTitle}</BlockTitle>
         <List>
@@ -414,6 +453,11 @@ function ProcessDetail({ id, t, locale, onChanged }: { id: string; t: Texts; loc
           {canAddRound && (
             <ActionButton type="button" variant="primary" disabled={busy} onClick={() => { if (window.confirm(t.roundConfirm)) void act(() => startLearningRound(id)); }}>
               {t.addRound}
+            </ActionButton>
+          )}
+          {detail.status === 'error' && (
+            <ActionButton type="button" variant="primary" disabled={busy} onClick={() => act(() => retryLearningProcess(id))}>
+              {t.retry}
             </ActionButton>
           )}
           {closable && (

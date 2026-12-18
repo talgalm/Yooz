@@ -79,3 +79,30 @@ export function shiftSlot(previous: Date, plan: PlanTime): Date {
   }
   return previous;
 }
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function reslotWeeks(rows: { id: string; slot: Date }[], plan: PlanTime, now: Date, taken: Date[]): Map<string, Date | null> {
+  const ordered = [...rows].sort((a, b) => a.slot.getTime() - b.slot.getTime());
+  const furthest = Math.max(now.getTime(), ...ordered.map((row) => row.slot.getTime()));
+  const open = upcomingSlots(plan, now, Math.ceil((furthest - now.getTime()) / WEEK_MS) + rows.length + taken.length + 1);
+  const used = new Set(taken.map((slot) => slot.getTime()));
+  const placed = new Map<string, Date | null>();
+  for (const row of ordered) {
+    const target = shiftSlot(row.slot, plan);
+    const slot = open.find((candidate) => candidate >= target && !used.has(candidate.getTime())) ?? null;
+    if (slot) used.add(slot.getTime());
+    placed.set(row.id, slot);
+  }
+  return placed;
+}
+
+export const BUILD_ATTEMPTS = 3;
+const RETRY_DELAYS_MS = [10 * 60 * 1000, 30 * 60 * 1000];
+
+export function retryAtFor(attempts: number, dueAt: Date, now: Date, immediate = false): Date | null {
+  if (attempts >= BUILD_ATTEMPTS) return null;
+  const delay = immediate ? 0 : RETRY_DELAYS_MS[Math.min(Math.max(attempts, 1), RETRY_DELAYS_MS.length) - 1];
+  const at = new Date(now.getTime() + delay);
+  return isDue(dueAt, at) ? at : null;
+}

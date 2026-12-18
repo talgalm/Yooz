@@ -27,10 +27,13 @@ export interface IKnowledgeDocument {
   chunkCount: number;
   topics: string[];
   departmentTopics: IDepartmentTopic[];
+  parkedTopics?: IDepartmentTopic[];
   assignedDepartments: Types.ObjectId[];
   tags: string[];
   status: KnowledgeDocumentStatus;
   error?: string;
+  readNotes?: string[];
+  leaseUntil?: Date;
   costUsd: number;
   uploadedByEmail?: string;
   createdAt: Date;
@@ -56,10 +59,16 @@ const knowledgeDocumentSchema = new Schema<IKnowledgeDocument>(
       type: [new Schema<IDepartmentTopic>({ departmentId: { type: Schema.Types.ObjectId, required: true }, topic: { type: String, required: true }, by: { type: String, enum: ['ai', 'manual'], required: true } }, { _id: false })],
       default: [],
     },
+    parkedTopics: {
+      type: [new Schema<IDepartmentTopic>({ departmentId: { type: Schema.Types.ObjectId, required: true }, topic: { type: String, required: true }, by: { type: String, enum: ['ai', 'manual'], required: true } }, { _id: false })],
+      default: undefined,
+    },
     assignedDepartments: { type: [Schema.Types.ObjectId], default: [] },
     tags: { type: [String], default: [] },
     status: { type: String, enum: ['processing', 'ready', 'failed'], default: 'processing' },
     error: { type: String },
+    readNotes: { type: [String], default: undefined },
+    leaseUntil: { type: Date },
     costUsd: { type: Number, default: 0 },
     uploadedByEmail: { type: String, trim: true, lowercase: true },
   },

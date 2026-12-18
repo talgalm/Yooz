@@ -26,7 +26,7 @@ export { DevTask, type IDevTask, type DevTaskType, type DevTaskStatus } from './
 export { CollageJob, type ICollageJob, type CollageJobPhase } from './CollageJob';
 export { SiteContent, DEFAULT_SITE_CONTENT, type ISiteContent, type LocalizedText, type IAudience, type IBooster, type IProject, type ICustomerLogo } from './SiteContent';
 export { ContactLead, type IContactLead } from './ContactLead';
-export { Organization, type IOrganization, type IWeeklyPlan, type IWeeklyLearning, type IApiKey, type ISite, type IDepartment, type ICompanyReport, type WorkerLogin, type WebSearchLevel, WEB_SEARCH_LEVELS, WORKER_LOGINS, GENERAL_BANK, bankKeyOf, defaultWebSearchFor } from './Organization';
+export { Organization, type IOrganization, type IWeeklyPlan, type IWeeklyLearning, type IWeeklyDeadline, type IApiKey, type ISite, type IDepartment, type ICompanyReport, type WorkerLogin, type WebSearchLevel, WEB_SEARCH_LEVELS, WORKER_LOGINS, GENERAL_BANK, bankKeyOf, defaultWebSearchFor } from './Organization';
 export { KnowledgeDocument, type IKnowledgeDocument, type IDepartmentTopic, type TopicPick, type KnowledgeDocumentKind, type KnowledgeDocumentStatus } from './KnowledgeDocument';
 export { KnowledgeChunk, type IKnowledgeChunk, KNOWLEDGE_VECTOR_INDEX } from './KnowledgeChunk';
 export { GenerationRequest, type IGenerationRequest } from './GenerationRequest';
@@ -34,3 +34,4 @@ export { Employee, type IEmployee } from './Employee';
 export { LearningProcess, type ILearningProcess } from './LearningProcess';
 export { KnowledgeRecord, type IKnowledgeRecord, type KnowledgeSource, KNOWLEDGE_SOURCES } from './KnowledgeRecord';
 export { WeeklyActivity, type IWeeklyActivity, type WeeklyStatus, type WeeklySource, WEEKLY_STATUSES, WEEKLY_SOURCES } from './WeeklyActivity';
+export { Lease, type ILease } from './Lease';

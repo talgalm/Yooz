@@ -11,6 +11,12 @@ export interface Limits {
   perAddress: number;
 }
 
+export type RateLimitedRequest = Pick<Request, 'headers' | 'ip' | 'socket'> & { body?: unknown };
+
+export function requestAddress(req: Partial<Pick<Request, 'ip' | 'socket'>>): string {
+  return req.ip || req.socket?.remoteAddress || 'unknown';
+}
+
 export function participantFromRequest(req: Pick<Request, 'headers'>): string | null {
   const header = req.headers?.['authorization'];
   const raw = Array.isArray(header) ? header[0] : header;
@@ -24,7 +30,7 @@ export function participantFromRequest(req: Pick<Request, 'headers'>): string | 
   }
 }
 
-type Identify = (req: Pick<Request, 'headers'>) => string | null;
+type Identify = (req: RateLimitedRequest) => string | null;
 
 export function createRateLimiter(limits: Limits, identify: Identify = participantFromRequest) {
   const counters = new Map<string, { count: number; resetAt: number }>();
@@ -48,8 +54,8 @@ export function createRateLimiter(limits: Limits, identify: Identify = participa
     return entry.count > max;
   }
 
-  return function isRateLimited(req: Pick<Request, 'headers' | 'ip' | 'socket'>): boolean {
-    const address = req.ip || req.socket?.remoteAddress || 'unknown';
+  return function isRateLimited(req: RateLimitedRequest): boolean {
+    const address = requestAddress(req);
     const participant = identify(req);
     if (!participant) return over(`ip:${address}`, limits.perAnonymous);
     return (

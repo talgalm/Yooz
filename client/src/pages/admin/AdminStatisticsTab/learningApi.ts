@@ -60,6 +60,12 @@ export interface RoundRecord {
   closedAt: string;
 }
 
+export interface RetestStation {
+  kind: 'trivia' | 'trueFalse' | 'ballGame' | 'order' | 'riddle';
+  title: string;
+  content: Record<string, unknown>;
+}
+
 export interface LearningProcessDetail {
   _id: string;
   status: LearningStatus;
@@ -73,6 +79,7 @@ export interface LearningProcessDetail {
   retest: {
     questions: { text: string; answers: string[]; correctIndex: number; explanation: string; topic: string }[];
     statements?: { text: string; isTrue: boolean; topic: string }[];
+    stations?: RetestStation[];
     score?: number;
     topics?: TopicScore[];
   };
@@ -91,6 +98,9 @@ export const approveLearningProcess = (id: string, lesson: { title?: string; tex
 
 export const startLearningRound = (id: string) =>
   adminApiFetch<{ process: LearningProcessDetail }>(`/api/admin/learning/processes/${id}/round`, { method: 'POST' });
+
+export const retryLearningProcess = (id: string) =>
+  adminApiFetch<{ process: LearningProcessDetail }>(`/api/admin/learning/processes/${id}/retry`, { method: 'POST' });
 
 export const cancelLearningProcess = (id: string) =>
   adminApiFetch<{ process: LearningProcessDetail }>(`/api/admin/learning/processes/${id}/cancel`, { method: 'POST' });

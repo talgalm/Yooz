@@ -1,7 +1,8 @@
 import { Types } from 'mongoose';
-import { GEMINI_API_KEY, GEMINI_MODEL } from '../config';
+import { GEMINI_API_KEY } from '../config';
 import { KnowledgeDocument, Organization, type IDepartmentTopic, type IOrganization } from '../models';
-import { generate, parseJson } from './aiAgent/gemini';
+import { AGENT_MODEL, generate, parseJson } from './aiAgent/gemini';
+import { anyLeaseHeld, holdLease, takeExpiredLeases, whileLeased } from './leases';
 
 export interface DepartmentRef {
   id: string;
@@ -41,6 +42,7 @@ const PICK_SCHEMA = {
 };
 
 const OPENING_CHARS = 1500;
+const ASSIGN_TIMEOUT_MS = 240_000;
 
 const PICK_SYSTEM = [
   'You assign training topics to the departments of a company.',
@@ -50,8 +52,8 @@ const PICK_SYSTEM = [
   'A department gets a topic only when its own workers do that work. That another department does it, or hands work over to it, is not a reason.',
   'Departments with the same name at different sites do the same work, so they get the same topics.',
   'The opening of the document says what it is about and who it applies to. In writtenFor, list the keys of the departments whose own trade or job is the subject of the document, such as the sales department for a sales handbook; each of them gets every topic of the document.',
-  'A department is not listed in writtenFor only because the document also applies to its workers, or because it applies to every worker of the company; such a department gets only the topics it needs for its own work.',
-  "Mind each department's site: a document for a plant is not written for departments at a construction site or an office, and a document for construction sites is not written for a plant or an office.",
+  "A document for every worker of the company whatever their job, such as general safety, emergencies and evacuation, first aid, fire, manual handling, information security, privacy, ethics or workers' rights, is written for every department: list them all. A department is not listed only because it works near the subject of the document or hands work over to it.",
+  "Mind each department's site: a document for one kind of site is not written for departments at another kind of site.",
   'Visitors, drivers, suppliers or subcontractors the opening mentions are not departments.',
 ].join(' ');
 
@@ -88,10 +90,18 @@ async function pickTopics(doc: { title: string; topics: string[]; text?: string 
     ...departments.map((department, index) => `${keys[index]}: ${department.site} - ${department.name}`),
     'List the keys the document is written for, then for each department key the numbers of its topics.',
   ].join('\n');
-  const result = await generate({ system: PICK_SYSTEM, model: GEMINI_MODEL, contents: [{ role: 'user', parts: [{ text: prompt }] }], jsonSchema: PICK_SCHEMA, temperature: 0.1 });
+  const result = await generate({ system: PICK_SYSTEM, model: AGENT_MODEL, contents: [{ role: 'user', parts: [{ text: prompt }] }], jsonSchema: PICK_SCHEMA, temperature: 0.1, timeoutMs: ASSIGN_TIMEOUT_MS });
   const owners = parseOwners(result.text, keys);
   return new Map(departments.map((department, index) => [department.id, owners.has(keys[index]) ? topics : []]));
 }
+
+const RESCUE_SCHEMA = {
+  type: 'object',
+  properties: {
+    departments: PICK_SCHEMA.properties.departments,
+  },
+  required: ['departments'],
+};
 
 const RESCUE_SYSTEM = [
   'These departments of a company have no training topics yet, and each of them must get some.',
@@ -121,7 +131,7 @@ async function rescuePicks(pool: PoolTopic[], departments: DepartmentRef[]): Pro
     ...departments.map((department, index) => `${keys[index]}: ${department.site} - ${department.name}`),
     'For each department key, list the numbers of its topics.',
   ].join('\n');
-  const picks = await generate({ system: RESCUE_SYSTEM, model: GEMINI_MODEL, contents: [{ role: 'user', parts: [{ text: prompt }] }], jsonSchema: PICK_SCHEMA, temperature: 0.1 }).then(
+  const picks = await generate({ system: RESCUE_SYSTEM, model: AGENT_MODEL, contents: [{ role: 'user', parts: [{ text: prompt }] }], jsonSchema: RESCUE_SCHEMA, temperature: 0.1, timeoutMs: ASSIGN_TIMEOUT_MS }).then(
     (result) => parsePicks(result.text, keys, pool.length),
     (err) => {
       console.error('[topics] picking topics for a department left without any failed', err);
@@ -140,6 +150,7 @@ async function assignMissing(organizationId: string): Promise<number> {
   const organization = await Organization.findById(organizationId, { sites: 1 }).lean();
   const departments = organization ? departmentsOf(organization) : [];
   if (departments.length === 0) return 0;
+  if (await KnowledgeDocument.exists({ bankKey: organizationId, status: 'processing' })) return 0;
   const docs = await KnowledgeDocument.find({ bankKey: organizationId, status: 'ready', 'topics.0': { $exists: true } }, { title: 1, topics: 1, assignedDepartments: 1, departmentTopics: 1, text: 1 }).lean();
   const updates = new Map<string, { entries: NewEntry[]; reached: DepartmentRef[] }>();
   const entryOf = (departmentId: string, topic: string): NewEntry => ({ departmentId: new Types.ObjectId(departmentId), topic, by: 'ai' });
@@ -185,29 +196,26 @@ async function assignMissing(organizationId: string): Promise<number> {
 
 const ATTEMPTS = 3;
 const RETRY_MS = 60_000;
-const pending = new Map<string, number>();
+const HOLD_PREFIX = 'topics-hold:';
 let queue: Promise<unknown> = Promise.resolve();
 
+const holdsOf = (organizationId: string) => `${HOLD_PREFIX}${organizationId}:`;
+
+export const organizationOfHold = (lease: string): string => lease.slice(HOLD_PREFIX.length).split(':')[0];
+
 export function holdTopicAssignment(organizationId: string): () => void {
-  pending.set(organizationId, (pending.get(organizationId) ?? 0) + 1);
-  let held = true;
-  return () => {
-    if (!held) return;
-    held = false;
-    const left = (pending.get(organizationId) ?? 1) - 1;
-    if (left > 0) pending.set(organizationId, left);
-    else pending.delete(organizationId);
-  };
+  const release = holdLease(holdsOf(organizationId));
+  return () => void release();
 }
 
-export function isAssigningTopics(organizationId: string): boolean {
-  return pending.has(organizationId);
+export function isAssigningTopics(organizationId: string): Promise<boolean> {
+  return anyLeaseHeld(holdsOf(organizationId));
 }
 
 export function queueTopicAssignment(organizationId: string, attempt = 1): Promise<void> {
   const release = holdTopicAssignment(organizationId);
   const run = queue
-    .then(() => assignMissing(organizationId))
+    .then(() => whileLeased(`topics:${organizationId}`, () => assignMissing(organizationId)))
     .then(
       (failed) => {
         if (failed === 0 || attempt >= ATTEMPTS) return;
@@ -227,6 +235,12 @@ export function queueTopicAssignment(organizationId: string, attempt = 1): Promi
 export async function queueAllTopicAssignments(): Promise<void> {
   const organizations = await Organization.find({ 'sites.departments.0': { $exists: true } }, { _id: 1 }).lean();
   for (const organization of organizations) void queueTopicAssignment(String(organization._id));
+}
+
+export async function recoverTopicAssignments(now = new Date()): Promise<string[]> {
+  const organizations = [...new Set((await takeExpiredLeases(HOLD_PREFIX, now)).map(organizationOfHold))].filter((id) => Types.ObjectId.isValid(id));
+  for (const organizationId of organizations) void queueTopicAssignment(organizationId);
+  return organizations;
 }
 
 export interface TopicChoice {

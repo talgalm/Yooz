@@ -6,6 +6,7 @@ import { Organization, type IOrganization } from '../models';
 import { validAudience } from '../services/audience';
 import { buildNow, movePublication, planOf, planWeek, proposeTopics, rebuildWeek, retryWeek, savePlan, saveTopics, scheduleFor, scheduleSeries, SERIES_LOOKAHEAD, WeeklyError, type PlanInput } from '../services/weekly/weeklyRunner';
 import { MAX_BRIEF } from '../services/weekly/material';
+import { parsePlanDeadline } from '../services/weekly/deadline';
 import { applyLearning, parseWeeklyLearning, sameLearning } from '../services/learning/companyLearning';
 import { runLearningSweep } from '../services/learning/processRunner';
 import { logAdminAction } from './admin';
@@ -15,7 +16,7 @@ const router = Router();
 
 router.use(authenticateAdmin, requireRole('admin', 'super_admin'));
 
-const WEEKLY_STATUS: Record<string, number> = { not_found: 404, not_upcoming: 409, busy: 409, invalid: 400, invalid_time: 400, plan_off: 409, no_topics: 409 };
+const WEEKLY_STATUS: Record<string, number> = { not_found: 404, not_upcoming: 409, busy: 409, invalid: 400, invalid_time: 400, plan_off: 409, no_topics: 409, unit_required: 400 };
 
 type WithOrganization = Request<{ organizationId: string; slot?: string; weeklyId?: string }> & { organization?: IOrganization; audience?: string };
 
@@ -25,8 +26,8 @@ async function loadOrganization(req: WithOrganization, res: Response, next: Next
     res.status(404).json({ error: 'not_found' });
     return;
   }
-  const audience = validAudience(organization, req.query.audience);
-  if (audience === null || audience.startsWith('site:')) {
+  const audience = validAudience(organization, req.query.audience ?? req.body?.audience);
+  if (audience === null) {
     res.status(400).json({ error: 'invalid' });
     return;
   }
@@ -59,8 +60,10 @@ function parsePlan(body: Record<string, unknown>): PlanInput | null {
   const hour = intIn(body.hour, 0, 23);
   const stationCount = intIn(body.stationCount, 3, 12);
   const learning = body.learning === undefined ? undefined : parseWeeklyLearning(body.learning);
-  if (dayOfWeek === null || hour === null || stationCount === null || learning === null) return null;
+  const deadline = parsePlanDeadline(body.deadline);
+  if (dayOfWeek === null || hour === null || stationCount === null || learning === null || deadline === null) return null;
   return {
+    ...deadline,
     enabled: body.enabled === true,
     dayOfWeek,
     hour,

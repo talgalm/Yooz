@@ -20,7 +20,7 @@ module.exports = {
       name: 'yooz',
       script: 'dist/index.js',
       cwd: '/opt/yooz/server',
-      instances: 2,
+      instances: 1,
       exec_mode: 'cluster',
       autorestart: true,
       watch: false,

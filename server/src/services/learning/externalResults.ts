@@ -16,7 +16,7 @@ export interface ExternalResultInput {
 }
 
 export class ExternalResultError extends Error {
-  constructor(readonly code: 'test_not_found' | 'learning_off' | 'process_open', readonly processId?: string) {
+  constructor(readonly code: 'test_not_found' | 'learning_off' | 'process_open' | 'worker_disabled', readonly processId?: string) {
     super(code);
   }
 }
@@ -76,6 +76,7 @@ export async function submitExternalResult(organizationId: string, input: Extern
   const settings = sanitizeLearningSettings(test.learning);
   if (!settings.enabled) throw new ExternalResultError('learning_off');
   const known = await Employee.findOne(input.worker.email ? { organizationId: orgId, email: input.worker.email } : { organizationId: orgId, phone: input.worker.phone });
+  if (known?.disabledAt) throw new ExternalResultError('worker_disabled');
   if (known) {
     const open = await LearningProcess.findOne({ activityId: test._id, employeeId: known._id, status: { $in: OPEN_STATUSES } }, { _id: 1 }).lean();
     if (open) throw new ExternalResultError('process_open', String(open._id));

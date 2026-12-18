@@ -4,7 +4,7 @@ import { Activity, Portal } from '../models';
 import { resolveGroupName, createParticipantSession, checkGroupCapacity } from '../utils/participantAuth';
 import { getGroupStatus } from '../utils/groupStatus';
 import { readLang } from '../utils/requestLang';
-import { requiresWorkerLogin, workerForActivity } from '../services/workerAccounts';
+import { recordsOnWorker, requiresWorkerLogin, workerForActivity } from '../services/workerAccounts';
 import { isStaffToken } from '../middleware/adminAuth';
 
 const router = Router();
@@ -30,9 +30,9 @@ router.post('/login', async (req: Request<{}, {}, LoginRequest>, res: Response<L
   }
 
   const loginFields = activity.loginFields || [];
-  const worker = await workerForActivity(req.headers['x-worker-token'], activity.organizationId);
   const asWorker = requiresWorkerLogin(activity);
   const staffPreview = activity.status === 'preview' && isStaffToken(req.headers['x-admin-token']);
+  const worker = recordsOnWorker(activity, staffPreview) ? await workerForActivity(req.headers['x-worker-token'], activity.organizationId) : null;
   if (asWorker && !worker && !staffPreview) {
     res.status(401).json({ error: 'worker_login_required' });
     return;

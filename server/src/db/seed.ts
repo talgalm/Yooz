@@ -154,6 +154,18 @@ export async function relaxLearningReportIndex(): Promise<void> {
   }
 }
 
+export async function clearPhoneEmails(): Promise<void> {
+  const mongoose = (await import('mongoose')).default;
+  const db = mongoose.connection.db;
+  if (!db) return;
+  try {
+    const result = await db.collection('employees').updateMany({ email: { $type: 'string', $not: /@/ } }, { $unset: { email: '' } });
+    if (result.modifiedCount > 0) console.log(`✅ Cleared ${result.modifiedCount} worker emails that held a phone number`);
+  } catch (err) {
+    console.warn('⚠️  Could not clear the phone numbers saved as worker emails:', (err as Error).message);
+  }
+}
+
 export async function addContentAudience(): Promise<void> {
   const mongoose = (await import('mongoose')).default;
   const db = mongoose.connection.db;
@@ -173,6 +185,24 @@ export async function addContentAudience(): Promise<void> {
     }
   } catch (err) {
     console.warn('⚠️  Could not add the content audience:', (err as Error).message);
+  }
+}
+
+const MIX_WEEKLY_RETESTS = 'mix-weekly-retests';
+
+export async function mixWeeklyRetests(): Promise<void> {
+  const mongoose = (await import('mongoose')).default;
+  const db = mongoose.connection.db;
+  if (!db) return;
+  try {
+    const migrations = db.collection<{ _id: string; at: Date }>('migrations');
+    if (await migrations.findOne({ _id: MIX_WEEKLY_RETESTS })) return;
+    const ids = await db.collection('weekly_activities').distinct('activityId', { activityId: { $ne: null } });
+    const result = ids.length > 0 ? await db.collection('activities').updateMany({ _id: { $in: ids }, 'learning.retestFormat': 'trivia' }, { $set: { 'learning.retestFormat': 'mixed' } }) : null;
+    await migrations.updateOne({ _id: MIX_WEEKLY_RETESTS }, { $setOnInsert: { at: new Date() } }, { upsert: true });
+    if (result && result.modifiedCount > 0) console.log(`✅ ${result.modifiedCount} weekly tests now retest with every station kind`);
+  } catch (err) {
+    console.warn('⚠️  Could not switch the weekly retests to every station kind:', (err as Error).message);
   }
 }
 
