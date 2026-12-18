@@ -32,7 +32,7 @@ type Texts = typeof texts.he;
 
 
 function emptyDraft(companies: Organization[]): CompanyDraft {
-  return { name: '', industry: '', contactEmail: '', webSearchDefault: 'off', color: nextCompanyColor(companies), managers: '' };
+  return { name: '', industry: '', contactEmail: '', webSearchDefault: 'off', color: nextCompanyColor(companies), managers: '', emailLanguage: 'he' };
 }
 
 function CompanyCard({ company, t, onOpen }: { company: Organization; t: Texts; onOpen: () => void }) {

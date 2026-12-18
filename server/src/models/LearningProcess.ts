@@ -48,6 +48,7 @@ export interface ILearningProcess {
   closedAt?: Date;
   lastError?: string;
   sendFailures: number;
+  sendRetryAt?: Date;
   costUsd: number;
   log: LearningLogEntry[];
   createdAt: Date;
@@ -89,6 +90,7 @@ const learningProcessSchema = new Schema<ILearningProcess>(
     closedAt: { type: Date },
     lastError: { type: String },
     sendFailures: { type: Number, default: 0 },
+    sendRetryAt: { type: Date },
     costUsd: { type: Number, default: 0 },
     log: { type: Schema.Types.Mixed, default: () => [] },
   },

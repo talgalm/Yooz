@@ -220,6 +220,17 @@ export const Alt = styled('p')({
   '& a': { color: grape, fontWeight: 700, textDecoration: 'none' },
 });
 
+export const LinkButton = styled('button')({
+  padding: 0,
+  border: 0,
+  background: 'none',
+  color: grape,
+  font: `700 16px ${font.sans}`,
+  cursor: 'pointer',
+  '&:focus-visible': { outline: `2px solid ${grape}`, outlineOffset: 2, borderRadius: 4 },
+  '&:disabled': { cursor: 'default', opacity: 0.6 },
+});
+
 export const Done = styled('p')({
   margin: '24px 0 0',
   padding: '14px 16px',

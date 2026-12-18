@@ -42,6 +42,11 @@ export default function WorkerActivityLogin({ activityCode, onLogin, onSuccess }
   const [error, setError] = useState<string | null>(null);
   const triedSession = useRef(false);
 
+  const loginFailureText = (err: unknown) => {
+    if (!(err instanceof HttpError) || err.status >= 500) return t.failed;
+    return err.status === 429 ? t.tooMany : t.badCredentials;
+  };
+
   const enter = useCallback(async (knownEmail?: string) => {
     await onLogin({ activityCode, ...(knownEmail && { email: knownEmail }) });
     markWorkerActivity(activityCode);
@@ -67,7 +72,7 @@ export default function WorkerActivityLogin({ activityCode, onLogin, onSuccess }
       });
       saveWorkerToken(token);
     } catch (err) {
-      setError(err instanceof HttpError && err.status < 500 ? t.badCredentials : t.failed);
+      setError(loginFailureText(err));
       setBusy(false);
       return;
     }

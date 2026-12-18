@@ -4,13 +4,14 @@ import { Input, Select, SelectionButton, SelectionGroup } from '../../../compone
 import { SectionDescription, SectionLabelSmall } from '../styled';
 import { fetchDocuments, fetchOrganizations, type KnowledgeDocument, type Organization } from '../AdminAiAgentTab/aiAgentApi';
 import { learningBlockers, type LearningChannel, type LearningSettings } from '../../../utils/learning';
+import { delayAmount, delayPatch, MAX_DELAY, shownDelayUnit, type DelayUnit } from '../../../utils/retestDelay';
 import { texts } from './LearningSection.i18n';
 import LearningExtras from './LearningExtras';
 import { Card, Check, Chip, Chips, Field, Grid, Header, Notice, Title, Toggle } from './LearningSection.styled';
 
 const CHANNELS: LearningChannel[] = ['email', 'sms', 'both', 'whatsapp'];
 
-type NumberKey = 'passMark' | 'retestQuestions' | 'daysUntilRetest' | 'daysToComplete' | 'reminderHoursBefore' | 'lessonMaxWords';
+type NumberKey = 'passMark' | 'retestQuestions' | 'daysToComplete' | 'reminderHoursBefore' | 'lessonMaxWords';
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
 interface LearningSectionProps {
@@ -27,6 +28,7 @@ export default function LearningSection({ value, onChange, organizationId, onOrg
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [documents, setDocuments] = useState<KnowledgeDocument[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [chosenUnit, setChosenUnit] = useState<DelayUnit | null>(null);
 
   useEffect(() => {
     fetchOrganizations().then((data) => setOrganizations(data.organizations)).catch(() => setLoadFailed(true));
@@ -50,10 +52,15 @@ export default function LearningSection({ value, onChange, organizationId, onOrg
     value: value[key],
     onChange: (e: ChangeEvent<HTMLInputElement>) => {
       const parsed = Number(e.target.value);
-      if (e.target.value !== '' && Number.isFinite(parsed)) onChange({ ...value, [key]: Math.max(0, Math.round(parsed)), ...(key === 'daysUntilRetest' && { hoursUntilRetest: 0 }) });
+      if (e.target.value !== '' && Number.isFinite(parsed)) onChange({ ...value, [key]: Math.max(0, Math.round(parsed)) });
     },
     onBlur: () => set(key, Math.min(max, Math.max(min, value[key]))),
   });
+  const delayUnit = shownDelayUnit(chosenUnit, value);
+  const changeDelay = (unit: DelayUnit, amount: number) => {
+    setChosenUnit(unit);
+    onChange({ ...value, ...delayPatch(unit, Math.min(MAX_DELAY[unit], Math.max(0, Math.round(amount)))) });
+  };
   const toggleDocument = (id: string) => set('documentIds', value.documentIds.includes(id) ? value.documentIds.filter((d) => d !== id) : [...value.documentIds, id]);
   const blockers = learningBlockers({ connectionType, loginFields, organizationId });
 
@@ -91,9 +98,27 @@ export default function LearningSection({ value, onChange, organizationId, onOrg
               <SectionLabelSmall style={{ marginBottom: 0 }}>{t.retestQuestions}</SectionLabelSmall>
               <Input {...numberField('retestQuestions', 3, 8)} />
             </Field>
-            <Field>
-              <SectionLabelSmall style={{ marginBottom: 0 }}>{t.daysUntilRetest}</SectionLabelSmall>
-              <Input {...numberField('daysUntilRetest', 0, 14)} />
+            <Field as="div">
+              <SectionLabelSmall style={{ marginBottom: 0 }}>{t.retestDelay}</SectionLabelSmall>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <Input
+                  type="number"
+                  min={0}
+                  max={MAX_DELAY[delayUnit]}
+                  aria-label={t.retestDelay}
+                  value={delayAmount(value, delayUnit)}
+                  style={{ flex: 1, minWidth: 0 }}
+                  onChange={(e) => {
+                    const parsed = Number(e.target.value);
+                    if (e.target.value !== '' && Number.isFinite(parsed)) changeDelay(delayUnit, parsed);
+                  }}
+                />
+                <Select aria-label={t.retestUnit} value={delayUnit} style={{ width: 'auto' }} onChange={(e) => changeDelay(e.target.value as DelayUnit, delayAmount(value, delayUnit))}>
+                  <option value="days">{t.unitDays}</option>
+                  <option value="hours">{t.unitHours}</option>
+                  <option value="minutes">{t.unitMinutes}</option>
+                </Select>
+              </div>
             </Field>
             <Field>
               <SectionLabelSmall style={{ marginBottom: 0 }}>{t.daysToComplete}</SectionLabelSmall>

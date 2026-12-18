@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { Navigate, useParams } from 'react-router-dom';
+import { Navigate, useLocation, useParams } from 'react-router-dom';
 import { useLang, useTranslations } from '../../context/LanguageContext';
 import { HttpError } from '../../utils/fetchErrors';
 import { languageOf } from '../../utils/languages';
+import { workerLoginPath } from '../../utils/workerSession';
 import { accentVariables, themeFromActivity } from '../../utils/themeFromActivity';
 import { accountSource, tokenSource, type WorkerResult } from './learningAreaApi';
 import { DoneLink } from './LessonScreen.styled';
@@ -13,13 +14,14 @@ import { AwardIcon, CheckIcon } from './WorkerHome.icons';
 import { List, Section, TopicRow } from './WorkerHome.styled';
 import { dayMonth } from './workerFormat';
 
-type Failure = 'not_found' | 'unauthorized' | 'failed';
+type Failure = 'not_found' | 'unauthorized' | 'expired' | 'failed';
 
 const COUNT_MS = 600;
 
 function failureOf(err: unknown): Failure {
   if (err instanceof HttpError && err.status === 404) return 'not_found';
   if (err instanceof HttpError && err.status === 401) return 'unauthorized';
+  if (err instanceof HttpError && err.status === 410) return 'expired';
   return 'failed';
 }
 
@@ -53,6 +55,7 @@ export default function ResultPage() {
   const [failure, setFailure] = useState<Failure | null>(null);
   const shown = useCountUp(result ? result.score : null);
   const language = languageOf(lang);
+  const { pathname } = useLocation();
 
   useEffect(() => {
     source.result(processId)
@@ -63,7 +66,8 @@ export default function ResultPage() {
       .catch((err) => setFailure(failureOf(err)));
   }, [source, processId, setLang]);
 
-  if (failure === 'unauthorized') return <Navigate to="/my/login" replace />;
+  if (failure === 'unauthorized') return <Navigate to={workerLoginPath(pathname)} replace />;
+  if (failure === 'expired' && token) return <Navigate to={`/learn/${token}`} replace />;
 
   if (!result) {
     return (

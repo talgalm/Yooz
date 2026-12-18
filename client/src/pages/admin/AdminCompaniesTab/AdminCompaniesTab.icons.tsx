@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export type CompanyIconName = 'search' | 'plus' | 'link' | 'spark' | 'chevron' | 'grid' | 'file' | 'users' | 'settings' | 'check' | 'building' | 'arrow' | 'calendar' | 'pause' | 'pencil' | 'external' | 'alert' | 'bulb' | 'down' | 'up' | 'clock' | 'clipboard' | 'book' | 'refresh' | 'clipcheck' | 'sort' | 'x' | 'trash' | 'upload' | 'mail' | 'home' | 'layers';
+export type CompanyIconName = 'search' | 'plus' | 'link' | 'spark' | 'chevron' | 'grid' | 'file' | 'users' | 'settings' | 'check' | 'building' | 'arrow' | 'calendar' | 'pause' | 'pencil' | 'external' | 'alert' | 'bulb' | 'down' | 'up' | 'clock' | 'clipboard' | 'book' | 'refresh' | 'clipcheck' | 'sort' | 'x' | 'trash' | 'upload' | 'mail' | 'home' | 'layers' | 'more';
 
 const PATHS: Record<CompanyIconName, ReactNode> = {
   search: <><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></>,
@@ -35,6 +35,7 @@ const PATHS: Record<CompanyIconName, ReactNode> = {
   alert: <path d="M12 6.5v7M12 17.5v.01" />,
   pencil: <><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" /><path d="m13.5 6.5 4 4" /></>,
   external: <><path d="M14 5h5v5" /><path d="m19 5-8 8" /><path d="M17 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h4" /></>,
+  more: <><circle cx="5.5" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="18.5" cy="12" r="1.2" /></>,
 };
 
 export function CompanyIcon({ name, size = 17, stroke = 1.9 }: { name: CompanyIconName; size?: number; stroke?: number }) {

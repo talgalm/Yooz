@@ -54,7 +54,8 @@ API and the built React SPA — no separate frontend host.
   `server/src/lambda/collageHandler.ts`). The only ffmpeg still run on the box is the legacy
   synchronous `POST /api/collage/generate`.
 - **AI**: Google Gemini (`GEMINI_MODEL`, default `gemini-2.5-flash-lite`; production sets no `GEMINI_MODEL`, so the default is what runs. It is the cheapest Gemini text model ($0.10 in / $0.40 out per 1M tokens, against $0.30 / $2.50 for 3.5 Flash-Lite), has no shutdown date, and does not think by default, so the 10-token answer check gets its one-word reply. Only `gemini-2.5-flash` shut down on 2026-12-01; the brief move to 3.5 Flash-Lite on 2026-11-29 was reverted on 2026-12-14) for help/report/
-  avatar chat + answer checking. Azure Speech for TTS. TextMe (textme.co.il) for SMS.
+  avatar chat + answer checking. The company bank's department assignment uses the agent model
+  (gemini-3.8-flash) instead, since 17.12 (see "One company bank"). Azure Speech for TTS. TextMe (textme.co.il) for SMS.
 
 ### Dev commands (from repo root)
 ```bash
@@ -84,6 +85,16 @@ Deploys run one at a time (`concurrency: production-deploy` on the deploy job; o
 only the newest runs). Until 2026-10-16 merges landing together deployed in parallel onto the same
 box, and an older build could finish last: five merges within a minute left production without the
 newest one until a manual re-run (`workflow_dispatch`).
+
+**One PM2 instance** (`deploy/ecosystem.config.js`, since 17.12; it was 2 in cluster mode). The
+startup recovery (`recoverInterrupted*` marks whatever is running as interrupted), the timers and
+sweeps, and the "assigning topics" flag (`isAssigningTopics`, in memory) all assume one process. With
+two, a restart of one instance failed the other's live build and started a second one. In the QA run,
+two activities went live for the same week, and every worker got the new-activity SMS twice. Ingests
+in flight were failed, the periodic company report went out twice, and about half of the polls read
+"done" while the other instance was still assigning. Before raising `instances` again, these need
+leases with an expiry (the learning steps already have `lockedUntil`) and the flag needs to move to
+the DB.
 
 `deploy/*.sh` (`1-create-secret.sh`, `2-launch-ec2.sh`, `3-deploy.sh`, `ssh.sh`, `logs.sh`)
 are first-time setup / manual ops. Lambda deploy: `.github/workflows/deploy-lambda.yml`.
@@ -1976,7 +1987,10 @@ lines, but never forms or folded-away answers) or pasted text. Chunks of about 4
 40-word overlap and the page/heading they start on (`chunking.ts`). Text with numbered sections,
 definitions or questions (regulations, procedures, Q&A) is cut there instead (`sectionChunks.ts`): up
 to 150 words, one definition per chunk, headed by its section title. Documents keep the chunks of
-their last ingest. Embeddings in batches of 100, AI topic suggestions, then ready. Uploads go
+their last ingest. Embeddings in batches of 100, AI topic suggestions, then ready. The topic call reads
+up to 80,000 characters of the file (`TOPIC_SAMPLE_CHARS`). Until 17.12 it read 12,000, and topics from
+the end of a long procedure went missing. On 50 files from 10 industries, the files a judge model scored
+3 or less out of 5 went from 9 to 3. Uploads go
 through `FileUploadButton` to S3 first; the server downloads them back only from our media URL
 (`isMediaUrl`). `mediaInUse` lists knowledge documents so the 30-day cleanup keeps their files.
 
@@ -2004,7 +2018,10 @@ cluster tier without Vector Search and on a local mongod.
    plan (`no_material`). With approvePlan it stops at `awaiting_plan`; `PUT /requests/:id/plan`
    continues.
 5. Write each station (JSON schema per kind, `stationFormats.ts`), validate, rewrite up to 2 times
-   with the failed checks, keep the best attempt with its problems for review. Since 14.12 every
+   with the failed checks, keep the best attempt with its problems for review. Each station's prompt
+   lists what the other stations of the activity teach (`otherStations`), and `WRITING_RULES` asks for
+   a different fact in every item (17.12). Written in parallel, without that, 17 of 48 weekly tests
+   asked the same fact again; on those 17, repeated items went from 19.9% to 8.2%. Since 14.12 every
    station of the run is written at once (`writeAll`, `Promise.allSettled`; one failure or limit is
    thrown only after all finish, so nothing writes after the run stopped). `req.drafts` holds the
    finished stations as a prefix in plan order, because the builder screen matches drafts to plan
@@ -2085,13 +2102,14 @@ logo or initial, industry, activity / file / worker counts, learning pills), "ח
 inline form (name, industry, contact email, colour swatches, internet default; no modal), a dashed
 new-company tile, and a strip for the YOOZ general bank. `&company=<id>` is the company space: a
 breadcrumb, a cover in the company colour (logo, name, industry and created date, "קישור הזמנה" that
-copies the invitation link, "בניית פעילות עם AI") with tabs on its bottom edge, `&section=` one of
+copies the invitation link) with tabs on its bottom edge, `&section=` one of
 `activities` (the table from `/:id/activities`, search, "פעילות ריקה" opening
 `/admin/activities/new?organization=<id>`, which presets the company), `files`
-(`KnowledgeBankPanel` for that bank only), `workers` (`CompanyWorkers`), `agent` (the "איזו פעילות
-לבנות?" box, no example chips on purpose, for that bank, then its recent requests) and `settings`
-(`CompanySettings`: the same fields, logo, delete). `&company=general` is the general bank with only
-files and agent, on the YOOZ violet cover. Colours: `companyColors.ts`, eight dark tones tested for a
+(`KnowledgeBankPanel` for that bank only), `workers` (`CompanyWorkers`) and `settings`
+(`CompanySettings`: the same fields, logo, delete). The company space has no "בניית פעילות עם AI"
+button and no `agent` section since `2d8bee8c`; the server routes for a company bank's agent still
+work. `&company=general` is the general bank with only files and agent (the "איזו פעילות לבנות?"
+box, no example chips on purpose, then its recent requests), on the YOOZ violet cover. Colours: `companyColors.ts`, eight dark tones tested for a
 readable white title and 80% white subtitle; the grey is never handed out on its own.
 `&request=<id>` is one request, with a breadcrumb back to its company. The old route
 `/admin/ai-agent/:id` only redirects (`RequestRedirect`). URLs live in `AdminAiAgentTab/agentRoutes.ts`.
@@ -2123,8 +2141,10 @@ the bank ("at least one, usually three to six"), and if that fails or is empty, 
 departments share (`sharedTopics`, tested; every topic when no department has any). A department the
 admin emptied by hand is not refilled. Removing a department pulls its entries. A department's weekly material is
 only its topics (`bankFilterFor` + `topicsFor` in `weeklyRunner`), and the group summary counts a
-department's files as the ones with topics for it, a site's as the union. Client: a unit's "בנק הידע"
-tab is `UnitTopics.tsx`, with a note while the AI is still assigning. In a department it is two lists
+department's files as the ones with topics for it, a site's as the union, and a unit's `topics` (distinct
+topics of its ready files) - the number on its "בנק הידע" tab, so it matches the page head; until 16.12
+the tab showed the file count. Client: a unit's "בנק הידע"
+tab is `UnitTopics.tsx`, with a note while the AI is still assigning; when that ends it reloads the summary. In a department it is two lists
 of checkboxes with no file names: "שויכו אוטומטית" (entries `by: ai`) and "נוספו ידנית" (`by: manual`,
 added through the menu). Other topics of the same files are not shown (until 16.12 a single AI topic
 pulled in its whole file, unticked); they are in the menu. An unticked topic stays in its list until
@@ -2141,10 +2161,33 @@ retry, or a freshly ingested file is being planned). The note and the polling ne
 `assigningTopics` (a department missing from some ready file). Until 14.12 the client used only the
 second, so a failed run (a Gemini timeout at startup) showed "ה-AI משייך עכשיו נושאים" forever. A file
 whose Gemini call fails is skipped, the rest still get their topics, the rescue step waits until no
-file failed, and the job retries up to 3 times, a minute apart (`ATTEMPTS`, `RETRY_MS`). Both topic
-calls use the site model (`GEMINI_MODEL`, gemini-2.5-flash-lite), and every file goes at once. On the
-agent model, gemini-3.8-flash spent ~14,600 thinking tokens and ~100 seconds a file, so the demo's 16
-files took 11 minutes one by one; now about a second. `PICK_SYSTEM` has two rules 2.5 needs: a
+file failed, and the job retries up to 3 times, a minute apart (`ATTEMPTS`, `RETRY_MS`). Since 17.12
+a run also does nothing while a file of the bank is still being read (`status: 'processing'`). Files
+finish at different times, and a run in between gave the departments that had nothing yet the topics
+of the first ready file: a medication procedure reached reception and the lab. The run after the last
+file does the work. `planTopicsOfDocument` queues it for a file that failed too, so a failed last
+upload does not strand the others. Deleting a file queues one as well, because a file deleted while it
+is read never reaches that step. The rescue answer has its own schema without `writtenFor`
+(`RESCUE_SCHEMA`), because through `parsePicks` an owner there got every topic of the bank.
+
+**The assignment model is gemini-3.8-flash** (`AGENT_MODEL`, the user's decision on 17.12). Both topic
+calls use it with a 4-minute timeout (`ASSIGN_TIMEOUT_MS`), and every file goes at once. It was
+measured on 50 files of 10 made-up companies in 10 industries (clinic, restaurant, logistics,
+software, bank, plant, hotel, retail, school, insurance). The answer key was the departments each file
+is really for.
+- gemini-2.5-flash-lite gave exactly the right departments for 71% of the files. It made the same
+  mistakes in every run: a food safety procedure went to waiters and dishwashers, a lift truck page to
+  pickers and drivers, a sales CRM guide to developers. A better prompt did not move it (70%).
+- 3.8-flash with that prompt: 86%.
+- The cost is time. 3.8-flash thinks: 18 seconds a file at the median, and up to two minutes on a hard
+  one (10,000-20,000 thinking tokens). A bank of 50 files took 117 seconds, and the "ה-AI משייך" note
+  stays up that long.
+- It costs about $0.015 a file, against $0.0002 on 2.5-flash-lite. Both are small next to a weekly
+  build (~$0.09).
+- The default 90-second timeout failed the same hard file in every run, hence the longer timeout.
+
+Files already assigned are not run again. Before 17.12 both calls used the site model
+(`GEMINI_MODEL`); 3.8-flash, one file at a time, had taken 11 minutes for the demo's 16 files. `PICK_SYSTEM` has two rules 2.5 needs: a
 department gets every topic of a document written for its own trade (since 15.12 done in code through
 `writtenFor`, below), and departments with the same
 name at different sites get the same topics. Without them it dropped plumbing topics from plumbing
@@ -2163,7 +2206,11 @@ trade is the file's subject. **Since 15.12 only those departments get a file, al
 no longer used by `pickTopics` (the rescue call still uses them through `parsePicks`), but they
 stay in the schema on purpose: asking for `writtenFor` alone, same rules, made the owners worse
 (Helm 41% foreign topics instead of 0%). A file no department's job is about (an emergency procedure
-on a construction site) is listed for every department it applies to. Measured with
+on a construction site) is listed for every department it applies to. Since 17.12 the prompt says so
+outright. A file for every worker whatever their job is written for every department: general
+safety, emergencies, first aid, fire, manual handling, information security, privacy, ethics or
+workers' rights. The old line said such a department is not in `writtenFor`, but only `writtenFor`
+gets a file, so on 3.8-flash those files reached no one. Measured with
 `scratchpad/demo-e2e/16-strict-lab.ts` on 6 banks (Helm's handbooks, two construction banks, and
 made-up SaaS, Hebrew logistics and clinic banks with names like "Support", "תפעול" and "קבלה"), 5 runs:
 owners get 100% of their files and 2% of the other department-topic pairs are given (0% on Helm,
@@ -2173,8 +2220,9 @@ handbooks. What is left: a file that says it applies to every worker of a site s
 every department there, and "anyone who supports a deal, from marketing" made Marketing an owner of
 the sales playbook. Rules that tried to fix those (a subject's own department takes the file alone;
 a stricter ownership prompt; one line on what each department does, from the company's other files)
-cost owners or added mistakes. Two more rules keep it from spreading: a plant's file is not written for a
-construction site or an office and the other way round, and visitors, drivers, suppliers or
+cost owners or added mistakes. Two more rules keep it from spreading: a file for one kind of site is not written for
+departments at another kind of site (until 17.12 it named plants, construction sites and offices),
+and visitors, drivers, suppliers or
 subcontractors in the opening are not departments. `writtenFor` comes first in `PICK_SCHEMA` on
 purpose: Gemini writes the fields in schema order, and deciding the topics before the owners gave
 29 of 165 unrelated departments a whole file. Measured over 10 runs of the 8 files: owners got 86%
@@ -2248,7 +2296,7 @@ makes that the primary action. After saving: "נשמרה כטיוטה", play it,
   /organizations` is filtered to their companies with a short projection. Every other organization
   route is `adminOnly`, and so is the weekly schedule. Client side, `AdminCompaniesTab limited`
   hides the new company form and tile, the general strip and the invite link, and shows only
-  פעילויות, ידע, קבצים and בקשות לסוכן (`LIMITED_SECTIONS`). The series "לפרסם בלוז" button is
+  פעילויות, ידע and קבצים (`LIMITED_SECTIONS`; no agent requests tab). The series "לפרסם בלוז" button is
   hidden for them. Activities they save carry their email as `createdByEmail` (`saveRequest`'s
   ownerEmail). They open every activity of their companies, including ones YOOZ built, with
   its stats, stations and games (§7). `GET /organizations` returns the general bank counts as 0
@@ -2286,7 +2334,7 @@ A trivia question has an optional `topic` (admin form field; skipped by machine 
   {title, text, keyPoints, sources}, lessonSentAt, lessonOpenedAt, retest {questions, activityId,
   activityCode, gameId, scheduledAt, sentAt, dueAt, reminderSentAt, reportId, evaluateAfter, score,
   topics, finishedAt}, approvedAt/By, contactNotifiedAt, adminNotifiedAt, cancelledAt/By, closedAt,
-  lastError, sendFailures, costUsd, log.
+  lastError, sendFailures, sendRetryAt (when a failed send may run again), costUsd, log.
 - `Activity.learningRetestOf`: set on the personal retest activity (one per process, `status: live`,
   name login, one trivia game tagged `learning-retest`, and `customInstructions` from
   `retestInstructions` so the opening popup states the question count, topics, one attempt, the time
@@ -2300,8 +2348,11 @@ A trivia question has an optional `topic` (admin form field; skipped by machine 
   question's `hint`, and `includeHelpers: false` so trivia shows no 1/2 or 3/4), and sends `learningTest`, so the finish ribbon reads "you
   finished the test" (`finishTestTitle`) instead of "you finished the activity". A test's finish
   screen shows a grade out of 100 instead of points, and "correct answers 4/5" instead of the points
-  card (`utils/testGrade.ts`: the first answer to each question, rounded down, so it always agrees
-  with the server's `passes`). `GameScore.answers` carries each game's tally, rebuilt from
+  card (`utils/testGrade.ts`: the first answer to each question; the percent is taken to one decimal
+  like the server stores it and then rounded down, and the worker home (`finalScore`) rounds down
+  the same way, so both show the same number and a fail never shows the pass mark). On a refresh the
+  answers are matched to score rows by game name (`talliesByScoreRow`), not by position, so a text
+  station no longer moves the grade. `GameScore.answers` carries each game's tally, rebuilt from
   `my-progress` `itemResults` on resume.
 
 **Statuses.** pending -> analyzing -> passed_first (closed, not in the process) | awaiting_approval
@@ -2325,8 +2376,8 @@ retest_sent -> passed | failed_again | no_response. Also error and cancelled.
    is weak below the mark (`gaps.ts`), material comes from the organization bank (whole when small,
    per-topic search otherwise), the internet if allowed, and always the test's own questions with
    their correct answers. Gemini writes the lesson (`writeLesson`, word limit and sources checked)
-   and the retest (`writeRetest`, the agent's trivia format: exact count, 4 answers, one correct, no
-   copy of an original question, a topic per question), each with up to 2 more attempts, then error
+   and the retest station by station (`writeRetestStation`, see "Retest stations" below), each with
+   up to 2 more attempts, then error
    and an email to `ADMIN_EMAIL`. The AI never gets the employee's name, email or phone.
 3. With approval it waits (awaiting_approval); after approving in the report (lesson title and text
    editable), or directly without approval: the retest game and activity are built,
@@ -2335,8 +2386,16 @@ retest_sent -> passed | failed_again | no_response. Also error and cancelled.
    what is due: stuck analyses, lesson retries, sending the retest (`dueAt` = day + daysToComplete at
    sendHour), the reminder (only if not taken), expiry (no_response and the contact email), retest
    evaluation, contact email retries. Every step claims the process with `lockedUntil` through
-   `findOneAndUpdate`, because production runs two PM2 instances. A lesson or retest send that fails
-   5 times ends in error; a failed reminder is only logged and retried, and a reminder whose time is
+   `findOneAndUpdate`, so two processes can never run the same step (production ran two PM2
+   instances until 17.12). A lesson or retest send that fails waits before the next try
+   (`sendRetryAt`: 5, 10, 20, 40, 80 minutes, then every 2 hours, `sendRetryDelayMs`) and ends in
+   error after 10 failures, about 10 hours later, so an outage of a few minutes at the send hour
+   costs nothing. The sweeps skip a process whose `sendRetryAt` is still ahead. A process in error
+   goes back to the step that failed with the report's "לנסות שוב" (`POST
+   /processes/:id/retry`, `retryProcess`; `resumeStatusOf`: lesson sent -> lesson_sent, content
+   scheduled -> scheduled, else pending and a new analysis). At most 4 analyses run at once
+   (`parallelLimit`), so a whole department failing the same test does not hit Gemini together.
+   A failed reminder is only logged and retried, and a reminder whose time is
    before the retest was sent is skipped. Cancelling waits for a running step (409 `busy`).
    The 30-second analysis and retest-evaluation timers live in memory, so `recoverLearningTimers`
    (index.ts, after the other recover steps) re-arms them at startup from `analyzeAfter` and
@@ -2357,8 +2416,8 @@ Links use `APP_URL` (or `SITE_URL`).
 
 **Personal area** (`routes/learning.ts`, public, rate limited, `/api/learning`): `GET /:token`
 returns the worker home (`workerHome`, pure parts in `services/learning/workerHome.ts`): name,
-language, organization name, `current` (the one process behind the top card: the newest open one,
-else one closed in the last 14 days, else null) and `history` (passed tests other than current).
+language, organization name, `current` (the one process behind the top card: an open retest first, the one due
+soonest, so a newer lesson never hides it; else the newest open one; else one closed in the last 14 days, else null) and `history` (passed tests other than current).
 `current.stage` is what the worker sees, never an internal status: preparing (pending, analyzing,
 awaiting_approval, scheduled), lesson, retest, checking (retest taken, not scored yet), passed
 (passed, passed_first), not_passed (failed_again, no_response, or a retest past its due date);
@@ -2452,7 +2511,11 @@ page shows `WorkerActivityLogin` instead of the name/email form: a phone with a 
 straight in, anyone else signs in with the account's email and password (`POST /api/worker/login`),
 and the token goes out as `X-Worker-Token`. `POST /api/auth/login` refuses a company activity without
 a worker of that organization (401 `worker_login_required`) and takes the name, email and phone from
-the `Employee`, never from the request, so nobody can take a test under a coworker's email. The one
+the `Employee`, never from the request, so nobody can take a test under a coworker's email. The
+email is `employee.email`, else the username only if it is an email (`loginEmail`): a worker who
+signs up by phone has the phone as username, and it used to land in the report and then in
+`Employee.email`. `clearPhoneEmails` (startup, after `migrateManageLoginsToUsers`) removes any stored email
+without `@`. The one
 exception is a staff try-out: a browser with an admin session sends `X-Admin-Token`
 (`staffPreviewHeader`), `isStaffToken` accepts any admin role, and that report is not linked to a
 worker. A staff try-out of a draft (`status: 'preview'`) asks for nothing: the play page skips the
@@ -2468,7 +2531,8 @@ an account, because the lesson and retest wait in `/my`.
 `customerOwnsDoc`): `GET /activities/:id` (settings, blockers, counters tested / failedFirst /
 passedAfter / needsAttention / inProgress, a row per employee), `GET /activities/:id/export` (Excel,
 exceljs, RTL), `GET /processes/:id` (topics, lesson, retest questions, log), `POST
-/processes/:id/approve` {title?, text?}, `POST /processes/:id/cancel` (stops every future send).
+/processes/:id/approve` {title?, text?}, `POST /processes/:id/cancel` (stops every future send),
+`POST /processes/:id/retry` (a process in error, back to the step that failed).
 Client: a "למידה מתקנת" sub-tab in the activity statistics (`LearningReportSection`), shown when the
 setting is on or processes exist, never on the public share page.
 
@@ -2559,7 +2623,11 @@ document is not crowded out by a short one uploaded just before it; 3. else the 
 days, most frequent first, up to 3, leaving out topics of the last two published weeks), agent mode
 `gaps`; 4. else up to two topics from the files' `topics` (titles when a file has none) that never
 came up or came up longest ago. Nothing at all (or no ready file and internet off) fails with
-`no_material`.
+`no_material`. Since 17.12, branches 1 and 4 name the file a topic came from in the prompt, with
+its other topics, and say to build only from what the files teach (`withSources`, tested). Before
+that, the analyze step widened a topic into sub-topics from general knowledge that no passage
+covered: 6 of 64 weekly builds failed with `no_material`. A lab rebuild of those weeks failed 4 of
+10 times before the change and 0 of 10 after.
 
 **Build.** A normal `GenerationRequest` (mode, prompt from `PROMPTS`, activityCount 1, approvePlan
 false, the company's internet default), awaited with `runRequest` (the awaitable form of
@@ -2645,7 +2713,7 @@ then drops "אין משימות פתוחות" while a week is undone (`passedSav
 Built on §19 (same process, statuses and sweep). Spec: sections 3.6 and 4 of the combined "AI agent
 and adaptive learning" doc. New settings live in the same `activity.learning` object
 (`sanitizeLearningSettings` fills defaults, so phase 1 snapshots read as before): `retestFormat`
-trivia | trueFalse | mixed (default trivia), `rounds` 1-3 (default 1), `lessonMedia` (default on),
+trivia | trueFalse | mixed (default mixed, which means every station kind), `rounds` 1-3 (default 1), `lessonMedia` (default on),
 `topicMedia` [{topic, kind image|video, url http(s), caption}] up to 12, `refresh` {enabled, afterDays
 7-365 (60), questions 3-8 (5)}, and the channel `whatsapp`. Edited in `LearningExtras.tsx` under the
 existing `LearningSection` (styles moved to `LearningSection.styled.ts`).
@@ -2660,15 +2728,29 @@ organization). `reportId` is optional now, with a partial unique index; on boot
 recreates the indexes. Analysis claims the process for 45 minutes (`ANALYSIS_LOCK_MS`), other steps
 for 10. A test finish (YOOZ or external) for a worker who already has an open process on that test
 closes the new one as cancelled (`process_open`).
-`retest` gains `statements` [{text, isTrue, topic}] and `gameIds`; `lesson` gains `media`.
+`retest` gains `statements` [{text, isTrue, topic}] and `gameIds`; `lesson` gains `media`. Since the
+retest stations, `retest` holds `stations` and `stationIds` instead, and `questions` stays empty;
+older processes keep their `questions`/`statements`, read through `retestStationsOf`.
 
-**More game kinds.** `retestItemCounts(format, n)`: trivia n questions; trueFalse at least 4
-statements; mixed half and half with at least 3 questions and 2 statements. `writeStatements`
-(content.ts) writes the statements with the same checks as the trivia retest (`statementProblems`:
-exact count, topics, sources, both values, no duplicates, no copy of a question already seen).
-`buildRetestActivity` makes one game per kind (trivia, trueFalse, topics on every item) in one
-personal activity; `evaluateRetest` grades all `gameIds`, and like the first test it waits 2 more minutes (up to 10 after the finish)
-while a game's answers are missing. The reminder writes only `retest.reminderSentAt`, and expiry
+**Retest stations.** The retest is as long as the gap: `retestStationCount(original, weak, all)` =
+ceil(stations in the test x weak topics / all topics), at least 1 and at most the test's own station
+count, so a worker who missed everything gets a retest as long as the test. `retestKinds(format, n)`
+rotates trivia, trueFalse, ballGame, order, riddle for mixed, or repeats the one kind chosen. Each
+station has `retestQuestions` items ("questions per station"), clamped to its kind's range in
+`STATION_FORMATS` (`itemsPerStation`: trueFalse at least 4, order up to 3 rounds, riddle one). A
+refresh quiz is one station with `refresh.questions` items. `writeRetestStation` (content.ts) writes
+one station in the agent's format plus a title and a topic per item, checked by
+`retestStationProblems` (the format's own checks, exact count, known topics, no copy of an original
+question), and later stations avoid the texts and titles of earlier ones. `buildRetestActivity` makes a Game
+(trivia, trueFalse, ballGame, order) or a Station (riddle) per station, tagged `learning-retest`, with
+the topic kept on every item (`retestStationSettings`), in one personal activity. Only trivia,
+trueFalse and ballGame report answers, so they carry the score; order and riddle are practice, and the
+first station is always trivia. `evaluateRetest` waits 2 more minutes (up to 10 after the finish)
+while one of those answer games is missing. The report shows every station with its correct answers;
+the public API, the worker knowledge view and the report list leave `retest.stations` out. Weekly
+tests built before this stored the old default `trivia`, which nobody chose there, so on boot
+`mixWeeklyRetests` (db/seed.ts) moves every weekly test still on `trivia` to `mixed`; admin activities
+keep what is stored. The reminder writes only `retest.reminderSentAt`, and expiry
 moves to no_response only if no finish arrived meanwhile, so a finish during either is not lost.
 
 **Images and videos in the lesson** (`lessonMedia.ts`): up to 4, only for the weak topics. First
@@ -2747,11 +2829,17 @@ and "בניית פעילות על הנושאים החלשים" next to the perio
 על X%" (the mean of the workers' levels), lines for tested of all workers, passed the company pass
 mark (`learning.passMark`, default 60), below it, and the weekly readiness where there is a
 schedule; on the left a half-circle gauge 0-100 (0 on the right in Hebrew) with a tick at the pass
-mark. Under it a card with three tabs: the hardest and the easiest questions (`hardAndEasy`, tested:
+mark. Across the bottom of the same card (18.12, the spec wants it in every statistics screen)
+"התפלגות הציונים": `client/src/components/ScoreHistogram.tsx` (`.styled.ts`, `.i18n.ts`, pure
+layout in `scoreBands.ts`, tested), built from divs, not SVG: ten columns of workers per score band
+from the server's `histogram.buckets` (so it follows the unit and the period), 0 on the right in
+Hebrew like the gauge, a count on each non-empty band, a dashed line at the pass mark, a hover tip,
+an aria-label listing every band, "N עובדים עוד לא נבחנו" from `histogram.untested`, and an empty
+line when nobody has a score. Under it a card with three tabs: the hardest and the easiest questions (`hardAndEasy`, tested:
 questions answered by at least 5 workers, or all of them when none are, five each, never the same
 question in both) with "x מתוך y עובדים ענו נכון", and weak topics (`weakestTopics`, tested: by the
 share of weak workers, five) with the weak workers' names. It replaced a readiness + score
-histogram panel and a table of every topic (the Excel export's topics sheet still has them all). The
+histogram panel (the histogram came back inside the top card, above) and a table of every topic (the Excel export's topics sheet still has them all). The
 same average sits on the cards (the user asked for it left of the readiness, 14.12): "ממוצע ציונים"
 on each site card after "השתתפות" (the readiness number: of the weekly activities a worker was sent since joining, the share they finished, averaged over workers; it was labelled "מוכנות" until 14.12 and nobody understood it, then briefly "פעילויות שהושלמו") (`GroupSummary.knowledge`, `averageLevel` in `summarizeGroups`) and
 on each company card after "עובדים" (`knowledgeAverage`).
@@ -2935,8 +3023,9 @@ admin routes.
 **Internal helpers**:
 - `validateActivityPayload(body, {isCreate?})` — name 2–100, ≥1 valid loginField, connectionType
   single|group, manager password required on create when managerEmail set.
-- `provisionActivityManager(email, pw)` → `provisionManagerCustomer` (creates/links a
-  `customer`-role User for the manager email).
+- `provisionActivityManager(req, email, pw)` → `provisionManagerCustomer` (creates/links a
+  `customer`-role User for the manager email). Only admin and super_admin: for a customer it does
+  nothing, since it would set the password of any existing account, another company's included.
 - `buildActivityData(body, existingPwHash?, existing?)` — the **big normalizer**: maps request
   → stored activity doc. Handles emailGoogle (only if email login), groups (selfService → clear
   groups + min/max/reward via `resolveGroupRewardForSave`; preset → `{name}[]`), opening

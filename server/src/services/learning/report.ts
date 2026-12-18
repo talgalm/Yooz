@@ -78,7 +78,7 @@ export function countersFor(processes: CountedProcess[], tested: number): Learni
 export async function learningReport(activityId: string): Promise<{ counters: LearningCounters; rows: LearningRow[] }> {
   const id = new Types.ObjectId(activityId);
   const [processes, tested] = await Promise.all([
-    LearningProcess.find({ activityId: id }, { log: 0, lesson: 0, 'retest.questions': 0, 'retest.statements': 0, rounds: 0, external: 0 }).sort({ createdAt: -1 }).lean(),
+    LearningProcess.find({ activityId: id }, { log: 0, lesson: 0, 'retest.questions': 0, 'retest.statements': 0, 'retest.stations': 0, rounds: 0, external: 0 }).sort({ createdAt: -1 }).lean(),
     Report.countDocuments({ activityId: id, completionStatus: 'completed' }),
   ]);
   const [employees, reports] = await Promise.all([

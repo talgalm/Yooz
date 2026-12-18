@@ -32,6 +32,7 @@ export const WRITING_RULES = [
   'Use a plain hyphen (-), never a long dash.',
   'Plain text only: no HTML tags and no markdown such as ** or #.',
   'Do not mention the passages, the documents or the ids in the text the participant reads.',
+  'Every item checks a different fact. Never ask about the same fact twice, not even in other words.',
 ].join('\n');
 
 export const ANALYZE_SCHEMA = {
@@ -197,10 +198,12 @@ export function writePrompt(input: {
   analysis: Pick<AnalyzeResult, 'audience' | 'learnerLevel'>;
   activityTitle: string;
   station: PlannedStation;
+  otherStations?: PlannedStation[];
   passages: Evidence[];
   extraInstruction?: string;
   previousProblems?: string;
 }): string {
+  const others = (input.otherStations ?? []).filter((s) => s !== input.station);
   const format = STATION_FORMATS[input.station.kind];
   return [
     PLATFORM,
@@ -210,6 +213,7 @@ export function writePrompt(input: {
     `Items: between ${format.items.min} and ${format.items.max}.`,
     format.guidance,
     WRITING_RULES,
+    others.length > 0 ? `Other stations of this activity already check these, so do not ask about their facts here:\n${others.map((s) => `- ${s.teaches}`).join('\n')}` : '',
     input.passages.length > 0 ? 'Every item must list in sourceIds the ids of the passages it is based on.' : '',
     input.extraInstruction ? `Admin instruction for this station: ${input.extraInstruction}` : '',
     input.previousProblems ? `Your previous attempt failed these checks, fix them: ${input.previousProblems}` : '',

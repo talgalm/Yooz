@@ -90,7 +90,7 @@ router.get('/learning', async (req: Request, res: Response) => {
     filter.updatedAt = { $gte: since };
   }
   const limit = Math.min(MAX_LIST, Math.max(1, Number(req.query.limit) || 50));
-  const processes = await LearningProcess.find(filter, { log: 0, lesson: 0, external: 0, rounds: 0, 'retest.questions': 0, 'retest.statements': 0 }).sort({ updatedAt: -1 }).limit(limit).lean();
+  const processes = await LearningProcess.find(filter, { log: 0, lesson: 0, external: 0, rounds: 0, 'retest.questions': 0, 'retest.statements': 0, 'retest.stations': 0 }).sort({ updatedAt: -1 }).limit(limit).lean();
   const [activities, employees] = await Promise.all([
     Activity.find({ _id: { $in: processes.map((p) => p.activityId) } }, { name: 1 }).lean(),
     Employee.find({ _id: { $in: processes.map((p) => p.employeeId).filter((id): id is Types.ObjectId => Boolean(id)) } }, { name: 1, email: 1, phone: 1 }).lean(),

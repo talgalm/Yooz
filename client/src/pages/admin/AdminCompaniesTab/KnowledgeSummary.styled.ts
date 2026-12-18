@@ -24,6 +24,13 @@ export const Hero = styled(Panel)({
   padding: '26px 30px',
 });
 
+export const HistogramStrip = styled('div')({
+  flexBasis: '100%',
+  minWidth: 0,
+  paddingTop: 22,
+  borderTop: `1px solid ${ROW_LINE}`,
+});
+
 export const Kicker = styled('div')({ fontSize: 15, fontWeight: 700, color: SOFT });
 
 export const Headline = styled('h4')({

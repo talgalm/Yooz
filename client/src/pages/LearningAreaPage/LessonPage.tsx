@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useLang, useTranslations } from '../../context/LanguageContext';
 import { HttpError } from '../../utils/fetchErrors';
 import { languageOf } from '../../utils/languages';
+import { workerLoginPath } from '../../utils/workerSession';
 import { accentVariables, themeFromActivity } from '../../utils/themeFromActivity';
 import { accountSource, tokenSource, type PersonalLesson } from './learningAreaApi';
 import { texts } from './LessonScreen.i18n';
@@ -12,20 +13,24 @@ import { Logo, Message, Page } from './styled';
 import { ChevronIcon, DocIcon } from './WorkerHome.icons';
 import { dayLabel, timeLabel } from './workerFormat';
 
-type Failure = 'not_found' | 'unauthorized' | 'failed';
+type Failure = 'not_found' | 'unauthorized' | 'expired' | 'failed';
 
 function failureOf(err: unknown): Failure {
   if (err instanceof HttpError && err.status === 404) return 'not_found';
   if (err instanceof HttpError && err.status === 401) return 'unauthorized';
+  if (err instanceof HttpError && err.status === 410) return 'expired';
   return 'failed';
 }
 
-function useReadingProgress(ready: boolean): number {
+function useReadingProgress(ready: boolean): { progress: number; reachedEnd: boolean } {
   const [progress, setProgress] = useState(0);
+  const [reachedEnd, setReachedEnd] = useState(false);
   useEffect(() => {
     const update = () => {
       const room = document.documentElement.scrollHeight - window.innerHeight;
-      setProgress(room <= 0 ? 1 : Math.min(1, Math.max(0, window.scrollY / room)));
+      const next = room <= 0 ? 1 : Math.min(1, Math.max(0, window.scrollY / room));
+      setProgress(next);
+      if (ready && next >= 0.98) setReachedEnd(true);
     };
     update();
     window.addEventListener('scroll', update, { passive: true });
@@ -35,7 +40,7 @@ function useReadingProgress(ready: boolean): number {
       window.removeEventListener('resize', update);
     };
   }, [ready]);
-  return progress;
+  return { progress, reachedEnd };
 }
 
 export default function LessonPage() {
@@ -48,7 +53,8 @@ export default function LessonPage() {
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const navigate = useNavigate();
-  const progress = useReadingProgress(lesson !== null);
+  const { pathname } = useLocation();
+  const { progress, reachedEnd: scrolledToEnd } = useReadingProgress(lesson !== null);
   const language = languageOf(lang);
   const rtl = language.dir === 'rtl';
 
@@ -61,7 +67,8 @@ export default function LessonPage() {
       .catch((err) => setFailure(failureOf(err)));
   }, [source, processId, setLang]);
 
-  if (failure === 'unauthorized') return <Navigate to="/my/login" replace />;
+  if (failure === 'unauthorized') return <Navigate to={workerLoginPath(pathname)} replace />;
+  if (failure === 'expired' && token) return <Navigate to={`/learn/${token}`} replace />;
 
   if (!lesson) {
     return (
@@ -77,7 +84,7 @@ export default function LessonPage() {
   const fromDocument = lesson.sources.some((s) => s.fromDocument);
   const paragraphs = lesson.text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
   const { opensAt, dueAt } = lesson.retest;
-  const reachedEnd = lesson.read || progress >= 0.98;
+  const reachedEnd = lesson.read || scrolledToEnd;
   const finish = async () => {
     if (lesson.read) {
       navigate(source.basePath);
@@ -88,7 +95,11 @@ export default function LessonPage() {
     try {
       await source.markRead(processId);
       navigate(source.basePath);
-    } catch {
+    } catch (err) {
+      if (failureOf(err) === 'unauthorized') {
+        setFailure('unauthorized');
+        return;
+      }
       setSaveFailed(true);
       setSaving(false);
     }

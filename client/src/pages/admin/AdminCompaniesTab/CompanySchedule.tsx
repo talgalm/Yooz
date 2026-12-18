@@ -6,7 +6,7 @@ import { Button, ErrorBox, SelectInput, TextArea } from '../AdminAiAgentTab/styl
 import { useBankDocuments } from '../AdminAiAgentTab/useBankDocuments';
 import { useConfirm } from '../AdminAiAgentTab/useConfirm';
 import { CompanyIcon } from './AdminCompaniesTab.icons';
-import { assigningTopics, departmentIdsOf, filesFor } from './audiences';
+import { assigningTopics, departmentIdsOf, filesFor, WHOLE_COMPANY } from './audiences';
 import { texts } from './CompanySchedule.i18n';
 import { CreateNote, DayChip, Gate, LanguageChip, LiveDot, PlanCard, PlanFoot, PlanHead, PlanIcon, PlanNote, ScheduleBody, ScheduleRoot, Segmented, SegmentOption, Step, StepRow, Steps, SwitchLine, TopicChips } from './CompanySchedule.styled';
 import { LearningFields } from './CompanyLearningCard';
@@ -15,6 +15,8 @@ import { agentPlan } from './agentPlan';
 import { dayMonthOf, hourLabel, weekdayName, weekdayShort } from './scheduleFormat';
 import ScheduleTimeline from './ScheduleTimeline';
 import { Pill } from './styled';
+import { PlanDeadline } from './WeeklyDeadlineFields';
+import { DEFAULT_WEEKLY_DEADLINE } from './weeklyDeadlineApi';
 import { buildWeekNow, fetchSchedule, moveWeekTime, planWeek, proposeWeekTopics, rebuildWeek, retryWeek, saveWeekTopics, saveWeeklyPlan, type WeeklyPlan, type WeeklySchedule } from './weeklyApi';
 
 const POLL_MS = 5000;
@@ -45,7 +47,7 @@ export function Switch({ checked, label, soft = false, onChange }: { checked: bo
   );
 }
 
-function PlanSteps({ value, locale, t, onChange }: { value: WeeklyPlan; locale: string; t: Texts; onChange: (patch: Partial<WeeklyPlan>) => void }) {
+function PlanSteps({ value, locale, contactEmail, t, onChange }: { value: WeeklyPlan; locale: string; contactEmail: string; t: Texts; onChange: (patch: Partial<WeeklyPlan>) => void }) {
   const { languages } = value;
   const toggleLanguage = (code: string) => {
     if (!languages.includes(code)) onChange({ languages: LANGS.map((lang) => lang.code).filter((c) => c === code || languages.includes(c)) });
@@ -76,6 +78,7 @@ function PlanSteps({ value, locale, t, onChange }: { value: WeeklyPlan; locale: 
               {WEEK_OPTIONS.map((weeks) => <option key={weeks} value={weeks}>{t.weeksCount(weeks)}</option>)}
             </SelectInput>
           </StepRow>
+          <PlanDeadline own={value.deadline ?? null} company={value.companyDeadline ?? DEFAULT_WEEKLY_DEADLINE} contactEmail={contactEmail} onChange={(deadline) => onChange({ deadline })} />
         </div>
       </Step>
       <Step>
@@ -125,16 +128,16 @@ function PlanSteps({ value, locale, t, onChange }: { value: WeeklyPlan; locale: 
   );
 }
 
-function NoFiles({ processing, t, onOpenFiles }: { processing: boolean; t: Texts; onOpenFiles: () => void }) {
+function NoFiles({ processing, siteWide, t, onOpenFiles }: { processing: boolean; siteWide: boolean; t: Texts; onOpenFiles: () => void }) {
   return (
     <Gate aria-labelledby="schedule-gate-title">
       <span className="icon" aria-hidden><CompanyIcon name="file" size={30} stroke={1.6} /></span>
-      <h3 id="schedule-gate-title">{processing ? t.gateProcessingTitle : t.gateTitle}</h3>
-      <p>{processing ? t.gateProcessingBody : t.gateBody}</p>
+      <h3 id="schedule-gate-title">{processing ? t.gateProcessingTitle : siteWide ? t.gateTitleSite : t.gateTitle}</h3>
+      <p>{processing ? t.gateProcessingBody : siteWide ? t.gateBodySite : t.gateBody}</p>
       {!processing && (
         <Button type="button" $variant="primary" onClick={onOpenFiles}>
           <CompanyIcon name="upload" size={16} />
-          {t.gateButton}
+          {siteWide ? t.gateButtonSite : t.gateButton}
         </Button>
       )}
     </Gate>
@@ -153,9 +156,11 @@ export default function CompanySchedule({ company, audience, onOpenFiles, onChan
   const [error, setError] = useState<string | null>(null);
   const [fresh, setFresh] = useState(false);
   const departmentIds = useMemo(() => departmentIdsOf(company, audience) ?? [], [company, audience]);
+  const siteWide = audience.startsWith('site:');
+  const materialAudience = siteWide && departmentIds.length === 0 ? WHOLE_COMPANY : audience;
   const bank = useBankDocuments(company._id, (documents) => assigningTopics(documents, departmentIds));
   const scope = useMemo(() => ({ companyId: company._id, audience }), [company._id, audience]);
-  const files = useMemo(() => filesFor(bank.documents ?? [], company, audience), [bank.documents, company, audience]);
+  const files = useMemo(() => filesFor(bank.documents ?? [], company, materialAudience), [bank.documents, company, materialAudience]);
   const readyFiles = useMemo(() => files.filter((doc) => doc.status === 'ready'), [files]);
   const agent = useMemo(() => agentPlan(readyFiles, schedule?.upcoming ?? []), [readyFiles, schedule]);
   const bankTopics = useMemo(() => [...new Set(readyFiles.flatMap((doc) => doc.topics))], [readyFiles]);
@@ -202,7 +207,7 @@ export default function CompanySchedule({ company, audience, onOpenFiles, onChan
   const showForm = draft !== null || creating;
   const change = (patch: Partial<WeeklyPlan>) => setDraft({ ...value, ...patch });
 
-  if (creating && readyFiles.length === 0) return <NoFiles processing={(bank.documents ?? []).some((doc) => doc.status === 'processing') || (bank.assigning && assigningTopics(bank.documents ?? [], departmentIds))} t={t} onOpenFiles={onOpenFiles} />;
+  if (creating && readyFiles.length === 0) return <NoFiles processing={(bank.documents ?? []).some((doc) => doc.status === 'processing') || (bank.assigning && assigningTopics(bank.documents ?? [], departmentIds))} siteWide={siteWide} t={t} onOpenFiles={onOpenFiles} />;
 
   const planFromFiles = async () => {
     try {
@@ -256,6 +261,7 @@ export default function CompanySchedule({ company, audience, onOpenFiles, onChan
                 </h3>
                 <p>{paused ? t.pausedNote : facts}</p>
                 {plan.enabled && building && <PlanNote role="status">{t.buildingNow}</PlanNote>}
+                {plan.enabled && !ended && schedule.noWorkers && <PlanNote role="status">{t.noWorkersNote}</PlanNote>}
               </>
             ) : (
               <>
@@ -263,6 +269,7 @@ export default function CompanySchedule({ company, audience, onOpenFiles, onChan
                 <p>{t.introBody}</p>
               </>
             )}
+            {siteWide && <PlanNote>{t.siteReach}</PlanNote>}
           </div>
           {paused && draft === null && (
             <div className="actions">
@@ -287,7 +294,7 @@ export default function CompanySchedule({ company, audience, onOpenFiles, onChan
         {creating && <TopicChips aria-label={t.readTitle}>{bankTopics.map((topic) => <li key={topic}>{topic}</li>)}</TopicChips>}
         {showForm && (
           <>
-            <PlanSteps value={value} locale={locale} t={t} onChange={change} />
+            <PlanSteps value={value} locale={locale} contactEmail={company.contactEmail ?? ''} t={t} onChange={change} />
             <PlanFoot>
               <Switch soft checked={value.notifyWorkers} label={t.notify} onChange={(notifyWorkers) => change({ notifyWorkers })} />
               <span className="grow" />

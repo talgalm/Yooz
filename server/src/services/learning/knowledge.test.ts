@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { companyTopics, isForgetting, levelOf, nextRoundTopics, questionStats, refreshDue, refreshTopics, summaryOf, testResults, topicProfiles, type KnowledgePoint } from './knowledge';
 import { attentionOf, recordGroups, timelineOf, withEventTopics } from './knowledgeStore';
 import { mediaKindOf, pickLessonMedia, questionMediaOf, topicsMatch, youtubeId } from './lessonMedia';
-import { statementProblems } from './content';
-import { channelsFor, retestItemCounts, sanitizeLearningSettings, sanitizeTopicMedia } from './settings';
+import { retestStationProblems } from './content';
+import { itemsPerStation, retestItemCount, retestStationSettings, retestStationsOf, stationItemTexts } from './retestStations';
+import { channelsFor, retestKinds, retestStationCount, sanitizeLearningSettings, sanitizeTopicMedia } from './settings';
 import { parseExternalResult } from './externalResults';
 import { externalGraded, externalOriginals, sanitizeLessonMedia } from './processRunner';
 import { countersFor, weakTopicsOf } from './report';
@@ -153,20 +154,23 @@ test('true/false statements are checked like the trivia retest', () => {
   const good = [
     { text: 'עבודה מעל 2 מטר היא עבודה בגובה', isTrue: true, topic: 'גובה', sourceIds: ['P1'] },
     { text: 'מותר לעלות לפיגום בלי אישור', isTrue: false, topic: 'גובה', sourceIds: ['P1'] },
+    { text: 'רתמה נבדקת לפני כל שימוש', isTrue: true, topic: 'גובה', sourceIds: ['P1'] },
+    { text: 'סולם מתקפל משמש גם כפיגום', isTrue: false, topic: 'גובה', sourceIds: ['P1'] },
   ];
-  assert.deepEqual(statementProblems(good, 2, ['גובה'], ids, []), []);
-  const bad = statementProblems([{ ...good[0] }, { ...good[0], topic: 'אחר', sourceIds: ['P9'] }], 3, ['גובה'], ids, ['עבודה מעל 2 מטר היא עבודה בגובה']);
-  assert.ok(bad.some((p) => p.includes('exactly 3')));
+  const problems = (statements: unknown[], count: number, original: string[] = []) => retestStationProblems('trueFalse', { statements }, count, ['גובה'], ids, original);
+  assert.deepEqual(problems(good, 4), []);
+  const bad = problems([{ ...good[0] }, { ...good[0], topic: 'אחר', sourceIds: ['P9'] }], 4, ['עבודה מעל 2 מטר היא עבודה בגובה']);
+  assert.ok(bad.some((p) => p.includes('exactly 4')));
   assert.ok(bad.some((p) => p.includes('unknown topic')));
-  assert.ok(bad.some((p) => p.includes('unknown sourceIds')));
+  assert.ok(bad.some((p) => p.includes('unknown_source')));
   assert.ok(bad.some((p) => p.includes('duplicate')));
   assert.ok(bad.some((p) => p.includes('repeats an original')));
-  assert.ok(bad.some((p) => p.includes('mix true and false')));
+  assert.ok(bad.some((p) => p.includes('both_values')));
 });
 
 test('phase 2 and 3 settings are sanitized with safe defaults', () => {
   const plain = sanitizeLearningSettings({ enabled: true });
-  assert.equal(plain.retestFormat, 'trivia');
+  assert.equal(plain.retestFormat, 'mixed');
   assert.equal(plain.rounds, 1);
   assert.equal(plain.lessonMedia, true);
   assert.deepEqual(plain.refresh, { enabled: false, afterDays: 60, questions: 5 });
@@ -176,7 +180,8 @@ test('phase 2 and 3 settings are sanitized with safe defaults', () => {
   assert.equal(custom.lessonMedia, false);
   assert.equal(custom.channel, 'whatsapp');
   assert.deepEqual(custom.refresh, { enabled: true, afterDays: 7, questions: 8 });
-  assert.equal(sanitizeLearningSettings({ retestFormat: 'ball' }).retestFormat, 'trivia');
+  assert.equal(sanitizeLearningSettings({ retestFormat: 'ball' }).retestFormat, 'mixed');
+  assert.equal(sanitizeLearningSettings({ retestFormat: 'trivia' }).retestFormat, 'trivia');
   assert.deepEqual(sanitizeTopicMedia([
     { topic: 'גובה', url: 'https://cdn.example.com/a.png', kind: 'image', caption: 'רתמה' },
     { topic: '', url: 'https://cdn.example.com/b.png' },
@@ -194,13 +199,33 @@ test('WhatsApp goes to the phone and falls back to email', () => {
   assert.deepEqual(channelsFor('email', { phone: '0501234567' }), ['sms']);
 });
 
-test('a mixed retest splits the items between multiple choice and true/false', () => {
-  assert.deepEqual(retestItemCounts('trivia', 5), { questions: 5, statements: 0 });
-  assert.deepEqual(retestItemCounts('trueFalse', 3), { questions: 0, statements: 4 });
-  assert.deepEqual(retestItemCounts('trueFalse', 6), { questions: 0, statements: 6 });
-  assert.deepEqual(retestItemCounts('mixed', 6), { questions: 3, statements: 3 });
-  assert.deepEqual(retestItemCounts('mixed', 5), { questions: 3, statements: 2 });
-  assert.deepEqual(retestItemCounts('mixed', 3), { questions: 3, statements: 2 });
+test('the retest grows with the share of weak topics, never past the test, and rotates through every kind', () => {
+  assert.equal(retestStationCount(5, 5, 5), 5);
+  assert.equal(retestStationCount(5, 1, 5), 1);
+  assert.equal(retestStationCount(5, 2, 5), 2);
+  assert.equal(retestStationCount(5, 3, 7), 3);
+  assert.equal(retestStationCount(3, 9, 4), 3);
+  assert.equal(retestStationCount(0, 2, 3), 1);
+  assert.equal(retestStationCount(4, 0, 3), 1);
+  assert.deepEqual(retestKinds('mixed', 7), ['trivia', 'trueFalse', 'ballGame', 'order', 'riddle', 'trivia', 'trueFalse']);
+  assert.deepEqual(retestKinds('trueFalse', 2), ['trueFalse', 'trueFalse']);
+  assert.equal(itemsPerStation('trueFalse', 3), 4);
+  assert.equal(itemsPerStation('order', 5), 3);
+  assert.equal(itemsPerStation('riddle', 5), 1);
+});
+
+test('retest stations count their items, keep each item topic, and read older retests', () => {
+  const legacy = { questions: [{ text: 'שאלה', answers: ['א', 'ב', 'ג', 'ד'], correctIndex: 0, explanation: '', topic: 'גובה' }], statements: [{ text: 'היגד', isTrue: true, topic: 'גובה' }] };
+  assert.deepEqual(retestStationsOf(legacy).map((s) => s.kind), ['trivia', 'trueFalse']);
+  assert.equal(retestItemCount(legacy), 2);
+  const order = { kind: 'order' as const, title: 'סדר', content: { rounds: [{ title: 'שלבי עלייה לפיגום', cards: ['א', 'ב', 'ג'], topic: 'פיגומים' }] } };
+  const riddle = { kind: 'riddle' as const, title: 'חידה', content: { clue: 'מה מחברים לנקודת עיגון?', answer: 'רתמה', successMessage: 'כן', topic: 'גובה' } };
+  assert.equal(retestItemCount({ questions: [], stations: [order, riddle] }), 2);
+  assert.deepEqual(stationItemTexts(order), ['שלבי עלייה לפיגום']);
+  assert.deepEqual(stationItemTexts(riddle), ['מה מחברים לנקודת עיגון?']);
+  const settings = retestStationSettings(order) as { rounds: { title: string; topic: string }[] };
+  assert.deepEqual(settings.rounds.map((r) => [r.title, r.topic]), [['שלבי עלייה לפיגום', 'פיגומים']]);
+  assert.equal((retestStationSettings(riddle) as { answer: string }).answer, 'רתמה');
 });
 
 test('external results are validated before they open a process', () => {

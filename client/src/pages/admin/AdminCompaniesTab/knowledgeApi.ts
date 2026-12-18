@@ -1,5 +1,6 @@
 import { adminApiFetch } from '../../../utils/adminApi';
 import { authHeaders, triggerBlobDownload } from '../../../hooks/useAnalytics';
+import { langHeader } from '../../../utils/currentLang';
 import type { LearningStatus } from '../../../utils/learning';
 
 export type TopicStatus = 'strong' | 'ok' | 'weak';
@@ -123,7 +124,7 @@ export const fetchCompanyKnowledge = (companyId: string, days = 0, audience = ''
   adminApiFetch<CompanyKnowledgeData>(`/api/admin/company-knowledge/${companyId}${knowledgeQuery(days, audience)}`);
 
 export async function downloadKnowledgeExcel(companyId: string, days: number, audience = ''): Promise<void> {
-  const res = await fetch(`/api/admin/company-knowledge/${companyId}/export${knowledgeQuery(days, audience)}`, { headers: authHeaders() });
+  const res = await fetch(`/api/admin/company-knowledge/${companyId}/export${knowledgeQuery(days, audience)}`, { headers: { ...authHeaders(), ...langHeader() } });
   await triggerBlobDownload(res, 'knowledge.xlsx');
 }
 

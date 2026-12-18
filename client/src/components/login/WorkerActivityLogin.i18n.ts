@@ -9,6 +9,7 @@ const he = {
   forgot: 'שכחתי סיסמה',
   noAccount: 'עוד אין לכם משתמש? בקשו מהמנהל את קישור ההזמנה של החברה.',
   badCredentials: 'פרטי הכניסה לא נכונים.',
+  tooMany: 'יותר מדי ניסיונות כניסה. נסו שוב בעוד דקה.',
   otherCompany: 'המשתמש הזה שייך לחברה אחרת. היכנסו עם המשתמש של החברה שלכם.',
   failed: 'הכניסה נכשלה. נסו שוב.',
 };
@@ -24,6 +25,7 @@ export const texts: Texts<typeof he> = {
     forgot: 'Forgot password',
     noAccount: "No account yet? Ask your manager for your company's invite link.",
     badCredentials: 'These sign-in details are wrong.',
+    tooMany: 'Too many sign-in attempts. Try again in a minute.',
     otherCompany: 'This account belongs to another company. Sign in with your company account.',
     failed: 'Sign-in failed. Try again.',
   },

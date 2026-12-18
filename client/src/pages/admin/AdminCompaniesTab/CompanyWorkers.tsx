@@ -7,8 +7,15 @@ import { texts as reportTexts } from '../AdminStatisticsTab/LearningReportSectio
 import { texts } from './AdminCompaniesTab.i18n';
 import { placeWorker } from './companyApi';
 import WorkerImport from './WorkerImport';
+import WorkerActions from './WorkerActions';
+import { texts as actionTexts } from './WorkerActions.i18n';
 import { useConfirm } from '../AdminAiAgentTab/useConfirm';
-import { InviteBox } from './styled';
+import { styled } from '@mui/material/styles';
+
+const WorkersTable = styled(Table)({ '& th, & td': { paddingInline: 12 } });
+import { InviteBox, Pill } from './styled';
+
+const MUTED_CELL = { opacity: 0.55 };
 
 export function inviteLinkOf(company: Pick<Organization, 'inviteToken'>, place?: string): string {
   if (!company.inviteToken) return '';
@@ -116,6 +123,7 @@ export function InviteCard({ company, place, onChanged }: { company: Organizatio
 
 export function UnplacedWorkers({ company, onChanged }: { company: Organization; onChanged: () => Promise<void> }) {
   const t = useTranslations(texts);
+  const actionsText = useTranslations(actionTexts);
   const { workers, reload } = useWorkers(company._id);
   const { place, failed } = usePlacement(company, async () => {
     reload();
@@ -142,7 +150,12 @@ export function UnplacedWorkers({ company, onChanged }: { company: Organization;
           <tbody>
             {unplaced.map((worker) => (
               <tr key={worker._id}>
-                <td style={{ fontWeight: 600 }}>{worker.name}</td>
+                <td style={{ fontWeight: 600 }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={worker.disabledAt ? MUTED_CELL : undefined}>{worker.name}</span>
+                    {worker.disabledAt && <Pill>{actionsText.disabledBadge}</Pill>}
+                  </span>
+                </td>
                 <td><bdi dir="ltr">{worker.phone ?? worker.email ?? worker.username ?? '-'}</bdi></td>
                 <td><PlacementSelect company={company} worker={worker} onPlace={(value) => void place(worker, value)} /></td>
               </tr>
@@ -157,10 +170,12 @@ export function UnplacedWorkers({ company, onChanged }: { company: Organization;
 
 export default function CompanyWorkers({ company, siteId, departmentId, onChanged }: { company: Organization; siteId: string; departmentId?: string; onChanged: () => Promise<void> }) {
   const t = useTranslations(texts);
+  const actionsText = useTranslations(actionTexts);
   const statusTexts = useTranslations(reportTexts) as Record<string, unknown>;
   const { lang } = useLang();
   const locale = languageOf(lang).locale;
   const { workers, reload } = useWorkers(company._id);
+  const [actionError, setActionError] = useState<string | null>(null);
   const reloadAll = async () => {
     reload();
     await onChanged();
@@ -189,7 +204,7 @@ export default function CompanyWorkers({ company, siteId, departmentId, onChange
         {workers && shown.length === 0 && <Hint style={{ fontSize: 14 }}>{t.noWorkers}</Hint>}
         {shown.length > 0 && (
           <div style={{ margin: '0 -24px -24px', borderTop: '1px solid #eeecf5', overflowX: 'auto' }}>
-            <Table>
+            <WorkersTable>
               <thead>
                 <tr>
                   <th>{t.colName}</th>
@@ -198,24 +213,35 @@ export default function CompanyWorkers({ company, siteId, departmentId, onChange
                   <th>{t.colRegistered}</th>
                   <th>{t.colLastLogin}</th>
                   <th>{t.colLearning}</th>
+                  <th>{actionsText.colActions}</th>
                 </tr>
               </thead>
               <tbody>
-                {shown.map((worker) => (
-                  <tr key={worker._id}>
-                    <td style={{ fontWeight: 600 }}>{worker.name}</td>
-                    <td><bdi dir="ltr">{worker.phone ?? worker.email ?? worker.username ?? '-'}</bdi></td>
-                    <td><PlacementSelect company={company} worker={worker} onPlace={(value) => void place(worker, value)} /></td>
-                    <td style={{ fontVariantNumeric: 'tabular-nums' }}>{worker.registeredAt ? day(worker.registeredAt) : <span style={{ color: '#a35f00', fontWeight: 600 }}>{t.notRegistered}</span>}</td>
-                    <td style={{ fontVariantNumeric: 'tabular-nums' }}>{day(worker.lastLoginAt)}</td>
-                    <td>{statusLabel(worker.status)}</td>
-                  </tr>
-                ))}
+                {shown.map((worker) => {
+                  const muted = worker.disabledAt ? MUTED_CELL : undefined;
+                  return (
+                    <tr key={worker._id} style={worker.disabledAt ? { background: '#faf9fd' } : undefined}>
+                      <td style={{ fontWeight: 600, minWidth: 96 }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <span style={muted}>{worker.name}</span>
+                          {worker.disabledAt && <Pill title={actionsText.disabledSince(day(worker.disabledAt))}>{actionsText.disabledBadge}</Pill>}
+                        </span>
+                      </td>
+                      <td style={muted}><bdi dir="ltr">{worker.phone ?? worker.email ?? worker.username ?? '-'}</bdi></td>
+                      <td><PlacementSelect company={company} worker={worker} onPlace={(value) => void place(worker, value)} /></td>
+                      <td style={{ fontVariantNumeric: 'tabular-nums', ...muted }}>{worker.registeredAt ? day(worker.registeredAt) : <span style={{ color: '#a35f00', fontWeight: 600 }}>{t.notRegistered}</span>}</td>
+                      <td style={{ fontVariantNumeric: 'tabular-nums', ...muted }}>{day(worker.lastLoginAt)}</td>
+                      <td style={muted}>{statusLabel(worker.status)}</td>
+                      <td><WorkerActions companyId={company._id} worker={worker} onChanged={reloadAll} onError={setActionError} /></td>
+                    </tr>
+                  );
+                })}
               </tbody>
-            </Table>
+            </WorkersTable>
           </div>
         )}
         {failed && <ErrorBox>{t.failed}</ErrorBox>}
+        {actionError && <ErrorBox role="alert">{actionError}</ErrorBox>}
       </Card>
     </>
   );
