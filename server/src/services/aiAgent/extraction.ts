@@ -1,5 +1,6 @@
-import JSZip from 'jszip';
 import { getDocumentProxy } from 'unpdf';
+import { readZipTexts, ZipLimitError } from '../../utils/zipArchive';
+import { decodeText } from './textDecoding';
 
 export type DocumentKind = 'pdf' | 'docx' | 'pptx' | 'text' | 'url';
 
@@ -17,8 +18,10 @@ export interface PositionedText {
   dir?: string;
 }
 
+export type ExtractionFailure = 'no_text' | 'no_content' | 'unsupported' | 'unreadable' | 'too_large';
+
 export class ExtractionError extends Error {
-  constructor(readonly reason: 'no_text' | 'unsupported' | 'unreadable', message: string) {
+  constructor(readonly reason: ExtractionFailure, message: string) {
     super(message);
   }
 }
@@ -187,16 +190,30 @@ function xmlText(raw: string): string {
     .replace(/&amp;/g, '&');
 }
 
+const WORD_PIECE = /<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:(tab|ptab|br|cr|noBreakHyphen)\b[^>]*\/>/g;
+const WORD_MARKS: Record<string, string> = { tab: '\t', ptab: '\t', br: '\n', cr: '\n', noBreakHyphen: '-' };
+const PARAGRAPH_PROPERTIES = /<w:pPr>[\s\S]*?<\/w:pPr>/g;
+const SLIDE_PIECE = /<a:t(?:\s[^>]*)?>([^<]*)<\/a:t>|<a:br\b/g;
+
+function linesOf(raw: string): string {
+  return xmlText(raw).split('\n').map((line) => line.trim()).filter(Boolean).join('\n');
+}
+
+export function wordParagraphText(paragraph: string): string {
+  const runs = paragraph.replace(PARAGRAPH_PROPERTIES, '');
+  return linesOf([...runs.matchAll(WORD_PIECE)].map((m) => m[1] ?? WORD_MARKS[m[2]]).join(''));
+}
+
 export function docxSections(documentXml: string): TextSection[] {
   const sections: TextSection[] = [];
   let current: TextSection = { page: null, heading: '', text: '' };
   for (const paragraph of documentXml.split('</w:p>')) {
-    const text = xmlText([...paragraph.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((m) => m[1]).join('')).trim();
+    const text = wordParagraphText(paragraph);
     if (!text) continue;
     const style = /<w:pStyle w:val="([^"]+)"/.exec(paragraph)?.[1] ?? '';
     if (/^(heading|title)\s*\d*$/i.test(style) || /^\d$/.test(style)) {
       if (current.text) sections.push(current);
-      current = { page: null, heading: text, text: '' };
+      current = { page: null, heading: text.replace(/\s+/g, ' '), text: '' };
     } else {
       current.text += (current.text ? '\n' : '') + text;
     }
@@ -208,39 +225,61 @@ export function docxSections(documentXml: string): TextSection[] {
 export function slideText(slideXml: string): string {
   return slideXml
     .split('</a:p>')
-    .map((p) => xmlText([...p.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((m) => m[1]).join('')).trim())
+    .map((p) => linesOf([...p.matchAll(SLIDE_PIECE)].map((m) => m[1] ?? '\n').join('')))
     .filter(Boolean)
     .join('\n');
 }
 
-async function extractDocx(buffer: Buffer): Promise<TextSection[]> {
-  const zip = await JSZip.loadAsync(buffer);
-  const document = zip.file('word/document.xml');
-  if (!document) throw new ExtractionError('unreadable', 'Not a Word document');
-  return docxSections(await document.async('string'));
+function officeTexts(buffer: Buffer, wanted: (name: string) => boolean): Map<string, string> {
+  try {
+    return readZipTexts(buffer, wanted);
+  } catch (err) {
+    if (err instanceof ZipLimitError) throw new ExtractionError('too_large', err.message);
+    throw err;
+  }
 }
 
-async function extractPptx(buffer: Buffer): Promise<TextSection[]> {
-  const zip = await JSZip.loadAsync(buffer);
-  const slides = Object.keys(zip.files)
-    .filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
-    .sort((a, b) => Number(/\d+/.exec(a)?.[0]) - Number(/\d+/.exec(b)?.[0]));
+const WORD_DOCUMENT = 'word/document.xml';
+const SLIDE_FILE = /^ppt\/slides\/slide(\d+)\.xml$/;
+
+function extractDocx(buffer: Buffer): TextSection[] {
+  const document = officeTexts(buffer, (name) => name === WORD_DOCUMENT).get(WORD_DOCUMENT);
+  if (document === undefined) throw new ExtractionError('unreadable', 'Not a Word document');
+  return docxSections(document);
+}
+
+function extractPptx(buffer: Buffer): TextSection[] {
+  const slides = [...officeTexts(buffer, (name) => SLIDE_FILE.test(name))]
+    .sort(([a], [b]) => Number(SLIDE_FILE.exec(a)?.[1]) - Number(SLIDE_FILE.exec(b)?.[1]));
   if (slides.length === 0) throw new ExtractionError('unreadable', 'Not a PowerPoint file');
   const sections: TextSection[] = [];
-  for (const [index, name] of slides.entries()) {
-    const text = slideText(await zip.file(name)!.async('string'));
+  for (const [index, [, xml]] of slides.entries()) {
+    const text = slideText(xml);
     if (text) sections.push({ page: index + 1, heading: text.split('\n')[0].slice(0, 120), text });
   }
   return sections;
+}
+
+const SPARSE_PAGE_CHARS = 50;
+
+export function pagesWithLittleText(sections: TextSection[]): number[] {
+  return sections
+    .filter((section) => section.page !== null && section.text.replace(/\s/g, '').length < SPARSE_PAGE_CHARS)
+    .map((section) => section.page as number);
+}
+
+export function withReadPages(sections: TextSection[], read: TextSection[]): TextSection[] {
+  const byPage = new Map(read.map((section) => [section.page, section]));
+  return sections.map((section) => byPage.get(section.page) ?? section);
 }
 
 export async function extractSections(buffer: Buffer, kind: DocumentKind): Promise<TextSection[]> {
   let sections: TextSection[];
   try {
     if (kind === 'pdf') sections = await extractPdf(buffer);
-    else if (kind === 'docx') sections = await extractDocx(buffer);
-    else if (kind === 'pptx') sections = await extractPptx(buffer);
-    else if (kind === 'text') sections = [{ page: null, heading: '', text: buffer.toString('utf8') }];
+    else if (kind === 'docx') sections = extractDocx(buffer);
+    else if (kind === 'pptx') sections = extractPptx(buffer);
+    else if (kind === 'text') sections = [{ page: null, heading: '', text: decodeText(buffer) }];
     else throw new ExtractionError('unsupported', `Unsupported kind ${kind}`);
   } catch (err) {
     if (err instanceof ExtractionError) throw err;

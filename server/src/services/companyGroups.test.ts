@@ -27,23 +27,38 @@ test('a group counts its workers; a department counts the files and topics assig
     now,
   });
   assert.equal(unplaced, 1);
-  assert.deepEqual(groups[0], { _id: String(site), workers: 2, units: { [String(site)]: { workers: 2, documents: 3, topics: 3, nextAt: null }, [String(electric)]: { workers: 1, documents: 2, topics: 3, nextAt: sunday }, [String(plumbing)]: { workers: 0, documents: 2, topics: 1, nextAt: null } }, documents: 3, readiness: 75, knowledge: 81, nextAt: sunday });
+  assert.deepEqual(groups[0], { _id: String(site), workers: 2, units: { [String(site)]: { workers: 2, documents: 3, topics: 3, nextAt: null, schedule: 'none' }, [String(electric)]: { workers: 1, documents: 2, topics: 3, nextAt: sunday, schedule: 'active' }, [String(plumbing)]: { workers: 0, documents: 2, topics: 1, nextAt: null, schedule: 'none' } }, documents: 3, readiness: 75, knowledge: 81, nextAt: sunday });
   assert.equal(groups[1].workers, 1);
   assert.equal(groups[1].readiness, 0);
   assert.equal(groups[1].knowledge, null);
 });
 
-test('a site has no schedule of its own: its files never make a next activity', () => {
-  const { groups } = summarizeGroups({ sites: [{ _id: other, departments: [] }], workers: [], documents: [{ status: 'ready' }], weeks: [], readiness: [], slots: {}, now });
-  assert.equal(groups[0].nextAt, null);
-  assert.equal(groups[0].readiness, null);
+test('a site without a schedule of its own gets no next activity from its files; with one, its general unit builds from the whole bank when it has no departments', () => {
+  const without = summarizeGroups({ sites: [{ _id: other, departments: [] }], workers: [{ siteId: other }], documents: [{ status: 'ready' }], weeks: [], readiness: [], slots: {}, now });
+  assert.equal(without.groups[0].nextAt, null);
+  assert.equal(without.groups[0].readiness, null);
+  assert.equal(without.groups[0].units[String(other)].schedule, 'none');
+  const withPlan = summarizeGroups({ sites: [{ _id: other, departments: [] }], workers: [{ siteId: other }], documents: [{ status: 'ready' }], weeks: [], readiness: [], slots: { [`site:${other}`]: [sunday] }, states: { [`site:${other}`]: 'active' }, now });
+  assert.equal(withPlan.groups[0].units[String(other)].nextAt?.getTime(), sunday.getTime());
+  assert.equal(withPlan.groups[0].nextAt?.getTime(), sunday.getTime());
 });
 
-test('a department with no topics of its own gets no weekly activity until it has some', () => {
+test('a department with no topics of its own, or no workers, gets no weekly activity until it has some', () => {
   const sites = [{ _id: site, departments: [{ _id: electric, name: 'חשמל' }] }];
   const slots = { [`dept:${electric}`]: [sunday] };
-  const without = summarizeGroups({ sites, workers: [], documents: [{ departmentTopics: [{ departmentId: plumbing }], status: 'ready' }], weeks: [], readiness: [], slots, now });
+  const workers = [{ siteId: site, departmentId: electric }];
+  const without = summarizeGroups({ sites, workers, documents: [{ departmentTopics: [{ departmentId: plumbing }], status: 'ready' }], weeks: [], readiness: [], slots, now });
   assert.equal(without.groups[0].units[String(electric)].nextAt, null);
-  const withTopics = summarizeGroups({ sites, workers: [], documents: [{ departmentTopics: [{ departmentId: electric }], status: 'ready' }], weeks: [], readiness: [], slots, now });
+  const withTopics = summarizeGroups({ sites, workers, documents: [{ departmentTopics: [{ departmentId: electric }], status: 'ready' }], weeks: [], readiness: [], slots, now });
   assert.equal(withTopics.groups[0].units[String(electric)].nextAt?.getTime(), sunday.getTime());
+  const empty = summarizeGroups({ sites, workers: [], documents: [{ departmentTopics: [{ departmentId: electric }], status: 'ready' }], weeks: [], readiness: [], slots, now });
+  assert.equal(empty.groups[0].units[String(electric)].nextAt, null);
+  assert.equal(empty.groups[0].units[String(electric)].schedule, 'active');
+});
+
+test('a department whose schedule ran all its weeks says so instead of "no schedule yet"', () => {
+  const sites = [{ _id: site, departments: [{ _id: electric, name: 'חשמל' }] }];
+  const { groups } = summarizeGroups({ sites, workers: [{ siteId: site, departmentId: electric }], documents: [], weeks: [], readiness: [], slots: {}, states: { [`dept:${electric}`]: 'ended' }, now });
+  assert.equal(groups[0].units[String(electric)].nextAt, null);
+  assert.equal(groups[0].units[String(electric)].schedule, 'ended');
 });

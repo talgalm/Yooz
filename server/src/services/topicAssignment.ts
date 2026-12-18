@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import { GEMINI_API_KEY } from '../config';
 import { KnowledgeDocument, Organization, type IDepartmentTopic, type IOrganization } from '../models';
 import { AGENT_MODEL, generate, parseJson } from './aiAgent/gemini';
+import { anyLeaseHeld, holdLease, takeExpiredLeases, whileLeased } from './leases';
 
 export interface DepartmentRef {
   id: string;
@@ -195,29 +196,26 @@ async function assignMissing(organizationId: string): Promise<number> {
 
 const ATTEMPTS = 3;
 const RETRY_MS = 60_000;
-const pending = new Map<string, number>();
+const HOLD_PREFIX = 'topics-hold:';
 let queue: Promise<unknown> = Promise.resolve();
 
+const holdsOf = (organizationId: string) => `${HOLD_PREFIX}${organizationId}:`;
+
+export const organizationOfHold = (lease: string): string => lease.slice(HOLD_PREFIX.length).split(':')[0];
+
 export function holdTopicAssignment(organizationId: string): () => void {
-  pending.set(organizationId, (pending.get(organizationId) ?? 0) + 1);
-  let held = true;
-  return () => {
-    if (!held) return;
-    held = false;
-    const left = (pending.get(organizationId) ?? 1) - 1;
-    if (left > 0) pending.set(organizationId, left);
-    else pending.delete(organizationId);
-  };
+  const release = holdLease(holdsOf(organizationId));
+  return () => void release();
 }
 
-export function isAssigningTopics(organizationId: string): boolean {
-  return pending.has(organizationId);
+export function isAssigningTopics(organizationId: string): Promise<boolean> {
+  return anyLeaseHeld(holdsOf(organizationId));
 }
 
 export function queueTopicAssignment(organizationId: string, attempt = 1): Promise<void> {
   const release = holdTopicAssignment(organizationId);
   const run = queue
-    .then(() => assignMissing(organizationId))
+    .then(() => whileLeased(`topics:${organizationId}`, () => assignMissing(organizationId)))
     .then(
       (failed) => {
         if (failed === 0 || attempt >= ATTEMPTS) return;
@@ -237,6 +235,12 @@ export function queueTopicAssignment(organizationId: string, attempt = 1): Promi
 export async function queueAllTopicAssignments(): Promise<void> {
   const organizations = await Organization.find({ 'sites.departments.0': { $exists: true } }, { _id: 1 }).lean();
   for (const organization of organizations) void queueTopicAssignment(String(organization._id));
+}
+
+export async function recoverTopicAssignments(now = new Date()): Promise<string[]> {
+  const organizations = [...new Set((await takeExpiredLeases(HOLD_PREFIX, now)).map(organizationOfHold))].filter((id) => Types.ObjectId.isValid(id));
+  for (const organizationId of organizations) void queueTopicAssignment(organizationId);
+  return organizations;
 }
 
 export interface TopicChoice {

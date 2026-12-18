@@ -27,6 +27,7 @@ import { requiresWorkerLogin } from '../services/workerAccounts';
 import { withoutHelp } from '../services/learning/testItems';
 import activityGroupsRouter from './activityGroups';
 import { comparePointsThenTime, rankGroupTotals, rankWith } from '../utils/ranking';
+import { gradesOnServer, isModuleGame, regradedAnswers } from '../utils/answerGrading';
 
 const router = Router();
 
@@ -391,7 +392,7 @@ router.get('/:code/lock-stream', async (req: Request<{ code: string }>, res: Res
     try { res.write(': ping\n\n'); } catch { }
   }, 25000);
 
-  const unsubscribe = subscribe(activity.code, res);
+  const unsubscribe = subscribe(activity.code, res, initial);
   req.on('close', () => {
     clearInterval(heartbeat);
     unsubscribe();
@@ -496,6 +497,15 @@ router.get('/:code/leaderboard', async (req: Request<{ code: string }>, res: Res
   res.json({ leaderboard, ...(groups && { groups }), leaderboardMode: activity.leaderboardMode || 'points', leaderboardAsGrade: asGrade });
 });
 
+type GradedActivity = Parameters<typeof gradesOnServer>[0] & { module?: { items?: Parameters<typeof isModuleGame>[0] } };
+
+async function withServerVerdicts<T extends { itemId?: unknown; questionAnswers?: unknown }>(activity: GradedActivity | null, itemResult: T): Promise<T> {
+  if (!gradesOnServer(activity) || !Array.isArray(itemResult.questionAnswers) || itemResult.questionAnswers.length === 0) return itemResult;
+  const knownGame = isModuleGame(activity?.module?.items, itemResult.itemId) && mongoose.isValidObjectId(itemResult.itemId);
+  const game = knownGame ? await Game.findById(itemResult.itemId, { type: 1, settings: 1 }).lean() : null;
+  return { ...itemResult, questionAnswers: regradedAnswers(game, itemResult.questionAnswers) };
+}
+
 router.patch('/:code/progress', authenticateToken, async (req: Request<{ code: string }>, res: Response) => {
   const { itemResult, totalItemsCompleted, lastActiveItemIndex, runningTotal, progressOnly } = req.body;
   const { activityCode } = req.participant!;
@@ -513,7 +523,7 @@ router.patch('/:code/progress', authenticateToken, async (req: Request<{ code: s
   }
 
   const activity = await Activity.findOne({ code: activityCode })
-    .select('module.type module.items.ref module.items.groups module.groupOrders')
+    .select('module.type module.items.type module.items.ref module.items.groups module.groupOrders organizationId learning.enabled learningRetestOf')
     .lean();
   const updatePayload: Record<string, unknown> = progressUpdateFor(
     { lastActiveItemIndex, totalItemsCompleted, runningTotal, itemResult },
@@ -540,9 +550,10 @@ router.patch('/:code/progress', authenticateToken, async (req: Request<{ code: s
     const stationIndex = activity?.module
       ? stationIndexFor(activity.module, req.participant!.group, itemResult.itemIndex, itemResult.itemId)
       : undefined;
+    const recorded = await withServerVerdicts(activity, itemResult);
     await Report.updateOne(
       { _id: report._id, 'data.itemResults.itemIndex': { $ne: itemResult.itemIndex } },
-      { $push: { 'data.itemResults': { ...itemResult, stationIndex: typeof stationIndex === 'number' ? stationIndex : undefined } } },
+      { $push: { 'data.itemResults': { ...recorded, stationIndex: typeof stationIndex === 'number' ? stationIndex : undefined } } },
     );
   }
 

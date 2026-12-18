@@ -13,9 +13,20 @@ const SEARCH_PER_TOPIC = 5;
 const MAX_MATERIAL_CHARS = 90_000;
 
 export class LearningError extends Error {
-  constructor(readonly code: 'ai_failed' | 'no_material') {
+  constructor(readonly code: 'ai_failed' | 'no_material' | 'cost_cap') {
     super(code);
   }
+}
+
+const TOPIC_SEPARATORS = /[\s\p{Pd}"'`´״׳“”„‘’]+/gu;
+
+export function topicKey(name: string): string {
+  return name.normalize('NFKC').toLowerCase().replace(TOPIC_SEPARATORS, ' ').trim();
+}
+
+export function matchTopic(topics: string[], name: unknown): string | undefined {
+  const key = topicKey(typeof name === 'string' ? name : '');
+  return key ? topics.find((topic) => topicKey(topic) === key) : undefined;
 }
 
 export interface Passage {
@@ -127,7 +138,7 @@ export async function gatherMaterial(input: {
 
   const questionLines = input.originalQuestions
     .filter((q) => q.text && q.correctAnswer)
-    .map((q) => `${q.text} - ${q.correctAnswer}${q.explanation ? ` (${q.explanation})` : ''}`);
+    .map(questionLine);
   if (questionLines.length > 0) {
     passages.push({ id: 'T1', title: input.testName, text: questionLines.join('\n') });
   }
@@ -240,9 +251,40 @@ export function retestStationProblems(kind: RetestKind, content: Record<string, 
   items.forEach((item, i) => {
     const key = normalizeForCompare(texts[i] ?? '');
     if (key && originalKeys.has(key)) problems.push(`item ${i + 1} repeats an original question word for word`);
-    if (!topics.includes(String(item.topic ?? ''))) problems.push(`item ${i + 1} has an unknown topic`);
+    if (!matchTopic(topics, item.topic)) problems.push(`item ${i + 1} has an unknown topic`);
   });
   return problems;
+}
+
+export function withTopicNames(kind: RetestKind, content: Record<string, unknown>, topics: string[]): Record<string, unknown> {
+  const named = (item: Record<string, unknown>) => ({ ...item, topic: matchTopic(topics, item.topic) ?? item.topic });
+  const listKey = ITEM_LIST[kind];
+  if (!listKey) return named(content);
+  const items = content[listKey];
+  return Array.isArray(items) ? { ...content, [listKey]: items.map((item) => (item && typeof item === 'object' ? named(item as Record<string, unknown>) : item)) } : content;
+}
+
+const SEQUENCE_KINDS: RetestKind[] = ['order'];
+
+export function isSequenceKind(kind: RetestKind): boolean {
+  return SEQUENCE_KINDS.includes(kind);
+}
+
+function questionLine(q: OriginalQuestion): string {
+  return `${q.text} - ${q.correctAnswer}${q.explanation ? ` (${q.explanation})` : ''}`;
+}
+
+export function weakTopicQuestions(originals: OriginalQuestion[], graded: { text: string; topic?: string }[], weakTopics: string[]): OriginalQuestion[] {
+  const weakTexts = new Set(graded.filter((a) => matchTopic(weakTopics, a.topic)).map((a) => normalizeForCompare(a.text)).filter(Boolean));
+  return originals.filter((q) => q.text && q.correctAnswer && weakTexts.has(normalizeForCompare(q.text)));
+}
+
+export function sequenceEvidence(lesson: Lesson | null | undefined, weakQuestions: OriginalQuestion[]): Passage[] {
+  const evidence: Passage[] = [];
+  if (lesson?.text.trim()) evidence.push({ id: 'L1', title: lesson.title, text: [lesson.text, ...(lesson.keyPoints ?? [])].join('\n') });
+  const lines = weakQuestions.filter((q) => q.text && q.correctAnswer).map(questionLine);
+  if (lines.length > 0) evidence.push({ id: 'Q1', title: 'Questions on these topics', text: lines.join('\n') });
+  return evidence;
 }
 
 type ObjectSchema = { type?: string; properties: Record<string, unknown>; required: string[] };
@@ -252,10 +294,12 @@ function retestSchema(kind: RetestKind, count: number, topics: string[]): Record
   const topic = { type: 'string', enum: topics };
   const withTopic = (schema: ObjectSchema): ObjectSchema => ({ ...schema, type: 'object', properties: { ...schema.properties, topic }, required: [...schema.required, 'topic'] });
   const listKey = ITEM_LIST[kind];
+  const sequence = isSequenceKind(kind);
   const body = listKey
-    ? { properties: { [listKey]: { type: 'array', minItems: count, maxItems: count, items: withTopic((base.properties[listKey] as { items: ObjectSchema }).items) } }, required: [listKey] }
+    ? { properties: { [listKey]: { type: 'array', minItems: sequence ? 0 : count, maxItems: count, items: withTopic((base.properties[listKey] as { items: ObjectSchema }).items) } }, required: [listKey] }
     : withTopic(base);
-  return { type: 'object', properties: { title: { type: 'string' }, ...body.properties }, required: ['title', ...body.required] };
+  const noSequence = sequence ? { noSequence: { type: 'boolean' } } : {};
+  return { type: 'object', properties: { title: { type: 'string' }, ...noSequence, ...body.properties }, required: ['title', ...(sequence ? ['noSequence'] : []), ...body.required] };
 }
 
 export async function writeRetestStation(input: {
@@ -267,10 +311,14 @@ export async function writeRetestStation(input: {
   originalQuestions: OriginalQuestion[];
   avoid?: string[];
   takenTitles?: string[];
+  evidence?: Passage[];
   language: LearningLanguage;
   meter: CostMeter;
-}): Promise<RetestStation> {
-  const ids = new Set(input.passages.map((p) => p.id));
+}): Promise<RetestStation | null> {
+  const sequence = isSequenceKind(input.kind);
+  const material = sequence ? input.evidence ?? [] : input.passages;
+  if (sequence && material.length === 0) return null;
+  const ids = new Set(material.map((p) => p.id));
   const listed = Boolean(ITEM_LIST[input.kind]);
   let previous = '';
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
@@ -282,14 +330,16 @@ export async function writeRetestStation(input: {
             `Write ${KIND_PROMPT[input.kind]}${listed ? ` with exactly ${input.count} items` : ''} for a short retest in ${LANGUAGE_NAME[input.language]}, only on these topics: ${input.topics.join('; ')}.`,
             'Spread the items across the topics. Keep the difficulty of the original test, and check the same knowledge in new wording: never copy a question the worker already saw.',
             STATION_FORMATS[input.kind].guidance,
-            `Give the station a short title of 2-5 words${input.takenTitles?.length ? `, different from the other stations: ${input.takenTitles.join('; ')}` : ''}. Use only facts from the passages and the lesson below. Plain text, plain hyphens only. Every item lists its topic and the ids of the passages it is based on.`,
+            sequence ? 'The material below is only about these topics. Use only an order that the material itself gives for one of these topics (the steps, stages or ranking of that topic). Never bring an order from another subject, even a related one, and never invent one.' : '',
+            sequence ? 'If the material gives no real order for these topics, set noSequence to true and return an empty rounds list. Otherwise set noSequence to false.' : '',
+            `Give the station a short title of 2-5 words${input.takenTitles?.length ? `, different from the other stations: ${input.takenTitles.join('; ')}` : ''}. Use only facts from the ${sequence ? 'material' : 'passages and the lesson'} below. Plain text, plain hyphens only. Every item lists its topic and the ids of the passages it is based on.`,
             previous ? `Your previous attempt failed these checks, fix them: ${previous}` : '',
             '',
-            lessonBlock(input.lesson),
+            sequence ? '' : lessonBlock(input.lesson),
             '',
             avoidBlock(input.originalQuestions, input.avoid ?? []),
             '',
-            passageBlock(input.passages),
+            passageBlock(material),
           ].filter(Boolean).join('\n'),
         }],
       }],
@@ -297,11 +347,13 @@ export async function writeRetestStation(input: {
       temperature: 0.5,
     });
     input.meter.add(response.costUsd);
-    const { title, ...content } = cleanContent(parseJson<Record<string, unknown>>(response.text) ?? {});
+    const { title, noSequence, ...content } = cleanContent(parseJson<Record<string, unknown>>(response.text) ?? {});
+    if (sequence && noSequence === true) return null;
     const problems = retestStationProblems(input.kind, content, input.count, input.topics, ids, [...input.originalQuestions.map((q) => q.text), ...(input.avoid ?? [])]);
     if (!String(title ?? '').trim()) problems.push('the station has no title');
-    if (problems.length === 0) return { kind: input.kind, title: String(title).trim(), content };
+    if (problems.length === 0) return { kind: input.kind, title: String(title).trim(), content: withTopicNames(input.kind, content, input.topics) };
     previous = problems.join('; ');
   }
+  if (sequence) return null;
   throw new LearningError('ai_failed');
 }

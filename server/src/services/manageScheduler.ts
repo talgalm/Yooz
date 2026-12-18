@@ -1,5 +1,6 @@
 import { TimeEntry, MAX_TIMER_HOURS } from '../models/manage/TimeEntry';
 import { stopRunningTimer } from '../routes/manageTime';
+import { onlyLeader } from './leases';
 
 const FIFTEEN_MINUTES = 15 * 60_000;
 
@@ -21,8 +22,6 @@ export async function autoStopTimers(): Promise<number> {
 }
 
 export function startManageScheduler(): void {
-  setInterval(() => {
-    autoStopTimers().catch((err) => console.error('[manage] autoStopTimers crashed', err));
-  }, FIFTEEN_MINUTES);
+  setInterval(onlyLeader(() => autoStopTimers().catch((err) => console.error('[manage] autoStopTimers crashed', err))), FIFTEEN_MINUTES);
   console.log('[manage] scheduler started (autoStopTimers every 15m)');
 }

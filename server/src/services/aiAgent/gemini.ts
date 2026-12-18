@@ -93,6 +93,7 @@ interface RawResponse {
     finishReason?: string;
     groundingMetadata?: { groundingChunks?: { web?: { uri?: string; title?: string } }[] };
   }[];
+  promptFeedback?: { blockReason?: string };
   usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
 }
 
@@ -100,6 +101,23 @@ export class GeminiError extends Error {
   constructor(message: string, readonly status: number) {
     super(message);
   }
+}
+
+export class IncompleteAnswer extends GeminiError {
+  constructor(readonly finishReason: string, readonly costUsd: number) {
+    super(`Gemini stopped before a complete answer: ${finishReason}`, 0);
+  }
+}
+
+const COMPLETE_FINISH = 'STOP';
+const RETRYABLE_FINISHES = new Set(['OTHER', 'MALFORMED_FUNCTION_CALL', 'UNEXPECTED_TOOL_CALL', 'TOO_MANY_TOOL_CALLS', 'RECITATION', 'FINISH_REASON_UNSPECIFIED', 'UNKNOWN']);
+const FINISH_ATTEMPTS = 2;
+
+export type FinishOutcome = 'complete' | 'retry' | 'fail';
+
+export function finishOutcome(finishReason: string): FinishOutcome {
+  if (finishReason === COMPLETE_FINISH) return 'complete';
+  return RETRYABLE_FINISHES.has(finishReason) ? 'retry' : 'fail';
 }
 
 export function priceFor(model: string): ModelPrice {
@@ -131,7 +149,7 @@ export function parseGenerateResponse(data: RawResponse, model: string, searched
     usage,
     costUsd: costOf(model, usage) + (searched ? WEB_SEARCH_PRICE_USD : 0),
     sources,
-    finishReason: candidate?.finishReason ?? 'UNKNOWN',
+    finishReason: candidate?.finishReason ?? data.promptFeedback?.blockReason ?? 'UNKNOWN',
   };
 }
 
@@ -182,12 +200,22 @@ async function postJson<T>(url: string, body: unknown, timeoutMs: number): Promi
 
 export async function generate(options: GenerateOptions): Promise<GenerateResult> {
   const model = options.model || AGENT_MODEL;
-  const data = await postJson<RawResponse>(
-    `${API_BASE}/${model}:generateContent`,
-    requestBody(options),
-    options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-  );
-  return parseGenerateResponse(data, model, Boolean(options.googleSearch));
+  let lostUsd = 0;
+  let finishReason = 'UNKNOWN';
+  for (let attempt = 1; attempt <= FINISH_ATTEMPTS; attempt += 1) {
+    const data = await postJson<RawResponse>(
+      `${API_BASE}/${model}:generateContent`,
+      requestBody(options),
+      options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    );
+    const result = parseGenerateResponse(data, model, Boolean(options.googleSearch));
+    const outcome = finishOutcome(result.finishReason);
+    if (outcome === 'complete') return { ...result, costUsd: result.costUsd + lostUsd };
+    lostUsd += result.costUsd;
+    finishReason = result.finishReason;
+    if (outcome === 'fail') break;
+  }
+  throw new IncompleteAnswer(finishReason, lostUsd);
 }
 
 export interface GeneratedImage {

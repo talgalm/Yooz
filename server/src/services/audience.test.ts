@@ -14,10 +14,10 @@ const company = {
   ],
 };
 
-test('a worker gets only their own unit, while the site view counts every worker of the site', () => {
+test('a worker gets their department, their whole site and the whole company, and the site view counts every worker of the site', () => {
   assert.deepEqual(audiencesOf({}), [WHOLE_COMPANY]);
-  assert.deepEqual(audiencesOf({ siteId }), [siteAudience(siteId)]);
-  assert.deepEqual(audiencesOf({ siteId, departmentId: drywall }), [departmentAudience(drywall)]);
+  assert.deepEqual(audiencesOf({ siteId }), [siteAudience(siteId), WHOLE_COMPANY]);
+  assert.deepEqual(audiencesOf({ siteId, departmentId: drywall }), [departmentAudience(drywall), siteAudience(siteId), WHOLE_COMPANY]);
   assert.equal(belongsTo({ siteId, departmentId: drywall }, siteAudience(siteId)), true);
   assert.equal(belongsTo({ siteId: otherSite }, siteAudience(siteId)), false);
   assert.equal(belongsTo({ siteId }, departmentAudience(drywall)), false);

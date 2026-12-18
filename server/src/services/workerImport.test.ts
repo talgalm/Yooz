@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Types } from 'mongoose';
 import * as XLSX from 'xlsx';
-import { DEFAULT_SITE_NAME, parseWorkerRows, placeRows, readWorkerFile } from './workerImport';
+import JSZip from 'jszip';
+import { DEFAULT_SITE_NAME, DEFAULT_SITE_NAMES, importLanguage, parseWorkerRows, placeRows, readWorkerFile } from './workerImport';
+import { ZipLimitError } from '../utils/zipArchive';
 
 test('columns are found by their Hebrew or English titles, in any order', () => {
   const rows = parseWorkerRows([
@@ -91,4 +93,43 @@ test('a real Excel file is read from its first sheet, and a phone saved as a num
   XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([['שם', 'נייד', 'מחלקה'], ['דנה', 521234567, 'גבס']]), 'עובדים');
   const rows = readWorkerFile(XLSX.write(book, { type: 'buffer', bookType: 'xlsx' }) as Buffer);
   assert.deepEqual(rows, [{ row: 2, name: 'דנה', phone: '0521234567', site: '', department: 'גבס' }]);
+});
+
+test('an English Excel file is read by its English titles, and its new main site gets an English name', () => {
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([
+    ['Name', 'Phone', 'Email', 'Site', 'Department'],
+    ['Ron Levi', '', 'ron@example.com', '', 'Plaster'],
+    ['Dana Cohen', 521234567, 'Dana@Example.com', 'Haifa', 'Electric'],
+    ['Tal', '123', '', '', ''],
+  ]), 'Workers');
+  const rows = readWorkerFile(XLSX.write(book, { type: 'buffer', bookType: 'xlsx' }) as Buffer);
+  assert.deepEqual(rows, [
+    { row: 2, name: 'Ron Levi', email: 'ron@example.com', site: '', department: 'Plaster' },
+    { row: 3, name: 'Dana Cohen', phone: '0521234567', email: 'dana@example.com', site: 'Haifa', department: 'Electric' },
+    { row: 4, name: 'Tal', site: '', department: '', problem: 'bad_phone' },
+  ]);
+  assert.equal(importLanguage(rows), 'en');
+  const placed = placeRows([], rows, undefined, undefined, importLanguage(rows));
+  assert.deepEqual(placed.createdSites, [DEFAULT_SITE_NAMES.en, 'Haifa']);
+  assert.deepEqual(placed.createdDepartments, ['Main - Plaster', 'Haifa - Electric']);
+});
+
+test('a Hebrew file keeps the Hebrew main site, and a main site in either language is reused', () => {
+  const rows = parseWorkerRows([['שם', 'טלפון', 'מחלקה'], ['דנה', '0521234567', 'גבס']]);
+  assert.equal(importLanguage(rows), 'he');
+  assert.deepEqual(placeRows([], rows, undefined, undefined, importLanguage(rows)).createdSites, [DEFAULT_SITE_NAME]);
+  const main = { _id: new Types.ObjectId(), name: 'Main', departments: [] };
+  const other = { _id: new Types.ObjectId(), name: 'Eilat', departments: [] };
+  const reused = placeRows([main, other], rows, undefined, undefined, 'he');
+  assert.deepEqual(reused.createdSites, []);
+  assert.equal(String(reused.placements[0]?.siteId), String(main._id));
+});
+
+test('a spreadsheet that unpacks past the size limit is refused before the Excel reader opens it', async () => {
+  const zip = new JSZip();
+  zip.file('xl/worksheets/sheet1.xml', ' '.repeat(65 * 1024 * 1024));
+  const bomb = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  assert.ok(bomb.length < 1024 * 1024);
+  assert.throws(() => readWorkerFile(bomb), ZipLimitError);
 });

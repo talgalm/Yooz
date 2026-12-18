@@ -86,7 +86,7 @@ test('a retest set to zero days opens right after the lesson, and zero survives 
 
 test('a retest set in hours goes out that many hours after the lesson, ignoring the days and the send hour', () => {
   const finished = new Date('2026-12-01T14:30:00Z');
-  assert.equal(retestSendAt(finished, { daysUntilRetest: 2, hoursUntilRetest: 5, sendHour: 9 }).toISOString(), '2026-12-01T19:30:00.000Z');
+  assert.equal(retestSendAt(finished, { daysUntilRetest: 2, hoursUntilRetest: 4, sendHour: 9 }).toISOString(), '2026-12-01T18:30:00.000Z');
   assert.equal(sanitizeLearningSettings({ hoursUntilRetest: 5 }).hoursUntilRetest, 5);
   assert.equal(sanitizeLearningSettings({ hoursUntilRetest: 9999 }).hoursUntilRetest, 336);
   assert.equal(sanitizeLearningSettings({}).hoursUntilRetest, 0);
@@ -298,7 +298,7 @@ test('worker home: history lists passed tests other than the top card', () => {
     homeProcess('1', 'passed_first', { firstScore: 91.7 }),
     homeProcess('3', 'failed_again'),
   ], '2', names);
-  assert.deepEqual(items.map((i) => [i.id, i.testName, i.score]), [['1', 'הדרכת קליטה', 92]]);
+  assert.deepEqual(items.map((i) => [i.id, i.testName, i.score]), [['1', 'הדרכת קליטה', 91]]);
 });
 
 test('worker lesson: weak topics only, sources marked by origin, and the retest window', () => {

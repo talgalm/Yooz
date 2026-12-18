@@ -1,58 +1,47 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, type NextFunction } from 'express';
 import multer from 'multer';
 import { Types } from 'mongoose';
 import { authenticateAdmin, requireRole } from '../middleware/adminAuth';
 import { createdByEmailForNewResource } from '../middleware/customerScope';
-import { Activity, ActivityGroup, CustomTheme, Employee, GenerationRequest, KnowledgeChunk, KnowledgeDocument, KnowledgeRecord, LearningProcess, Organization, Report, WeeklyActivity, WEB_SEARCH_LEVELS, WORKER_LOGINS, type WebSearchLevel } from '../models';
+import { Activity, ActivityGroup, CustomTheme, Employee, GenerationRequest, KnowledgeChunk, KnowledgeDocument, KnowledgeRecord, LearningProcess, Organization, Report, WeeklyActivity, WORKER_LOGINS } from '../models';
 import { NEEDS_ATTENTION_STATUSES, OPEN_STATUSES } from '../services/learning/types';
 import { logAdminAction } from './admin';
 import { newInviteToken } from '../services/workerAccounts';
 import { bankAllowed, customerOrganizationIds } from '../services/aiAgent/access';
 import { isMediaUrl } from '../services/mediaStore';
-import { audiencesWithin, departmentAudience, parseStructure, placementFor, siteAudience } from '../services/audience';
+import { audienceName, audiencesWithin, departmentAudience, parseStructure, placementFor, siteAudience } from '../services/audience';
 import { importWorkers } from '../services/workerImport';
 import { companyReportOf, parseCompanyReport, sendCompanyReport } from '../services/companyReports';
 import { adoptCompanyWide, groupSummaries, LISTED_WORKER } from '../services/companyGroups';
 import { removeLearningData, runLearningSweep } from '../services/learning/processRunner';
-import { applyLearning, parseWeeklyLearning } from '../services/learning/companyLearning';
+import { applyLearning, checkLearning } from '../services/learning/companyLearning';
 import { companyAverages } from '../services/learning/knowledgeStore';
 import { companyLearning } from '../services/weekly/weeklyRunner';
+import { companyDeadline, parseWeeklyDeadline } from '../services/weekly/deadline';
 import { departmentsOf, queueTopicAssignment, setDepartmentTopics } from '../services/topicAssignment';
+import { duplicateUnitName, organizationUpdate, parseOrganizationBody, retestDelayTooShort, workerContactChange, type OrganizationBody } from '../services/organizationInput';
+import { changeDepartmentTopics, changedDocuments, parseTopicChanges, parseTopicChoices, setSiteDocumentUse } from '../services/topicEdits';
+import { deleteWorkerRecords, workerExport } from '../services/workerRecords';
 
 const router = Router();
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const COLOR_RE = /^#[0-9a-f]{6}$/;
 
 router.use(authenticateAdmin, requireRole('admin', 'super_admin', 'customer'));
 const adminOnly = requireRole('admin', 'super_admin');
-const workerFile = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+const MAX_WORKER_FILE_MB = 10;
+const workerFile = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_WORKER_FILE_MB * 1024 * 1024 } });
 
-interface OrganizationBody {
-  name?: unknown;
-  contactEmail?: unknown;
-  customerEmails?: unknown;
-  webSearchDefault?: unknown;
-  color?: unknown;
-  industry?: unknown;
-}
-
-function parseBody(body: OrganizationBody): { value?: Record<string, unknown>; error?: string } {
-  const name = typeof body.name === 'string' ? body.name.trim() : '';
-  if (name.length < 2 || name.length > 100) return { error: 'name must be 2-100 characters' };
-  const contactEmail = typeof body.contactEmail === 'string' ? body.contactEmail.trim().toLowerCase() : '';
-  if (contactEmail && !EMAIL_RE.test(contactEmail)) return { error: 'contactEmail is not a valid email' };
-  const customerEmails = Array.isArray(body.customerEmails)
-    ? [...new Set(body.customerEmails.map((e) => String(e).trim().toLowerCase()).filter(Boolean))]
-    : [];
-  if (customerEmails.some((e) => !EMAIL_RE.test(e))) return { error: 'customerEmails contains an invalid email' };
-  const webSearchDefault = (WEB_SEARCH_LEVELS as readonly string[]).includes(String(body.webSearchDefault))
-    ? body.webSearchDefault as WebSearchLevel
-    : 'off';
-  const color = typeof body.color === 'string' ? body.color.trim().toLowerCase() : '';
-  if (color && !COLOR_RE.test(color)) return { error: 'color must be a #rrggbb value' };
-  const industry = typeof body.industry === 'string' ? body.industry.trim() : '';
-  if (industry.length > 60) return { error: 'industry must be up to 60 characters' };
-  return { value: { name, contactEmail: contactEmail || undefined, customerEmails, webSearchDefault, color: color || undefined, industry: industry || undefined } };
+function uploadWorkerFile(req: Request, res: Response, next: NextFunction): void {
+  workerFile.single('file')(req, res, (err: unknown) => {
+    if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+      res.status(413).json({ error: 'too_large', maxMb: MAX_WORKER_FILE_MB });
+      return;
+    }
+    if (err) {
+      res.status(400).json({ error: 'unreadable' });
+      return;
+    }
+    next();
+  });
 }
 
 type Count = { _id: unknown; count: number };
@@ -82,6 +71,7 @@ router.get('/', async (req: Request, res: Response) => {
       return {
         ...o,
         learning: companyLearning(o),
+        weeklyDeadline: companyDeadline(o),
         documentCount: byBank.get(id) ?? 0,
         requestCount: requestsByBank.get(id) ?? 0,
         knowledgeAverage: averages.get(id) ?? null,
@@ -127,7 +117,7 @@ router.get('/:id/activities', async (req: Request<{ id: string }>, res: Response
 });
 
 router.post('/', adminOnly, async (req: Request<{}, {}, OrganizationBody>, res: Response) => {
-  const { value, error } = parseBody(req.body);
+  const { value, error } = parseOrganizationBody(req.body);
   if (error || !value) {
     res.status(400).json({ error });
     return;
@@ -142,12 +132,12 @@ router.put('/:id', adminOnly, async (req: Request<{ id: string }, {}, Organizati
     res.status(404).json({ error: 'Organization not found' });
     return;
   }
-  const { value, error } = parseBody(req.body);
+  const { value, error } = parseOrganizationBody(req.body ?? {});
   if (error || !value) {
     res.status(400).json({ error });
     return;
   }
-  const organization = await Organization.findByIdAndUpdate(req.params.id, { $set: value }, { new: true, runValidators: true });
+  const organization = await Organization.findByIdAndUpdate(req.params.id, organizationUpdate(value), { new: true, runValidators: true });
   if (!organization) {
     res.status(404).json({ error: 'Organization not found' });
     return;
@@ -161,7 +151,7 @@ router.get('/:id/workers', adminOnly, async (req: Request<{ id: string }>, res: 
     res.status(404).json({ error: 'Organization not found' });
     return;
   }
-  const workers = await Employee.find({ organizationId: req.params.id, ...LISTED_WORKER }, { name: 1, email: 1, phone: 1, username: 1, siteId: 1, departmentId: 1, registeredAt: 1, lastLoginAt: 1, importedAt: 1 }).sort({ registeredAt: -1, name: 1 }).lean();
+  const workers = await Employee.find({ organizationId: req.params.id, ...LISTED_WORKER }, { name: 1, email: 1, phone: 1, username: 1, siteId: 1, departmentId: 1, registeredAt: 1, lastLoginAt: 1, importedAt: 1, disabledAt: 1 }).sort({ registeredAt: -1, name: 1 }).lean();
   const latest = await LearningProcess.aggregate<{ _id: unknown; status: string }>([
     { $match: { employeeId: { $in: workers.map((w) => w._id) }, status: { $ne: 'cancelled' } } },
     { $sort: { createdAt: -1 } },
@@ -180,6 +170,7 @@ router.get('/:id/workers', adminOnly, async (req: Request<{ id: string }>, res: 
       registeredAt: w.registeredAt,
       lastLoginAt: w.lastLoginAt,
       importedAt: w.importedAt,
+      disabledAt: w.disabledAt ?? null,
       status: statusOf.get(String(w._id)) ?? null,
     })),
   });
@@ -207,29 +198,65 @@ router.put('/:id/structure', adminOnly, async (req: Request<{ id: string }, {}, 
     res.status(400).json({ error: 'invalid' });
     return;
   }
-  const removedAudiences = [...parsed.removedSites.map(siteAudience), ...parsed.removedDepartments.map(departmentAudience)];
-  const inUse = removedAudiences.length > 0 && Boolean(
-    await Employee.exists({ organizationId: organization._id, $or: [{ siteId: { $in: parsed.removedSites } }, { departmentId: { $in: parsed.removedDepartments } }] })
-    || await WeeklyActivity.exists({ organizationId: organization._id, audience: { $in: removedAudiences } }),
-  );
-  if (inUse) {
-    res.status(409).json({ error: 'structure_in_use' });
+  const duplicate = duplicateUnitName(parsed.sites);
+  if (duplicate) {
+    res.status(400).json({ error: 'duplicate_name', name: duplicate });
     return;
+  }
+  const removedAudiences = [...parsed.removedSites.map(siteAudience), ...parsed.removedDepartments.map(departmentAudience)];
+  if (removedAudiences.length > 0) {
+    const placed = await Employee.find({ organizationId: organization._id, $or: [{ siteId: { $in: parsed.removedSites } }, { departmentId: { $in: parsed.removedDepartments } }] }, { siteId: 1, departmentId: 1 }).lean();
+    if (placed.length > 0) {
+      const removed = new Set(removedAudiences);
+      const units = [...new Set(placed.map((worker) => (worker.departmentId && removed.has(departmentAudience(worker.departmentId)) ? departmentAudience(worker.departmentId) : siteAudience(worker.siteId ?? ''))))];
+      res.status(409).json({ error: 'structure_in_use', units: units.flatMap((audience) => audienceName(organization, audience) ?? []).slice(0, 5) });
+      return;
+    }
+    if (await WeeklyActivity.exists({ organizationId: organization._id, audience: { $in: removedAudiences }, status: 'building' })) {
+      res.status(409).json({ error: 'structure_building' });
+      return;
+    }
   }
   const saved = await Organization.findByIdAndUpdate(organization._id, { $set: { sites: parsed.sites } }, { new: true, projection: { sites: 1 } }).lean();
   if ((organization.sites ?? []).length === 0 && parsed.sites.length > 0) await adoptCompanyWide(organization._id, parsed.sites[0]._id);
+  const cancelledWeeks = await cancelUpcomingWeeks(organization._id, removedAudiences);
   if (parsed.removedDepartments.length > 0) {
-    await KnowledgeDocument.updateMany({ bankKey: String(organization._id) }, { $pull: { departmentTopics: { departmentId: { $in: parsed.removedDepartments } }, assignedDepartments: { $in: parsed.removedDepartments } } });
+    await KnowledgeDocument.updateMany(
+      { bankKey: String(organization._id) },
+      { $pull: { departmentTopics: { departmentId: { $in: parsed.removedDepartments } }, parkedTopics: { departmentId: { $in: parsed.removedDepartments } }, assignedDepartments: { $in: parsed.removedDepartments } } },
+    );
   }
   void queueTopicAssignment(String(organization._id));
-  logAdminAction(req, 'update_organization_structure', 'organization', String(organization._id), organization.name, { sites: parsed.sites.length });
+  logAdminAction(req, 'update_organization_structure', 'organization', String(organization._id), organization.name, { sites: parsed.sites.length, cancelledWeeks });
   res.json({ sites: saved?.sites ?? [] });
 });
 
-router.put('/:id/learning', adminOnly, async (req: Request<{ id: string }, {}, { enabled?: unknown; passMark?: unknown; daysUntilRetest?: unknown; hoursUntilRetest?: unknown }>, res: Response) => {
-  const learning = parseWeeklyLearning(req.body);
-  if (!Types.ObjectId.isValid(req.params.id) || !learning) {
+async function cancelUpcomingWeeks(organizationId: Types.ObjectId, audiences: string[]): Promise<number> {
+  if (audiences.length === 0) return 0;
+  const upcoming = await WeeklyActivity.find({ organizationId, audience: { $in: audiences }, status: { $in: ['planned', 'skipped', 'failed'] } }, { activityId: 1, prepare: 1, source: 1 }).lean();
+  const prepared = upcoming.flatMap((row) => (row.activityId && row.prepare && row.source !== 'series' ? [row.activityId] : []));
+  const drafts = prepared.length > 0 ? (await Activity.find({ _id: { $in: prepared }, organizationId, status: 'preview' }, { _id: 1 }).lean()).map((activity) => activity._id) : [];
+  if (drafts.length > 0) {
+    await Activity.deleteMany({ _id: { $in: drafts } });
+    await Report.deleteMany({ activityId: { $in: drafts } });
+  }
+  await WeeklyActivity.deleteMany({ _id: { $in: upcoming.map((row) => row._id) } });
+  await Organization.updateOne({ _id: organizationId }, { $pull: { weeklyPlans: { audience: { $in: audiences } } } });
+  return upcoming.length;
+}
+
+router.put('/:id/learning', adminOnly, async (req: Request<{ id: string }, {}, Record<string, unknown>>, res: Response) => {
+  if (!Types.ObjectId.isValid(req.params.id)) {
     res.status(400).json({ error: 'invalid' });
+    return;
+  }
+  const { learning, invalid } = checkLearning(req.body);
+  if (!learning) {
+    res.status(400).json({ error: 'invalid_setting', field: invalid });
+    return;
+  }
+  if (retestDelayTooShort(learning)) {
+    res.status(400).json({ error: 'delay_too_short' });
     return;
   }
   const organization = await Organization.findByIdAndUpdate(req.params.id, { $set: { learning } }, { new: true, projection: { name: 1, contactEmail: 1, learning: 1 } }).lean();
@@ -245,25 +272,47 @@ router.put('/:id/learning', adminOnly, async (req: Request<{ id: string }, {}, {
   res.json({ learning, ...applied });
 });
 
-router.put('/:id/departments/:departmentId/topics', adminOnly, async (req: Request<{ id: string; departmentId: string }, {}, { topics?: unknown }>, res: Response) => {
+router.put('/:id/departments/:departmentId/topics', adminOnly, async (req: Request<{ id: string; departmentId: string }, {}, { topics?: unknown; add?: unknown; remove?: unknown }>, res: Response) => {
   const organization = Types.ObjectId.isValid(req.params.id) ? await Organization.findById(req.params.id, { name: 1, sites: 1 }).lean() : null;
   const department = organization ? departmentsOf(organization).find((d) => d.id === req.params.departmentId) : undefined;
   if (!organization || !department) {
     res.status(404).json({ error: 'not_found' });
     return;
   }
-  const raw = Array.isArray(req.body?.topics) ? req.body.topics : null;
-  const choices = raw?.flatMap((entry: unknown) => {
-    const { documentId, topic } = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
-    return typeof documentId === 'string' && Types.ObjectId.isValid(documentId) && typeof topic === 'string' && topic.trim() ? [{ documentId, topic: topic.trim() }] : [];
-  });
-  if (!choices || choices.length > 500) {
+  const organizationId = String(organization._id);
+  const label = `${organization.name} - ${department.name}`;
+  const changes = parseTopicChanges(req.body);
+  if (changes) {
+    const touched = await changeDepartmentTopics(organizationId, department.id, changes);
+    logAdminAction(req, 'update_department_topics', 'organization', organizationId, label, { added: changes.add.length, removed: changes.remove.length });
+    res.json({ ok: true, documents: await changedDocuments(organizationId, touched) });
+    return;
+  }
+  const choices = parseTopicChoices(req.body?.topics);
+  if (!choices) {
     res.status(400).json({ error: 'invalid' });
     return;
   }
-  await setDepartmentTopics(String(organization._id), department.id, choices);
-  logAdminAction(req, 'update_department_topics', 'organization', String(organization._id), `${organization.name} - ${department.name}`, { topics: choices.length });
+  await setDepartmentTopics(organizationId, department.id, choices);
+  logAdminAction(req, 'update_department_topics', 'organization', organizationId, label, { topics: choices.length });
   res.json({ ok: true });
+});
+
+router.put('/:id/sites/:siteId/documents/:documentId', adminOnly, async (req: Request<{ id: string; siteId: string; documentId: string }, {}, { inUse?: unknown }>, res: Response) => {
+  const organization = Types.ObjectId.isValid(req.params.id) ? await Organization.findById(req.params.id, { name: 1, sites: 1 }).lean() : null;
+  const site = organization?.sites?.find((s) => String(s._id) === req.params.siteId);
+  if (!organization || !site || !Types.ObjectId.isValid(req.params.documentId) || typeof req.body?.inUse !== 'boolean') {
+    res.status(organization && site ? 400 : 404).json({ error: organization && site ? 'invalid' : 'not_found' });
+    return;
+  }
+  const organizationId = String(organization._id);
+  const result = await setSiteDocumentUse(organizationId, site.departments.map((d) => String(d._id)), req.params.documentId, req.body.inUse);
+  if (result !== 'ok') {
+    res.status(result === 'not_found' ? 404 : 409).json({ error: result });
+    return;
+  }
+  logAdminAction(req, 'update_site_document_use', 'organization', organizationId, `${organization.name} - ${site.name}`, { documentId: req.params.documentId, inUse: req.body.inUse });
+  res.json({ ok: true, documents: await changedDocuments(organizationId, [req.params.documentId]) });
 });
 
 router.put('/:id/login', adminOnly, async (req: Request<{ id: string }, {}, { workerLogin?: unknown }>, res: Response) => {
@@ -279,6 +328,21 @@ router.put('/:id/login', adminOnly, async (req: Request<{ id: string }, {}, { wo
   }
   logAdminAction(req, 'update_organization_login', 'organization', String(organization._id), organization.name, { workerLogin });
   res.json({ workerLogin: organization.workerLogin });
+});
+
+router.put('/:id/weekly-deadline', adminOnly, async (req: Request<{ id: string }>, res: Response) => {
+  const weeklyDeadline = parseWeeklyDeadline(req.body);
+  if (!Types.ObjectId.isValid(req.params.id) || !weeklyDeadline) {
+    res.status(400).json({ error: 'invalid' });
+    return;
+  }
+  const organization = await Organization.findByIdAndUpdate(req.params.id, { $set: { weeklyDeadline } }, { new: true, projection: { name: 1 } }).lean();
+  if (!organization) {
+    res.status(404).json({ error: 'Organization not found' });
+    return;
+  }
+  logAdminAction(req, 'update_organization_weekly_deadline', 'organization', String(organization._id), organization.name, { ...weeklyDeadline });
+  res.json({ weeklyDeadline });
 });
 
 router.put('/:id/workers/:workerId/placement', adminOnly, async (req: Request<{ id: string; workerId: string }, {}, { siteId?: unknown; departmentId?: unknown }>, res: Response) => {
@@ -303,7 +367,93 @@ router.put('/:id/workers/:workerId/placement', adminOnly, async (req: Request<{ 
   res.json({ ok: true });
 });
 
-router.post('/:id/workers/import', adminOnly, workerFile.single('file'), async (req: Request<{ id: string }>, res: Response) => {
+async function organizationOfWorker(req: Request<{ id: string; workerId: string }>, res: Response) {
+  const organization = Types.ObjectId.isValid(req.params.id) && Types.ObjectId.isValid(req.params.workerId) ? await Organization.findById(req.params.id, { name: 1 }).lean() : null;
+  if (!organization) res.status(404).json({ error: 'Organization not found' });
+  return organization;
+}
+
+async function setWorkerDisabled(req: Request<{ id: string; workerId: string }>, res: Response, disabled: boolean): Promise<void> {
+  const organization = await organizationOfWorker(req, res);
+  if (!organization) return;
+  const filter = { _id: req.params.workerId, organizationId: organization._id };
+  const worker = disabled
+    ? await Employee.findOneAndUpdate(filter, { $set: { disabledAt: new Date() }, $inc: { tokenVersion: 1 } }, { new: true, projection: { name: 1, disabledAt: 1 } }).lean()
+    : await Employee.findOneAndUpdate(filter, { $unset: { disabledAt: 1 } }, { new: true, projection: { name: 1, disabledAt: 1 } }).lean();
+  if (!worker) {
+    res.status(404).json({ error: 'Worker not found' });
+    return;
+  }
+  logAdminAction(req, disabled ? 'disable_worker' : 'enable_worker', 'employee', String(worker._id), `${organization.name} - ${worker.name}`);
+  res.json({ disabledAt: worker.disabledAt ?? null });
+}
+
+router.post('/:id/workers/:workerId/disable', adminOnly, (req: Request<{ id: string; workerId: string }>, res: Response) => setWorkerDisabled(req, res, true));
+
+router.post('/:id/workers/:workerId/enable', adminOnly, (req: Request<{ id: string; workerId: string }>, res: Response) => setWorkerDisabled(req, res, false));
+
+const isDuplicateKey = (err: unknown): boolean => Boolean(err && typeof err === 'object' && (err as { code?: unknown }).code === 11000);
+
+router.put('/:id/workers/:workerId', adminOnly, async (req: Request<{ id: string; workerId: string }, {}, { name?: unknown; email?: unknown; phone?: unknown }>, res: Response) => {
+  const organization = await organizationOfWorker(req, res);
+  if (!organization) return;
+  const worker = await Employee.findOne({ _id: req.params.workerId, organizationId: organization._id }, { name: 1, email: 1, phone: 1, username: 1 }).lean();
+  if (!worker) {
+    res.status(404).json({ error: 'Worker not found' });
+    return;
+  }
+  const change = workerContactChange(worker, req.body ?? {});
+  if ('error' in change) {
+    res.status(400).json({ error: change.error });
+    return;
+  }
+  const { email, phone, username } = change.next;
+  const others = { _id: { $ne: worker._id } };
+  const clash = (email && email !== worker.email && (await Employee.exists({ ...others, organizationId: organization._id, email })) && 'email_taken')
+    || (phone && phone !== worker.phone && (await Employee.exists({ ...others, organizationId: organization._id, phone })) && 'phone_taken')
+    || (username && username !== worker.username && (await Employee.exists({ ...others, username })) && 'login_taken');
+  if (clash) {
+    res.status(409).json({ error: clash });
+    return;
+  }
+  try {
+    await Employee.updateOne({ _id: worker._id, organizationId: organization._id }, change.update);
+  } catch (err) {
+    if (!isDuplicateKey(err)) throw err;
+    res.status(409).json({ error: 'contact_taken' });
+    return;
+  }
+  logAdminAction(req, 'update_worker_contact', 'employee', String(worker._id), `${organization.name} - ${change.next.name}`, { email: email !== (worker.email ?? null), phone: phone !== (worker.phone ?? null) });
+  res.json({ worker: { _id: worker._id, ...change.next } });
+});
+
+router.get('/:id/workers/:workerId/export', adminOnly, async (req: Request<{ id: string; workerId: string }>, res: Response) => {
+  const organization = await organizationOfWorker(req, res);
+  if (!organization) return;
+  const data = await workerExport(organization._id, req.params.workerId);
+  if (!data) {
+    res.status(404).json({ error: 'Worker not found' });
+    return;
+  }
+  logAdminAction(req, 'export_worker', 'employee', req.params.workerId, `${organization.name} - ${data.employee.name}`);
+  res.setHeader('Content-Disposition', `attachment; filename="worker-${req.params.workerId}.json"`);
+  res.json(data);
+});
+
+router.delete('/:id/workers/:workerId', adminOnly, async (req: Request<{ id: string; workerId: string }>, res: Response) => {
+  const organization = await organizationOfWorker(req, res);
+  if (!organization) return;
+  const worker = await Employee.findOne({ _id: req.params.workerId, organizationId: organization._id }, { name: 1 }).lean();
+  const removed = worker ? await deleteWorkerRecords(organization._id, req.params.workerId) : null;
+  if (!worker || !removed) {
+    res.status(404).json({ error: 'Worker not found' });
+    return;
+  }
+  logAdminAction(req, 'delete_worker', 'employee', req.params.workerId, `${organization.name} - ${worker.name}`, removed);
+  res.json({ ok: true, ...removed });
+});
+
+router.post('/:id/workers/import', adminOnly, uploadWorkerFile, async (req: Request<{ id: string }>, res: Response) => {
   const organization = Types.ObjectId.isValid(req.params.id) ? await Organization.findById(req.params.id, { name: 1, sites: 1 }).lean() : null;
   if (!organization) {
     res.status(404).json({ error: 'Organization not found' });
@@ -326,7 +476,7 @@ router.post('/:id/workers/import', adminOnly, workerFile.single('file'), async (
   }
 });
 
-const REPORT_FIELDS = { name: 1, workerReport: 1, contactEmail: 1, customerEmails: 1 };
+const REPORT_FIELDS = { name: 1, workerReport: 1, contactEmail: 1, customerEmails: 1, emailLanguage: 1 };
 
 router.get('/:id/report', adminOnly, async (req: Request<{ id: string }>, res: Response) => {
   const organization = Types.ObjectId.isValid(req.params.id) ? await Organization.findById(req.params.id, REPORT_FIELDS).lean() : null;

@@ -39,6 +39,7 @@ export interface IGenerationRequest {
   error?: string;
   startedAt?: Date;
   finishedAt?: Date;
+  leaseUntil?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -68,6 +69,7 @@ const generationRequestSchema = new Schema<IGenerationRequest>(
     error: { type: String },
     startedAt: { type: Date },
     finishedAt: { type: Date },
+    leaseUntil: { type: Date },
   },
   { timestamps: true, minimize: false },
 );
