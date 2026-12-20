@@ -7,7 +7,7 @@ import { isMediaUrl } from '../services/mediaStore';
 import { kindFromFileName } from '../services/aiAgent/extraction';
 import { deleteDocument, ingestDocument } from '../services/aiAgent/knowledgeBank';
 import { planTopicsOfDocument } from '../services/weekly/weeklyRunner';
-import { isAssigningTopics } from '../services/topicAssignment';
+import { isAssigningTopics, queueTopicAssignment } from '../services/topicAssignment';
 import { publicUrl } from '../services/aiAgent/siteReader';
 import { canUseBank } from '../services/aiAgent/access';
 import { parentAudience, validAudience, WHOLE_COMPANY } from '../services/audience';
@@ -169,6 +169,7 @@ router.delete('/documents/:id', async (req: Request<{ id: string }>, res: Respon
     return;
   }
   await deleteDocument(req.params.id);
+  if (Types.ObjectId.isValid(doc.bankKey)) void queueTopicAssignment(doc.bankKey);
   logAdminAction(req, 'delete_knowledge_document', 'knowledge_document', req.params.id, doc.title);
   res.json({ ok: true });
 });
