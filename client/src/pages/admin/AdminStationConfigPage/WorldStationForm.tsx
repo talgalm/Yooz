@@ -42,6 +42,13 @@ export default function WorldStationForm({ value, onChange }: WorldStationFormPr
       <SectionLabelNoMargin>{t.sceneSection}</SectionLabelNoMargin>
       <SectionDescription>{t.sceneHelp}</SectionDescription>
       <Input
+        aria-label={t.signPlaceholder}
+        placeholder={t.signPlaceholder}
+        maxLength={WORLD_LABEL_MAX_CHARS}
+        value={value.sign}
+        onChange={e => update({ sign: e.target.value })}
+      />
+      <Input
         placeholder={t.documentLabelPlaceholder}
         maxLength={WORLD_LABEL_MAX_CHARS}
         value={value.documentLabel}

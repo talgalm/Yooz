@@ -15,6 +15,7 @@ import NarrativeStation from '../../../components/stations/NarrativeStation';
 import BadgeStation from '../../../components/stations/BadgeStation';
 import CollageStation from '../../../components/stations/CollageStation';
 import FeedbackStation from '../../../components/stations/FeedbackStation';
+import InvestigationStation from '../../../components/stations/InvestigationStation';
 
 const Overlay = styled('div')({
   position: 'fixed',
@@ -178,6 +179,9 @@ export default function ItemPreviewModal({ item, activityGameDesign, onClose }: 
         return <CollageStation station={buildStationData('collage')} onContinue={noOp} />;
       case 'feedback':
         return <FeedbackStation station={buildStationData('feedback')} onContinue={noOp} />;
+      case 'case47':
+      case 'investigation':
+        return <InvestigationStation legacy={item.subType === 'case47'} name={item.name} settings={settings} onComplete={onClose} />;
       case 'text':
         return (
           <StationContent>

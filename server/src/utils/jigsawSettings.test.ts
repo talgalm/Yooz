@@ -17,3 +17,14 @@ test('only active questions needed by the player leave the editor, with original
   assert.equal(participantPuzzleSettings('puzzle', classic), classic);
   assert.equal(participantPuzzleSettings('trivia', settings), settings);
 });
+
+test('jigsaw banks follow the exact piece count even if the last row is shorter', () => {
+  const answers = [{ text: 'A', isCorrect: true }, { text: 'B', isCorrect: false }];
+  const questions = Array(18).fill({ text: 'Question', answers });
+  const lengths = (pieceCount: number) => {
+    const settings = { puzzleVariant: 'jigsaw', gridCols: 4, gridRows: 4, questions, pieceCount };
+    return (participantPuzzleSettings('puzzle', settings).questions as unknown[]).length;
+  };
+  for (let count = 1; count <= 16; count++) assert.equal(lengths(count), count);
+  for (const count of [0, 17, 3.5]) assert.equal(lengths(count), 9);
+});

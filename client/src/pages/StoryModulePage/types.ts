@@ -46,7 +46,7 @@ export interface StationItemData {
   stationIndex?: number;
   _id: string;
   name: string;
-  stationType: 'text' | 'video' | 'image' | 'narrative' | 'badge' | 'collage' | 'feedback' | 'riddle' | 'avatar' | 'avatarQuiz' | 'enteringText' | 'scan' | 'ar' | 'world';
+  stationType: 'text' | 'video' | 'image' | 'narrative' | 'badge' | 'collage' | 'feedback' | 'riddle' | 'avatar' | 'avatarQuiz' | 'enteringText' | 'scan' | 'ar' | 'world' | 'investigation' | 'case47';
   description?: string;
   settings?: Record<string, unknown>;
   spiderSvg?: string;

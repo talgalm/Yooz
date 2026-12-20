@@ -1,3 +1,5 @@
+import { imageWidth, imageHeight } from "./jigsaw.mjs";
+
 const flightDuration = 720;
 
 export function centerOf(element) {
@@ -56,45 +58,17 @@ function animateOnce(node, frames, timing) {
   animation.finished.then(() => node.remove(), () => node.remove());
 }
 
-export function bankStars(origin, counter) {
-  const goal = centerOf(counter);
-  for (let i = 0; i < 3; i++) {
-    const star = document.createElement("i");
-    star.className = "badge star score-token";
-    star.setAttribute("aria-hidden", "true");
-    document.body.append(star);
-    const bend = (i - 1) * Math.min(innerWidth * .085, 54);
-    const frames = Array.from({ length: 18 }, (_, n) => {
-      const t = n / 17;
-      const p = t * t * (3 - 2 * t);
-      const arc = Math.sin(Math.PI * p);
-      const x = origin.x + (goal.x - origin.x) * p + bend * arc;
-      const y = origin.y + (goal.y - origin.y) * p - 40 * arc;
-      const size = .42 + .64 * Math.sin(t * Math.PI);
-      return {
-        transform: "translate3d(" + x + "px," + y + "px,0) translate(-50%, -50%) rotate(" + (p * 142 - 45) + "deg) scale(" + size + ")",
-        opacity: Math.min(1, t * 9, (1 - t) * 9),
-      };
-    });
-    animateOnce(star, frames, { delay: 35 + i * 68, duration: 565, fill: "both" });
-  }
-  counter.animate?.([{ scale: 1 }, { scale: 1.34, rotate: "16deg" }, { scale: 1, rotate: "0deg" }],
-    { duration: 245, delay: 570, easing: "ease-out" });
-}
-
 export function lightSeam(board, puzzle, slot) {
   const piece = puzzle.pieces[slot];
   const pad = 80;
   const gleam = document.createElement("canvas");
   gleam.className = "seam-light";
   gleam.setAttribute("aria-hidden", "true");
-  gleam.width = Math.ceil(puzzle.width + pad * 2);
+  gleam.width = Math.ceil(piece.width + pad * 2);
   gleam.height = Math.ceil(puzzle.height + pad * 2);
-  const w = puzzle.width * puzzle.columns;
-  const h = puzzle.height * puzzle.rows;
-  gleam.style.left = ((piece.x - pad) / w * 100) + "%";
-  gleam.style.top = ((piece.y - pad) / h * 100) + "%";
-  gleam.style.width = (gleam.width / w * 100) + "%";
+  gleam.style.left = ((piece.x - pad) / imageWidth * 100) + "%";
+  gleam.style.top = ((piece.y - pad) / imageHeight * 100) + "%";
+  gleam.style.width = (gleam.width / imageWidth * 100) + "%";
   const ctx = gleam.getContext("2d");
   ctx.translate(pad - piece.x, pad - piece.y);
   ctx.clip(piece.path);
@@ -127,7 +101,7 @@ function glint(x, y, serial) {
 }
 
 export function clearAccents() {
-  for (const node of document.querySelectorAll(".score-token, .seam-light, .fly-glint, .effect-burst")) {
+  for (const node of document.querySelectorAll(".seam-light, .fly-glint, .effect-burst")) {
     node.getAnimations?.().forEach(animation => animation.cancel());
     node.remove();
   }

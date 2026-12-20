@@ -781,13 +781,18 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   `client/public/assets/games/ballgame/`).
 - **Puzzle** uses the existing `puzzle` game type. New games default to `settings.puzzleVariant = 'jigsaw'`.
   Games without this flag retain the classic player and editor. The mission puzzle is separate.
-  In `AdminGameConfigPage/PuzzleGameConfig.tsx`, choose 6 (3×2), 9 (3×3) or 12 (4×3) pieces.
+  In `AdminGameConfigPage/PuzzleGameConfig.tsx`, choose any piece count from 1 to 16.
+  Use the explicit `pieceCount` for unequal row lengths. Older grids fall back to columns × rows.
+  The general theme is the default. Set `jigsawTheme` to `case47` for the themed desk and seal.
+  Set `showCaption` to false to hide the cover text. The activity bar owns mute, live points and time.
+  Timed activities retain their activity clock. Question images open in a dialog and the deadline still runs.
   Use `mode: 'puzzle'` for immediate assembly or `mode: 'trivia'` to earn a piece per correct answer.
-  Authors can upload their own images and edit questions or use the supplied artwork and question sets.
+  Authors upload an image and edit questions or load a sample question bank.
   Each question has 2–4 answers, one correct answer, optional media and a timer (0 disables it).
   A `retryGap` of 0 returns a missed question at the end of the round. Short banks repeat.
   The editor keeps the full question bank. `server/src/utils/jigsawSettings.ts` sends only active
   questions needed for play and preserves their original indices for reports.
+  The editor, player and server use the same validation and layout rules in `server/src/utils/shared/jigsawRules.ts`.
   The preview and participant views use `components/games/PuzzleGame/JigsawGame.tsx` and the local
   player in `client/public/assets/games/jigsaw/`. On Continue the host computes the score with
   `puzzleScoring.ts` and submits duration and answer history through the standard game completion flow.
@@ -882,6 +887,13 @@ Shared game UI: `GameInstructionsScreen`, `GameCompleteScreen`, `HintButton`/`Hi
 Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / dedicated
 `components/stations/*`. Config forms in `pages/admin/AdminStationConfigPage`.
 
+- **investigation** — a configurable lift game in `InvestigationStation` and `public/assets/games/investigation/`.
+  Authors can enter opening and closing copy, button labels, a conveyor image and a completion image.
+  Each floor has a scene or uploaded background, a question, two or three distinct options, a zero-based
+  correct index and optional feedback. The editor and station routes validate these rules. Wrong answers
+  retry the same floor. Completion awards the configured points once and records attempts and elapsed time.
+  The sample button loads editable Case 47 content. Existing `case47` stations open with that sample and
+  retain their custom copy and points. Saving them in the editor writes the new type.
 - **text** — title + description (`descPosition:'before'|'after'`).
 - **video** — `settings.mediaUrl`; HTML5 `<video>` (autoplay+controls) or YouTube/Vimeo
   `iframe` (via `utils/videoSource.resolveVideoSource`). Replay overlay on end. **Continue is
@@ -1097,7 +1109,7 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   admin's `instructions` or a default line, four steps (stand facing open floor, turn with the
   phone, really walk, pull the file), "כ-N מטרים הליכה · יש לכם פנס" and a safety line. The start
   click asks iPhone for motion permission (`requestMotionAccess`). Settings
-  (`utils/worldStation.ts`, tested): `title`, `instructions`, `documentLabel` (up to 24 characters,
+  (`utils/worldStation.ts`, tested): `title`, `instructions`, `sign` (optional room sign), `documentLabel` (up to 24 characters,
   default "התיק הסודי"), `walkMeters` 3-20 (6), `skipAfterSeconds` 10-600 (90), `finishTitle`,
   `finishText`, `finishImageUrl`, `findPoints` 0-1000 (50).
   Score: `findPoints`, reported through `onComplete`; the outcome ("found" or "skipped") waits in sessionStorage until

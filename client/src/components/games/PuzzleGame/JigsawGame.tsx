@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { styled } from '@mui/material/styles';
 import { useLang, useTranslations } from '../../../context/LanguageContext';
 import {
-  useActivityPlayingHeaderHostActive, useRegisterActivityGameHeader, type ActivityGameHeaderPhase,
+  useActivityPlayingHeaderHostActive, useRegisterActivityGameHeader, type ActivityGameHeaderPhase, type ActivityGameProgress,
 } from '../../../context/activityPlayingHeaderContext';
 import type { GameProps } from '../types';
 import { jigsawConfig, jigsawResult, jigsawRoot } from './jigsaw';
@@ -17,7 +17,6 @@ const Frame = styled('iframe')({
   flex: '1 0 0',
   background: '#073436',
   border: 0,
-  borderRadius: 12,
 });
 
 const Recovery = styled('section')({
@@ -30,7 +29,9 @@ export default function JigsawGame({ game, onComplete }: GameProps) {
   const copy = useTranslations(texts);
   const frame = useRef<HTMLIFrameElement>(null);
   const submitted = useRef(false);
+  const [openedAt] = useState(() => performance.now());
   const [phase, setPhase] = useState<ActivityGameHeaderPhase>('intro');
+  const [progress, setProgress] = useState<ActivityGameProgress>();
   const [rejected, setRejected] = useState(false);
   const [muted, setMuted] = useState(false);
   const settings = useMemo(() => jigsawConfig(game.name, game.settings), [game.name, game.settings]);
@@ -39,7 +40,7 @@ export default function JigsawGame({ game, onComplete }: GameProps) {
   }, []);
   const configure = useCallback(() => send('configure', { lang, dir, copy, settings }), [lang, dir, copy, settings, send]);
   useEffect(configure, [configure]);
-  useRegisterActivityGameHeader(useActivityPlayingHeaderHostActive(), phase, muted, () => send('toggle'));
+  useRegisterActivityGameHeader(useActivityPlayingHeaderHostActive(), phase, muted, () => send('toggle'), progress);
 
   useEffect(() => {
     const receive = (event: MessageEvent) => {
@@ -49,12 +50,19 @@ export default function JigsawGame({ game, onComplete }: GameProps) {
         setMuted(message.muted);
       } else if (message?.type === 'yooz:jigsaw:phase' && ['intro', 'playing', 'finish'].includes(message.phase)) {
         setPhase(message.phase);
+        if (message.phase === 'intro') setProgress(undefined);
+      } else if (message?.type === 'yooz:jigsaw:progress'
+          && Number.isFinite(message.score) && message.score >= 0
+          && Number.isSafeInteger(message.seconds) && message.seconds >= 0) {
+        setProgress({ score: message.score, seconds: message.seconds });
       } else if (message?.type === 'yooz:jigsaw:complete' && !submitted.current) {
         const result = jigsawResult(settings, message);
         if (!result) {
+          setProgress(undefined);
           setRejected(true);
           return;
         }
+        setProgress(undefined);
         submitted.current = true;
         onComplete(result);
       }
@@ -66,7 +74,11 @@ export default function JigsawGame({ game, onComplete }: GameProps) {
   const skip = () => {
     if (submitted.current) return;
     submitted.current = true;
-    onComplete({ score: 0, maxPossibleScore: puzzleMaxScore(puzzleRules(settings.scoring)), durationMs: 0, hintUsed: false });
+    setProgress(undefined);
+    onComplete({
+      score: 0, maxPossibleScore: puzzleMaxScore(puzzleRules(settings.scoring)),
+      durationMs: Math.round(performance.now() - openedAt), hintUsed: false,
+    });
   };
 
   if (rejected || (settings.mode === 'trivia' && !settings.questions.length)) {

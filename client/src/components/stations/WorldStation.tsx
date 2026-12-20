@@ -416,13 +416,13 @@ export default function WorldStation({ station, onComplete, code, textColor }: W
   useEffect(() => () => sound?.close(), [sound]);
 
   const labels = useMemo<WorldLabels>(() => ({
-    sign: t.sign,
+    sign: settings.sign || t.sign,
     wanted: t.wanted,
     secret: t.secretStamp,
     found: t.foundStamp,
     documentLabel: settings.documentLabel || t.defaultDocumentLabel,
     fontFamily: getComputedStyle(document.body).fontFamily || 'sans-serif',
-  }), [t, settings.documentLabel]);
+  }), [t, settings.documentLabel, settings.sign]);
 
   const start = () => {
     requestMotionAccess();

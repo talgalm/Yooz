@@ -1,8 +1,8 @@
 export const texts = {
   en: {
-    title: 'Solve the mystery',
+    title: 'Enter your answer',
     submit: 'Final answer',
-    back: 'Back to the investigation',
+    back: 'Back to the activity',
     answerPlaceholder: 'Type your answer',
     fillAllFields: (remaining: number) => `Fill in every field. ${remaining} attempts left.`,
     wrongAnswer: (remaining: number) => `Wrong answer. ${remaining} attempts left.`,
@@ -20,9 +20,9 @@ export const texts = {
     cancel: 'Cancel',
   },
   he: {
-    title: 'פתרון התעלומה',
+    title: 'הזנת תשובה',
     submit: 'תשובה סופית',
-    back: 'חזרה לחקירה',
+    back: 'חזרה לפעילות',
     answerPlaceholder: 'הזינו תשובה',
     fillAllFields: (remaining: number) => `נא למלא את כל השדות. נשארו ${remaining} ניסיונות.`,
     wrongAnswer: (remaining: number) => `תשובה לא נכונה. נשארו ${remaining} ניסיונות.`,

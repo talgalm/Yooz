@@ -1,8 +1,8 @@
 import { useState, forwardRef, useImperativeHandle, useEffect, useRef } from 'react';
 import { styled } from '@mui/material/styles';
-import { SelectionButton, SelectionGroup } from '../../../components/styled';
+import { Select, SelectionButton, SelectionGroup } from '../../../components/styled';
 import {
-  harborImage, illustrationNumber, illustrationPrefix, jigsawGrid, jigsawRoot, pieceCounts, validJigsawQuestion,
+  harborImage, illustrationNumber, illustrationPrefix, jigsawGrid, jigsawLayout, jigsawRoot, pieceCounts, validJigsawQuestion,
 } from '../../../components/games/PuzzleGame/jigsaw';
 import banks from './jigsawBanks.json';
 import FileUploadButton from '../../../components/FileUploadButton';
@@ -87,8 +87,9 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
       timeLimitSeconds: 10,
     });
 
-    const [chosenImage, setPuzzleImage] = useState<string>();
-    const puzzleImage = chosenImage ?? (jigsaw ? harborImage : '');
+    const [puzzleImage, setPuzzleImage] = useState('');
+    const [jigsawTheme, setJigsawTheme] = useState('neutral');
+    const [showCaption, setShowCaption] = useState(true);
     const [mode, setMode] = useState<'trivia' | 'puzzle'>('trivia');
     const [pieceCount, setPieceCount] = useState<number>(12);
     const withTrivia = !jigsaw || mode === 'trivia';
@@ -129,7 +130,9 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
       const rows = (s.gridRows as number) || 3;
       setGridCols(cols);
       setGridRows(rows);
-      setPieceCount(jigsawGrid(cols * rows).pieceCount);
+      setPieceCount(jigsawLayout(s).pieceCount);
+      setJigsawTheme(s.jigsawTheme === 'case47' ? 'case47' : 'neutral');
+      setShowCaption(s.showCaption !== false);
       setMode(s.mode === 'puzzle' ? 'puzzle' : 'trivia');
       setRetryGap(s.retryGap as number | undefined);
       if (Array.isArray(s.questions)) {
@@ -182,7 +185,7 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
       getSettings() {
         return {
           puzzleImage: puzzleImage.trim(),
-          ...(jigsaw ? { puzzleVariant: 'jigsaw', mode, ...jigsawGrid(pieceCount) } : { gridCols, gridRows }),
+          ...(jigsaw ? { puzzleVariant: 'jigsaw', mode, jigsawTheme, showCaption, ...jigsawGrid(pieceCount) } : { gridCols, gridRows }),
           retryGap: jigsaw ? retryGap : Math.max(1, retryGap),
           questions: puzzleQuestions
             .filter((q) => jigsaw ? hasContent(q) : q.text.trim() && q.answers.filter((a) => a.text.trim()).length >= 2)
@@ -209,6 +212,8 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
       fillRandom() {
         if (jigsaw) {
           setPuzzleImage(harborImage);
+          setJigsawTheme('case47');
+          setShowCaption(true);
           setPieceCount(12);
           setMode('trivia');
           setRetryGap(0);
@@ -304,12 +309,6 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
       <>
         <div>
           <SectionLabel>{t.puzzleImage}</SectionLabel>
-          {jigsaw && (
-            <InlineRowGap6>
-              <SmallOutlineButton type="button" onClick={() => setPuzzleImage(harborImage)}>{t.harbor}</SmallOutlineButton>
-              <SmallOutlineButton type="button" onClick={() => setPuzzleImage(jigsawRoot + '/puzzle.jpg')}>{t.canyon}</SmallOutlineButton>
-            </InlineRowGap6>
-          )}
           <InlineRow>
             <FileUploadButton
               accept="image/*"
@@ -346,14 +345,20 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
               </GridConfigFieldWide>
               <GridConfigFieldWide>
                 <SubLabel>{t.pieceCount}</SubLabel>
-                <SelectionGroup>
-                  {pieceCounts.map(size => (
-                    <SelectionButton type="button" key={size} selected={pieceCount === size}
-                      aria-pressed={pieceCount === size} onClick={() => setPieceCount(size)}>
-                      {size}
-                    </SelectionButton>
-                  ))}
-                </SelectionGroup>
+                <Select aria-label={t.pieceCount} value={pieceCount} onChange={e => setPieceCount(Number(e.target.value))}>
+                  {pieceCounts.map(size => <option key={size} value={size}>{size}</option>)}
+                </Select>
+              </GridConfigFieldWide>
+              <GridConfigFieldWide>
+                <SubLabel>{t.jigsawTheme}</SubLabel>
+                <Select aria-label={t.jigsawTheme} value={jigsawTheme} onChange={e => setJigsawTheme(e.target.value)}>
+                  <option value="neutral">{t.neutralTheme}</option>
+                  <option value="case47">{t.sampleName}</option>
+                </Select>
+                <label style={{ display: 'flex', gap: 6, marginTop: 12, alignItems: 'center' }}>
+                  <input type="checkbox" checked={showCaption} onChange={e => setShowCaption(e.target.checked)} />
+                  {t.showCaption}
+                </label>
               </GridConfigFieldWide>
             </>
           ) : (

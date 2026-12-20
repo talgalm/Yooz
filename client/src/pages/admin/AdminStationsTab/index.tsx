@@ -351,6 +351,8 @@ export function stationTypeLabel(t: Record<string, string>, type?: string) {
     case 'scan': return t.typeScan;
     case 'ar': return t.typeAr;
     case 'world': return t.typeWorld;
+    case 'case47':
+    case 'investigation': return t.typeInvestigation;
     default: return type || '—';
   }
 }

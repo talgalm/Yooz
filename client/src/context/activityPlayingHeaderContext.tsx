@@ -11,7 +11,13 @@ import {
 
 export type ActivityGameHeaderPhase = 'intro' | 'playing' | 'finish';
 
+export interface ActivityGameProgress {
+  score: number;
+  seconds: number;
+}
+
 export interface ActivityGameHeaderSlot {
+  progress?: ActivityGameProgress;
   phase: ActivityGameHeaderPhase;
   toggleMute: () => void;
   isMuted: boolean;
@@ -45,7 +51,8 @@ export function useRegisterActivityGameHeader(
   hostActive: boolean,
   phase: ActivityGameHeaderPhase,
   isMuted: boolean,
-  toggleMute: () => void
+  toggleMute: () => void,
+  progress?: ActivityGameProgress,
 ) {
   const setSlot = useContext(ActivityPlayingHeaderSetSlotContext);
   const toggleRef = useRef(toggleMute);
@@ -55,6 +62,7 @@ export function useRegisterActivityGameHeader(
     if (!setSlot || !hostActive) return;
     setSlot({
       phase,
+      progress,
       isMuted,
       toggleMute: () => {
         toggleRef.current();
@@ -63,7 +71,7 @@ export function useRegisterActivityGameHeader(
     return () => {
       setSlot(null);
     };
-  }, [hostActive, phase, isMuted, setSlot]);
+  }, [hostActive, phase, isMuted, progress, setSlot]);
 }
 
 export function useActivityGameHeaderFallbackWhenNeeded(enabled: boolean, itemKey: string) {

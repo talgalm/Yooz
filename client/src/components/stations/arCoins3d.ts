@@ -148,7 +148,7 @@ function tagTexture(): CanvasTexture {
     ctx.font = '900 54px Rubik, Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('47', 64, 44);
+    ctx.fillText('?', 64, 44);
   }
   return new CanvasTexture(canvas);
 }

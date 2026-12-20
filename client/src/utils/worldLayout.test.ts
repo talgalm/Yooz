@@ -70,6 +70,9 @@ test('settings fall back to defaults and trim on save', () => {
   assert.equal(loaded.findPoints, WORLD_FIND_POINTS.max);
   assert.equal(loaded.documentLabel.length, WORLD_LABEL_MAX_CHARS);
   assert.equal(worldSettingsToSave(loaded).finishText, 'bye');
+  assert.equal(worldSettingsFrom({}).sign, '');
+  assert.equal(worldSettingsToSave({ ...loaded, sign: '  Library  ' }).sign, 'Library');
+  assert.equal(worldSettingsFrom({ sign: 'x'.repeat(60) }).sign.length, WORLD_LABEL_MAX_CHARS);
   assert.equal(worldSettingsFrom({ findPoints: 0 }).findPoints, 0);
   assert.equal(worldSettingsFrom({ walkMeters: 1 }).walkMeters, 3);
   assert.equal(worldSettingsFrom({}).walkMeters, 6);

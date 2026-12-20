@@ -22,6 +22,7 @@ import EnteringTextStation from '../../components/stations/EnteringTextStation';
 import ScanStation from '../../components/stations/ScanStation';
 import ArStation from '../../components/stations/ArStation';
 import WorldStation from '../../components/stations/WorldStation';
+import InvestigationStation from '../../components/stations/InvestigationStation';
 import { styled, keyframes } from '@mui/material/styles';
 import {
   OutlineButton,
@@ -445,18 +446,23 @@ export default function PlayingPhase({
   const { toggle: toggleHelpChat } = useHelpChat();
   const isGameStep = currentItem.type === 'game';
   const isPuzzleGame = isGameStep && (currentItem as GameItemData).gameType === 'puzzle';
+  const isJigsaw = isPuzzleGame && (currentItem as GameItemData).settings.puzzleVariant === 'jigsaw';
+  const progress = isJigsaw ? activityHeaderSlot?.progress : undefined;
+  const showStationClock = progress != null && (!leaderboardMode || leaderboardMode === 'points');
   const isOrderGame = isGameStep && (currentItem as GameItemData).gameType === 'order';
   const isBallGame = isGameStep && (currentItem as GameItemData).gameType === 'ballGame';
-  const isTextVideoImageStation = currentItem.type === 'station' && ['text', 'video', 'image', 'riddle', 'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar', 'world'].includes((currentItem as StationItemData).stationType);
+  const isInvestigation = currentItem.type === 'station'
+    && (currentItem.stationType === 'investigation' || currentItem.stationType === 'case47');
+  const isTextVideoImageStation = currentItem.type === 'station' && ['text', 'video', 'image', 'riddle', 'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar', 'world', 'investigation', 'case47'].includes((currentItem as StationItemData).stationType);
   const puzzleSessionChrome = (isPuzzleGame || isOrderGame || isBallGame || isTextVideoImageStation) ? 'puzzle' : 'default';
   const useDarkChrome = isPuzzleGame || isOrderGame || isBallGame || isTextVideoImageStation;
   const headerIconColor = getHeaderIconColor(theme, customTheme);
   const SessionHeaderIconButton = useDarkChrome ? PuzzleDarkHeaderActionIconButton : DarkHeaderActionIconButton;
   useActivityGameHeaderFallbackWhenNeeded(isGameStep, currentItem._id);
   const isVideoStation = currentItem.type === 'station' && (currentItem as StationItemData).stationType === 'video';
-  const showMusicInGameSlot = (isGameStep || isVideoStation) && activityHeaderSlot != null;
+  const showMusicInGameSlot = (isGameStep || isVideoStation || isInvestigation) && activityHeaderSlot != null;
   const showStandaloneLeaderboard =
-    !isGameStep && Boolean(onViewLeaderboard) && !hideLeaderboardInHeader;
+    !isGameStep && !isInvestigation && Boolean(onViewLeaderboard) && !hideLeaderboardInHeader;
   const isEnteringTextStation = currentItem.type === 'station' && (currentItem as StationItemData).stationType === 'enteringText';
   const isRiddleStation = currentItem.type === 'station' && (currentItem as StationItemData).stationType === 'riddle';
 
@@ -679,6 +685,18 @@ export default function PlayingPhase({
         );
       }
 
+      if (isInvestigation) {
+        return (
+          <InvestigationStation
+            key={currentItemIndex}
+            legacy={station.stationType === 'case47'}
+            name={station.name}
+            settings={station.settings}
+            onComplete={onGameComplete}
+          />
+        );
+      }
+
       return (
         <StationTopLayout>
           <StationWindow style={{ marginTop: 16 }}>
@@ -805,16 +823,16 @@ export default function PlayingPhase({
   const headerBar = (
     <ActivitySessionHeader
       onLogout={onLogout}
-      currentPoints={currentPoints}
+      currentPoints={currentPoints + (progress?.score ?? 0)}
       t={t}
       headerIconColor={headerIconColor}
       languageButton={false}
       omitThirdSlot={hideLeaderboardInHeader && !showMusicInGameSlot}
       thirdSlot={headerThirdSlot}
       chromeVariant={puzzleSessionChrome}
-      leaderboardMode={leaderboardMode}
-      elapsedSeconds={elapsedSeconds}
-      activityDurationMinutes={activityDurationMinutes}
+      leaderboardMode={showStationClock ? 'both' : leaderboardMode}
+      elapsedSeconds={showStationClock ? progress.seconds : elapsedSeconds}
+      activityDurationMinutes={showStationClock ? undefined : activityDurationMinutes}
     />
   );
 
@@ -902,11 +920,13 @@ export default function PlayingPhase({
           {headerBar}
         </AnimatedHeader>
         <AnimatedContent>
-          <PlayingContent>
-            <StationStage>
-              {renderContent()}
-            </StationStage>
-          </PlayingContent>
+          {isJigsaw || isInvestigation ? renderContent() : (
+            <PlayingContent>
+              <StationStage>
+                {renderContent()}
+              </StationStage>
+            </PlayingContent>
+          )}
           {stationClueButton}
         </AnimatedContent>
       </AnimatedStage>

@@ -4,6 +4,7 @@ export interface WorldStationSettings {
   title: string;
   instructions: string;
   documentLabel: string;
+  sign: string;
   finishTitle: string;
   finishText: string;
   finishImageUrl: string;
@@ -26,6 +27,7 @@ export function emptyWorldSettings(): WorldStationSettings {
     title: '',
     instructions: '',
     documentLabel: '',
+    sign: '',
     finishTitle: '',
     finishText: '',
     finishImageUrl: '',
@@ -40,6 +42,7 @@ export function worldSettingsFrom(raw: unknown): WorldStationSettings {
   return {
     title: asText(source.title),
     instructions: asText(source.instructions),
+    sign: asText(source.sign).slice(0, WORLD_LABEL_MAX_CHARS),
     documentLabel: asText(source.documentLabel).slice(0, WORLD_LABEL_MAX_CHARS),
     finishTitle: asText(source.finishTitle),
     finishText: asText(source.finishText),
@@ -56,6 +59,7 @@ export function worldSettingsToSave(settings: WorldStationSettings): WorldStatio
     ...parsed,
     title: parsed.title.trim(),
     instructions: parsed.instructions.trim(),
+    sign: parsed.sign.trim(),
     documentLabel: parsed.documentLabel.trim(),
     finishTitle: parsed.finishTitle.trim(),
     finishText: parsed.finishText.trim(),

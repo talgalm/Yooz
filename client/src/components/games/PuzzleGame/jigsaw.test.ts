@@ -17,8 +17,10 @@ test('the jigsaw editor requires a single, unambiguous correct answer', () => {
 test('free play skips the bank, supports all layouts and respects a zero bonus', () => {
   const layouts = [6, 9, 12].map(size => jigsawGrid(size));
   assert.deepEqual(layouts.map(grid => [grid.gridCols, grid.gridRows]), [[3, 2], [3, 3], [4, 3]]);
-  for (const grid of layouts) {
+  for (let count = 1; count <= 16; count++) {
+    const grid = jigsawGrid(count);
     const config = jigsawConfig('Puzzle', { ...grid, mode: 'puzzle', questions: [question], scoring: { speedBonusMax: 0 } });
+    assert.equal(config.pieceCount, count);
     assert.deepEqual(config.questions, []);
     assert.deepEqual(jigsawResult(config, { durationMs: 3400, attempts: [], score: 12345 }), {
       durationMs: 3400, score: 100, maxPossibleScore: 100, hintUsed: false,
@@ -75,4 +77,16 @@ test('bad records do not use up preview slots or change reporting indices', () =
   const bank = [null, { text: 'Empty' }, { ...question, answers: [question.answers[0]] }, ...Array(7).fill(question)];
   const config = jigsawConfig('Test', { gridCols: 3, gridRows: 2, questions: bank });
   assert.deepEqual(config.questions.map(q => q.index), [3, 4, 5, 6, 7, 8]);
+});
+
+test('explicit counts survive uneven rows, malformed counts fall back, and branding is optional', () => {
+  const settings = { ...jigsawGrid(13), questions: Array(16).fill(question) };
+  const generic = jigsawConfig('Trip', settings);
+  assert.equal(generic.questions.length, 13);
+  assert.equal(generic.caseTheme, false);
+  assert.equal(generic.showCaption, true);
+  const themed = jigsawConfig('Trip', { ...settings, jigsawTheme: 'case47', showCaption: false });
+  assert.equal(themed.caseTheme, true);
+  assert.equal(themed.showCaption, false);
+  for (const count of [0, -1, 2.5, 17, NaN]) assert.equal(jigsawGrid(count).pieceCount, 9);
 });
