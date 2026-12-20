@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import {
   participantPlayPath,
   rememberActivityCode,
+  rememberLeftActivity,
   resolveParticipantActivityCode,
 } from '../utils/participantActivity';
 
@@ -14,6 +15,7 @@ export function useParticipantExit() {
   return useCallback((code?: string | null) => {
     const resolved = code?.trim() || participant?.activityCode || resolveParticipantActivityCode();
     if (resolved) rememberActivityCode(resolved);
+    rememberLeftActivity(resolved);
     navigate(participantPlayPath(resolved), { replace: true });
     logout();
   }, [navigate, logout, participant?.activityCode]);
