@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { ActivityConfigResponse, JwtPayload } from '../types';
+import { ActivityConfigResponse, type GameDesign, JwtPayload } from '../types';
 import { JWT_SECRET } from '../config';
 import { authenticateToken } from '../middleware/auth';
 import { Activity, Report, Game, Station, Mission, CustomTheme } from '../models';
@@ -34,8 +34,12 @@ const ACTIVITY_CONFIG_TTL_MS = 30_000;
 
 function publicStationSettings(
   stationType: string,
-  settings: Record<string, unknown>
+  settings: Record<string, unknown>,
+  activityDesign: GameDesign | undefined,
 ): Record<string, unknown> {
+  if (stationType === 'investigation' && settings.investigationTheme === 'activity') {
+    return withActivityGameDesign(settings, activityDesign);
+  }
   if (stationType !== 'avatarQuiz') return settings;
   const questions = Array.isArray(settings.questions) ? settings.questions : [];
   return {
@@ -261,7 +265,7 @@ router.get('/:code/module', async (req: Request<{ code: string }>, res: Response
         name: item.collageSplit?.partName || data.name,
         stationType: data.type,
         description: data.description,
-        settings: publicStationSettings(data.type, data.settings || {}),
+        settings: publicStationSettings(data.type, data.settings || {}, activity.module!.gameDesign),
         spiderSvg: item.spiderSvg,
         ...(item.isFinal && { isFinal: true }),
         ...(item.revisitable && { revisitable: true }),

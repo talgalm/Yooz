@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, type ChangeEvent, type ReactNode } from 'react';
 import { styled } from '@mui/material/styles';
 import { useTranslations } from '../../../context/LanguageContext';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
 import FileUploadButton from '../../../components/FileUploadButton';
 import MediaBrowser from '../../../components/MediaBrowser';
-import { Input, SelectionButton, SelectionGroup } from '../../../components/styled';
+import type { EmbeddedTheme } from '../../../utils/embeddedGameDesign';
+import { Input, Select, SelectionButton, SelectionGroup } from '../../../components/styled';
 import { SectionLabel, SubLabel, SmallOutlineButton, InlineRow } from '../styled';
 import GameDesignPreview from './GameDesignPreview';
 import { texts } from './GameDesignSection.i18n';
@@ -157,11 +158,16 @@ interface GameDesignSectionProps {
   onChange: (design: GameDesign) => void;
   previewTitle?: string;
   gameType?: string;
+  embedded?: {
+    theme: EmbeddedTheme;
+    select: (theme: EmbeddedTheme) => void;
+    preview: ReactNode;
+  };
   source?: GameDesignSource;
   onSourceChange?: (source: GameDesignSource) => void;
 }
 
-export default function GameDesignSection({ value, onChange, previewTitle, gameType, source, onSourceChange }: GameDesignSectionProps) {
+export default function GameDesignSection({ value, onChange, previewTitle, gameType, source, onSourceChange, embedded }: GameDesignSectionProps) {
   const t = useTranslations(texts);
   const { admin } = useAdminAuth();
   const canBrowseLibrary = admin?.role === 'admin' || admin?.role === 'super_admin';
@@ -277,22 +283,22 @@ export default function GameDesignSection({ value, onChange, previewTitle, gameT
         </div>
 
         <div>
-          <SubLabel>{t.textColor}</SubLabel>
-          <Hint>{textFor(t.textColorHint, gameType)}</Hint>
+          <SubLabel>{embedded ? t.embeddedText : t.textColor}</SubLabel>
+          {!embedded && <Hint>{textFor(t.textColorHint, gameType)}</Hint>}
           <ColorField
             value={value.textColor}
-            fallback={GAME_DESIGN_DEFAULTS.textColor}
+            fallback={embedded ? '#16324b' : GAME_DESIGN_DEFAULTS.textColor}
             onChange={(textColor) => update({ textColor })}
             resetLabel={t.useDefault}
           />
         </div>
 
         <div>
-          <SubLabel>{t.cardColor}</SubLabel>
-          <Hint>{t.cardColorHint}</Hint>
+          <SubLabel>{embedded ? t.embeddedCard : t.cardColor}</SubLabel>
+          {!embedded && <Hint>{t.cardColorHint}</Hint>}
           <ColorField
             value={value.cardColor}
-            fallback={GAME_DESIGN_DEFAULTS.cardColor}
+            fallback={embedded ? '#146e79' : GAME_DESIGN_DEFAULTS.cardColor}
             onChange={(cardColor) => update({ cardColor })}
             resetLabel={t.useDefault}
           />
@@ -301,16 +307,40 @@ export default function GameDesignSection({ value, onChange, previewTitle, gameT
 
       <PreviewColumn>
         <SubLabel>{t.preview}</SubLabel>
-        <GameDesignPreview
+        {embedded ? (
+          <div inert style={{ width: 195, height: 360, overflow: 'hidden', borderRadius: 16, direction: 'ltr' }}>
+            <div style={{ width: 390, height: 720, transform: 'scale(.5)', transformOrigin: 'top left' }}>
+              {embedded.preview}
+            </div>
+          </div>
+        ) : <GameDesignPreview
           design={value}
           gameType={gameType}
           title={previewTitle?.trim() || t.previewTitle}
           card={t.previewCard}
           prompt={textFor(t.previewPrompt, gameType)}
-        />
+        />}
       </PreviewColumn>
     </Layout>
   );
+
+  if (embedded) {
+    return (
+      <div>
+        <SectionLabel>{t.sectionTitle}</SectionLabel>
+        <Select aria-label={t.sectionTitle} value={embedded.theme}
+          onChange={(e: ChangeEvent<HTMLSelectElement>) => embedded.select(e.target.value as EmbeddedTheme)}>
+          <option value="activity">{t.inherit}</option>
+          <option value="neutral">{t.general}</option>
+          <option value="case47">{t.archive}</option>
+          <option value="custom">{t.customDesign}</option>
+        </Select>
+        {embedded.theme === 'activity' && <Hint>{t.inheritHint}</Hint>}
+        {gameType === 'investigation' && <Hint>{t.floorHint}</Hint>}
+        {embedded.theme === 'custom' && <><Hint>{t.customDesignHint}</Hint>{editor}</>}
+      </div>
+    );
+  }
 
   const isActivityWide = !onSourceChange;
 

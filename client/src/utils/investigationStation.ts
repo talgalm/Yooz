@@ -1,3 +1,5 @@
+import { embeddedTheme, embeddedDesignToSave } from './embeddedGameDesign';
+import { parseGameDesign } from './gameDesign';
 import { clampToRange } from './arStation';
 import sample from './investigationSample.json';
 import { investigationScenes, validInvestigationRound, type InvestigationRound } from '../../../server/src/utils/shared/investigationRules';
@@ -28,7 +30,10 @@ export function investigationSettings(raw: Record<string, unknown> = {}, legacy 
   const data = legacy && !Array.isArray(raw.rounds)
     ? { ...sample, ...Object.fromEntries(Object.entries(raw).filter(([, value]) => value !== '')) }
     : raw;
+  const investigationTheme = embeddedTheme(raw.investigationTheme, legacy || Array.isArray(raw.rounds) ? 'case47' : 'activity');
   return {
+    investigationTheme,
+    design: parseGameDesign(raw.design),
     title: text(data.title), instructions: text(data.instructions), introLabel: text(data.introLabel),
     startLabel: text(data.startLabel), continueLabel: text(data.continueLabel),
     finishTitle: text(data.finishTitle), finishText: text(data.finishText),
@@ -39,6 +44,23 @@ export function investigationSettings(raw: Record<string, unknown> = {}, legacy 
 }
 
 export type InvestigationSettings = ReturnType<typeof investigationSettings>;
+export function investigationForPlayer(raw?: Record<string, unknown>, legacy = false) {
+  const value = investigationSettings(raw, legacy);
+  if (value.investigationTheme === 'case47') return value;
+  return {
+    ...value,
+    packageUrl: value.packageUrl === sample.packageUrl ? '' : value.packageUrl,
+    finishImageUrl: value.finishImageUrl === sample.finishImageUrl ? '' : value.finishImageUrl,
+  };
+}
+
+export function investigationToSave(value: InvestigationSettings) {
+  return {
+    ...investigationSettings(value),
+    design: embeddedDesignToSave(value.investigationTheme, value.design),
+  };
+}
+
 export const sampleInvestigation = () => investigationSettings(sample);
 
 export function investigationResult(settings: InvestigationSettings, durationMs: number, attempts: unknown): GameResult | null {

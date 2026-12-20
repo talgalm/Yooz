@@ -1,3 +1,4 @@
+import { embeddedDesignVars, embeddedTheme } from '../../../utils/embeddedGameDesign';
 import { jigsawLayout, validJigsawQuestion, type JigsawQuestion } from '../../../../../server/src/utils/shared/jigsawRules';
 export { jigsawGrid, jigsawLayout, pieceCounts, validJigsawQuestion, type JigsawQuestion } from '../../../../../server/src/utils/shared/jigsawRules';
 import type { GameResult, QuestionAnswerRecord } from '../types';
@@ -40,6 +41,7 @@ export function jigsawConfig(name: string, settings: Record<string, unknown>) {
     ...grid,
     name,
     caseTheme: settings.jigsawTheme === 'case47',
+    designVars: embeddedDesignVars(embeddedTheme(settings.jigsawTheme, 'activity'), settings.design),
     showCaption: settings.showCaption !== false,
     mode,
     image: text('puzzleImage') || harborImage,

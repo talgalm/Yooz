@@ -4,6 +4,10 @@ import { Select, SelectionButton, SelectionGroup } from '../../../components/sty
 import {
   harborImage, illustrationNumber, illustrationPrefix, jigsawGrid, jigsawLayout, jigsawRoot, pieceCounts, validJigsawQuestion,
 } from '../../../components/games/PuzzleGame/jigsaw';
+import { embeddedTheme, embeddedDesignToSave, type EmbeddedTheme } from '../../../utils/embeddedGameDesign';
+import { parseGameDesign, type GameDesign } from '../../../utils/gameDesign';
+import GameDesignSection from './GameDesignSection';
+import JigsawGame from '../../../components/games/PuzzleGame/JigsawGame';
 import banks from './jigsawBanks.json';
 import FileUploadButton from '../../../components/FileUploadButton';
 import {
@@ -74,12 +78,13 @@ function hasContent(q: PuzzleQuestion) {
 
 interface PuzzleGameConfigProps {
   jigsaw: boolean;
+  preview: { name: string; instructions: string; startButtonText: string };
   t: Record<string, string>;
   initialSettings?: Record<string, unknown>;
 }
 
 export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
-  function PuzzleGameConfig({ t, initialSettings, jigsaw }, ref) {
+  function PuzzleGameConfig({ t, initialSettings, jigsaw, preview }, ref) {
     const makeEmptyQuestion = (): PuzzleQuestion => ({
       text: '',
       media: '',
@@ -88,7 +93,8 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
     });
 
     const [puzzleImage, setPuzzleImage] = useState('');
-    const [jigsawTheme, setJigsawTheme] = useState('neutral');
+    const [jigsawTheme, setJigsawTheme] = useState<EmbeddedTheme>('activity');
+    const [design, setDesign] = useState<GameDesign>({});
     const [showCaption, setShowCaption] = useState(true);
     const [mode, setMode] = useState<'trivia' | 'puzzle'>('trivia');
     const [pieceCount, setPieceCount] = useState<number>(12);
@@ -131,7 +137,8 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
       setGridCols(cols);
       setGridRows(rows);
       setPieceCount(jigsawLayout(s).pieceCount);
-      setJigsawTheme(s.jigsawTheme === 'case47' ? 'case47' : 'neutral');
+      setJigsawTheme(embeddedTheme(s.jigsawTheme, 'activity'));
+      setDesign(parseGameDesign(s.design));
       setShowCaption(s.showCaption !== false);
       setMode(s.mode === 'puzzle' ? 'puzzle' : 'trivia');
       setRetryGap(s.retryGap as number | undefined);
@@ -185,7 +192,10 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
       getSettings() {
         return {
           puzzleImage: puzzleImage.trim(),
-          ...(jigsaw ? { puzzleVariant: 'jigsaw', mode, jigsawTheme, showCaption, ...jigsawGrid(pieceCount) } : { gridCols, gridRows }),
+          ...(jigsaw ? {
+            puzzleVariant: 'jigsaw', mode, jigsawTheme, showCaption, ...jigsawGrid(pieceCount),
+            design: embeddedDesignToSave(jigsawTheme, design),
+          } : { gridCols, gridRows }),
           retryGap: jigsaw ? retryGap : Math.max(1, retryGap),
           questions: puzzleQuestions
             .filter((q) => jigsaw ? hasContent(q) : q.text.trim() && q.answers.filter((a) => a.text.trim()).length >= 2)
@@ -329,6 +339,16 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
           )}
         </div>
 
+        {jigsaw && (
+          <GameDesignSection value={design} onChange={setDesign} gameType="jigsaw" embedded={{
+            theme: jigsawTheme, select: setJigsawTheme,
+            preview: <JigsawGame key={JSON.stringify([puzzleImage, pieceCount, showCaption, preview])}
+              game={{ _id: 'preview', type: 'puzzle', name: preview.name || t.puzzleImage,
+                settings: { mode: 'puzzle', puzzleImage, jigsawTheme, design, showCaption,
+                  instructions: preview.instructions, startButtonText: preview.startButtonText, ...jigsawGrid(pieceCount) } }}
+              onComplete={() => {}} />,
+          }} />
+        )}
         <GridConfigRow>
           {jigsaw ? (
             <>
@@ -350,11 +370,6 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
                 </Select>
               </GridConfigFieldWide>
               <GridConfigFieldWide>
-                <SubLabel>{t.jigsawTheme}</SubLabel>
-                <Select aria-label={t.jigsawTheme} value={jigsawTheme} onChange={e => setJigsawTheme(e.target.value)}>
-                  <option value="neutral">{t.neutralTheme}</option>
-                  <option value="case47">{t.sampleName}</option>
-                </Select>
                 <label style={{ display: 'flex', gap: 6, marginTop: 12, alignItems: 'center' }}>
                   <input type="checkbox" checked={showCaption} onChange={e => setShowCaption(e.target.checked)} />
                   {t.showCaption}

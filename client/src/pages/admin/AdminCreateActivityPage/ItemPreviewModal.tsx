@@ -181,7 +181,9 @@ export default function ItemPreviewModal({ item, activityGameDesign, onClose }: 
         return <FeedbackStation station={buildStationData('feedback')} onContinue={noOp} />;
       case 'case47':
       case 'investigation':
-        return <InvestigationStation legacy={item.subType === 'case47'} name={item.name} settings={settings} onComplete={onClose} />;
+        return <InvestigationStation legacy={item.subType === 'case47'} name={item.name}
+          settings={settings.investigationTheme === 'activity' ? withActivityGameDesign(settings, activityGameDesign) : settings}
+          onComplete={onClose} />;
       case 'text':
         return (
           <StationContent>

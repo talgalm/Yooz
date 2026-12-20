@@ -1,4 +1,4 @@
-'use strict';
+import { applyDesign } from '../embeddedDesign.mjs';
 
 let rounds = [];
 let labels;
@@ -82,9 +82,17 @@ function createScene(round, level) {
   image.decoding = 'async';
   if (level > 0) image.fetchPriority = 'low';
   const fallback = './art/' + round.scene + '.webp';
-  if (round.imageUrl) image.addEventListener('error', () => { image.src = fallback; }, { once: true });
+  const archive = stationCopy.investigationTheme === 'case47';
+  if (round.imageUrl) image.addEventListener('error', () => {
+    if (archive) image.src = fallback;
+    else image.hidden = true;
+  }, { once: true });
   if (level > 1) image.loading = 'lazy';
-  image.src = round.imageUrl || fallback;
+  if (round.imageUrl || archive) {
+    image.src = round.imageUrl || fallback;
+  } else {
+    image.hidden = true;
+  }
 
   const plaque = document.createElement('span');
   plaque.className = 'lift-plaque';
@@ -728,6 +736,7 @@ window.addEventListener('message', event => {
   if (event.origin !== location.origin || event.source !== window.parent ||
       event.data?.type !== 'yooz:investigation:configure') return;
   const { config, labels: copy, lang, dir, name } = event.data;
+  applyDesign(event.data.designVars);
   muted = event.data.muted;
   if (volumeControl) volumeControl.gain.value = muted ? 0 : 1;
   if (stationCopy && document.documentElement.lang === lang) return;

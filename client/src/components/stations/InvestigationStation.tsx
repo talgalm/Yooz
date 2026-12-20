@@ -3,7 +3,8 @@ import { styled } from '@mui/material/styles';
 import type { GameResult } from '../games/types';
 import { useLang, useTranslations } from '../../context/LanguageContext';
 import { useActivityPlayingHeaderHostActive, useRegisterActivityGameHeader, type ActivityGameHeaderPhase } from '../../context/activityPlayingHeaderContext';
-import { investigationSettings, investigationResult, validInvestigationRound } from '../../utils/investigationStation';
+import { embeddedDesignVars } from '../../utils/embeddedGameDesign';
+import { investigationForPlayer, investigationResult, validInvestigationRound } from '../../utils/investigationStation';
 import { PrimaryButton } from '../styled';
 import { texts } from './InvestigationStation.i18n';
 
@@ -33,11 +34,14 @@ export default function InvestigationStation({ name, settings, legacy, onComplet
   const [muted, setMuted] = useState(false);
   const { lang, dir } = useLang();
   const t = useTranslations(texts);
-  const config = useMemo(() => investigationSettings(settings, legacy), [settings, legacy]);
+  const config = useMemo(() => investigationForPlayer(settings, legacy), [settings, legacy]);
   const send = useCallback((type: string, data = {}) => {
     frame.current?.contentWindow?.postMessage({ type: 'yooz:investigation:' + type, ...data }, window.location.origin);
   }, []);
-  const configure = useCallback(() => send('configure', { config, labels: t, lang, dir, name, muted }),
+  const configure = useCallback(() => send('configure', {
+    config, labels: t, lang, dir, name, muted,
+    designVars: embeddedDesignVars(config.investigationTheme, config.design),
+  }),
     [send, config, t, lang, dir, name, muted]);
   useEffect(configure, [configure]);
   useRegisterActivityGameHeader(useActivityPlayingHeaderHostActive(), phase, muted, () => setMuted(value => !value));
