@@ -76,10 +76,11 @@ function validateActivityPayload(body: CreateActivityRequest, options?: { isCrea
 }
 
 async function provisionActivityManager(
+  req: Request,
   managerEmail: string | undefined,
   managerPassword: string | undefined,
 ): Promise<ManagerProvisionResult | undefined> {
-  if (!managerEmail?.trim()) return undefined;
+  if (!managerEmail?.trim() || isCustomerRole(req)) return undefined;
   return provisionManagerCustomer(managerEmail.trim(), managerPassword);
 }
 
@@ -511,7 +512,7 @@ router.post('/activities', authenticateAdmin, async (req: Request<{}, {}, Create
     ...activityData,
     createdByEmail: createdByEmailForNewResource(req),
   });
-  const managerProvision = await provisionActivityManager(req.body.managerEmail, req.body.managerPassword);
+  const managerProvision = await provisionActivityManager(req, req.body.managerEmail, req.body.managerPassword);
   warmTranslations(activity._id.toString(), activity.languages);
   logAdminAction(req, 'create_activity', 'activity', activity._id.toString(), activity.name);
   res.status(201).json({ activity: stripManagerPassword(activity), managerProvision });
@@ -546,7 +547,7 @@ router.put('/activities/:id', authenticateAdmin, async (req: Request<{ id: strin
     { $set: activityData, ...(Object.keys(unset).length > 0 && { $unset: unset }) },
     { new: true, runValidators: true },
   );
-  const managerProvision = await provisionActivityManager(req.body.managerEmail, req.body.managerPassword);
+  const managerProvision = await provisionActivityManager(req, req.body.managerEmail, req.body.managerPassword);
   if (activity) warmTranslations(activity._id.toString(), activity.languages);
   logAdminAction(req, 'update_activity', 'activity', req.params.id, req.body.name);
   res.json({ activity: activity ? stripManagerPassword(activity) : activity, managerProvision });

@@ -99,6 +99,9 @@ export const approveLearningProcess = (id: string, lesson: { title?: string; tex
 export const startLearningRound = (id: string) =>
   adminApiFetch<{ process: LearningProcessDetail }>(`/api/admin/learning/processes/${id}/round`, { method: 'POST' });
 
+export const retryLearningProcess = (id: string) =>
+  adminApiFetch<{ process: LearningProcessDetail }>(`/api/admin/learning/processes/${id}/retry`, { method: 'POST' });
+
 export const cancelLearningProcess = (id: string) =>
   adminApiFetch<{ process: LearningProcessDetail }>(`/api/admin/learning/processes/${id}/cancel`, { method: 'POST' });
 

@@ -9,6 +9,7 @@ import {
   cancelLearningProcess,
   downloadLearningExcel,
   fetchLearningProcess,
+  retryLearningProcess,
   startLearningRound,
   type LearningProcessDetail,
   type LearningReport,
@@ -452,6 +453,11 @@ function ProcessDetail({ id, t, locale, onChanged }: { id: string; t: Texts; loc
           {canAddRound && (
             <ActionButton type="button" variant="primary" disabled={busy} onClick={() => { if (window.confirm(t.roundConfirm)) void act(() => startLearningRound(id)); }}>
               {t.addRound}
+            </ActionButton>
+          )}
+          {detail.status === 'error' && (
+            <ActionButton type="button" variant="primary" disabled={busy} onClick={() => act(() => retryLearningProcess(id))}>
+              {t.retry}
             </ActionButton>
           )}
           {closable && (

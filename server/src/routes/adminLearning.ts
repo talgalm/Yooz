@@ -3,7 +3,7 @@ import { Types } from 'mongoose';
 import { authenticateAdmin, requireRole } from '../middleware/adminAuth';
 import { customerCanOpenActivity } from '../middleware/customerScope';
 import { Activity, Employee, LearningProcess } from '../models';
-import { approveProcess, cancelProcess, LearningActionError, startExtraRound } from '../services/learning/processRunner';
+import { approveProcess, cancelProcess, LearningActionError, retryProcess, startExtraRound } from '../services/learning/processRunner';
 import { learningReport, learningWorkbook } from '../services/learning/report';
 import { learningBlockers, sanitizeLearningSettings } from '../services/learning/settings';
 import { logAdminAction } from './admin';
@@ -101,6 +101,21 @@ router.post('/processes/:id/cancel', async (req: Request<{ id: string }>, res: R
   try {
     const proc = await cancelProcess(req.params.id, req.admin?.email ?? '');
     logAdminAction(req, 'learning_cancel', 'learning_process', req.params.id, owned.activity.name);
+    res.json({ process: proc });
+  } catch (err) {
+    actionError(res, err);
+  }
+});
+
+router.post('/processes/:id/retry', async (req: Request<{ id: string }>, res: Response) => {
+  const owned = await ownedProcess(req, req.params.id);
+  if (!owned) {
+    res.status(404).json({ error: 'not_found' });
+    return;
+  }
+  try {
+    const proc = await retryProcess(req.params.id, req.admin?.email ?? '');
+    logAdminAction(req, 'learning_retry', 'learning_process', req.params.id, owned.activity.name);
     res.json({ process: proc });
   } catch (err) {
     actionError(res, err);
