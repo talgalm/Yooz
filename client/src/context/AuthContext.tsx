@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, ReactNode } from 'react';
 import { apiFetchWithRetry } from '../utils/api';
 import { flushOfflineQueue } from '../utils/offlineQueue';
-import { newParticipantSessionId, rememberActivityCode, rememberParticipantActivity } from '../utils/participantActivity';
+import { forgetLeftActivity, newParticipantSessionId, rememberActivityCode, rememberParticipantActivity } from '../utils/participantActivity';
 import { deleteCollageDatabases } from '../components/stations/collageSplitStorage';
 import { forgetAllStorySessions } from '../utils/storySession';
 import { decodeJwtPayload, isStaleDailyResetToken } from '../utils/jwt';
@@ -109,6 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const decoded = decodeToken(newToken);
     if (!decoded) return;
     forgetAllStorySessions();
+    forgetLeftActivity();
     newParticipantSessionId();
     deleteCollageDatabases();
     localStorage.setItem('yooz_token', newToken);

@@ -2754,7 +2754,10 @@ exception is a staff try-out: a browser with an admin session sends `X-Admin-Tok
 (`staffPreviewHeader`), `isStaffToken` accepts any admin role, and that report is not linked to a
 worker. A staff try-out of a draft (`status: 'preview'`) asks for nothing: the play page skips the
 login form (`StaffPreviewLogin`, unless the activity uses groups) and joins as "תצוגה מקדימה", and
-the server skips the name, email and phone checks. When a prepared weekly draft goes live,
+the server skips the name, email and phone checks. Leaving the activity (`useParticipantExit`, which
+the exit button and the finish countdown both use) marks it in sessionStorage
+(`rememberLeftActivity`), so the play page shows the regular login form instead of joining again;
+the next login clears the mark (`forgetLeftActivity` in `persistSession`). When a prepared weekly draft goes live,
 `wipePlays` (`services/activityReset.ts`) deletes its reports, groups and learning data first, so a
 try-out never counts as a player. `createParticipantSession` stores `Report.employeeId`, which `resolveEmployee` ->
 `accountEmployee` prefers. "First finish only" is checked by employeeId when there is one, a retest report belongs to
