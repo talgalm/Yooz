@@ -64,6 +64,32 @@ export function rememberParticipantActivity(code?: string | null): void {
   if (resolved) rememberActivityCode(resolved);
 }
 
+const LEFT_ACTIVITY_KEY = 'yooz_left_activity';
+
+export function rememberLeftActivity(code?: string | null): void {
+  const trimmed = code?.trim();
+  if (!trimmed) return;
+  try {
+    sessionStorage.setItem(LEFT_ACTIVITY_KEY, trimmed);
+  } catch {
+  }
+}
+
+export function justLeftActivity(code: string): boolean {
+  try {
+    return sessionStorage.getItem(LEFT_ACTIVITY_KEY) === code.trim();
+  } catch {
+    return false;
+  }
+}
+
+export function forgetLeftActivity(): void {
+  try {
+    sessionStorage.removeItem(LEFT_ACTIVITY_KEY);
+  } catch {
+  }
+}
+
 export function participantPlayPath(code?: string | null): string {
   const resolved = code?.trim() || resolveParticipantActivityCode();
   return resolved ? `/play/${resolved}` : '/';

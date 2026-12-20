@@ -26,6 +26,7 @@ import {
   SmallDangerButton,
   CellBold,
   CellMuted,
+  CellSubline,
   CellAlignEnd,
   MobileCardHeader,
   MobileCardNameRow,
@@ -859,9 +860,9 @@ function PaginatedLibrary({ items, confirmDeleteId, handleExport, handleDelete, 
                   <td>
                     <CellBold>{item.name}</CellBold>
                     {item.kind === 'game' && getQuestionCount(item) > 0 && (
-                      <CellMuted style={{ fontSize: 12 }}>
+                      <CellSubline>
                         {getQuestionCount(item)} {t.questions}
-                      </CellMuted>
+                      </CellSubline>
                     )}
                   </td>
                   <td>
@@ -914,7 +915,7 @@ function PaginatedLibrary({ items, confirmDeleteId, handleExport, handleDelete, 
                     <CellMuted style={{ fontSize: 12 }}>{item.type}</CellMuted>
                   </div>
                   {item.customer && (
-                    <CellMuted style={{ fontSize: 12, marginTop: 2 }}>{item.customer}</CellMuted>
+                    <CellSubline>{item.customer}</CellSubline>
                   )}
                   {item.tags.length > 0 && (
                     <div style={{ marginTop: 4 }}>

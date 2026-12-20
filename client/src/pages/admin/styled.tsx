@@ -433,6 +433,12 @@ export const CellMuted = styled('span')({
   color: '#888',
 });
 
+export const CellSubline = styled('div')({
+  color: '#888',
+  fontSize: 12,
+  marginTop: 2,
+});
+
 export const CellSmallMuted = styled('span')({
   color: '#888',
   fontSize: 12,

@@ -41,6 +41,7 @@ import {
   AdminCardNoPadding,
   CellBold,
   CellMuted,
+  CellSubline,
   CellAlignEnd,
   MobileCardHeader,
   MobileCardNameRow,
@@ -870,9 +871,9 @@ export default function AdminGamesTab({ games, folders, onRefresh, hideCreateBut
                       <td>
                         <CellBold>{game.name}</CellBold>
                         {(game.customer || game.theme) && (
-                          <CellMuted style={{ fontSize: 12 }}>
+                          <CellSubline>
                             {[game.customer, game.theme].filter(Boolean).join(' · ')}
-                          </CellMuted>
+                          </CellSubline>
                         )}
                       </td>
                       <td>
@@ -932,9 +933,9 @@ export default function AdminGamesTab({ games, folders, onRefresh, hideCreateBut
                     <div>
                       <MobileCardNameRow>{game.name}</MobileCardNameRow>
                       {(game.customer || game.theme) && (
-                        <CellMuted style={{ fontSize: 12 }}>
+                        <CellSubline>
                           {[game.customer, game.theme].filter(Boolean).join(' · ')}
-                        </CellMuted>
+                        </CellSubline>
                       )}
                       {game.tags && game.tags.length > 0 && (
                         <div style={{ marginTop: 4 }}>
