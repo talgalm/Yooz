@@ -224,7 +224,7 @@ export async function workerKnowledge(organizationId: string, employeeId: string
   if (!employee) return null;
   const [records, processes, weeklyRows] = await Promise.all([
     KnowledgeRecord.find({ organizationId: new Types.ObjectId(organizationId), employeeId: new Types.ObjectId(employeeId) }, { key: 1, topic: 1, correct: 1, total: 1, percent: 1, at: 1, source: 1, activityId: 1, processId: 1 }).sort({ at: 1 }).lean(),
-    LearningProcess.find({ organizationId, employeeId }, { log: 0, lesson: 0, 'retest.questions': 0, 'retest.statements': 0, external: 0 }).sort({ createdAt: -1 }).lean(),
+    LearningProcess.find({ organizationId, employeeId }, { log: 0, lesson: 0, 'retest.questions': 0, 'retest.statements': 0, 'retest.stations': 0, external: 0 }).sort({ createdAt: -1 }).lean(),
     WeeklyActivity.find({ organizationId, status: 'published' }, { activityId: 1 }).lean(),
   ]);
   const points = records.map(toPoint);
