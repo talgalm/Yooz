@@ -179,6 +179,16 @@ export const PickRow = styled('label')({
   '& .topic': { flex: 1, minWidth: 0 },
 });
 
+export const ReadRow = styled('div')({
+  display: 'flex',
+  alignItems: 'center',
+  minHeight: 48,
+  padding: '6px 0',
+  borderBottom: `1px solid ${HAIR}`,
+  fontSize: 14.5,
+  color: INK,
+});
+
 export const EmptyTopics = styled('div')({
   display: 'flex',
   flexDirection: 'column',

@@ -23,6 +23,11 @@ const he = {
   emptyDepartment: 'ה-AI לא מצא בבנק הידע קובץ שנכתב בשביל המחלקה. אפשר להוסיף נושאים מבנק הידע.',
   failed: 'השמירה נכשלה. נסו שוב.',
   loadFailed: 'לא הצלחנו לטעון את בנק הידע.',
+  departmentReadOnly: 'הפעילויות השבועיות של המחלקה נכתבות רק מהנושאים האלה. את הנושאים משנה צוות YOOZ.',
+  siteReadOnly: 'הקבצים שהאתר משתמש בהם והנושאים שלהם. את הנושאים משנה צוות YOOZ.',
+  notInSiteReadOnly: 'הקובץ לא בשימוש באתר, והמחלקות לא מקבלות את הנושאים שלו.',
+  emptyDepartmentReadOnly: 'ה-AI לא מצא בבנק הידע קובץ שנכתב בשביל המחלקה. צוות YOOZ יכול להוסיף לה נושאים.',
+  emptyBodyReadOnly: 'ה-AI לא מצא בבנק הידע נושאים שמתאימים לכאן. צוות YOOZ יכול לבחור אותם.',
 };
 
 export const texts: Texts<typeof he> = {
@@ -50,5 +55,10 @@ export const texts: Texts<typeof he> = {
     emptyDepartment: 'The AI found no file in the knowledge bank written for this department. You can add topics from the knowledge bank.',
     failed: 'Saving failed. Try again.',
     loadFailed: 'We could not load the knowledge bank.',
+    departmentReadOnly: 'The weekly activities of this department are written only from these topics. The YOOZ team changes the topics.',
+    siteReadOnly: 'The files this site uses and their topics. The YOOZ team changes the topics.',
+    notInSiteReadOnly: 'This file is not used on this site, and its departments do not get its topics.',
+    emptyDepartmentReadOnly: 'The AI found no file in the knowledge bank written for this department. The YOOZ team can add topics to it.',
+    emptyBodyReadOnly: 'The AI found no topics in the knowledge bank that fit here. The YOOZ team can choose them.',
   },
 };

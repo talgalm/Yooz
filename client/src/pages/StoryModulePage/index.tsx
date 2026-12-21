@@ -1,4 +1,4 @@
-import { tallyAnswers, testResultOf } from '../../utils/testGrade';
+import { talliesByScoreRow, tallyAnswers, testResultOf } from '../../utils/testGrade';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import ActivityLogoutButton from '../../components/ActivityLogoutButton';
@@ -65,7 +65,7 @@ import FinishScreen from './FinishScreen';
 import LeaderboardView from './LeaderboardView';
 import PlayingPhase from './PlayingPhase';
 import { useLockStream } from '../../hooks/useLockStream';
-import { isWorkerActivity } from '../../utils/workerSession';
+import { isWorkerActivity, workerAreaPath } from '../../utils/workerSession';
 import { useWakeLock } from '../../hooks/useWakeLock';
 import { HINT_PENALTY_ROW, firstResultPerItem, runningTotal, stationHintPenaltyFor } from '../../utils/scoreTotals';
 
@@ -605,7 +605,8 @@ export default function StoryModulePage() {
     }>(`/api/activities/${code}/my-progress`, { headers: { 'Cache-Control': 'no-store' } })
       .then((progress) => {
         if (progress.completionStatus === 'completed' && progress.scores?.length) {
-          setScores(progress.scores.map((s, i) => ({ itemIndex: i, gameName: s.gameName, score: s.score, answers: tallyAnswers(progress.itemResults?.[i]?.questionAnswers) })));
+          const tallies = talliesByScoreRow(progress.scores, firstResultPerItem(progress.itemResults ?? []));
+          setScores(progress.scores.map((s, i) => ({ itemIndex: i, gameName: s.gameName, score: s.score, answers: tallies[i] })));
           setStationHintUsed(new Set());
           scoresSaved.current = true;
           setScoresSaveStatus('saved');
@@ -635,7 +636,7 @@ export default function StoryModulePage() {
   const doExit = useCallback(() => {
     if (countdownRef.current) clearInterval(countdownRef.current);
     if (isWorkerActivity(code)) {
-      navigate('/my');
+      navigate(workerAreaPath());
       return;
     }
     if (code) clearStorySession(code);

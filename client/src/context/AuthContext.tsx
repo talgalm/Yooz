@@ -5,7 +5,7 @@ import { forgetLeftActivity, newParticipantSessionId, rememberActivityCode, reme
 import { deleteCollageDatabases } from '../components/stations/collageSplitStorage';
 import { forgetAllStorySessions } from '../utils/storySession';
 import { decodeJwtPayload, isStaleDailyResetToken } from '../utils/jwt';
-import { workerHeader } from '../utils/workerSession';
+import { belongsToAnotherWorker, workerHeader } from '../utils/workerSession';
 import { staffPreviewHeader } from '../utils/adminApi';
 
 type ConnectionType = 'single' | 'group';
@@ -76,7 +76,7 @@ function readStoredToken(): string | null {
   const local = localStorage.getItem('yooz_token');
   const stored = local ?? readTokenCookie();
   if (!stored) return null;
-  if (isStaleDailyResetToken(stored)) {
+  if (isStaleDailyResetToken(stored) || belongsToAnotherWorker(stored)) {
     localStorage.removeItem('yooz_token');
     writeTokenCookie(null);
     return null;

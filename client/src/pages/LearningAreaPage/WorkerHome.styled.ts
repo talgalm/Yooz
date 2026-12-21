@@ -470,6 +470,7 @@ const doneCard = {
   '& b': { marginTop: 10, font: `600 15px/1.35 ${font.sans}` },
   '& small': { marginTop: 4, color: color.ink3, font: `500 14px ${font.sans}` },
   '& small.pass': { color: color.mint600, fontWeight: 700 },
+  '&.missed .badge': { background: color.soft, color: color.ink3 },
 } as const;
 
 export const DoneCard = styled('div')(doneCard);

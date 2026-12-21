@@ -38,6 +38,7 @@ const he = {
   empty: 'לא מצאנו עובדים בקובץ. בשורה הראשונה צריכות להיות כותרות כמו שם, טלפון ומחלקה.',
   emptyDepartment: 'לא מצאנו עובדים בקובץ. בכל שורה צריכים להיות שם, וטלפון או מייל.',
   unreadable: 'לא הצלחנו לקרוא את הקובץ. שומרים אותו כ-xlsx או csv ומנסים שוב.',
+  tooLarge: (mb: number) => `הקובץ גדול מדי. אפשר לייבא קובץ של עד ${mb}MB. מוחקים ממנו עמודות או גיליונות שלא צריך, או מחלקים אותו לכמה קבצים.`,
 };
 
 export const texts: Texts<typeof he> = {
@@ -80,5 +81,6 @@ export const texts: Texts<typeof he> = {
     empty: 'No workers were found in the file. The first row needs titles such as name, phone and department.',
     emptyDepartment: 'No workers were found in the file. Each row needs a name, and a phone or email.',
     unreadable: 'The file could not be read. Save it as xlsx or csv and try again.',
+    tooLarge: (mb: number) => `The file is too large. You can import a file of up to ${mb}MB. Remove columns or sheets you do not need, or split it into a few files.`,
   },
 };

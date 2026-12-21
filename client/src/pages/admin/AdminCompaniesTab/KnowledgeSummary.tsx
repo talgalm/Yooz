@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import ScoreHistogram from '../../../components/ScoreHistogram';
 import { useLang, useTranslations } from '../../../context/LanguageContext';
 import { languageOf } from '../../../utils/languages';
 import { Segment, Segments } from '../AdminAiAgentTab/styled';
@@ -7,7 +8,7 @@ import { EmptyBox, Panel } from './CompanyKnowledge.styled';
 import type { CompanyKnowledgeData, QuestionStat, TopicSnapshot } from './knowledgeApi';
 import { hardAndEasy, percent, shortList, toneOf, weakestTopics, type LevelTone } from './knowledgeFormat';
 import { ScoreGauge } from './KnowledgeSummary.icons';
-import { DOTS, GaugeBox, Headline, Hero, Kicker, ListsHead, Measure, Note, Row, RowText, Stats, TONE_FILL, TONE_INK } from './KnowledgeSummary.styled';
+import { DOTS, GaugeBox, Headline, Hero, HistogramStrip, Kicker, ListsHead, Measure, Note, Row, RowText, Stats, TONE_FILL, TONE_INK } from './KnowledgeSummary.styled';
 
 type Texts = typeof texts.he;
 type Tab = 'hard' | 'easy' | 'topics';
@@ -44,6 +45,9 @@ function Overview({ data, scopeName, passMark, weekly, t }: { data: CompanyKnowl
           <div className="center"><strong>{percent(average)}</strong><small>{t.averageTitle}</small></div>
         </GaugeBox>
       )}
+      <HistogramStrip>
+        <ScoreHistogram bands={data.histogram.buckets} untested={data.histogram.untested} passMark={passMark} title={t.histogramTitle} caption={t.histogramSub} />
+      </HistogramStrip>
     </Hero>
   );
 }

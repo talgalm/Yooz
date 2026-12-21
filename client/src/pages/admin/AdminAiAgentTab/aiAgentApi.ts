@@ -1,4 +1,6 @@
 import { adminApiFetch } from '../../../utils/adminApi';
+import type { LearningSettings } from '../../../utils/learning';
+import type { WeeklyDeadline } from '../AdminCompaniesTab/weeklyDeadlineApi';
 
 export const GENERAL_BANK = 'general';
 export const STATION_KINDS = ['trivia', 'trueFalse', 'order', 'ballGame', 'text', 'riddle', 'enteringText', 'feedback', 'photoTask'] as const;
@@ -20,6 +22,8 @@ export interface CompanySite {
 }
 
 export type WorkerLogin = 'email' | 'phone';
+export const EMAIL_LANGUAGES = ['he', 'en'] as const;
+export type EmailLanguage = typeof EMAIL_LANGUAGES[number];
 
 export interface Organization {
   _id: string;
@@ -42,10 +46,14 @@ export interface Organization {
   workerLogin?: WorkerLogin;
   activityTheme?: string;
   learning?: CompanyLearning;
+  emailLanguage?: EmailLanguage;
+  weeklyDeadline?: WeeklyDeadline;
   createdAt: string;
 }
 
-export interface CompanyLearning {
+export type CompanyLearningKey = 'channel' | 'rounds' | 'requireApproval' | 'refresh' | 'retestQuestions' | 'daysToComplete' | 'reminderHoursBefore' | 'sendHour' | 'lessonMaxWords' | 'webSearch' | 'retestFormat' | 'lessonMedia';
+
+export interface CompanyLearning extends Partial<Pick<LearningSettings, CompanyLearningKey>> {
   enabled: boolean;
   passMark: number;
   daysUntilRetest: number;
@@ -59,6 +67,7 @@ export interface OrganizationInput {
   webSearchDefault: WebSearchLevel;
   color?: string;
   industry?: string;
+  emailLanguage?: EmailLanguage;
 }
 
 export interface KnowledgeDocument {
@@ -76,6 +85,7 @@ export interface KnowledgeDocument {
   audience?: string;
   hiddenIn?: string[];
   departmentTopics?: DepartmentTopic[];
+  parkedTopics?: DepartmentTopic[];
   assignedDepartments?: string[];
   createdAt: string;
 }
@@ -269,6 +279,7 @@ export interface OrganizationWorker {
   importedAt?: string;
   registeredAt?: string;
   lastLoginAt?: string;
+  disabledAt?: string | null;
   status: string | null;
 }
 
@@ -343,5 +354,5 @@ export const fetchResultGaps = (bank: string, activityId: string | null, languag
 export const changeStationImage = (id: string, activity: number, station: number, action: 'remove' | 'regenerate') =>
   adminApiFetch<{ draft: DraftStation }>(`/api/admin/ai-agent/requests/${id}/stations/${activity}/${station}/image`, { method: 'POST', body: JSON.stringify({ action }) });
 
-export const scheduleSeries = (organizationId: string, activityIds: string[]) =>
-  adminApiFetch<{ slots: string[] }>(`/api/admin/weekly/${encodeURIComponent(organizationId)}/series`, { method: 'POST', body: JSON.stringify({ activityIds }) });
+export const scheduleSeries = (organizationId: string, activityIds: string[], audience?: string) =>
+  adminApiFetch<{ slots: string[] }>(`/api/admin/weekly/${encodeURIComponent(organizationId)}/series`, { method: 'POST', body: JSON.stringify({ activityIds, ...(audience && { audience }) }) });

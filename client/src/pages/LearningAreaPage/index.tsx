@@ -21,7 +21,7 @@ export default function LearningAreaPage() {
     <Page>
       <Logo src="/images/logo-purple.png" alt="YOOZ" />
       <Message>{message}</Message>
-      {failure === 'not_found' && <ResendLinkForm title={t.linkTitle} />}
+      {(failure === 'not_found' || failure === 'expired') && <ResendLinkForm title={t.linkTitle} />}
     </Page>
   );
 }

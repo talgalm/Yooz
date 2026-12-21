@@ -2281,13 +2281,14 @@ logo or initial, industry, activity / file / worker counts, learning pills), "ח
 inline form (name, industry, contact email, colour swatches, internet default; no modal), a dashed
 new-company tile, and a strip for the YOOZ general bank. `&company=<id>` is the company space: a
 breadcrumb, a cover in the company colour (logo, name, industry and created date, "קישור הזמנה" that
-copies the invitation link, "בניית פעילות עם AI") with tabs on its bottom edge, `&section=` one of
+copies the invitation link) with tabs on its bottom edge, `&section=` one of
 `activities` (the table from `/:id/activities`, search, "פעילות ריקה" opening
 `/admin/activities/new?organization=<id>`, which presets the company), `files`
-(`KnowledgeBankPanel` for that bank only), `workers` (`CompanyWorkers`), `agent` (the "איזו פעילות
-לבנות?" box, no example chips on purpose, for that bank, then its recent requests) and `settings`
-(`CompanySettings`: the same fields, logo, delete). `&company=general` is the general bank with only
-files and agent, on the YOOZ violet cover. Colours: `companyColors.ts`, eight dark tones tested for a
+(`KnowledgeBankPanel` for that bank only), `workers` (`CompanyWorkers`) and `settings`
+(`CompanySettings`: the same fields, logo, delete). The company space has no "בניית פעילות עם AI"
+button and no `agent` section since `2d8bee8c`; the server routes for a company bank's agent still
+work. `&company=general` is the general bank with only files and agent (the "איזו פעילות לבנות?"
+box, no example chips on purpose, then its recent requests), on the YOOZ violet cover. Colours: `companyColors.ts`, eight dark tones tested for a
 readable white title and 80% white subtitle; the grey is never handed out on its own.
 `&request=<id>` is one request, with a breadcrumb back to its company. The old route
 `/admin/ai-agent/:id` only redirects (`RequestRedirect`). URLs live in `AdminAiAgentTab/agentRoutes.ts`.
@@ -2476,7 +2477,7 @@ makes that the primary action. After saving: "נשמרה כטיוטה", play it,
   /organizations` is filtered to their companies with a short projection. Every other organization
   route is `adminOnly`, and so is the weekly schedule. Client side, `AdminCompaniesTab limited`
   hides the new company form and tile, the general strip and the invite link, and shows only
-  פעילויות, ידע, קבצים and בקשות לסוכן (`LIMITED_SECTIONS`). The series "לפרסם בלוז" button is
+  פעילויות, ידע and קבצים (`LIMITED_SECTIONS`; no agent requests tab). The series "לפרסם בלוז" button is
   hidden for them. Activities they save carry their email as `createdByEmail` (`saveRequest`'s
   ownerEmail). They open every activity of their companies, including ones YOOZ built, with
   its stats, stations and games (§7). `GET /organizations` returns the general bank counts as 0
@@ -2536,8 +2537,11 @@ A trivia question has an optional `topic` (admin form field; skipped by machine 
   question's `hint`, and `includeHelpers: false` so trivia shows no 1/2 or 3/4), and sends `learningTest`, so the finish ribbon reads "you
   finished the test" (`finishTestTitle`) instead of "you finished the activity". A test's finish
   screen shows a grade out of 100 instead of points, and "correct answers 4/5" instead of the points
-  card (`utils/testGrade.ts`: the first answer to each question, rounded down, so it always agrees
-  with the server's `passes`). `GameScore.answers` carries each game's tally, rebuilt from
+  card (`utils/testGrade.ts`: the first answer to each question; the percent is taken to one decimal
+  like the server stores it and then rounded down, and the worker home (`finalScore`) rounds down
+  the same way, so both show the same number and a fail never shows the pass mark). On a refresh the
+  answers are matched to score rows by game name (`talliesByScoreRow`), not by position, so a text
+  station no longer moves the grade. `GameScore.answers` carries each game's tally, rebuilt from
   `my-progress` `itemResults` on resume.
 
 **Statuses.** pending -> analyzing -> passed_first (closed, not in the process) | awaiting_approval
@@ -3124,11 +3128,17 @@ and "בניית פעילות על הנושאים החלשים" next to the perio
 על X%" (the mean of the workers' levels), lines for tested of all workers, passed the company pass
 mark (`learning.passMark`, default 60), below it, and the weekly readiness where there is a
 schedule; on the left a half-circle gauge 0-100 (0 on the right in Hebrew) with a tick at the pass
-mark. Under it a card with three tabs: the hardest and the easiest questions (`hardAndEasy`, tested:
+mark. Across the bottom of the same card (18.12, the spec wants it in every statistics screen)
+"התפלגות הציונים": `client/src/components/ScoreHistogram.tsx` (`.styled.ts`, `.i18n.ts`, pure
+layout in `scoreBands.ts`, tested), built from divs, not SVG: ten columns of workers per score band
+from the server's `histogram.buckets` (so it follows the unit and the period), 0 on the right in
+Hebrew like the gauge, a count on each non-empty band, a dashed line at the pass mark, a hover tip,
+an aria-label listing every band, "N עובדים עוד לא נבחנו" from `histogram.untested`, and an empty
+line when nobody has a score. Under it a card with three tabs: the hardest and the easiest questions (`hardAndEasy`, tested:
 questions answered by at least 5 workers, or all of them when none are, five each, never the same
 question in both) with "x מתוך y עובדים ענו נכון", and weak topics (`weakestTopics`, tested: by the
 share of weak workers, five) with the weak workers' names. It replaced a readiness + score
-histogram panel and a table of every topic (the Excel export's topics sheet still has them all). The
+histogram panel (the histogram came back inside the top card, above) and a table of every topic (the Excel export's topics sheet still has them all). The
 same average sits on the cards (the user asked for it left of the readiness, 14.12): "ממוצע ציונים"
 on each site card after "השתתפות" (the readiness number: of the weekly activities a worker was sent since joining, the share they finished, averaged over workers; it was labelled "מוכנות" until 14.12 and nobody understood it, then briefly "פעילויות שהושלמו") (`GroupSummary.knowledge`, `averageLevel` in `summarizeGroups`) and
 on each company card after "עובדים" (`knowledgeAverage`).

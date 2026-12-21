@@ -1,7 +1,7 @@
 import type { WorkerHistoryItem, WorkerProcess, WorkerWeekly } from './learningAreaApi';
 import type { texts } from './WorkerHome.i18n';
-import { AwardIcon, CheckIcon, ChevronIcon, PlayIcon } from './WorkerHome.icons';
-import { dayMonth } from './workerFormat';
+import { AwardIcon, CheckIcon, ChevronIcon, ClockIcon, PlayIcon } from './WorkerHome.icons';
+import { dayLabel, dayMonth, timeLabel } from './workerFormat';
 import { ActivityRow, Chip, DoneCard, DoneGrid, DoneLink, ErrorLine, List, NewChip, Section, TopicRow } from './WorkerHome.styled';
 
 type Texts = typeof texts.he;
@@ -41,7 +41,10 @@ export function WeeklySection({ items, title, locale, rtl, t, starting, error, o
       <h2>{title}</h2>
       <List>
         {items.map((item) => {
-          const state = starting === item.id ? t.starting : item.progress ? t.weeklyStopped(item.progress.done, item.progress.total) : t.weeklyWaiting(dayMonth(item.publishedAt, locale));
+          const until = item.dueAt ? { day: dayLabel(item.dueAt, locale, 'short'), time: timeLabel(item.dueAt, locale) } : null;
+          const waiting = until ? t.weeklyOpenUntil(until.day, until.time) : t.weeklyWaiting(dayMonth(item.publishedAt, locale));
+          const stopped = item.progress ? [t.weeklyStopped(item.progress.done, item.progress.total), until ? t.until(until.day, until.time) : ''].filter(Boolean).join(' · ') : '';
+          const state = starting === item.id ? t.starting : stopped || waiting;
           return (
             <ActivityRow key={item.id} type="button" done={false} disabled={starting !== null} onClick={() => onStart(item.id)}>
               <span className="badge"><PlayIcon size={18} /></span>
@@ -68,7 +71,7 @@ export interface PassedTest {
 export function DoneSection({ tests, weekly, basePath, locale, t }: { tests: (PassedTest | WorkerHistoryItem)[]; weekly: WorkerWeekly[]; basePath: string; locale: string; t: Texts }) {
   return (
     <Section>
-      <h2>{t.doneTitle}</h2>
+      <h2>{weekly.some((item) => item.missed) ? t.pastTitle : t.doneTitle}</h2>
       <DoneGrid>
         {tests.map((test) => (
           <DoneLink key={test.id} to={`${basePath}/result/${test.id}`}>
@@ -78,10 +81,10 @@ export function DoneSection({ tests, weekly, basePath, locale, t }: { tests: (Pa
           </DoneLink>
         ))}
         {weekly.map((item) => (
-          <DoneCard key={item.id}>
-            <span className="badge"><CheckIcon size={22} weight={2.5} /></span>
+          <DoneCard key={item.id} className={item.missed ? 'missed' : undefined}>
+            <span className="badge">{item.missed ? <ClockIcon size={22} /> : <CheckIcon size={22} weight={2.5} />}</span>
             <b dir="auto">{item.name}</b>
-            <small className="num">{dayMonth(item.publishedAt, locale)}</small>
+            <small className="num">{item.missed ? t.weeklyMissed(dayMonth(item.dueAt ?? item.publishedAt, locale)) : dayMonth(item.publishedAt, locale)}</small>
           </DoneCard>
         ))}
       </DoneGrid>
