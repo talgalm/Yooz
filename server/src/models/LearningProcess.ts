@@ -39,6 +39,7 @@ export interface ILearningProcess {
   lessonOpenedAt?: Date;
   lessonReadAt?: Date;
   retest: RetestState;
+  packageId?: Types.ObjectId;
   approvedAt?: Date;
   approvedByEmail?: string;
   contactNotifiedAt?: Date;
@@ -84,6 +85,7 @@ const learningProcessSchema = new Schema<ILearningProcess>(
     lessonOpenedAt: { type: Date },
     lessonReadAt: { type: Date },
     retest: { type: Schema.Types.Mixed, default: () => ({ questions: [] }) },
+    packageId: { type: Schema.Types.ObjectId, ref: 'LearningPackage' },
     approvedAt: { type: Date },
     approvedByEmail: { type: String },
     contactNotifiedAt: { type: Date },

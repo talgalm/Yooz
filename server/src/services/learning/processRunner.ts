@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { Types, type HydratedDocument } from 'mongoose';
 import { ADMIN_EMAIL } from '../../config';
-import { Activity, CustomTheme, Employee, Game, KnowledgeRecord, LearningProcess, Organization, Report, Station, bankKeyOf, type IActivity, type IEmployee, type ILearningProcess, type IOrganization } from '../../models';
+import { Activity, CustomTheme, Employee, Game, KnowledgeRecord, LearningProcess, Organization, Report, Station, bankKeyOf, type IActivity, type IEmployee, type ILearningPackage, type ILearningProcess, type IOrganization } from '../../models';
 import { createParticipantSession } from '../../utils/participantAuth';
 import { emailLanguageOf } from '../../utils/organizationLanguage';
 import { loginEmail } from '../workerAccounts';
@@ -12,7 +12,8 @@ import { emitLearningChange, type LearningChange } from '../integrations/webhook
 import { getSmsProvider } from '../sms/smsProvider';
 import { onlyLeader } from '../leases';
 import { sendWhatsApp } from '../whatsapp/whatsapp';
-import { classifyTopics, gatherMaterial, LearningError, sequenceEvidence, weakTopicQuestions, writeLesson, writeRetestStation, type CostMeter, type OriginalQuestion, type Passage } from './content';
+import { classifyTopics, gatherMaterial, LearningError, sequenceEvidence, topicKey, weakTopicQuestions, writeLesson, writeRetestStation, type CostMeter, type OriginalQuestion, type Passage } from './content';
+import { contentSettingsKey, findPackage, nameTopicsOnce, oneAtATime, packageQueueKey, removeSharedContent, savePackage, shuffledStations, topicKeysOf, type PackageKey } from './contentReuse';
 import { loadGames, testGameRefs } from './gameLoader';
 import { answerKey, collectAnswers, passes, scoredItemAnswers, scoreOf, topicScores, withTopics, type GameForGrading, type ScoredItem } from './gaps';
 import { nextRoundTopics, refreshDue, refreshTopics, topicProfiles } from './knowledge';
@@ -611,14 +612,23 @@ async function gradeTopics(proc: ProcessDoc, answers: GradedAnswer[], passed: bo
   if (missing.length === 0) return answers;
   const knownTopics = [...new Set([...answers.map((a) => a.topic), ...(proc.topics ?? []).map((t) => t.topic)].filter((t): t is string => Boolean(t)))];
   try {
-    await ensureAiBudget(proc, now);
-    const classified = await classifyTopics(missing.map((a) => ({ key: answerKey(a), text: a.text })), proc.language, knownTopics, meterFor(proc));
-    return withTopics(answers, classified).map((a) => (a.topic || passed ? a : { ...a, topic: GENERAL_TOPIC[proc.language] }));
+    const beforeAi = () => ensureAiBudget(proc, now);
+    const named = proc.external
+      ? await nameExternalTopics(proc, answers, knownTopics, beforeAi)
+      : await nameTopicsOnce({ activityId: proc.activityId, language: proc.language, answers, knownTopics, meter: meterFor(proc), beforeAi });
+    return named.map((a) => (a.topic || passed ? a : { ...a, topic: GENERAL_TOPIC[proc.language] }));
   } catch (err) {
     if (!passed) throw err;
     console.warn('[learning] topic classification skipped for a passed test', String(proc._id), err);
     return answers;
   }
+}
+
+async function nameExternalTopics(proc: ProcessDoc, answers: GradedAnswer[], knownTopics: string[], beforeAi: () => Promise<void>): Promise<GradedAnswer[]> {
+  await beforeAi();
+  const missing = answers.filter((a) => !a.topic);
+  const classified = await classifyTopics(missing.map((a) => ({ key: answerKey(a), text: a.text })), proc.language, knownTopics, meterFor(proc));
+  return withTopics(answers, classified);
 }
 
 async function prepareNextRound(proc: ProcessDoc, activity: IActivity, organization: IOrganization, now: Date): Promise<ContentOutcome> {
@@ -653,15 +663,75 @@ async function writeStation(input: Parameters<typeof writeRetestStation>[0], per
   return instead;
 }
 
-async function writeRoundContent(
-  proc: ProcessDoc,
-  activity: IActivity,
-  organization: IOrganization,
-  input: { topics: string[]; games: Map<string, GameForGrading>; graded?: GradedAnswer[]; withLesson: boolean; previousLesson?: { title: string; text: string }; avoid: string[]; stations: number; perStation: number },
-  now: Date,
-): Promise<void> {
-  await ensureAiBudget(proc, now);
+interface RoundInput {
+  topics: string[];
+  games: Map<string, GameForGrading>;
+  graded?: GradedAnswer[];
+  withLesson: boolean;
+  previousLesson?: { title: string; text: string };
+  avoid: string[];
+  stations: number;
+  perStation: number;
+}
+
+const sharedContentQueue = oneAtATime();
+
+function packageKeyOf(proc: ProcessDoc, input: RoundInput, settings: LearningSettings): PackageKey | null {
+  if (proc.external) return null;
+  const topicKeys = topicKeysOf(input.topics);
+  if (topicKeys.length === 0) return null;
+  const rounds = proc.rounds ?? [];
+  const previous = rounds[rounds.length - 1];
+  if (previous && !previous.packageId) return null;
+  return {
+    activityId: proc.activityId,
+    language: proc.language,
+    kind: proc.kind ?? 'remedial',
+    round: proc.round ?? 1,
+    afterPackageId: previous?.packageId ? new Types.ObjectId(previous.packageId) : null,
+    settingsKey: contentSettingsKey(settings, input),
+    topicKeys,
+  };
+}
+
+function useStoredPackage(proc: ProcessDoc, stored: ILearningPackage, topics: string[]): void {
+  proc.lesson = stored.lesson;
+  proc.retest = { questions: [], stations: shuffledStations(stored.stations ?? []) };
+  proc.documentIds = stored.documentIds ?? [];
+  proc.packageId = stored._id;
+  proc.markModified('lesson');
+  proc.markModified('retest');
+  const wanted = new Set(topicKeysOf(topics));
+  const extra = (stored.topics ?? []).filter((topic) => !wanted.has(topicKey(topic)));
+  const parts = [stored.lesson ? 'קטע הלימוד' : '', `${proc.retest.stations?.length ?? 0} התחנות`];
+  const extraNote = extra.length > 0 ? `. החבילה כוללת גם את הנושא: ${extra.join(', ')}` : '';
+  log(proc, 'content', `${parts.filter(Boolean).join(' ו-')} נלקחו מחבילה שכבר נכתבה לעובד אחר שנכשל באותם נושאים, בלי כתיבה חדשה עם AI${proc.round > 1 ? ` (סבב ${proc.round})` : ''}${extraNote}`);
+}
+
+async function writeRoundContent(proc: ProcessDoc, activity: IActivity, organization: IOrganization, input: RoundInput, now: Date): Promise<void> {
   const settings = settingsOf(proc);
+  const key = packageKeyOf(proc, input, settings);
+  if (!key) return writeNewContent(proc, activity, organization, input, settings, now);
+  await sharedContentQueue(packageQueueKey(key), async () => {
+    const stored = await findPackage(key, now);
+    if (stored) return useStoredPackage(proc, stored, input.topics);
+    const costBefore = proc.costUsd;
+    await writeNewContent(proc, activity, organization, input, settings, now);
+    proc.packageId = await savePackage(key, {
+      topics: input.topics,
+      lesson: proc.lesson,
+      stations: proc.retest.stations ?? [],
+      documentIds: proc.documentIds,
+      costUsd: proc.costUsd - costBefore,
+    }).catch((err: unknown) => {
+      console.warn('[learning] content package not saved', String(proc._id), err);
+      return undefined;
+    });
+  });
+}
+
+async function writeNewContent(proc: ProcessDoc, activity: IActivity, organization: IOrganization, input: RoundInput, settings: LearningSettings, now: Date): Promise<void> {
+  await ensureAiBudget(proc, now);
   const meter = meterFor(proc);
   const originals = proc.external ? externalOriginals(proc.external.answers) : originalQuestionsOf(input.games, proc.language);
   const passages = await gatherMaterial({
@@ -1030,6 +1100,7 @@ function archiveRound(proc: ProcessDoc, outcome: RoundRecord['outcome'], now: Da
       itemCount: retestItems(retest),
       itemTexts: retestStationsOf(retest).flatMap(stationItemTexts),
     },
+    ...(proc.packageId && { packageId: String(proc.packageId) }),
     outcome,
     closedAt: now,
   };
@@ -1049,6 +1120,7 @@ async function startNextRound(proc: ProcessDoc, outcome: RoundRecord['outcome'],
   proc.lessonOpenedAt = undefined;
   proc.lessonReadAt = undefined;
   proc.retest = { questions: [] };
+  proc.packageId = undefined;
   proc.markModified('lesson');
   proc.markModified('retest');
   proc.approvedAt = undefined;
@@ -1540,6 +1612,7 @@ export async function removeLearningData(activityId: Types.ObjectId): Promise<vo
     retestGames.length && Game.deleteMany({ _id: { $in: retestGames }, tags: LEARNING_RETEST_TAG }),
     retestStations.length && Station.deleteMany({ _id: { $in: retestStations }, tags: LEARNING_RETEST_TAG }),
     KnowledgeRecord.deleteMany({ activityId }),
+    removeSharedContent(activityId),
   ]);
   await LearningProcess.deleteMany({ activityId });
 }

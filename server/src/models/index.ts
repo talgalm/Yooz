@@ -32,6 +32,8 @@ export { KnowledgeChunk, type IKnowledgeChunk, KNOWLEDGE_VECTOR_INDEX } from './
 export { GenerationRequest, type IGenerationRequest } from './GenerationRequest';
 export { Employee, type IEmployee } from './Employee';
 export { LearningProcess, type ILearningProcess } from './LearningProcess';
+export { LearningPackage, type ILearningPackage } from './LearningPackage';
+export { LearningTopicMap, type ILearningTopicMap, type ITopicMapEntry } from './LearningTopicMap';
 export { KnowledgeRecord, type IKnowledgeRecord, type KnowledgeSource, KNOWLEDGE_SOURCES } from './KnowledgeRecord';
 export { WeeklyActivity, type IWeeklyActivity, type WeeklyStatus, type WeeklySource, WEEKLY_STATUSES, WEEKLY_SOURCES } from './WeeklyActivity';
 export { Lease, type ILease } from './Lease';

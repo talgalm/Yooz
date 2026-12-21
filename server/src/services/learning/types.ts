@@ -170,6 +170,7 @@ export interface RoundRecord {
   lessonOpenedAt?: Date;
   lessonReadAt?: Date;
   retest: { score?: number; topics?: TopicScore[]; sentAt?: Date; dueAt?: Date; finishedAt?: Date; activityId?: string; gameIds?: string[]; stationIds?: string[]; itemCount?: number; itemTexts?: string[] };
+  packageId?: string;
   outcome: 'failed' | 'no_response';
   closedAt: Date;
 }
