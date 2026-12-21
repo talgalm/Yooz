@@ -2,15 +2,16 @@ import { Router, Request, Response } from 'express';
 import { authenticateWorker } from '../middleware/workerAuth';
 import { LearningActionError, employeeForWorker, lessonFor, markLessonRead, resultFor, retestSessionFor, workerHomeFor } from '../services/learning/processRunner';
 import { WeeklyError, weeklySessionFor } from '../services/weekly/weeklyRunner';
-import { WorkerAccountError, loginWorker, organizationForInvite, registerWorker, requestPasswordReset, resetPassword } from '../services/workerAccounts';
+import { weeklyStartStatus } from '../services/weekly/deadline';
+import { WorkerAccountError, accessAttemptKey, loginWorker, organizationForInvite, registerWorker, requestPasswordReset, resetPassword, verifyWorkerClaim, workerIdFromRequest } from '../services/workerAccounts';
 import { createRateLimiter } from '../utils/participantRateLimit';
 import { readLang } from '../utils/requestLang';
 import { audienceName } from '../services/audience';
 
 const router = Router();
 
-const isRateLimited = createRateLimiter({ perParticipant: 60, perAnonymous: 60, perAddress: 120 }, () => null);
-const isAccessLimited = createRateLimiter({ perParticipant: 10, perAnonymous: 10, perAddress: 10 }, () => null);
+const isRateLimited = createRateLimiter({ perParticipant: 60, perAnonymous: 120, perAddress: 600 }, workerIdFromRequest);
+const isAccessLimited = createRateLimiter({ perParticipant: 10, perAnonymous: 30, perAddress: 100 }, accessAttemptKey);
 
 const ACCOUNT_STATUS: Record<WorkerAccountError['code'], number> = {
   invalid_invite: 404,
@@ -21,6 +22,9 @@ const ACCOUNT_STATUS: Record<WorkerAccountError['code'], number> = {
   weak_password: 400,
   bad_credentials: 401,
   invalid_reset: 410,
+  invalid_code: 400,
+  code_expired: 410,
+  send_failed: 502,
 };
 
 const LEARNING_STATUS: Record<LearningActionError['code'], number> = {
@@ -43,7 +47,7 @@ function handle(res: Response, err: unknown): void {
     return;
   }
   if (err instanceof WeeklyError) {
-    res.status(err.code === 'already_done' ? 409 : 404).json({ error: err.code });
+    res.status(weeklyStartStatus(err.code)).json({ error: err.code });
     return;
   }
   console.error('[worker] error', err);
@@ -77,9 +81,21 @@ router.get('/invite/:token', async (req: Request<{ token: string }>, res: Respon
   }
 });
 
+function registrationFrom(req: Request) {
+  return { inviteToken: req.body?.inviteToken, login: req.body?.login ?? req.body?.email, password: req.body?.password, language: req.body?.language, name: req.body?.name, place: req.body?.place };
+}
+
 router.post('/register', limitAccess, async (req: Request, res: Response) => {
   try {
-    res.json(await registerWorker({ inviteToken: req.body?.inviteToken, login: req.body?.login ?? req.body?.email, password: req.body?.password, language: req.body?.language, name: req.body?.name, place: req.body?.place }));
+    res.json(await registerWorker(registrationFrom(req)));
+  } catch (err) {
+    handle(res, err);
+  }
+});
+
+router.post('/register/verify', limitAccess, async (req: Request, res: Response) => {
+  try {
+    res.json(await verifyWorkerClaim({ ...registrationFrom(req), code: req.body?.code }));
   } catch (err) {
     handle(res, err);
   }
@@ -159,6 +175,21 @@ router.post('/weekly/:weeklyId/start', authenticateWorker, async (req: Request<{
   try {
     const employee = await employeeForWorker(req.worker!.employeeId, req.worker!.organizationId);
     res.json(await weeklySessionFor(employee, req.params.weeklyId, readLang(req)));
+  } catch (err) {
+    handle(res, err);
+  }
+});
+
+router.put('/language', authenticateWorker, async (req: Request, res: Response) => {
+  const language = req.body?.language;
+  if (language !== 'he' && language !== 'en') {
+    res.status(400).json({ error: 'invalid_language' });
+    return;
+  }
+  try {
+    const employee = await employeeForWorker(req.worker!.employeeId, req.worker!.organizationId);
+    await employee.updateOne({ $set: { language } });
+    res.json({ language });
   } catch (err) {
     handle(res, err);
   }

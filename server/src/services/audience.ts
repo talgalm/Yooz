@@ -16,7 +16,11 @@ export function audienceOf(employee: Placement): string {
 }
 
 export function audiencesOf(employee: Placement): string[] {
-  return [audienceOf(employee)];
+  return [
+    ...(employee.departmentId ? [departmentAudience(employee.departmentId)] : []),
+    ...(employee.siteId ? [siteAudience(employee.siteId)] : []),
+    WHOLE_COMPANY,
+  ];
 }
 
 export function validAudience(organization: Structure, value: unknown): string | null {

@@ -2,6 +2,7 @@ import { Types, type HydratedDocument } from 'mongoose';
 import { Activity, GenerationRequest, KnowledgeChunk, type IGenerationRequest } from '../../models';
 import { newMediaKey } from '../../utils/mediaKeys';
 import { pretranslateActivity } from '../activityPretranslate';
+import { freeLease, keepLeased, leaseEnd, leaseExpired } from '../leases';
 import { putMedia } from '../mediaStore';
 import { illustrates, imagePrompt, seriesTitles } from './illustrations';
 import {
@@ -19,11 +20,12 @@ import {
   type AnalyzeResult,
 } from './agentPrompts';
 import { noDocuments, removeDocuments, saveDraftActivity } from './draftBuilder';
-import { generate, generateImage, IMAGE_PRICE_USD, parseJson, USD_TO_ILS, type FunctionDeclaration, type GeminiContent, type GeminiPart } from './gemini';
+import { generate, generateImage, IMAGE_PRICE_USD, IncompleteAnswer, parseJson, USD_TO_ILS, type FunctionDeclaration, type GeminiContent, type GeminiPart, type GenerateResult } from './gemini';
 import { readyDocuments, WHOLE_BANK_WORD_LIMIT } from './knowledgeBank';
 import { resultGaps } from './resultGaps';
 import { htmlToText, publicUrl, readPublicSite } from './siteReader';
-import { cleanContent, crossStationDuplicates, describeProblems, needsSources, validateStation, type Problem } from './stationFormats';
+import { cleanContent, crossStationDuplicates, describeProblems, needsSources, sourcedContent, validateStation, type Problem } from './stationFormats';
+import { decodeText } from './textDecoding';
 import {
   RUNNING_STATUSES,
   STATION_KINDS,
@@ -33,6 +35,7 @@ import {
   type DraftStation,
   type Evidence,
   type GenerationPlan,
+  type PlannedActivity,
   type PlannedStation,
   type StationKind,
   type TopicCoverage,
@@ -82,8 +85,6 @@ export class RequestError extends Error {
     super(code);
   }
 }
-
-const running = new Set<string>();
 
 class RunContext {
   private readonly startedAt = Date.now();
@@ -183,7 +184,7 @@ async function readUrlEvidence(ctx: RunContext, url: string): Promise<Evidence |
   try {
     const site = await readPublicSite(url, MAX_SITE_BYTES);
     if (!/text\/(html|plain)/i.test(site.contentType)) return null;
-    const text = htmlToText(site.body.toString('utf8'), SITE_TEXT_CHARS);
+    const text = htmlToText(decodeText(site.body, { contentType: site.contentType, html: /text\/html/i.test(site.contentType) }), SITE_TEXT_CHARS);
     if (text.length < 40) return null;
     return ctx.addEvidence({ kind: 'url', url, title: url, text });
   } catch {
@@ -292,14 +293,21 @@ async function runTool(ctx: RunContext, state: ResearchState, call: { name: stri
 async function webSearchEvidence(ctx: RunContext, topic: string): Promise<Evidence | null> {
   const { req } = ctx;
   const language = req.settings.language === 'he' ? 'Hebrew' : 'English';
-  const result = await generate({
-    contents: [{
-      role: 'user',
-      parts: [{ text: `Search the web and give the key facts about "${topic}", in the context of this request: ${req.prompt}\nAnswer in ${language}, factual and specific, up to 250 words.` }],
-    }],
-    googleSearch: true,
-    temperature: 0.2,
-  });
+  let result: GenerateResult;
+  try {
+    result = await generate({
+      contents: [{
+        role: 'user',
+        parts: [{ text: `Search the web and give the key facts about "${topic}", in the context of this request: ${req.prompt}\nAnswer in ${language}, factual and specific, up to 250 words.` }],
+      }],
+      googleSearch: true,
+      temperature: 0.2,
+    });
+  } catch (err) {
+    if (!(err instanceof IncompleteAnswer)) throw err;
+    await ctx.record('web_search', `חיפוש באינטרנט לא הושלם: ${topic} (${err.finishReason})`, err.costUsd);
+    return null;
+  }
   const sources = result.sources.slice(0, 4);
   await ctx.record('web_search', `חיפוש באינטרנט: ${topic}`, result.costUsd);
   if (!result.text.trim() || sources.length === 0) return null;
@@ -409,7 +417,14 @@ async function research(ctx: RunContext, analysis: AnalyzeResult, reserveActions
     while (!state.finished && turns < MAX_RESEARCH_TURNS && !outOfBudget()) {
       ctx.checkLimits();
       turns += 1;
-      const result = await generate({ system: researchSystem(), contents, tools, temperature: 0.2 });
+      let result: GenerateResult;
+      try {
+        result = await generate({ system: researchSystem(), contents, tools, temperature: 0.2 });
+      } catch (err) {
+        if (!(err instanceof IncompleteAnswer)) throw err;
+        await ctx.record('research', `המחקר נעצר: ${err.finishReason}`, err.costUsd);
+        break;
+      }
       await ctx.record('research', result.functionCalls.length ? `החלטה: ${result.functionCalls.map((c) => c.name).join(', ')}` : 'סיכום מחקר', result.costUsd);
       if (result.content.parts.length > 0) contents.push(result.content);
       if (result.functionCalls.length === 0) break;
@@ -534,25 +549,71 @@ export async function writeStation(ctx: RunContext, activityTitle: string, stati
   return best as DraftStation;
 }
 
+export interface WrittenPlan {
+  activities: PlannedActivity[];
+  drafts: DraftActivity[];
+  dropped: PlannedStation[];
+}
+
+export function keepWritten(activities: PlannedActivity[], written: (DraftStation | undefined)[][]): WrittenPlan {
+  const dropped: PlannedStation[] = [];
+  const kept = activities.map((activity, ai) => {
+    const pairs = activity.stations.map((station, si) => ({ station, draft: written[ai]?.[si] }));
+    dropped.push(...pairs.filter((pair) => !pair.draft).map((pair) => pair.station));
+    const done = pairs.filter((pair): pair is { station: PlannedStation; draft: DraftStation } => pair.draft !== undefined);
+    return {
+      planned: { ...activity, stations: done.map((pair) => pair.station) },
+      draft: { title: activity.title, intro: activity.intro, outro: activity.outro, stations: done.map((pair) => pair.draft) },
+    };
+  }).filter((item) => item.planned.stations.length > 0);
+  return { activities: kept.map((item) => item.planned), drafts: kept.map((item) => item.draft), dropped };
+}
+
 async function writeAll(ctx: RunContext): Promise<void> {
   const { req } = ctx;
   if (!req.plan) throw new RequestError('no_plan');
+  const plan = req.plan;
   req.status = 'writing';
-  const total = req.plan.activities.reduce((sum, a) => sum + a.stations.length, 0);
+  const total = plan.activities.reduce((sum, a) => sum + a.stations.length, 0);
   let done = 0;
-  req.drafts = req.plan.activities.map((a) => ({ title: a.title, intro: a.intro, outro: a.outro, stations: [] }));
+  req.drafts = plan.activities.map((a) => ({ title: a.title, intro: a.intro, outro: a.outro, stations: [] }));
   await ctx.progress('writing', 0, total);
-  const written: (DraftStation | undefined)[][] = req.plan.activities.map((a) => a.stations.map(() => undefined));
-  const results = await Promise.allSettled(req.plan.activities.flatMap((activity, ai) => activity.stations.map(async (station, si) => {
-    written[ai][si] = await writeStation(ctx, activity.title, station, activity.stations);
+  const written: (DraftStation | undefined)[][] = plan.activities.map((a) => a.stations.map(() => undefined));
+  const write = async (ai: number, si: number) => {
+    const activity = plan.activities[ai];
+    written[ai][si] = await writeStation(ctx, activity.title, activity.stations[si], activity.stations);
     const waiting = written[ai].indexOf(undefined);
     req.drafts[ai].stations = written[ai].slice(0, waiting < 0 ? undefined : waiting) as DraftStation[];
     done += 1;
     await ctx.save('drafts');
     await ctx.progress('writing', done, total);
-  })));
-  const failure = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
-  if (failure) throw failure.reason;
+  };
+  const positions = plan.activities.flatMap((activity, ai) => activity.stations.map((_, si) => [ai, si] as const));
+  const results = await Promise.allSettled(positions.map(([ai, si]) => write(ai, si)));
+  const failures = results.flatMap((result, index) => (result.status === 'rejected' ? [{ position: positions[index], reason: result.reason as unknown }] : []));
+  let limit = failures.map((failure) => failure.reason).find((reason): reason is LimitReached => reason instanceof LimitReached);
+  for (const { position: [ai, si], reason } of limit ? [] : failures) {
+    console.error('[aiAgent] a station failed, writing it once more', String(req._id), reason);
+    try {
+      await write(ai, si);
+    } catch (err) {
+      if (err instanceof LimitReached) {
+        limit = err;
+        break;
+      }
+      console.error('[aiAgent] a station failed twice and is left out', String(req._id), err);
+    }
+  }
+  const kept = keepWritten(plan.activities, written);
+  if (kept.drafts.length === 0) throw limit ?? failures[0]?.reason ?? new RequestError('no_material');
+  if (kept.dropped.length > 0) {
+    req.plan = { ...plan, activities: kept.activities };
+    req.markModified('plan');
+    if (!limit) await ctx.record('station_dropped', `תחנות שלא נכתבו והושמטו: ${kept.dropped.map((station) => station.title || station.kind).join(', ')}`, 0, false);
+  }
+  req.drafts = kept.drafts;
+  req.markModified('drafts');
+  if (limit) throw limit;
   req.status = 'checking';
   await ctx.progress('checking');
   for (const draft of req.drafts) {
@@ -628,20 +689,31 @@ async function runBody(req: RequestDoc, body: (ctx: RunContext) => Promise<'read
   }
 }
 
-async function guarded(requestId: string, body: (ctx: RunContext) => Promise<'ready' | 'awaiting_plan'>): Promise<void> {
-  if (running.has(requestId)) return;
-  running.add(requestId);
+function claimRequest(requestId: string, filter: Record<string, unknown> = {}): Promise<RequestDoc | null> {
+  const now = new Date();
+  return GenerationRequest.findOneAndUpdate({ $and: [{ _id: requestId, ...filter }, freeLease(now)] }, { $set: { leaseUntil: leaseEnd(now) } }, { new: true });
+}
+
+async function whileClaimed<T>(requestId: Types.ObjectId, work: () => Promise<T>): Promise<T> {
+  const stop = keepLeased((until) => GenerationRequest.updateOne({ _id: requestId }, { $set: { leaseUntil: until } }));
   try {
-    const req = await GenerationRequest.findById(requestId);
-    if (req) await runBody(req, body);
+    return await work();
+  } finally {
+    stop();
+    await GenerationRequest.updateOne({ _id: requestId }, { $unset: { leaseUntil: 1 } }).catch((err) => console.error('[aiAgent] releasing a request failed', String(requestId), err));
+  }
+}
+
+async function guarded(requestId: string, body: (ctx: RunContext) => Promise<'ready' | 'awaiting_plan'>): Promise<void> {
+  try {
+    const req = await claimRequest(requestId, { status: { $in: RUNNING_STATUSES } });
+    if (req) await whileClaimed(req._id, () => runBody(req, body));
   } catch (err) {
     console.error('[aiAgent] request could not be finished', requestId, err);
     await GenerationRequest.updateOne(
       { _id: requestId, status: { $in: RUNNING_STATUSES } },
       { $set: { status: 'failed', error: 'ai_failed', finishedAt: new Date() } },
     ).catch(() => undefined);
-  } finally {
-    running.delete(requestId);
   }
 }
 
@@ -671,13 +743,9 @@ export function continueAfterPlan(requestId: string): void {
 }
 
 async function withLock<T>(requestId: string, work: () => Promise<T>): Promise<T> {
-  if (running.has(requestId)) throw new RequestError('busy');
-  running.add(requestId);
-  try {
-    return await work();
-  } finally {
-    running.delete(requestId);
-  }
+  const req = await claimRequest(requestId);
+  if (!req) throw new RequestError((await GenerationRequest.exists({ _id: requestId })) ? 'busy' : 'not_found');
+  return whileClaimed(req._id, work);
 }
 
 export function withExtraEvidence(station: PlannedStation, evidenceIds: string[]): PlannedStation {
@@ -763,8 +831,18 @@ function isBlocked(station: DraftStation, evidenceIds: Set<string>): boolean {
   return validateStation(station.kind, station.content, evidenceIds).some((p) => BLOCKING_PROBLEMS.includes(p.code));
 }
 
+function publishedUnreviewed(station: DraftStation, evidenceIds: Set<string>): DraftStation | null {
+  const content = sourcedContent(station.kind, station.content, evidenceIds);
+  if (!content) return null;
+  const sourced = { ...station, content };
+  return isBlocked(sourced, evidenceIds) ? null : sourced;
+}
+
 export function withoutBlockingStations(drafts: DraftActivity[], evidenceIds: Set<string>): DraftActivity[] {
-  return drafts.map((activity) => ({ ...activity, stations: activity.stations.filter((station) => !isBlocked(station, evidenceIds)) }));
+  return drafts.map((activity) => ({
+    ...activity,
+    stations: activity.stations.flatMap((station) => publishedUnreviewed(station, evidenceIds) ?? []),
+  }));
 }
 
 async function claimForSaving(requestId: string): Promise<RequestDoc> {
@@ -807,11 +885,15 @@ export function saveRequest(requestId: string, drafts?: DraftActivity[], ownerEm
   });
 }
 
-export async function recoverInterruptedRequests(): Promise<number> {
-  const result = await GenerationRequest.updateMany(
-    { status: { $in: RUNNING_STATUSES } },
-    { $set: { status: 'failed', error: 'interrupted', finishedAt: new Date() } },
-  );
-  await GenerationRequest.updateMany({ saving: true }, { $set: { saving: false } });
-  return result.modifiedCount;
+export async function recoverInterruptedRequests(now = new Date()): Promise<number> {
+  const busy = await GenerationRequest.find({ $or: [{ status: { $in: RUNNING_STATUSES } }, { saving: true }] }, { status: 1, saving: 1, leaseUntil: 1, updatedAt: 1 }).lean();
+  let failed = 0;
+  for (const row of busy.filter((request) => leaseExpired(request, now))) {
+    const untouched = { _id: row._id, leaseUntil: row.leaseUntil ?? null };
+    if (RUNNING_STATUSES.includes(row.status)) {
+      const result = await GenerationRequest.updateOne({ ...untouched, status: { $in: RUNNING_STATUSES } }, { $set: { status: 'failed', error: 'interrupted', finishedAt: now }, $unset: { leaseUntil: 1 } });
+      failed += result.modifiedCount;
+    } else await GenerationRequest.updateOne({ ...untouched, saving: true }, { $set: { saving: false } });
+  }
+  return failed;
 }

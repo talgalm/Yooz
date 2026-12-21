@@ -1,6 +1,7 @@
 export const LEARNING_RETEST_TAG = 'learning-retest';
 export const LATE_RESULT_WINDOW_MS = 10 * 60_000;
 export const ANSWER_GAME_TYPES = ['trivia', 'trueFalse', 'ballGame', 'trashSort'];
+export const SCORE_GRADED_KINDS = ['order', 'riddle'];
 
 export const LEARNING_CHANNELS = ['email', 'sms', 'both', 'whatsapp'] as const;
 export type LearningChannel = typeof LEARNING_CHANNELS[number];
@@ -63,6 +64,10 @@ export interface LearningSettings {
   topicMedia: TopicMedia[];
   refresh: RefreshSettings;
 }
+
+export const COMPANY_LEARNING_KEYS = ['channel', 'rounds', 'requireApproval', 'refresh', 'retestQuestions', 'daysToComplete', 'reminderHoursBefore', 'sendHour', 'lessonMaxWords', 'webSearch', 'retestFormat', 'lessonMedia'] as const;
+export type CompanyLearningKey = typeof COMPANY_LEARNING_KEYS[number];
+export type CompanyLearningExtras = Partial<Pick<LearningSettings, CompanyLearningKey>>;
 
 export const LEARNING_STATUSES = [
   'pending',
@@ -147,6 +152,7 @@ export interface RetestState {
   scheduledAt?: Date;
   sentAt?: Date;
   dueAt?: Date;
+  startedAt?: Date;
   reminderSentAt?: Date;
   reportId?: string;
   evaluateAfter?: Date;

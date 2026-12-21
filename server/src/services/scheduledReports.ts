@@ -1,4 +1,4 @@
-import type { HydratedDocument } from 'mongoose';
+import type { HydratedDocument, Types } from 'mongoose';
 import crypto from 'crypto';
 import { Resend } from 'resend';
 import { Activity, Report, type IActivity } from '../models';
@@ -7,8 +7,10 @@ import { RESEND_API_KEY, EMAIL_FROM } from '../config';
 import { buildAnalyticsWorkbookBuffer, type ExportActivity, type ExportReport } from '../utils/analyticsExcelExport';
 import { israelDayString, israelHour, israelDayOfWeek, israelDaysBetween } from '../utils/israelTime';
 import { runCompanyReports } from './companyReports';
+import { claimPeriod, hourOf, onlyLeader } from './leases';
 import { runLearningSweep } from './learning/processRunner';
 import { runWeeklySweep } from './weekly/weeklyRunner';
+import { runWeeklyDeadlines } from './weekly/deadlineRunner';
 
 const REPORT_TYPE_LABELS: Record<string, string> = {
   executive: 'דוח מנהלים מלא',
@@ -33,6 +35,8 @@ type ScheduleFields = Pick<IScheduledReport, 'frequency' | 'dayOfWeek' | 'interv
 
 const ONE_HOUR_MS = 60 * 60_000;
 const LOOKAHEAD_HOURS = 24 * (REPORT_INTERVAL_DAYS.max + 1);
+const HOURLY_SWEEP = 'hourly-sweep';
+const HOURLY_SWEEP_CHECK_MS = 60_000;
 
 export function scheduleSkipReason(settings: ScheduleFields, now: Date): string | null {
   const currentHour = israelHour(now);
@@ -95,6 +99,15 @@ export async function sendScheduledReportNow(activity: HydratedDocument<IActivit
   return { resendId: data?.id };
 }
 
+async function claimScheduledSend(activityId: Types.ObjectId, previous: Date | undefined, now: Date): Promise<boolean> {
+  const claimed = await Activity.updateOne({ _id: activityId, 'scheduledReport.enabled': true, 'scheduledReport.lastSentAt': previous ?? null }, { $set: { 'scheduledReport.lastSentAt': now } });
+  return claimed.modifiedCount > 0;
+}
+
+async function releaseScheduledSend(activityId: Types.ObjectId, previous: Date | undefined, now: Date): Promise<void> {
+  await Activity.updateOne({ _id: activityId, 'scheduledReport.lastSentAt': now }, previous ? { $set: { 'scheduledReport.lastSentAt': previous } } : { $unset: { 'scheduledReport.lastSentAt': 1 } });
+}
+
 export async function runScheduledReports(options: { verbose?: boolean } = {}): Promise<number> {
   const { verbose = false } = options;
   const now = new Date();
@@ -122,7 +135,12 @@ export async function runScheduledReports(options: { verbose?: boolean } = {}): 
         }
       }
 
-      await sendScheduledReportNow(activity);
+      const previous = settings.lastSentAt;
+      if (!(await claimScheduledSend(activity._id, previous, now))) continue;
+      await sendScheduledReportNow(activity).catch(async (err: unknown) => {
+        await releaseScheduledSend(activity._id, previous, now).catch(() => undefined);
+        throw err;
+      });
       sent++;
       console.log(`[scheduledReports] sent ${settings.reportType} report for ${activity.code} to ${settings.recipients.length} recipient(s)`);
     } catch (err) {
@@ -140,15 +158,14 @@ export function startScheduledReportsScheduler(): void {
     .catch((err) => console.error('[learning] sweep crashed', err))
     .then(() => runWeeklySweep())
     .catch((err) => console.error('[weekly] sweep crashed', err))
+    .then(() => runWeeklyDeadlines())
+    .catch((err) => console.error('[weekly] deadline sweep crashed', err))
     .then(() => runCompanyReports())
     .catch((err) => console.error('[companyReports] sweep crashed', err));
-  const scheduleNextTick = () => {
-    const msUntilNextHour = ONE_HOUR_MS - (Date.now() % ONE_HOUR_MS);
-    setTimeout(() => {
-      run();
-      setInterval(run, ONE_HOUR_MS);
-    }, msUntilNextHour);
-  };
-  scheduleNextTick();
-  console.log('[scheduledReports] cron started, checking once per hour (aligned to the top of the hour)');
+  const tick = onlyLeader(async () => {
+    if (await claimPeriod(HOURLY_SWEEP, hourOf(new Date()))) await run();
+  });
+  setInterval(tick, HOURLY_SWEEP_CHECK_MS).unref();
+  tick();
+  console.log('[scheduledReports] hourly sweep started: the leader instance runs it once in each hour, checking every minute');
 }

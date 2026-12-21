@@ -6,6 +6,8 @@ export interface MaterialDoc {
   title: string;
   topics: string[];
   createdAt: Date;
+  own?: boolean;
+  reach?: number;
 }
 
 export interface WeakTopic {
@@ -85,6 +87,23 @@ export const TOPIC_JOIN = ' + ';
 
 export const topicsOf = (topic: string | undefined): string[] => unique((topic ?? '').split(TOPIC_JOIN));
 
+export const TOPIC_MAX = 200;
+
+export const weekTopic = (raw: string): string => unique(topicsOf(raw).map((topic) => topic.slice(0, TOPIC_MAX))).join(TOPIC_JOIN);
+
+type UnitDoc = { _id: unknown; title: string; topics?: string[]; departmentTopics?: { departmentId: unknown; topic: string }[]; createdAt: Date };
+
+export function unitMaterialDoc(doc: UnitDoc, unitDepartments: string[] | null, companyDepartments: number): MaterialDoc {
+  const topics = doc.topics ?? [];
+  const base = { _id: String(doc._id), title: doc.title, createdAt: new Date(doc.createdAt) };
+  if (!unitDepartments) return { ...base, topics };
+  const entries = doc.departmentTopics ?? [];
+  const held = new Set(entries.filter((entry) => unitDepartments.includes(String(entry.departmentId))).map((entry) => entry.topic));
+  const unitTopics = topics.filter((topic) => held.has(topic));
+  const reach = new Set(entries.map((entry) => String(entry.departmentId))).size;
+  return { ...base, topics: unitTopics, own: unitTopics.length * 2 > topics.length && reach < companyDepartments, reach };
+}
+
 export function topicsInTurn(lists: string[][], limit: number): string[] {
   const queues = lists.map(unique);
   const picked = new Set<string>();
@@ -154,9 +173,10 @@ export function topicsToPlan(docs: MaterialDoc[], covered: string[], limit: numb
   const oldestFirst = [...docs].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   const spread = oldestFirst.flatMap((doc) => {
     const topics = unique(doc.topics.length > 0 ? doc.topics : [doc.title]).filter((topic) => !skip.has(topic));
-    return topics.map((topic, index) => ({ topic, source: doc.title, at: (index + 0.5) / topics.length, fileSize: topics.length }));
+    const lead = doc.own ? 0 : 0.5;
+    return topics.map((topic, index) => ({ topic, source: doc.title, at: (index + lead) / topics.length, own: doc.own ? 0 : 1, reach: doc.reach ?? 0, fileSize: topics.length }));
   });
-  spread.sort((a, b) => a.at - b.at || b.fileSize - a.fileSize);
+  spread.sort((a, b) => a.at - b.at || a.own - b.own || a.reach - b.reach || b.fileSize - a.fileSize);
   const picked = new Map<string, string>();
   for (const entry of spread) if (picked.size < limit && !picked.has(entry.topic)) picked.set(entry.topic, entry.source);
   return [...picked].map(([topic, source]) => ({ topic, source }));

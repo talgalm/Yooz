@@ -11,6 +11,7 @@ export interface IEmployee {
   importedAt?: Date;
   language: 'he' | 'en';
   accessToken: string;
+  accessTokenExpiresAt?: Date;
   linkSentAt?: Date;
   username?: string;
   passwordHash?: string;
@@ -19,6 +20,12 @@ export interface IEmployee {
   resetTokenHash?: string;
   resetExpiresAt?: Date;
   resetSentAt?: Date;
+  disabledAt?: Date;
+  tokenVersion?: number;
+  claimCodeHash?: string;
+  claimExpiresAt?: Date;
+  claimAttempts?: number;
+  claimSentAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -34,6 +41,7 @@ const employeeSchema = new Schema<IEmployee>(
     importedAt: { type: Date },
     language: { type: String, enum: ['he', 'en'], default: 'he' },
     accessToken: { type: String, required: true, unique: true },
+    accessTokenExpiresAt: { type: Date },
     linkSentAt: { type: Date },
     username: { type: String, lowercase: true, trim: true },
     passwordHash: { type: String },
@@ -42,6 +50,12 @@ const employeeSchema = new Schema<IEmployee>(
     resetTokenHash: { type: String },
     resetExpiresAt: { type: Date },
     resetSentAt: { type: Date },
+    disabledAt: { type: Date },
+    tokenVersion: { type: Number, default: 0 },
+    claimCodeHash: { type: String },
+    claimExpiresAt: { type: Date },
+    claimAttempts: { type: Number },
+    claimSentAt: { type: Date },
   },
   { timestamps: true },
 );

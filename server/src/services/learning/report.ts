@@ -1,22 +1,69 @@
 import ExcelJS from 'exceljs';
 import { Types } from 'mongoose';
 import { Employee, LearningProcess, Report, type ILearningProcess } from '../../models';
+import type { EmailLanguage } from '../../models/Organization';
+import { scoreHistogram, type HistogramBucket } from './readiness';
 import { NEEDS_ATTENTION_STATUSES, type LearningStatus } from './types';
 
-export const STATUS_LABELS: Record<LearningStatus, string> = {
-  pending: 'בניתוח',
-  analyzing: 'בניתוח',
-  passed_first: 'עבר במבחן הראשון',
-  awaiting_approval: 'ממתין לאישור',
-  scheduled: 'מוכן לשליחה',
-  lesson_sent: 'קטע הלימוד נשלח',
-  retest_sent: 'המבחן החוזר נשלח',
-  passed: 'עבר',
-  failed_again: 'נכשל שוב',
-  no_response: 'לא ענה בזמן',
-  error: 'תקלה',
-  cancelled: 'בוטל',
+export const STATUS_LABELS: Record<EmailLanguage, Record<LearningStatus, string>> = {
+  he: {
+    pending: 'בניתוח',
+    analyzing: 'בניתוח',
+    passed_first: 'עבר במבחן הראשון',
+    awaiting_approval: 'ממתין לאישור',
+    scheduled: 'מוכן לשליחה',
+    lesson_sent: 'קטע הלימוד נשלח',
+    retest_sent: 'המבחן החוזר נשלח',
+    passed: 'עבר',
+    failed_again: 'נכשל שוב',
+    no_response: 'לא ענה בזמן',
+    error: 'תקלה',
+    cancelled: 'בוטל',
+  },
+  en: {
+    pending: 'Analyzing',
+    analyzing: 'Analyzing',
+    passed_first: 'Passed the first test',
+    awaiting_approval: 'Awaiting approval',
+    scheduled: 'Ready to send',
+    lesson_sent: 'Lesson sent',
+    retest_sent: 'Retest sent',
+    passed: 'Passed',
+    failed_again: 'Failed again',
+    no_response: 'No answer in time',
+    error: 'Error',
+    cancelled: 'Cancelled',
+  },
 };
+
+const WORKBOOK_TEXTS = {
+  he: {
+    locale: 'he-IL',
+    sheet: 'למידה מתקנת',
+    title: (activity: string) => `למידה מתקנת - ${activity}`,
+    counters: (c: LearningCounters) => [`נבחנו: ${c.tested}`, `נכשלו במבחן הראשון: ${c.failedFirst}`, `עברו אחרי הלמידה: ${c.passedAfter}`, `דורשים טיפול: ${c.needsAttention}`, ...(c.refreshes > 0 ? [`מבחני רענון: ${c.refreshes}, עברו: ${c.refreshPassed}`] : [])],
+    headers: ['עובד', 'מייל', 'טלפון', 'סוג', 'סבב', 'ציון ראשון', 'סף מעבר', 'נושאים חלשים', 'קטע לימוד נשלח', 'קטע הלימוד נפתח', 'מבחן חוזר נשלח', 'אפשר לבצע עד', 'ציון במבחן החוזר', 'סטטוס', 'דווח לאיש הקשר', 'תקלה'],
+    refresh: 'מבחן רענון',
+    external: 'תוצאה ממערכת חיצונית',
+    remedial: 'למידה מתקנת',
+    refreshRound: 'רענון',
+    yes: 'כן',
+    no: 'לא',
+  },
+  en: {
+    locale: 'en-GB',
+    sheet: 'Remedial learning',
+    title: (activity: string) => `Remedial learning - ${activity}`,
+    counters: (c: LearningCounters) => [`Tested: ${c.tested}`, `Failed the first test: ${c.failedFirst}`, `Passed after learning: ${c.passedAfter}`, `Need attention: ${c.needsAttention}`, ...(c.refreshes > 0 ? [`Refresh quizzes: ${c.refreshes}, passed: ${c.refreshPassed}`] : [])],
+    headers: ['Employee', 'Email', 'Phone', 'Type', 'Round', 'First score', 'Pass mark', 'Weak topics', 'Lesson sent', 'Lesson opened', 'Retest sent', 'Due by', 'Retest score', 'Status', 'Reported to the contact', 'Error'],
+    refresh: 'Refresh quiz',
+    external: 'Result from an external system',
+    remedial: 'Remedial learning',
+    refreshRound: 'Refresh',
+    yes: 'Yes',
+    no: 'No',
+  },
+} satisfies Record<EmailLanguage, unknown>;
 
 export function weakTopicsOf(p: Pick<ILearningProcess, 'topics' | 'retest'> & Partial<Pick<ILearningProcess, 'kind' | 'round'>>): string[] {
   const quizOnly = p.kind === 'refresh' && (p.round ?? 1) === 0;
@@ -75,7 +122,13 @@ export function countersFor(processes: CountedProcess[], tested: number): Learni
   };
 }
 
-export async function learningReport(activityId: string): Promise<{ counters: LearningCounters; rows: LearningRow[] }> {
+export function firstScoreHistogram(processes: CountedProcess[]): HistogramBucket[] {
+  return scoreHistogram(processes
+    .filter((p) => p.kind !== 'refresh' && typeof p.firstScore === 'number')
+    .map((p) => ({ level: p.firstScore as number, focus: p.status !== 'passed_first' })));
+}
+
+export async function learningReport(activityId: string): Promise<{ counters: LearningCounters; rows: LearningRow[]; histogram: { buckets: HistogramBucket[] } }> {
   const id = new Types.ObjectId(activityId);
   const [processes, tested] = await Promise.all([
     LearningProcess.find({ activityId: id }, { log: 0, lesson: 0, 'retest.questions': 0, 'retest.statements': 0, 'retest.stations': 0, rounds: 0, external: 0 }).sort({ createdAt: -1 }).lean(),
@@ -116,22 +169,22 @@ export async function learningReport(activityId: string): Promise<{ counters: Le
       costUsd: p.costUsd ?? 0,
     };
   });
-  return { counters: countersFor(processes, tested), rows };
+  return { counters: countersFor(processes, tested), rows, histogram: { buckets: firstScoreHistogram(processes) } };
 }
 
-function israelDate(value?: Date): string {
+function israelDate(value: Date | undefined, locale: string): string {
   if (!value) return '';
-  return new Intl.DateTimeFormat('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
+  return new Intl.DateTimeFormat(locale, { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
 }
 
-export async function learningWorkbook(activityName: string, report: { counters: LearningCounters; rows: LearningRow[] }): Promise<Buffer> {
+export async function learningWorkbook(activityName: string, report: { counters: LearningCounters; rows: LearningRow[] }, language: EmailLanguage): Promise<Buffer> {
+  const t = WORKBOOK_TEXTS[language];
   const workbook = new ExcelJS.Workbook();
-  const sheet = workbook.addWorksheet('למידה מתקנת', { views: [{ rightToLeft: true, state: 'frozen', ySplit: 4 }] });
-  sheet.addRow([`למידה מתקנת - ${activityName}`]).font = { bold: true, size: 14 };
-  const c = report.counters;
-  sheet.addRow([`נבחנו: ${c.tested}`, `נכשלו במבחן הראשון: ${c.failedFirst}`, `עברו אחרי הלמידה: ${c.passedAfter}`, `דורשים טיפול: ${c.needsAttention}`, ...(c.refreshes > 0 ? [`מבחני רענון: ${c.refreshes}, עברו: ${c.refreshPassed}`] : [])]);
+  const sheet = workbook.addWorksheet(t.sheet, { views: [{ rightToLeft: language === 'he', state: 'frozen', ySplit: 4 }] });
+  sheet.addRow([t.title(activityName)]).font = { bold: true, size: 14 };
+  sheet.addRow(t.counters(report.counters));
   sheet.addRow([]);
-  const header = sheet.addRow(['עובד', 'מייל', 'טלפון', 'סוג', 'סבב', 'ציון ראשון', 'סף מעבר', 'נושאים חלשים', 'קטע לימוד נשלח', 'קטע הלימוד נפתח', 'מבחן חוזר נשלח', 'אפשר לבצע עד', 'ציון במבחן החוזר', 'סטטוס', 'דווח לאיש הקשר', 'תקלה']);
+  const header = sheet.addRow(t.headers);
   header.font = { bold: true, color: { argb: 'FFFFFFFF' } };
   header.eachCell((cell) => { cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF6C5CE7' } }; });
   for (const row of report.rows) {
@@ -139,18 +192,18 @@ export async function learningWorkbook(activityName: string, report: { counters:
       row.employee.name,
       row.employee.email ?? '',
       row.employee.phone ?? '',
-      row.kind === 'refresh' ? 'מבחן רענון' : row.external ? 'תוצאה ממערכת חיצונית' : 'למידה מתקנת',
-      row.kind === 'refresh' && row.round === 0 ? 'רענון' : row.round,
+      row.kind === 'refresh' ? t.refresh : row.external ? t.external : t.remedial,
+      row.kind === 'refresh' && row.round === 0 ? t.refreshRound : row.round,
       row.firstScore ?? '',
       row.passMark,
       row.weakTopics.join(', '),
-      israelDate(row.lessonSentAt),
-      row.lessonOpenedAt ? 'כן' : 'לא',
-      israelDate(row.retestSentAt),
-      israelDate(row.retestDueAt),
+      israelDate(row.lessonSentAt, t.locale),
+      row.lessonOpenedAt ? t.yes : t.no,
+      israelDate(row.retestSentAt, t.locale),
+      israelDate(row.retestDueAt, t.locale),
       row.retestScore ?? '',
-      STATUS_LABELS[row.status],
-      israelDate(row.contactNotifiedAt),
+      STATUS_LABELS[language][row.status],
+      israelDate(row.contactNotifiedAt, t.locale),
       row.lastError ?? '',
     ]);
   }

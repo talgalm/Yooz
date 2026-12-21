@@ -1,4 +1,5 @@
 import { STATION_FORMATS } from '../aiAgent/stationFormats';
+import type { ScoredItem } from './gaps';
 import type { RetestKind, RetestStation } from './types';
 
 export const ITEM_LIST: Partial<Record<RetestKind, string>> = { trivia: 'questions', ballGame: 'questions', trueFalse: 'statements', order: 'rounds' };
@@ -24,6 +25,23 @@ export function retestItemsOf(station: StationLike): Record<string, unknown>[] {
 
 export function stationItemTexts(station: StationLike): string[] {
   return retestItemsOf(station).map((item) => String(item[ITEM_TEXT[station.kind]] ?? '').trim()).filter(Boolean);
+}
+
+export function retestDocsOf(retest: (RetestLike & { stationIds?: string[] }) | null | undefined, gameIds: string[]): Map<string, ScoredItem> {
+  const games = [...gameIds];
+  const stations = [...(retest?.stationIds ?? [])];
+  const docs = new Map<string, ScoredItem>();
+  for (const station of retestStationsOf(retest)) {
+    const docId = STATION_FORMATS[station.kind].docType === 'game' ? games.shift() : stations.shift();
+    if (!docId) continue;
+    const items = retestItemsOf(station);
+    docs.set(docId, {
+      kind: station.kind,
+      topics: items.map((item) => (typeof item.topic === 'string' ? item.topic : undefined)),
+      texts: items.map((item) => String(item[ITEM_TEXT[station.kind]] ?? '').trim()),
+    });
+  }
+  return docs;
 }
 
 export function retestItemCount(retest: RetestLike): number {

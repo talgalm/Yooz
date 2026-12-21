@@ -6,6 +6,7 @@ import { canUseBank } from '../services/aiAgent/access';
 import { validAudience, WHOLE_COMPANY } from '../services/audience';
 import { companyKnowledge, workerKnowledge } from '../services/learning/knowledgeStore';
 import { knowledgeWorkbook } from '../services/learning/knowledgeExport';
+import { exportLanguageOf } from '../utils/organizationLanguage';
 
 const router = Router();
 
@@ -40,7 +41,7 @@ router.get('/:organizationId/export', async (req: Request<{ organizationId: stri
     return;
   }
   const days = daysOf(req);
-  const buffer = await knowledgeWorkbook(organization.name, days, await companyKnowledge(req.params.organizationId, new Date(), days, audienceOf(req, organization)));
+  const buffer = await knowledgeWorkbook(organization.name, days, await companyKnowledge(req.params.organizationId, new Date(), days, audienceOf(req, organization)), exportLanguageOf(req));
   const dateStr = new Date().toISOString().slice(0, 10);
   const fileName = `${organization.name}_knowledge_${dateStr}.xlsx`;
   const asciiName = `${organization.name.replace(/[^\x20-\x7E]/g, '_')}_knowledge_${dateStr}.xlsx`;

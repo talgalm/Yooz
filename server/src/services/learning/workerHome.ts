@@ -1,6 +1,7 @@
 import { retestItemCount } from './retestStations';
-import { retestDueAt } from './schedule';
+import { retestClosesAt, retestDueAt } from './schedule';
 import type { WorkerMapDesign, WorkerWeeklyItem } from '../weekly/weeklyRunner';
+import type { WorkerNotifyChannel } from '../weekly/notifyChannel';
 import type { LearningChannel, LearningLanguage, LearningSettings, LearningStatus, LessonMedia, ProcessKind, RetestStation, TopicScore } from './types';
 
 export type WorkerStage = 'preparing' | 'lesson' | 'retest' | 'checking' | 'passed' | 'not_passed';
@@ -28,7 +29,7 @@ export interface HomeProcess {
   lessonOpenedAt?: Date | null;
   lessonReadAt?: Date | null;
   settings: Pick<LearningSettings, 'passMark' | 'retestQuestions' | 'channel' | 'daysToComplete' | 'sendHour'>;
-  retest?: { questions?: unknown[]; statements?: unknown[]; stations?: RetestStation[]; scheduledAt?: Date; dueAt?: Date; reportId?: unknown; score?: number; topics?: TopicScore[]; finishedAt?: Date } | null;
+  retest?: { questions?: unknown[]; statements?: unknown[]; stations?: RetestStation[]; scheduledAt?: Date; dueAt?: Date; startedAt?: Date; reportId?: unknown; score?: number; topics?: TopicScore[]; finishedAt?: Date } | null;
 }
 
 export function itemCountOf(retest: HomeProcess['retest']): number {
@@ -75,7 +76,7 @@ export interface WorkerHome {
   current: WorkerProcessView | null;
   history: WorkerHistoryItem[];
   weekly: WorkerWeeklyItem[];
-  nextWeekly: { at: Date; notify: boolean } | null;
+  nextWeekly: { at: Date; notify: boolean; channel: WorkerNotifyChannel | null } | null;
   companyMap: WorkerMapDesign;
 }
 
@@ -84,8 +85,8 @@ export function stageOf(proc: Pick<HomeProcess, 'status' | 'retest'>, now = new 
   if (proc.status === 'lesson_sent') return 'lesson';
   if (proc.status === 'retest_sent') {
     if (proc.retest?.reportId) return 'checking';
-    const dueAt = proc.retest?.dueAt ? new Date(proc.retest.dueAt) : null;
-    return dueAt && dueAt > now ? 'retest' : 'not_passed';
+    const closesAt = retestClosesAt(proc.retest);
+    return closesAt && closesAt > now ? 'retest' : 'not_passed';
   }
   if (PASSED.includes(proc.status)) return 'passed';
   if (proc.status === 'failed_again' || proc.status === 'no_response') return 'not_passed';
@@ -121,7 +122,7 @@ export function topicsWeakFirst(topics: TopicScore[]): TopicScore[] {
 }
 
 function finalScore(proc: HomeProcess): number {
-  return Math.round(proc.status === 'passed' ? proc.retest?.score ?? 0 : proc.firstScore ?? 0);
+  return Math.floor(proc.status === 'passed' ? proc.retest?.score ?? 0 : proc.firstScore ?? 0);
 }
 
 export function processView(proc: HomeProcess, testName: string, theme: WorkerTheme | null, contactEmail: string, now = new Date()): WorkerProcessView | null {

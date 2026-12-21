@@ -6,6 +6,7 @@ import { Activity, Employee, LearningProcess } from '../models';
 import { approveProcess, cancelProcess, LearningActionError, retryProcess, startExtraRound } from '../services/learning/processRunner';
 import { learningReport, learningWorkbook } from '../services/learning/report';
 import { learningBlockers, sanitizeLearningSettings } from '../services/learning/settings';
+import { exportLanguageOf } from '../utils/organizationLanguage';
 import { logAdminAction } from './admin';
 
 const router = Router();
@@ -57,7 +58,7 @@ router.get('/activities/:id/export', async (req: Request<{ id: string }>, res: R
     res.status(404).json({ error: 'not_found' });
     return;
   }
-  const buffer = await learningWorkbook(activity.name, await learningReport(req.params.id));
+  const buffer = await learningWorkbook(activity.name, await learningReport(req.params.id), exportLanguageOf(req));
   const safeName = activity.name.replace(/[^a-zA-Z0-9֐-׿]/g, '_');
   const dateStr = new Date().toISOString().slice(0, 10);
   const fileName = `${safeName}_learning_${dateStr}.xlsx`;

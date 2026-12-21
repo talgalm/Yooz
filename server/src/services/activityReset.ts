@@ -1,6 +1,7 @@
 import type { HydratedDocument, Types } from 'mongoose';
 import { Activity, ActivityGroup, Report, type IActivity } from '../models';
 import { israelDayString } from '../utils/israelTime';
+import { onlyLeader } from './leases';
 import { removeLearningData } from './learning/processRunner';
 
 export async function wipePlays(activityId: Types.ObjectId): Promise<void> {
@@ -50,7 +51,7 @@ export async function runDailyResets(): Promise<number> {
 }
 
 export function startDailyResetScheduler(): void {
-  const run = () => runDailyResets().catch((err) => console.error('[dailyReset] sweep crashed', err));
+  const run = onlyLeader(() => runDailyResets().catch((err) => console.error('[dailyReset] sweep crashed', err)));
   setInterval(run, 5 * 60_000);
   run();
 }

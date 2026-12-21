@@ -12,6 +12,7 @@ import {
   customerCompanyFor,
   customerMongoFilter,
   customerOwnsDoc,
+  customerTakesManagerSeat,
   isCustomerRole,
 } from '../middleware/customerScope';
 import { AdminLoginRequest, AdminLoginResponse, CreateActivityRequest, LoginField } from '../types';
@@ -527,6 +528,11 @@ router.put('/activities/:id', authenticateAdmin, async (req: Request<{ id: strin
   if (!(await customerCanOpenActivity(req, existing))) { res.status(404).json({ error: 'Activity not found' }); return; }
   if (isCustomerRole(req) && existing.customerEditLocked) {
     res.status(403).json({ error: 'Activity is locked for customer edits' });
+    return;
+  }
+
+  if (customerTakesManagerSeat(req, existing, req.body.managerEmail)) {
+    res.status(403).json({ error: 'A customer cannot make themselves the manager of an activity they did not create' });
     return;
   }
 

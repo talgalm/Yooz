@@ -207,9 +207,32 @@ export interface ContactReport {
   reportLink: string;
   rounds?: number;
   refresh?: boolean;
+  language?: LearningLanguage;
+}
+
+function englishContactMessage(report: ContactReport): OutgoingMessage {
+  const first = Math.round(report.firstScore);
+  const scores = report.retestDone && report.retestScore !== undefined
+    ? `first test ${first}%, retest ${Math.round(report.retestScore)}%, pass mark ${report.passMark}%`
+    : `first test ${first}%, the retest was not taken, pass mark ${report.passMark}%`;
+  const lesson = report.lessonOpened ? 'opened' : 'not opened';
+  const done = report.retestDone
+    ? `A personal lesson was sent (${lesson}), and a retest was taken.`
+    : `A personal lesson was sent (${lesson}), and a retest was sent but not taken${report.dueAt ? ` by ${formatDate(report.dueAt, 'en')}` : ''}.`;
+  const rounds = report.rounds ?? 1;
+  const lines = [
+    `The remedial learning of ${report.employeeName} (${report.employeeContact}) did not end successfully.`,
+    `Test: ${report.testName}${report.refresh ? ' (started from a refresh quiz)' : ''}`,
+    `Scores: ${scores}`,
+    `What was done: ${done}`,
+    rounds > 1 ? `Rounds: ${rounds}. You can start another round from the report.` : '',
+    report.weakTopics.length > 0 ? `Topics that are still weak: ${report.weakTopics.join(', ')}` : '',
+  ].filter(Boolean);
+  return build('en', `Remedial learning did not end successfully - ${report.employeeName}`, lines, '', { label: 'Open the remedial learning report', url: report.reportLink });
 }
 
 export function contactMessage(report: ContactReport): OutgoingMessage {
+  if (report.language === 'en') return englishContactMessage(report);
   const first = Math.round(report.firstScore);
   const scores = report.retestDone && report.retestScore !== undefined
     ? `מבחן ראשון ${first}%, מבחן חוזר ${Math.round(report.retestScore)}%, סף מעבר ${report.passMark}%`
@@ -233,9 +256,10 @@ export const ERROR_REASONS: Record<string, string> = {
   no_contact: 'לעובד אין מייל או טלפון',
   no_answers: 'לא נשמרו תשובות שאפשר לבדוק',
   no_material: 'אין מספיק חומר לכתיבת התוכן',
-  ai_failed: 'ה-AI לא החזיר תוכן תקין גם אחרי שני ניסיונות נוספים',
+  ai_failed: 'ה-AI לא החזיר תוכן תקין, גם אחרי כמה ניסיונות חוזרים במשך כמה שעות',
   no_organization: 'הפעילות לא משויכת לארגון',
   send_failed: 'השליחה לעובד נכשלה כמה פעמים',
+  cost_cap: 'ההוצאה על AI בלמידה המתקנת של החברה הגיעה לתקרה של 30 יום, והתהליכים מושהים עד שלוחצים "לנסות שוב" בדוח הלמידה',
 };
 
 export function adminErrorMessage(input: { employeeName: string; testName: string; reason: string; reportLink: string }): OutgoingMessage {

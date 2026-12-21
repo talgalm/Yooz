@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import { isIP } from 'node:net';
+import { isPublicAddress } from '../aiAgent/siteReader';
 
 const KEY_PATTERN = /^yz_([0-9a-f]{8})_([A-Za-z0-9_-]{40,})$/;
 
@@ -31,12 +33,19 @@ export function signPayload(body: string, secret: string): string {
   return `sha256=${crypto.createHmac('sha256', secret).update(body).digest('hex')}`;
 }
 
+function looksPublic(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, '');
+  if (isIP(host)) return isPublicAddress(host);
+  return host.includes('.') && !/(^|\.)(localhost|local|internal)$/i.test(host);
+}
+
 export function validWebhookUrl(raw: unknown, allowHttp: boolean): string | null {
   const value = typeof raw === 'string' ? raw.trim() : '';
   if (!value || value.length > 500) return null;
   try {
     const url = new URL(value);
     if (url.protocol !== 'https:' && !(allowHttp && url.protocol === 'http:')) return null;
+    if (!allowHttp && !looksPublic(url.hostname)) return null;
     return url.toString();
   } catch {
     return null;
