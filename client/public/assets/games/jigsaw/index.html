@@ -6,7 +6,6 @@
   <meta name="theme-color" content="#062f33">
   <title>Yooz</title>
   <link rel="preload" href="./plates.webp" as="image">
-  <link rel="preload" href="./icons/seal.webp" as="image">
   <link rel="preload" href="./icons/parts.webp" as="image">
   <link rel="preload" href="./file.webp" as="image">
   <link rel="preload" href="./clues.webp" as="image" fetchpriority="low">
@@ -18,16 +17,6 @@
   <div class="desk" aria-hidden="true">
     <div class="steam"><i></i><i></i><i></i></div>
     <div class="flecks"><i></i><i></i><i></i><i></i><i></i></div>
-  </div>
-  <div class="game-actions">
-    <button type="button" class="brass cog" id="settings" data-label="settings" hidden>
-      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m10 2-.55 2.27-2.1.9-2.05-1.08-2.74 3.4L4.2 9.3l-.3 2.3L2 12.8 3 17l2.36.06 1.55 1.72-.22 2.31 4.2 1.2 1.16-2 2.3-.34 1.69 1.62 3.57-2.58-.96-2.2 1.04-2.04 2.3-.45V9.93l-2.3-.5-1.04-2.06.96-2.16-3.57-2.54-1.69 1.61-2.3-.3L11 2Z"/><circle cx="12" cy="12" r="3.6"/></svg>
-    </button>
-    <button type="button" id="home" class="brass" hidden data-text="back"></button>
-  </div>
-  <div class="stats" id="stats" hidden>
-    <span class="stat score" data-label="score"><i class="badge star" aria-hidden="true"></i><bdi id="score" dir="ltr">0</bdi><span class="pts" data-text="pts"></span></span>
-    <span class="stat time"><i class="badge watch" aria-hidden="true"></i><time id="elapsed" dir="ltr" data-label="time">00:00</time></span>
   </div>
   <main id="main">
     <div id="load-error" class="error-view" hidden>
@@ -81,10 +70,10 @@
               </p>
             </div>
             <div class="clue-layout">
-              <div class="evidence" id="evidence" hidden>
-                <div id="clue-art" role="img"></div>
+              <button type="button" class="evidence" id="evidence" data-label="enlarge" aria-haspopup="dialog" hidden>
+                <span id="clue-art" role="img"></span>
                 <img id="clue-photo" data-alt="questionImage" alt="" draggable="false" hidden>
-              </div>
+              </button>
               <h2 id="question-text" tabindex="-1"></h2>
             </div>
             <div id="answers" class="answers" role="group" data-label="answers"></div>
@@ -127,23 +116,12 @@
     <p id="intro-text"></p>
     <button type="button" class="primary" id="intro-close" data-text="ok"></button>
   </dialog>
-  <dialog id="settings-dialog" class="local-only" aria-labelledby="settings-title">
-    <form id="settings-form" method="dialog">
-      <header class="dialog-heading">
-        <h2 id="settings-title" data-text="gameSettings"></h2>
-        <button type="submit" id="close-settings" class="close" data-label="close">×</button>
-      </header>
-      <div class="settings-body">
-        <label class="toggle"><input type="checkbox" id="sounds-enabled"><span data-text="sounds"></span></label>
-        <label class="motion-setting"><span data-text="motion"></span>
-          <select id="game-motion">
-            <option value="auto" data-text="auto"></option>
-            <option value="full" data-text="full"></option>
-            <option value="reduced" data-text="reduced"></option>
-          </select>
-        </label>
-      </div>
+  <dialog id="image-viewer" data-label="questionImage">
+    <form method="dialog">
+      <button type="submit" class="close" data-label="close" autofocus>×</button>
     </form>
+    <div id="enlarged-art" role="img" hidden></div>
+    <img id="enlarged-photo" data-alt="questionImage" alt="" hidden>
   </dialog>
 </body>
 </html>

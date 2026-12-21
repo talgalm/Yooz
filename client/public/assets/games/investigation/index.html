@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111b1d">
+  <title>Yooz</title>
+  <link rel="stylesheet" href="./case.css">
+  <link rel="preload" as="font" type="font/woff2" href="./fonts/rubik-hebrew.woff2" crossorigin>
+  <script defer src="./case.js"></script>
+</head>
+<body>
+  <main id="game" data-phase="start" aria-labelledby="headline">
+    <div id="lift-world" aria-hidden="true"><div id="lift-floors"></div></div>
+    <div id="lift-mist-far" aria-hidden="true" hidden>
+      <span class="lift-mist-far"></span>
+      <span class="lift-mist-far lift-mist-following"></span>
+    </div>
+    <div id="platform" aria-hidden="true">
+      <span class="lift-carrier"></span>
+      <img class="sorter sorter-two" src="./art/machine.webp" alt="" draggable="false">
+      <img class="sorter sorter-three" src="./art/machine-three.webp?v=colored-rails" alt="" draggable="false" hidden>
+      <svg class="hatches" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="pit" x2="0" y2="1" gradientUnits="objectBoundingBox">
+            <stop stop-color="#100b08"/>
+            <stop offset="1" stop-color="#3b2718"/>
+          </linearGradient>
+          <linearGradient id="left-lid" x2="0" y2="1">
+            <stop stop-color="#284a41"/>
+            <stop offset="1" stop-color="#598575"/>
+          </linearGradient>
+          <linearGradient id="right-lid" x2="0" y2="1">
+            <stop stop-color="#6e3d31"/>
+            <stop offset="1" stop-color="#a76c51"/>
+          </linearGradient>
+          <linearGradient id="center-lid" x2="0" y2="1">
+            <stop stop-color="#263746"/>
+            <stop offset="1" stop-color="#5b6876"/>
+          </linearGradient>
+        </defs>
+        <g class="hatch" id="left-hatch">
+          <polygon class="pit" fill="url(#pit)"/>
+          <polygon class="wall wall-left"/>
+          <polygon class="wall wall-right"/>
+          <polygon class="lid-edge"/>
+          <polygon class="lid" fill="url(#left-lid)"/>
+        </g>
+        <g class="hatch" id="right-hatch">
+          <polygon class="pit" fill="url(#pit)"/>
+          <polygon class="wall wall-left"/>
+          <polygon class="wall wall-right"/>
+          <polygon class="lid-edge"/>
+          <polygon class="lid" fill="url(#right-lid)"/>
+        </g>
+        <g class="hatch" id="center-hatch" hidden>
+          <polygon class="pit" fill="url(#pit)"/>
+          <polygon class="wall wall-left"/>
+          <polygon class="wall wall-right"/>
+          <polygon class="lid-edge"/>
+          <polygon class="lid" fill="url(#center-lid)"/>
+        </g>
+        <g class="latch-signals">
+          <polygon id="left-signal"/>
+          <polygon id="center-signal" hidden="hidden"/>
+          <polygon id="right-signal"/>
+        </g>
+      </svg>
+      <div id="evidence">
+        <div class="evidence-shadow"></div>
+        <div class="evidence-body"><img alt="" draggable="false"></div>
+      </div>
+      <span class="lift-deck-light"></span>
+    </div>
+    <div id="lift-mist" aria-hidden="true" hidden>
+      <span class="lift-mist-mid"></span>
+      <span class="lift-mist-mid lift-mist-following"></span>
+      <span class="lift-mist-near"></span>
+      <span class="lift-mist-near lift-mist-following"></span>
+    </div>
+    <div id="lift-tracks" aria-hidden="true" hidden>
+      <span class="lift-brackets"></span><span class="lift-track-light"></span>
+    </div>
+    <div id="celebration" aria-hidden="true"></div>
+    <div id="dossier" class="dossier" hidden>
+      <img id="dossier-image" alt="" draggable="false">
+    </div>
+
+    <div class="briefing">
+      <div id="progress" class="progress" role="progressbar"
+        aria-valuemin="0" aria-valuenow="0" hidden>
+        <span class="progress-shaft" aria-hidden="true">
+          <span class="progress-line"></span>
+          <span class="progress-levels" id="progress-levels"></span>
+          <span class="progress-car"></span>
+        </span>
+        <b id="progress-number" dir="ltr"></b>
+      </div>
+
+      <section class="sign" dir="auto" id="sign" aria-labelledby="headline">
+        <p class="floor-label" id="floor-label"></p>
+        <h1 id="headline" tabindex="-1"></h1>
+        <p class="outcome-note" id="outcome-note" hidden></p>
+        <p id="detail"></p>
+      </section>
+    </div>
+
+    <div class="controls">
+      <button class="push primary" id="start" type="button" disabled><span class="primary-label"></span></button>
+      <div class="answers" id="answers" dir="ltr" hidden>
+        <button class="push yes" id="yes" type="button" dir="auto"><span class="answer-label"><span></span></span></button>
+        <button class="push center" id="center" type="button" dir="auto" hidden><span class="answer-label"><span></span></span></button>
+        <button class="push no" id="no" type="button" dir="auto"><span class="answer-label"><span></span></span></button>
+      </div>
+      <button class="push primary" id="retry" type="button" hidden><span class="primary-label"></span></button>
+      <button class="push primary" id="replay" type="button" hidden><span class="primary-label"></span></button>
+    </div>
+
+    <p class="sr-only" id="announcement" role="status"></p>
+  </main>
+</body>
+</html>

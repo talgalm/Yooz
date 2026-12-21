@@ -1,5 +1,6 @@
 export const texts = {
   en: {
+    signPlaceholder: 'Sign in the room (optional)',
     sceneSection: 'The world',
     sceneHelp: 'An abandoned police station in 3D, with dust, cobwebs and a flashlight. Like the AR station, participants really move: they turn with the phone to look around and walk to move, but the whole screen is the virtual world instead of the camera. They walk to the filing cabinet and pull out the one file that stands out.',
     walkSection: 'Walking',
@@ -21,6 +22,7 @@ export const texts = {
     finishImagePlaceholder: 'Image link (optional)',
   },
   he: {
+    signPlaceholder: 'הכיתוב על השלט בחדר (לא חובה)',
     sceneSection: 'העולם',
     sceneHelp: 'תחנת משטרה נטושה בתלת-ממד, עם אבק, קורי עכביש ופנס. כמו בתחנת ה-AR המשתתפים זזים באמת: מסתובבים עם הטלפון כדי להסתכל והולכים כדי לזוז, רק שבמקום המצלמה כל המסך הוא העולם המדומה. הם הולכים לארון המסמכים ושולפים את התיק היחיד שבולט.',
     walkSection: 'הליכה',

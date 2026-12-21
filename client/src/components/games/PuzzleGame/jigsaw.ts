@@ -1,25 +1,11 @@
+import { jigsawLayout, validJigsawQuestion, type JigsawQuestion } from '../../../../../server/src/utils/shared/jigsawRules';
+export { jigsawGrid, jigsawLayout, pieceCounts, validJigsawQuestion, type JigsawQuestion } from '../../../../../server/src/utils/shared/jigsawRules';
 import type { GameResult, QuestionAnswerRecord } from '../types';
 import { puzzleMaxScore, puzzleRules, puzzleScore, type PuzzleScoringSettings } from './puzzleScoring';
 
 export const jigsawRoot = '/assets/games/jigsaw';
 export const harborImage = jigsawRoot + '/harbor.webp';
 export const illustrationPrefix = jigsawRoot + '/clues.webp#';
-export const pieceCounts = [6, 9, 12] as const;
-
-export interface JigsawQuestion {
-  text: string;
-  media?: string;
-  enabled?: boolean;
-  bankIndex?: number;
-  timeLimitSeconds?: number;
-  answers: { text: string; isCorrect: boolean }[];
-}
-
-export function jigsawGrid(count: number) {
-  const pieceCount = pieceCounts.find(size => size === count) ?? 9;
-  const gridRows = pieceCount === 6 ? 2 : 3;
-  return { gridCols: pieceCount / gridRows, gridRows, pieceCount };
-}
 
 export function illustrationNumber(media?: string): number {
   if (typeof media !== 'string' || !media.startsWith(illustrationPrefix)) return 0;
@@ -27,17 +13,9 @@ export function illustrationNumber(media?: string): number {
   return Number.isInteger(number) && number >= 1 && number <= 12 ? number : 0;
 }
 
-export function validJigsawQuestion(question: JigsawQuestion): boolean {
-  if (typeof question?.text !== 'string' || !Array.isArray(question.answers)) return false;
-  const options = question.answers.filter(answer => typeof answer?.text === 'string' && answer.text.trim());
-  return !!question.text.trim() && options.length >= 2 && options.length <= 4
-    && new Set(options.map(answer => answer.text.trim())).size === options.length
-    && options.filter(answer => answer.isCorrect === true).length === 1;
-}
-
 export function jigsawConfig(name: string, settings: Record<string, unknown>) {
   const text = (key: string) => typeof settings[key] === 'string' ? settings[key].trim() : '';
-  const grid = jigsawGrid(Number(settings.gridCols) * Number(settings.gridRows));
+  const grid = jigsawLayout(settings);
   const rules = puzzleRules(settings.scoring as PuzzleScoringSettings);
   const bank: JigsawQuestion[] = Array.isArray(settings.questions) ? settings.questions : [];
   const mode = settings.mode === 'puzzle' ? 'puzzle' : 'trivia';
@@ -61,6 +39,8 @@ export function jigsawConfig(name: string, settings: Record<string, unknown>) {
   return {
     ...grid,
     name,
+    caseTheme: settings.jigsawTheme === 'case47',
+    showCaption: settings.showCaption !== false,
     mode,
     image: text('puzzleImage') || harborImage,
     instructions: text('instructions'),

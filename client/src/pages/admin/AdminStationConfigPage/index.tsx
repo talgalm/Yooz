@@ -17,6 +17,8 @@ import ArStationForm from './ArStationForm';
 import WorldStationForm from './WorldStationForm';
 import { arSettingsFrom, arSettingsToSave, emptyArSettings, type ArStationSettings } from '../../../utils/arStation';
 import { emptyWorldSettings, worldSettingsFrom, worldSettingsToSave, type WorldStationSettings } from '../../../utils/worldStation';
+import { investigationSettings, sampleInvestigation, validInvestigationRound } from '../../../utils/investigationStation';
+import InvestigationForm from './InvestigationForm';
 import { emptyScanSettings, newScanCode, scanSettingsFrom, scanSettingsToSave, type ScanStationSettings } from '../../../utils/scanCode';
 import { customVideoProblem, type CollageTemplateId, type CustomCollageVideo } from '../../../utils/collageVideo';
 import {
@@ -71,7 +73,7 @@ const TextArea = styled('textarea')({
   '&:focus': { borderColor: '#6c5ce7' },
 });
 
-type StationTypeOption = 'text' | 'video' | 'image' | 'narrative' | 'badge' | 'collage' | 'feedback' | 'riddle' | 'avatar' | 'avatarQuiz' | 'enteringText' | 'scan' | 'ar' | 'world';
+type StationTypeOption = 'text' | 'video' | 'image' | 'narrative' | 'badge' | 'collage' | 'feedback' | 'riddle' | 'avatar' | 'avatarQuiz' | 'enteringText' | 'scan' | 'ar' | 'world' | 'investigation';
 
 interface AvatarVideoConfig {
   url: string;
@@ -130,7 +132,7 @@ interface EnteringTextField {
 interface StationData {
   _id: string;
   name: string;
-  type: StationTypeOption;
+  type: StationTypeOption | 'case47';
   description?: string;
   customer?: string;
   theme?: string;
@@ -172,11 +174,11 @@ export default function AdminStationConfigPage() {
   const location = useLocation();
   const t = useTranslations(texts);
 
-  const creatableTypes: StationTypeOption[] = ['text', 'video', 'image', 'collage', 'feedback', 'riddle', 'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar', 'world'];
-  const stationTypesWithoutHint: StationTypeOption[] = ['feedback', 'avatar', 'avatarQuiz', 'ar', 'world'];
+  const creatableTypes: StationTypeOption[] = ['text', 'video', 'image', 'collage', 'feedback', 'riddle', 'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar', 'world', 'investigation'];
+  const stationTypesWithoutHint: StationTypeOption[] = ['feedback', 'avatar', 'avatarQuiz', 'ar', 'world', 'investigation'];
   const typeFromUrl = searchParams.get('type') as StationTypeOption | null;
   const defaultType: StationTypeOption =
-    typeFromUrl && creatableTypes.includes(typeFromUrl) ? typeFromUrl : 'text';
+    searchParams.get('type') === 'case47' ? 'investigation' : typeFromUrl && creatableTypes.includes(typeFromUrl) ? typeFromUrl : 'text';
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -286,6 +288,7 @@ export default function AdminStationConfigPage() {
   const [scanSettings, setScanSettings] = useState<ScanStationSettings>(() => emptyScanSettings());
   const [arSettings, setArSettings] = useState<ArStationSettings>(() => emptyArSettings());
   const [worldSettings, setWorldSettings] = useState<WorldStationSettings>(() => emptyWorldSettings());
+  const [investigation, setInvestigation] = useState(() => investigationSettings());
 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -347,7 +350,7 @@ export default function AdminStationConfigPage() {
       .then((data) => {
         const s = data.station;
         setName(s.name);
-        setStationType(s.type || 'text');
+        setStationType(s.type === 'case47' ? 'investigation' : s.type || 'text');
         setDescription(s.description || '');
         setCustomer(s.customer || '');
         setTheme(s.theme || '');
@@ -469,6 +472,9 @@ export default function AdminStationConfigPage() {
         if (s.type === 'world') {
           setWorldSettings(worldSettingsFrom(settings));
         }
+        if (s.type === 'investigation' || s.type === 'case47') {
+          setInvestigation(investigationSettings(settings, s.type === 'case47'));
+        }
         setInitialLoading(false);
       })
       .catch(() => navigate('/admin/dashboard?tab=stations'));
@@ -480,7 +486,8 @@ export default function AdminStationConfigPage() {
     if (!lib) return;
 
     setName(lib.name || '');
-    if (lib.type && creatableTypes.includes(lib.type as StationTypeOption)) {
+    if (lib.type === 'case47') setStationType('investigation');
+    else if (lib.type && creatableTypes.includes(lib.type as StationTypeOption)) {
       setStationType(lib.type as StationTypeOption);
     }
     setDescription(lib.description || '');
@@ -600,6 +607,9 @@ export default function AdminStationConfigPage() {
     }
     if (lib.type === 'world') {
       setWorldSettings(worldSettingsFrom(settings));
+    }
+    if (lib.type === 'investigation' || lib.type === 'case47') {
+      setInvestigation(investigationSettings(settings, lib.type === 'case47'));
     }
   }, []);
 
@@ -834,6 +844,15 @@ export default function AdminStationConfigPage() {
       if (stationType === 'world') {
         Object.assign(settings, worldSettingsToSave(worldSettings));
       }
+      if (stationType === 'investigation') {
+        const invalid = investigation.rounds.findIndex(row => !validInvestigationRound(row));
+        if (invalid !== -1 || !investigation.rounds.length) {
+          setError(t.invalidInvestigation + ' ' + (Math.max(0, invalid) + 1));
+          setLoading(false);
+          return;
+        }
+        Object.assign(settings, investigationSettings(investigation));
+      }
 
       const payload = {
         name: name.trim(),
@@ -876,6 +895,7 @@ export default function AdminStationConfigPage() {
     enteringText: 'תחנת מילוי טקסט - טסט',
     scan: t.randomScanName,
     ar: t.randomArName,
+    investigation: t.typeInvestigation,
   };
 
   const infoSecurityQuizQuestions = (): AvatarQuizQuestionConfig[] => [
@@ -1053,6 +1073,8 @@ export default function AdminStationConfigPage() {
       setArSettings({ ...emptyArSettings(), finishText: t.randomArFinishText });
     } else if (randomType === 'world') {
       setWorldSettings({ ...emptyWorldSettings(), finishText: t.randomWorldFinishText });
+    } else if (randomType === 'investigation') {
+      setInvestigation(sampleInvestigation());
     }
   };
 
@@ -1138,6 +1160,10 @@ export default function AdminStationConfigPage() {
                     <SelectionButton type="button" selected={stationType === 'world'} onClick={() => setStationType('world')}>
                       <div>{t.typeWorld}</div>
                       <SelectionSubtextSmall>{t.typeWorldDesc}</SelectionSubtextSmall>
+                    </SelectionButton>
+                    <SelectionButton type="button" selected={stationType === 'investigation'} onClick={() => setStationType('investigation')}>
+                      <div>{t.typeInvestigation}</div>
+                      <SelectionSubtextSmall>{t.typeInvestigationDesc}</SelectionSubtextSmall>
                     </SelectionButton>
                   </StationTypeGroup>
                 </div>
@@ -2540,6 +2566,7 @@ export default function AdminStationConfigPage() {
               )}
               {stationType === 'ar' && <ArStationForm value={arSettings} onChange={setArSettings} />}
               {stationType === 'world' && <WorldStationForm value={worldSettings} onChange={setWorldSettings} />}
+              {stationType === 'investigation' && <InvestigationForm value={investigation} onChange={setInvestigation} />}
             </FormSectionCardWide>
 
             <FormSectionCardWide>

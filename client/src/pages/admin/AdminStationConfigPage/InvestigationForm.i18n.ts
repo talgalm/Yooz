@@ -1,0 +1,26 @@
+export const texts = {
+  he: {
+    sample: 'טעינת דוגמת תיק 47', replace: 'להחליף את התוכן הנוכחי בשאלות ובתמונות של תיק 47?',
+    points: 'נקודות על השלמת התחנה', introLabel: 'כותרת משנה', title: 'כותרת הפתיחה', instructions: 'הוראות פתיחה',
+    startLabel: 'כפתור התחלה', finishTitle: 'כותרת הסיום', finishText: 'טקסט הסיום', continueLabel: 'כפתור המשך',
+    packageUrl: 'תמונה על המסוע', finishImageUrl: 'תמונה בסיום', imageUrl: 'רקע אישי לקומה',
+    mediaHelp: 'תמונה שהעליתם תחליף את ברירת המחדל. אפשר להסיר אותה כדי לחזור לעיצוב הכללי.',
+    floor: 'קומה', location: 'שם הקומה', scene: 'רקע', question: 'שאלה', answer: 'תשובה', correct: 'סימון כתשובה הנכונה',
+    explanation: 'הסבר לאחר המענה', add: 'הוספת קומה', remove: 'הסרה', third: 'הוספת תשובה שלישית',
+    removeThird: 'הסרת התשובה השלישית', up: 'העברה למעלה', down: 'העברה למטה',
+    help: 'בכל קומה כתבו שאלה ושתיים או שלוש תשובות. סמנו את התשובה הנכונה בעיגול.',
+    dock: 'רציף', maps: 'חדר מפות', cells: 'מסדרון', archive: 'ארכיון',
+  },
+  en: {
+    sample: 'Load Case 47 sample (Hebrew)', replace: 'Replace the current content with the Case 47 questions and images?',
+    points: 'Points for completing the station', introLabel: 'Subtitle', title: 'Opening title', instructions: 'Instructions',
+    startLabel: 'Start button', finishTitle: 'Closing title', finishText: 'Closing text', continueLabel: 'Continue button',
+    packageUrl: 'Conveyor image', finishImageUrl: 'Completion image', imageUrl: 'Custom floor background',
+    mediaHelp: 'An uploaded image replaces the default. Remove it to restore the general design.',
+    floor: 'Floor', location: 'Floor name', scene: 'Background', question: 'Question', answer: 'Answer', correct: 'Mark as correct',
+    explanation: 'Explanation after answering', add: 'Add floor', remove: 'Remove', third: 'Add third answer',
+    removeThird: 'Remove third answer', up: 'Move up', down: 'Move down',
+    help: 'Write one question and two or three answers per floor. Select the correct answer with the radio button.',
+    dock: 'Pier', maps: 'Map room', cells: 'Corridor', archive: 'Archive',
+  },
+};

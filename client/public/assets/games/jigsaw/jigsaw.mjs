@@ -39,47 +39,49 @@ function trace(path, edge, backward = false) {
   }
 }
 
-export function createJigsaw(count, rows = 3) {
-  const columns = count / rows;
-  const width = imageWidth / columns;
+export function createJigsaw(count, rows = Math.round(Math.sqrt(count))) {
+  const columns = Math.ceil(count / rows);
   const height = imageHeight / rows;
-  const cutSize = Math.min(width, height, 310);
-  const points = Array.from({ length: rows + 1 }, (_, row) =>
-    Array.from({ length: columns + 1 }, (_, col) => {
-      const key = row * 7 + col + count;
-      const xShift = col > 0 && col < columns ? (seed(key + 5) - 0.5) * 18 : 0;
-      const yShift = row > 0 && row < rows ? (seed(key + 33) - 0.5) * 18 : 0;
-      return [col * width + xShift, row * height + yShift];
-    }),
-  );
-  const horizontal = points.map((line, row) => line.slice(0, columns).map((point, col) =>
-    cut(point, line[col + 1], !row || row === rows ? null : row * 7 + col + count, cutSize / width)));
-  const vertical = points.slice(0, rows).map((line, row) => line.map((point, col) =>
-    cut(point, points[row + 1][col], !col || col === columns ? null : row * 7 + col + count + 47, cutSize / height)));
+  const width = imageWidth / Math.floor(count / rows);
+  const cutSize = Math.min(imageWidth / columns, height, 295);
+  const divisions = Array.from({ length: rows }, (_, row) => {
+    const cells = Math.floor(count / rows) + (row < count % rows ? 1 : 0);
+    return Array.from({ length: cells + 1 }, (_, i) => imageWidth * i / cells);
+  });
   const seams = new Path2D();
-  for (const edge of [
-    ...horizontal.slice(1, rows).flat(),
-    ...vertical.flatMap(line => line.slice(1, columns)),
-  ]) {
-    seams.moveTo(...edge[0][0]);
-    trace(seams, edge);
+  let key = count;
+  function edge(a, b, border) {
+    const length = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const line = cut(a, b, border || length < cutSize * .6 ? null : ++key, Math.min(1, cutSize / length));
+    if (!border) {
+      seams.moveTo(...a);
+      trace(seams, line);
+    }
+    return line;
   }
 
-  const pieces = Array.from({ length: count }, (_, index) => {
-    const col = index % columns;
-    const row = Math.floor(index / columns);
-    const x = col * width;
+  const horizontal = Array.from({ length: rows + 1 }, (_, row) => {
+    const xs = [...new Set([...(divisions[row - 1] ?? []), ...(divisions[row] ?? [])])].sort((a, b) => a - b);
     const y = row * height;
-    const path = new Path2D();
-    path.moveTo(...points[row][col]);
-    trace(path, horizontal[row][col]);
-    trace(path, vertical[row][col + 1]);
-    trace(path, horizontal[row + 1][col], true);
-    trace(path, vertical[row][col], true);
-    path.closePath();
-    return { path, x, y, centerX: x + width / 2, centerY: y + height / 2 };
+    const edges = xs.slice(1).map((x, i) => edge([xs[i], y], [x, y], !row || row === rows));
+    return (left, right) => edges.slice(xs.indexOf(left), xs.indexOf(right)).flat();
   });
 
+  const pieces = divisions.flatMap((xs, row) => {
+    const y = row * height;
+    const vertical = xs.map(x => edge([x, y], [x, y + height], x === 0 || x === imageWidth));
+    return xs.slice(1).map((right, col) => {
+      const x = xs[col];
+      const path = new Path2D();
+      path.moveTo(x, y);
+      trace(path, horizontal[row](x, right));
+      trace(path, vertical[col + 1]);
+      trace(path, horizontal[row + 1](x, right), true);
+      trace(path, vertical[col], true);
+      path.closePath();
+      return { path, x, y, width: right - x, centerX: (x + right) / 2, centerY: y + height / 2 };
+    });
+  });
   return { columns, rows, width, height, pieces, seams };
 }
 
@@ -135,7 +137,7 @@ export function makePiece(image, puzzle, index) {
   canvas.setAttribute("aria-hidden", "true");
 
   const context = canvas.getContext("2d");
-  context.translate(padding - piece.x, padding - piece.y);
+  context.translate(canvas.width / 2 - piece.centerX, padding - piece.y);
   context.lineJoin = "round";
   context.fillStyle = "#35223f";
   context.shadowColor = "#080512bf";
@@ -168,7 +170,7 @@ export function mismatchEdge(puzzle, index) {
   edge.width = puzzle.width + padding * 2;
   edge.height = puzzle.height + padding * 2;
   const ctx = edge.getContext("2d");
-  ctx.translate(padding - piece.x, padding - piece.y);
+  ctx.translate(edge.width / 2 - piece.centerX, padding - piece.y);
   ctx.lineJoin = "round";
   ctx.fillStyle = "#b4152340";
   ctx.fill(piece.path);
@@ -245,7 +247,7 @@ export function acceptsDrop(puzzle, index, position, pointer) {
 
   const { centerX, centerY } = puzzle.pieces[index];
   const distance = point => point ? Math.hypot(
-    (point.x * imageWidth - centerX) / puzzle.width,
+    (point.x * imageWidth - centerX) / puzzle.pieces[index].width,
     (point.y * imageHeight - centerY) / puzzle.height,
   ) : Infinity;
   const gap = distance(position);

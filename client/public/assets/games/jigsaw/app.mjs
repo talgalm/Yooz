@@ -1,7 +1,7 @@
 import { answerQuestion, advanceQuestion, createGame, placePiece, baseAt, scoreGame } from "./game.mjs";
 import { acceptsDrop, createJigsaw, displayRatio, fittedAt, hitPiece, imageHeight, imageWidth, makePiece, mismatchEdge, renderBoardArt, renderCover, targetAt } from "./jigsaw.mjs";
 import { setupSounds } from "./sounds.mjs";
-import { bankStars, burstAt, centerOf, clearAccents, dealPile, flyReward, flyBack, landEvidence, lightSeam, showMismatch } from "./effects.mjs";
+import { burstAt, centerOf, clearAccents, dealPile, flyReward, flyBack, landEvidence, lightSeam, showMismatch } from "./effects.mjs";
 
 const byId = id => document.getElementById(id);
 const welcome = byId("welcome");
@@ -31,13 +31,8 @@ const timer = byId("q-clock");
 const win = byId("win");
 const confetti = byId("confetti");
 const systemMotion = matchMedia("(prefers-reduced-motion: reduce)");
-const motionField = byId("game-motion");
-try {
-  const saved = localStorage.getItem("puzzle-motion");
-  if (["full", "reduced"].includes(saved)) motionField.value = saved;
-} catch {}
 function syncMotion() {
-  const reduced = motionField.value === "auto" ? systemMotion.matches : motionField.value === "reduced";
+  const reduced = systemMotion.matches;
   document.documentElement.dataset.motion = reduced ? "reduced" : "full";
   return reduced;
 }
@@ -49,6 +44,7 @@ const pileSpots = [
   [.23, .56, 9], [.49, .57, -15], [.76, .58, 9],
   [.46, .4, 11], [.36, .59, -12], [.61, .39, 14],
   [.6, .61, 7], [.21, .43, -15], [.81, .45, -12],
+  [.19, .68, 8], [.82, .67, 12], [.38, .31, -7], [.65, .32, 5],
 ];
 let labels;
 let depth = 0;
@@ -68,40 +64,31 @@ let skipPieceClick = false;
 let deadline;
 let tick;
 let autoAdvance;
-const dialog = byId("settings-dialog");
-const soundField = byId("sounds-enabled");
+const viewer = byId("image-viewer");
 function notify(type, data) {
   window.parent.postMessage({ type: "yooz:jigsaw:" + type, ...data }, location.origin);
 }
 function publishAudio() {
-  soundField.checked = sound.isEnabled();
   notify("audio", { muted: !sound.isEnabled() });
 }
 function setAudio(enabled) {
   sound.setEnabled(enabled);
   publishAudio();
 }
-byId("settings").addEventListener("click", () => {
-  dialog.showModal();
-});
-soundField.addEventListener("change", () => setAudio(soundField.checked));
-function updateScore() {
+function updateProgress() {
   if (!game) return;
-  const value = game.completed?.result.score ?? baseAt(game);
-  const score = byId("score");
-  if (score.textContent !== String(value) && !reduceMotion) {
-    score.closest(".stat").animate?.([{ transform: "scale(1)" }, { transform: "scale(1.16)" },
-      { transform: "scale(1)" }], { duration: 340 });
-  }
-  score.textContent = value;
+  const result = game.completed?.result;
+  const score = result?.score ?? baseAt(game);
+  const seconds = Math.max(0, Math.floor((result?.durationMs ?? (Date.now() - game.started)) / 1000));
+  if (game.progress?.score === score && game.progress.seconds === seconds) return;
+  game.progress = { score, seconds };
+  notify("progress", game.progress);
 }
 
 function updateClock() {
   if (!game || game.completed) return;
+  updateProgress();
   const now = Date.now();
-  const time = Math.max(0, Math.floor((now - game.started) / 1000));
-  const elapsed = String(Math.floor(time / 60)).padStart(2, "0") + ":" + String(time % 60).padStart(2, "0");
-  if (byId("elapsed").textContent !== elapsed) byId("elapsed").textContent = elapsed;
   if (!deadline || game.feedback || game.phase !== "quiz") return;
   const ms = Math.max(0, deadline - now);
   const seconds = Math.ceil(ms / 1000);
@@ -111,9 +98,7 @@ function updateClock() {
   if (!ms) submitAnswer();
 }
 
-for (const surface of [byId("main"), document.querySelector(".game-actions")]) {
-  surface.addEventListener("contextmenu", event => event.preventDefault());
-}
+byId("main").addEventListener("contextmenu", event => event.preventDefault());
 
 function setConfig(newConfig) {
   config = newConfig;
@@ -126,7 +111,8 @@ function setConfig(newConfig) {
 function renderCopy() {
   byId("welcome-title").textContent = config.name || labels.puzzle;
   byId("case-name").textContent = config.name;
-  byId("case-caption").hidden = !config.name && !config.instructions;
+  document.documentElement.classList.toggle("case-theme", config.caseTheme);
+  byId("case-caption").hidden = !config.showCaption || (!config.name && !config.instructions);
   byId("mission").textContent = config.instructions;
   const expanded = config.instructions.length > 46 || config.name.length > 12;
   byId("mission").hidden = !config.instructions || expanded;
@@ -152,7 +138,7 @@ function refreshCover(layout, image) {
     if (puzzle !== layout) return;
     const corners = layout.pieces.length > 3 ? [0, layout.pieces.length - 1] : [];
     coverPieces.style.setProperty("--cover-width", displayRatio(layout) * 100 + "%");
-    coverPieces.style.setProperty("--end-column", (1 - 1 / layout.columns) * 100 + "%");
+    coverPieces.style.setProperty("--end-column", (layout.pieces.at(-1).x / imageWidth) * 100 + "%");
     coverPieces.style.setProperty("--end-row", (1 - 1 / layout.rows) * 100 + "%");
     coverPieces.replaceChildren(...corners.map(index => makePiece(coverImage, layout, index)));
     renderCover(coverGrid, layout, corners);
@@ -191,7 +177,6 @@ window.addEventListener("message", event => {
     else syncPieces();
     return;
   }
-  byId("settings").hidden = false;
   publishAudio();
   setConfig(settings);
 });
@@ -200,7 +185,6 @@ function showWelcome(focus = true) {
   clearTimeout(autoAdvance);
   clearInterval(tick);
   deadline = 0;
-  byId("stats").hidden = true;
   clearDrag()?.ghost?.remove();
   clearAccents();
   stopPieceFlights();
@@ -208,7 +192,6 @@ function showWelcome(focus = true) {
   game = null;
   notify("phase", { phase: "intro" });
   play.hidden = true;
-  byId("home").hidden = true;
   welcome.hidden = false;
   if (focus) byId("welcome-title").focus();
 }
@@ -229,19 +212,14 @@ async function startGame() {
 
   game = createGame(config);
   notify("phase", { phase: "playing" });
-  byId("stats").hidden = false;
-  byId("elapsed").textContent = "00:00";
   flash = undefined;
   welcome.hidden = true;
   play.hidden = false;
   play.dataset.mode = game.mode;
-  byId("home").hidden = false;
   win.hidden = true;
   trayPanel.hidden = false;
   board.classList.remove("complete", "has-selection");
   boardMessage.textContent = "";
-  slots.style.setProperty("--columns", puzzle.columns);
-  slots.style.setProperty("--rows", puzzle.rows);
   const trayRatio = (puzzle.width + 152) / (puzzle.height + 152);
   tray.style.setProperty("--tray-ratio", trayRatio);
   tray.style.setProperty("--pile-width", Math.min(55, 105 / Math.sqrt(config.pieceCount)) + "%");
@@ -259,6 +237,13 @@ async function startGame() {
     cell.setAttribute("aria-label", labels.slot + " " + (slot + 1));
     const surface = document.createElement("div");
     surface.className = "slot-surface";
+    const piece = puzzle.pieces[slot];
+    Object.assign(surface.style, {
+      left: piece.x / imageWidth * 100 + "%",
+      top: piece.y / imageHeight * 100 + "%",
+      width: piece.width / imageWidth * 100 + "%",
+      height: 100 / puzzle.rows + "%",
+    });
     cell.disabled = game.placed.has(slot);
     surface.classList.toggle("fitted", cell.disabled);
     surface.append(cell);
@@ -353,7 +338,7 @@ function syncPieces() {
   boardPrompt.hidden = game.placed.size > 0;
   boardPrompt.textContent = game.earned.length ? labels.drag : labels.assemble;
   updateSelection();
-  updateScore();
+  updateProgress();
 }
 
 function updateSelection() {
@@ -390,7 +375,7 @@ function finish() {
   queueDraw();
   scoreGame(game);
   clearInterval(tick);
-  updateScore();
+  updateProgress();
   renderFinalScore(game.completed);
   sound.play("finish");
   board.classList.add("complete");
@@ -398,7 +383,6 @@ function finish() {
   play.classList.remove("quiz-active");
   trayPanel.hidden = true;
   win.hidden = false;
-  byId("home").hidden = true;
   notify("phase", { phase: "finish" });
   byId("win-title").focus({ preventScroll: true });
   if (reduceMotion) return;
@@ -500,9 +484,27 @@ function renderPhase() {
     deadline = 0;
     syncPieces();
   }
-  updateScore();
+  updateProgress();
   updateClock();
 }
+
+byId("evidence").addEventListener("click", () => {
+  if (game?.feedback) return;
+  const art = byId("clue-art");
+  const enlarged = byId("enlarged-art");
+  const photo = byId("enlarged-photo");
+  enlarged.hidden = art.hidden;
+  photo.hidden = !art.hidden;
+  if (art.hidden) photo.src = byId("clue-photo").src;
+  else {
+    enlarged.style.backgroundPosition = art.style.backgroundPosition;
+    enlarged.setAttribute("aria-label", art.getAttribute("aria-label"));
+  }
+  viewer.showModal();
+});
+viewer.addEventListener("click", event => {
+  if (event.target === viewer) viewer.close();
+});
 
 function renderQuestion() {
   const current = game.queue[0];
@@ -563,7 +565,6 @@ function renderAnswerResult() {
 byId("read-intro").addEventListener("click", () => byId("intro-info").showModal());
 byId("intro-close").addEventListener("click", () => byId("intro-info").close());
 startButton.addEventListener("click", startGame);
-byId("home").addEventListener("click", () => showWelcome());
 byId("play-again").addEventListener("click", () => {
   if (!game?.completed) return;
   notify("complete", { durationMs: game.completed.result.durationMs, attempts: game.attempts });
@@ -604,6 +605,7 @@ function scheduleAdvance() {
 
 function submitAnswer(button = null) {
   if (!game || game.feedback || game.phase !== "quiz") return;
+  if (viewer.open) viewer.close();
   const expired = deadline && Date.now() >= deadline;
   const feedback = answerQuestion(game, button && !expired ? Number(button.dataset.answer) : null);
   if (!feedback) return;
@@ -611,11 +613,10 @@ function submitAnswer(button = null) {
   timer.hidden = true;
   sound.play(feedback.correct ? "correct" : "miss");
   renderAnswerResult();
-  updateScore();
+  updateProgress();
   if (feedback.correct && !reduceMotion) {
     const origin = centerOf(button);
     burstAt(origin, "reward", 48);
-    bankStars(origin, byId("score").closest(".score").querySelector(".star"));
   }
   scheduleAdvance();
 }
@@ -673,7 +674,7 @@ function updateMotion() {
   if (next === reduceMotion) return;
   reduceMotion = next;
   clearAccents();
-  for (const target of document.querySelectorAll(".piece canvas, .drag-ghost, #evidence, .stat, .stat .star")) {
+  for (const target of document.querySelectorAll(".piece canvas, .drag-ghost, #evidence")) {
     target.getAnimations?.().forEach(animation => animation.cancel());
   }
   stopPieceFlights();
@@ -682,10 +683,6 @@ function updateMotion() {
   queueDraw();
 }
 systemMotion.addEventListener("change", updateMotion);
-motionField.addEventListener("change", () => {
-  try { localStorage.setItem("puzzle-motion", motionField.value); } catch {}
-  updateMotion();
-});
 
 function rotateGrip(x, y, angle) {
   const radians = angle * Math.PI / 180;
@@ -905,6 +902,7 @@ function detachPiece(piece) {
   surface.classList.remove("fitted");
   board.classList.remove("complete");
   win.hidden = true;
+  updateProgress();
   confetti.replaceChildren();
   queueDraw();
 }
