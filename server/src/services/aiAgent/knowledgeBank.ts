@@ -2,9 +2,8 @@ import { Types } from 'mongoose';
 import { KnowledgeChunk, KnowledgeDocument } from '../../models';
 import { keepLeased, leaseEnd, leaseExpired } from '../leases';
 import { chunkSections, wordCount } from './chunking';
-import { ExtractionError, extractSections, pagesWithLittleText, withReadPages, type DocumentKind, type ExtractionFailure, type TextSection } from './extraction';
+import { ExtractionError, extractSections, pagesWithLittleText, type DocumentKind, type ExtractionFailure, type TextSection } from './extraction';
 import { embed, generate, IncompleteAnswer, parseJson } from './gemini';
-import { transcribePdf } from './pdfTranscription';
 import { htmlTitle, isHeadingsAndLinks, readPage, readPublicSite } from './siteReader';
 import { decodeText } from './textDecoding';
 
@@ -80,23 +79,8 @@ async function readSite(url: string): Promise<ReadDocument> {
 }
 
 async function readPdf(buffer: Buffer): Promise<ReadDocument> {
-  let sections: TextSection[];
-  try {
-    sections = await extractSections(buffer, 'pdf');
-  } catch (err) {
-    if (!(err instanceof ExtractionError) || err.reason !== 'no_text') throw err;
-    const transcript = await transcribePdf(buffer);
-    return { sections: transcript.sections, costUsd: transcript.costUsd, notes: unreadNotes(transcript.unreadPages) };
-  }
-  const scanned = pagesWithLittleText(sections);
-  if (scanned.length === 0) return { sections, costUsd: 0, notes: [] };
-  try {
-    const transcript = await transcribePdf(buffer, scanned);
-    return { sections: withReadPages(sections, transcript.sections), costUsd: transcript.costUsd, notes: unreadNotes(transcript.unreadPages) };
-  } catch (err) {
-    console.error('[knowledgeBank] reading the scanned pages of a PDF failed, keeping its typed pages', err);
-    return { sections, costUsd: 0, notes: unreadNotes(scanned) };
-  }
+  const sections = await extractSections(buffer, 'pdf');
+  return { sections, costUsd: 0, notes: unreadNotes(pagesWithLittleText(sections)) };
 }
 
 async function readDocument(kind: DocumentKind, source: IngestSource): Promise<ReadDocument> {

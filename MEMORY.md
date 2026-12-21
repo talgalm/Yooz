@@ -2066,13 +2066,9 @@ characters, and brackets a Hebrew line stores backwards are turned. Running head
 8+ letters at the top or bottom of 40% or more of the pages, compared by letters only, so a page
 number or spacing does not matter), lone page numbers and rule lines are dropped
 (`withoutPageFurniture`). A PDF with no text layer (a scan, or text drawn as shapes, as "Microsoft
-Print to PDF" does when printing a web page) is read from its pages by `GEMINI_MODEL`
-(`pdfTranscription.ts`, since 15.12): the file is uploaded once to the Gemini Files API
-(`uploadFile` in `gemini.ts`, resumable upload, waits until ACTIVE) and deleted from it as soon as the
-reading ends (`deleteFile`); a copy-only prompt reads 10 pages per call, the calls in parallel, as
-JSON {pages: [{page, text}]} (`sectionsFromTranscript` keeps each page once, inside its call's range;
-tested), then `withoutPageFurniture` drops the print heads and feet. Up to 120 pages and 50MB, else
-it stays `no_text`; the calls' cost is added to the document's `costUsd`. Word and PowerPoint read
+Print to PDF" does when printing a web page) fails with `no_text`, and the panel asks for a file with
+text: scans and files of images are not read. From 15.12 to 21.12 the AI read such pages from their
+images (`pdfTranscription.ts`); it was removed on purpose to keep the cost of reading files down. Word and PowerPoint read
 from their XML with `jszip`), a link (`siteReader.ts`, ported
 from the parked Facebook branch: public HTTPS only, every resolved address and redirect checked, size
 cap; `pageContent.ts` reads the page's main part and drops menus, headers, search and print-only
@@ -2095,9 +2091,8 @@ PowerPoint are read by `utils/zipArchive.ts` (`readZipTexts`), not jszip, capped
 64MB unpacked, checked on the declared sizes and again while inflating, so a zip bomb is `too_large`
 and a broken file `unreadable`; the Excel worker import runs the same check before the xlsx reader. In
 Word a tab stays a tab, br/cr become new lines and a non-breaking hyphen a "-"; PowerPoint `a:br` a new
-line. A PDF's pages with under 50 non-space characters go to `transcribePdf(buffer, pages)` (at most
-120), so a typed first page no longer hides scanned ones; a failed partial read keeps the typed pages
-and notes `unread_pages`, and a batch cut off for length is split in half. Text files and links are
+line. A PDF's pages with under 50 non-space characters (`pagesWithLittleText`) are not read: the
+typed pages are kept and the others are noted in `unread_pages`. Text files and links are
 decoded by `textDecoding.ts` (`decodeText`: BOM, HTTP charset, `<meta charset>`, then UTF-8, falling
 back to windows-1255 when over 1% breaks as UTF-8). A link page that is only headings and links
 (`isHeadingsAndLinks`: under 150 letters outside them, or under 600 and under 20% of the page) fails

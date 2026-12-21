@@ -258,66 +258,6 @@ export function parseJson<T>(text: string): T | null {
   }
 }
 
-export interface UploadedFile {
-  name: string;
-  uri: string;
-  mimeType: string;
-}
-
-interface RawFile {
-  name: string;
-  uri: string;
-  mimeType?: string;
-  state?: 'PROCESSING' | 'ACTIVE' | 'FAILED';
-}
-
-const FILES_API = 'https://generativelanguage.googleapis.com/v1beta';
-const UPLOAD_API = 'https://generativelanguage.googleapis.com/upload/v1beta/files';
-const UPLOAD_TIMEOUT_MS = 120_000;
-const FILE_READY_POLLS = 30;
-
-export async function uploadFile(bytes: Buffer, mimeType: string, displayName: string): Promise<UploadedFile> {
-  if (!GEMINI_API_KEY) throw new GeminiError('GEMINI_API_KEY is not configured', 0);
-  const start = await fetch(UPLOAD_API, {
-    method: 'POST',
-    headers: {
-      'x-goog-api-key': GEMINI_API_KEY,
-      'X-Goog-Upload-Protocol': 'resumable',
-      'X-Goog-Upload-Command': 'start',
-      'X-Goog-Upload-Header-Content-Length': String(bytes.length),
-      'X-Goog-Upload-Header-Content-Type': mimeType,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ file: { display_name: displayName } }),
-    signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
-  });
-  const uploadUrl = start.headers.get('x-goog-upload-url');
-  if (!start.ok || !uploadUrl) throw new GeminiError(`Gemini upload ${start.status}: ${(await start.text()).slice(0, 300)}`, start.status);
-  const done = await fetch(uploadUrl, {
-    method: 'POST',
-    headers: { 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' },
-    body: new Uint8Array(bytes),
-    signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
-  });
-  if (!done.ok) throw new GeminiError(`Gemini upload ${done.status}: ${(await done.text()).slice(0, 300)}`, done.status);
-  let file = ((await done.json()) as { file: RawFile }).file;
-  for (let poll = 0; file.state === 'PROCESSING' && poll < FILE_READY_POLLS; poll += 1) {
-    await wait(1000);
-    const res = await fetch(`${FILES_API}/${file.name}`, { headers: { 'x-goog-api-key': GEMINI_API_KEY }, signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS) });
-    if (res.ok) file = (await res.json()) as RawFile;
-  }
-  if (file.state !== 'ACTIVE') {
-    await deleteFile(file.name);
-    throw new GeminiError(`Gemini file ${file.name} is ${file.state ?? 'unknown'}`, 0);
-  }
-  return { name: file.name, uri: file.uri, mimeType: file.mimeType ?? mimeType };
-}
-
-export async function deleteFile(name: string): Promise<void> {
-  if (!GEMINI_API_KEY) return;
-  await fetch(`${FILES_API}/${name}`, { method: 'DELETE', headers: { 'x-goog-api-key': GEMINI_API_KEY }, signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS) }).catch(() => undefined);
-}
-
 export type EmbeddingTask = 'RETRIEVAL_DOCUMENT' | 'RETRIEVAL_QUERY';
 
 export async function embed(texts: string[], task: EmbeddingTask): Promise<{ vectors: number[][]; costUsd: number }> {
