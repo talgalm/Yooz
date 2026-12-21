@@ -24,7 +24,7 @@ import { workerEmailOf } from './notifyChannel';
 
 const at = (iso: string) => new Date(iso);
 const HOUR_MS = 60 * 60 * 1000;
-const plan = (audience: string, deadline?: IWeeklyPlan['deadline']) => ({ audience, enabled: true, dayOfWeek: 0, hour: 8, stationCount: 5, language: 'he' as const, notifyWorkers: true, learning: { enabled: true, passMark: 60, daysUntilRetest: 2 }, deadline });
+const plan = (audience: string, deadline?: IWeeklyPlan['deadline']) => ({ audience, enabled: true, daysOfWeek: [0], hour: 8, stationCount: 5, language: 'he' as const, notifyWorkers: true, learning: { enabled: true, passMark: 60, daysUntilRetest: 2 }, deadline });
 
 test('the weekly deadline accepts whole days 0-14, hours 0-72 and a yes or no report', () => {
   assert.deepEqual(parseWeeklyDeadline({ daysToComplete: 6, reminderHoursBefore: 24, reportMissed: true }), { daysToComplete: 6, reminderHoursBefore: 24, reportMissed: true });

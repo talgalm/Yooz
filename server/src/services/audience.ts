@@ -1,9 +1,9 @@
 import { Types } from 'mongoose';
-import type { IEmployee, ISite } from '../models';
+import type { IEmployee, ISite, ISiteContact } from '../models';
 
 export const WHOLE_COMPANY = '';
 
-type Structure = { sites?: Pick<ISite, '_id' | 'name' | 'departments'>[] };
+type Structure = { sites?: (Pick<ISite, '_id' | 'name' | 'departments'> & { contacts?: ISiteContact[] })[] };
 type Placement = Pick<IEmployee, 'siteId' | 'departmentId'>;
 
 export const siteAudience = (siteId: Types.ObjectId | string): string => `site:${siteId}`;
@@ -100,14 +100,16 @@ export function parseStructure(current: Structure, raw: unknown) {
   const sites = current.sites ?? [];
   const knownSites = new Set(sites.map((site) => String(site._id)));
   const knownDepartments = new Set(sites.flatMap((site) => site.departments.map((d) => String(d._id))));
-  const next: Pick<ISite, '_id' | 'name' | 'departments'>[] = [];
+  const next: Pick<ISite, '_id' | 'name' | 'departments' | 'contacts'>[] = [];
   for (const input of raw as SiteInput[]) {
     const name = unitName(input?.name);
     const departments = Array.isArray(input?.departments) ? (input.departments as UnitInput[]) : [];
     if (!name || departments.length > MAX_UNITS) return null;
     const parsed = departments.map((d) => ({ _id: keptId(d?._id, knownDepartments), name: unitName(d?.name) }));
     if (parsed.some((d) => !d.name)) return null;
-    next.push({ _id: keptId(input._id, knownSites), name, departments: parsed });
+    const _id = keptId(input._id, knownSites);
+    const contacts = sites.find((site) => String(site._id) === String(_id))?.contacts ?? [];
+    next.push({ _id, name, departments: parsed, contacts });
   }
   const ids = [...next.map((s) => String(s._id)), ...next.flatMap((s) => s.departments.map((d) => String(d._id)))];
   if (new Set(ids).size !== ids.length) return null;

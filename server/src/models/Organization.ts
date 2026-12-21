@@ -14,10 +14,16 @@ export interface IDepartment {
   name: string;
 }
 
+export interface ISiteContact {
+  name: string;
+  email: string;
+}
+
 export interface ISite {
   _id: Types.ObjectId;
   name: string;
   departments: IDepartment[];
+  contacts?: ISiteContact[];
 }
 
 export interface IWeeklyLearning extends CompanyLearningExtras {
@@ -35,7 +41,8 @@ export interface IWeeklyDeadline {
 
 export interface IWeeklyPlan {
   enabled: boolean;
-  dayOfWeek: number;
+  daysOfWeek: number[];
+  dayOfWeek?: number;
   hour: number;
   stationCount: number;
   language: 'he' | 'en';
@@ -90,6 +97,7 @@ export interface IOrganization {
   sites: ISite[];
   workerLogin: WorkerLogin;
   emailLanguage?: EmailLanguage;
+  workerLanguage?: EmailLanguage;
   workerReport?: ICompanyReport;
   apiKeys: IApiKey[];
   webhookUrl?: string;
@@ -129,9 +137,10 @@ const weeklyDeadlineSchema = new Schema<IWeeklyDeadline>(
 
 const weeklyPlanFields = {
   enabled: { type: Boolean, default: false },
-  dayOfWeek: { type: Number, min: 0, max: 6, default: 0 },
+  daysOfWeek: { type: [Number], default: undefined },
+  dayOfWeek: { type: Number, min: 0, max: 6 },
   hour: { type: Number, min: 0, max: 23, default: 8 },
-  stationCount: { type: Number, min: 3, max: 12, default: 3 },
+  stationCount: { type: Number, min: 1, max: 12, default: 3 },
   language: { type: String, enum: ['he', 'en'], default: 'he' as const },
   languages: { type: [String], default: undefined },
   notifyWorkers: { type: Boolean, default: true },
@@ -162,11 +171,13 @@ const organizationSchema = new Schema<IOrganization>(
       type: [new Schema<ISite>({
         name: { type: String, required: true, trim: true },
         departments: { type: [new Schema<IDepartment>({ name: { type: String, required: true, trim: true } })], default: [] },
+        contacts: { type: [new Schema<ISiteContact>({ name: { type: String, trim: true, default: '' }, email: { type: String, required: true, trim: true, lowercase: true } }, { _id: false })], default: [] },
       })],
       default: [],
     },
     workerLogin: { type: String, enum: WORKER_LOGINS, default: 'email' },
     emailLanguage: { type: String, enum: EMAIL_LANGUAGES },
+    workerLanguage: { type: String, enum: EMAIL_LANGUAGES },
     workerReport: {
       type: new Schema<ICompanyReport>(
         {

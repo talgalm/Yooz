@@ -206,6 +206,29 @@ export async function mixWeeklyRetests(): Promise<void> {
   }
 }
 
+const SITE_CONTACTS = 'site-contacts';
+
+export async function moveContactToSites(): Promise<void> {
+  const mongoose = (await import('mongoose')).default;
+  const db = mongoose.connection.db;
+  if (!db) return;
+  try {
+    const migrations = db.collection<{ _id: string; at: Date }>('migrations');
+    if (await migrations.findOne({ _id: SITE_CONTACTS })) return;
+    const organizations = db.collection('organizations');
+    const owners = await organizations.find({ contactEmail: { $type: 'string', $ne: '' }, 'sites.0': { $exists: true } }, { projection: { contactEmail: 1 } }).toArray();
+    let moved = 0;
+    for (const owner of owners) {
+      const result = await organizations.updateOne({ _id: owner._id }, { $set: { 'sites.$[site].contacts': [{ name: '', email: owner.contactEmail }] } }, { arrayFilters: [{ 'site.contacts.0': { $exists: false } }] });
+      moved += result.modifiedCount;
+    }
+    await migrations.updateOne({ _id: SITE_CONTACTS }, { $setOnInsert: { at: new Date() } }, { upsert: true });
+    if (moved > 0) console.log(`✅ ${moved} companies now send their reports to a contact per site`);
+  } catch (err) {
+    console.warn('⚠️  Could not move the company contact to the sites:', (err as Error).message);
+  }
+}
+
 export async function dropManageProjectCodeIndex(): Promise<void> {
   const mongoose = (await import('mongoose')).default;
   const collection = mongoose.connection.db?.collection('mng_projects');

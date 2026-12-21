@@ -8,7 +8,7 @@ import { learningWorkbook, type LearningCounters, type LearningRow } from './rep
 const HEBREW_LETTER = /[\u05d0-\u05ea]/;
 
 const knowledge: CompanyKnowledge = {
-  totals: { workers: 2, tested: 1, needsAttention: 1, topics: 1, openProcesses: 0, results: 3, readiness: 50 },
+  totals: { workers: 2, tested: 1, needsAttention: 1, topics: 1, openProcesses: 0, results: 3, readiness: 50, companyAverage: null, retests: { taken: 0, passed: 0 } },
   histogram: { scope: 'company', buckets: [], untested: 1 },
   topics: [{ topic: 'Ladders', weakWorkers: ['Dana'], workers: 1, strong: 0, ok: 0, weak: 1, forgetting: 0, stale: 0, average: 41.6 }],
   questions: [],

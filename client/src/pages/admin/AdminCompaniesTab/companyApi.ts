@@ -1,6 +1,6 @@
 import { adminApiFetch } from '../../../utils/adminApi';
 import { authHeaders, triggerBlobDownload } from '../../../hooks/useAnalytics';
-import type { CompanyLearning, CompanySite, KnowledgeDocument, Organization, WorkerLogin } from '../AdminAiAgentTab/aiAgentApi';
+import type { CompanyLearning, CompanySite, KnowledgeDocument, Organization, SiteContact, WorkerLogin } from '../AdminAiAgentTab/aiAgentApi';
 
 const base = (id: string) => `/api/admin/organizations/${encodeURIComponent(id)}`;
 
@@ -15,6 +15,9 @@ export const siteDrafts = (company: Pick<Organization, 'sites'>): SiteDraft[] =>
 
 export const saveStructure = (id: string, body: { sites: SiteDraft[] }) =>
   adminApiFetch<{ sites: CompanySite[] }>(`${base(id)}/structure`, { method: 'PUT', body: JSON.stringify(body) });
+
+export const saveSiteContacts = (id: string, siteId: string, contacts: SiteContact[]) =>
+  adminApiFetch<{ contacts: SiteContact[] }>(`${base(id)}/sites/${encodeURIComponent(siteId)}/contacts`, { method: 'PUT', body: JSON.stringify({ contacts }) });
 
 export type UnitScheduleState = 'none' | 'active' | 'paused' | 'ended';
 
@@ -58,6 +61,18 @@ export const setSiteDocumentUse = (id: string, siteId: string, documentId: strin
 export const placeWorker = (id: string, workerId: string, placement: { siteId: string | null; departmentId: string | null }) =>
   adminApiFetch<{ ok: true }>(`${base(id)}/workers/${encodeURIComponent(workerId)}/placement`, { method: 'PUT', body: JSON.stringify(placement) });
 
+export interface NewWorkerInput {
+  name: string;
+  phone: string;
+  email: string;
+  language: string;
+  siteId: string;
+  departmentId?: string;
+}
+
+export const addWorker = (id: string, worker: NewWorkerInput) =>
+  adminApiFetch<{ worker: { _id: string; name: string } }>(`${base(id)}/workers`, { method: 'POST', body: JSON.stringify(worker) });
+
 const workerUrl = (id: string, workerId: string) => `${base(id)}/workers/${encodeURIComponent(workerId)}`;
 
 export const setWorkerDisabled = (id: string, workerId: string, disabled: boolean) =>
@@ -96,6 +111,7 @@ export interface ImportRow {
   email?: string;
   site: string;
   department: string;
+  language?: 'he' | 'en';
   problem?: ImportProblem;
   status: 'new' | 'update' | 'problem';
 }

@@ -69,6 +69,7 @@ export interface NextWeekly {
 export interface WorkerHome {
   name: string;
   language: WorkerLanguage;
+  languages?: WorkerLanguage[];
   organization: string | null;
   current: WorkerProcess | null;
   history: WorkerHistoryItem[];
@@ -151,6 +152,7 @@ export function tokenSource(token: string): AreaSource {
     result: (processId) => apiFetch<WorkerResult>(`/api/learning/${encodeURIComponent(token)}/results/${encodeURIComponent(processId)}`),
     startRetest: (processId) => startRetest(token, processId),
     startWeekly: (weeklyId) => apiFetch<{ token: string; participant: { activityCode: string } }>(`/api/learning/${encodeURIComponent(token)}/weekly/${encodeURIComponent(weeklyId)}/start`, { method: 'POST' }),
+    setLanguage: (language) => apiFetch<{ language: WorkerLanguage }>(`/api/learning/${encodeURIComponent(token)}/language`, { method: 'PUT', body: JSON.stringify({ language }) }),
   };
 }
 

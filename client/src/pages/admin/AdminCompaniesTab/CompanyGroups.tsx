@@ -9,6 +9,7 @@ import { texts } from './CompanyGroups.i18n';
 import { GroupIcon, GroupNext, GroupsHead, GroupStats, GroupTile, GroupTop, NewGroupCard, UnitAdd, UnitAddForm, UnitItem, UnitLabel, UnitRail } from './CompanyGroups.styled';
 import { UnplacedWorkers } from './CompanyWorkers';
 import WorkerImport from './WorkerImport';
+import { SiteContactsStep } from './SiteContacts';
 import { companyColor } from './companyColors';
 import { percent, scoreTone } from './knowledgeFormat';
 import { dayMonthOf, timeOf, weekdayOf } from './scheduleFormat';
@@ -78,6 +79,7 @@ function NewGroupForm({ company, onCancel, onCreated }: { company: Organization;
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [created, setCreated] = useState<{ id: string; name: string } | null>(null);
 
   const create = async (event: FormEvent) => {
     event.preventDefault();
@@ -87,12 +89,14 @@ function NewGroupForm({ company, onCancel, onCreated }: { company: Organization;
     setFailed(false);
     try {
       const { sites } = await saveStructure(company._id, { sites: [...siteDrafts(company), { name: trimmed, departments: [] }] });
-      await onCreated(sites[sites.length - 1]._id);
+      setCreated({ id: sites[sites.length - 1]._id, name: trimmed });
     } catch {
       setFailed(true);
       setBusy(false);
     }
   };
+
+  if (created) return <SiteContactsStep companyId={company._id} siteId={created.id} siteName={created.name} onDone={() => onCreated(created.id)} />;
 
   return (
     <NewGroupCard onSubmit={(e) => void create(e)}>

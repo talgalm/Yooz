@@ -504,16 +504,6 @@ export const AgentSideCard = styled('aside')({
   '& .icon': { display: 'grid', placeItems: 'center', flex: 'none', width: 28, height: 28, borderRadius: 8, background: VIOLET_SOFT, color: VIOLET_INK },
 });
 
-export const TopicChips = styled('ul')({
-  display: 'flex',
-  flexWrap: 'wrap',
-  gap: 8,
-  margin: '18px 0 0',
-  padding: 0,
-  listStyle: 'none',
-  '& li': { padding: '6px 12px', borderRadius: 999, border: `1px solid ${LINE}`, background: '#fbfbfe', fontSize: 13.5, fontWeight: 500, color: TEXT, lineHeight: 1.4 },
-});
-
 export const CreateNote = styled('span')({ fontSize: 13.5, color: SOFT });
 
 export const Gate = styled('section')({

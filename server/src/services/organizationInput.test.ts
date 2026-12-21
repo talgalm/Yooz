@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { duplicateUnitName, organizationUpdate, parseOrganizationBody, retestDelayTooShort, workerContactChange } from './organizationInput';
+import { duplicateUnitName, newWorkerInput, organizationUpdate, parseOrganizationBody, retestDelayTooShort, workerContactChange } from './organizationInput';
 
 test('clearing the contact email, field or colour unsets them instead of leaving the old value', () => {
   const { value } = parseOrganizationBody({ name: 'Acme', contactEmail: '  ', industry: '', color: '', customerEmails: [], webSearchDefault: 'off' });
@@ -65,4 +65,14 @@ test('a worker keeps at least one contact, and the one they log in with', () => 
   assert.deepEqual(workerContactChange({ name: 'Avi', email: 'a@a.co.il', phone: '0501111111', username: '0501111111' }, { phone: '' }), { error: 'login_contact_required' });
   assert.deepEqual(workerContactChange({ name: 'Avi', phone: '0501111111' }, { email: 'not-an-email' }), { error: 'invalid_email' });
   assert.deepEqual(workerContactChange({ name: 'Avi', phone: '0501111111' }, { name: '  ' }), { error: 'invalid_name' });
+});
+
+test('a worker added by hand needs a name and a phone or an email', () => {
+  assert.deepEqual(newWorkerInput({ name: 'Dana', phone: '050-123-4567' }), { name: 'Dana', email: null, phone: '0501234567' });
+  assert.deepEqual(newWorkerInput({ name: ' Avi ', email: 'Avi@Site.co.il', language: 'en' }), { name: 'Avi', email: 'avi@site.co.il', phone: null, language: 'en' });
+  assert.deepEqual(newWorkerInput({ name: 'Dana' }), { error: 'contact_required' });
+  assert.deepEqual(newWorkerInput({ phone: '0501234567' }), { error: 'invalid_name' });
+  assert.deepEqual(newWorkerInput({ name: 'Dana', email: 'not-an-email' }), { error: 'invalid_email' });
+  assert.deepEqual(newWorkerInput({ name: 'Dana', phone: '0501234567', language: 'xx' }), { error: 'invalid_language' });
+  assert.deepEqual(newWorkerInput({ name: 'Dana', phone: '0501234567', language: '' }), { name: 'Dana', email: null, phone: '0501234567' });
 });

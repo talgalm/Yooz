@@ -6,6 +6,8 @@ import { Button, Card, CardTitle, ErrorBox, Hint, Row, SelectInput, Spacer, Tabl
 import { texts as reportTexts } from '../AdminStatisticsTab/LearningReportSection.i18n';
 import { texts } from './AdminCompaniesTab.i18n';
 import { placeWorker } from './companyApi';
+import WorkerAddForm from './WorkerAddForm';
+import { texts as addTexts } from './WorkerAddForm.i18n';
 import WorkerImport from './WorkerImport';
 import WorkerActions from './WorkerActions';
 import { texts as actionTexts } from './WorkerActions.i18n';
@@ -13,7 +15,7 @@ import { useConfirm } from '../AdminAiAgentTab/useConfirm';
 import { styled } from '@mui/material/styles';
 
 const WorkersTable = styled(Table)({ '& th, & td': { paddingInline: 12 } });
-import { InviteBox, Pill } from './styled';
+import { InviteBox, Pill, StatusNote } from './styled';
 
 const MUTED_CELL = { opacity: 0.55 };
 
@@ -175,7 +177,10 @@ export default function CompanyWorkers({ company, siteId, departmentId, onChange
   const { lang } = useLang();
   const locale = languageOf(lang).locale;
   const { workers, reload } = useWorkers(company._id);
+  const addText = useTranslations(addTexts);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState<string | null>(null);
   const reloadAll = async () => {
     reload();
     await onChanged();
@@ -197,11 +202,30 @@ export default function CompanyWorkers({ company, siteId, departmentId, onChange
       <WorkerImport company={company} siteId={siteId} departmentId={departmentId} onImported={reloadAll} />
 
       <Card style={{ padding: 24 }}>
-        <div>
-          <CardTitle>{t.workersTitle}{workers ? ` (${shown.length})` : ''}</CardTitle>
-          <Hint style={{ display: 'block', marginTop: 4 }}>{t.workersHint}</Hint>
-        </div>
-        {workers && shown.length === 0 && <Hint style={{ fontSize: 14 }}>{t.noWorkers}</Hint>}
+        <Row>
+          <div>
+            <CardTitle>{t.workersTitle}{workers ? ` (${shown.length})` : ''}</CardTitle>
+            <Hint style={{ display: 'block', marginTop: 4 }}>{t.workersHint}</Hint>
+          </div>
+          <Spacer />
+          {!adding && <Button type="button" $variant="primary" onClick={() => { setAdded(null); setAdding(true); }}>{addText.add}</Button>}
+        </Row>
+        {adding && (
+          <WorkerAddForm
+            company={company}
+            siteId={siteId}
+            departmentId={departmentId}
+            place={department ? `${site?.name ?? ''} - ${department.name}` : site?.name ?? ''}
+            onAdded={async (name) => {
+              setAdding(false);
+              setAdded(name);
+              await reloadAll();
+            }}
+            onCancel={() => setAdding(false)}
+          />
+        )}
+        {added && <StatusNote role="status">{addText.added(added)}</StatusNote>}
+        {workers && shown.length === 0 && !adding && <Hint style={{ fontSize: 14 }}>{t.noWorkers}</Hint>}
         {shown.length > 0 && (
           <div style={{ margin: '0 -24px -24px', borderTop: '1px solid #eeecf5', overflowX: 'auto' }}>
             <WorkersTable>

@@ -41,7 +41,7 @@ export default function CompanyWeeklyDeadlineCard({ company, onChanged }: { comp
         <CardTitle>{t.cardTitle}</CardTitle>
         <Hint style={{ display: 'block', marginTop: 4 }}>{t.cardHint}</Hint>
       </div>
-      <WeeklyDeadlineFields value={draft} contactEmail={company.contactEmail ?? ''} onChange={change} />
+      <WeeklyDeadlineFields value={draft} recipients={null} onChange={change} />
       {error && <ErrorBox>{error}</ErrorBox>}
       <Row>
         <Button type="button" $variant="primary" disabled={busy || !dirty} onClick={() => void save()}>

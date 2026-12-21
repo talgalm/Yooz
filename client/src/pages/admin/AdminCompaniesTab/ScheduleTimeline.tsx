@@ -331,8 +331,6 @@ export default function ScheduleTimeline({ schedule, decisions, fresh, locale, t
   };
 
   const today = new Date().toISOString();
-  const last = schedule.upcoming[schedule.upcoming.length - 1];
-  const plannedToTheEnd = Boolean(last && !last.skipped && (last.topic || last.activity));
 
   return (
     <Timeline aria-label={t.timelineLabel} className={fresh ? 'fresh' : undefined}>
@@ -411,15 +409,10 @@ export default function ScheduleTimeline({ schedule, decisions, fresh, locale, t
           />
         );
       })}
-      {schedule.plan.endsAt ? (
+      {schedule.plan.endsAt && (
         <TailItem>
           <CompanyIcon name="check" size={16} />
           {t.endTail(dayMonthOf(schedule.plan.endsAt, locale))}
-        </TailItem>
-      ) : plannedToTheEnd && (
-        <TailItem>
-          <CompanyIcon name="refresh" size={16} />
-          {t.tail}
         </TailItem>
       )}
     </Timeline>

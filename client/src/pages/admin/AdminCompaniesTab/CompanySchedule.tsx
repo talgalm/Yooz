@@ -6,9 +6,9 @@ import { Button, ErrorBox, SelectInput, TextArea } from '../AdminAiAgentTab/styl
 import { useBankDocuments } from '../AdminAiAgentTab/useBankDocuments';
 import { useConfirm } from '../AdminAiAgentTab/useConfirm';
 import { CompanyIcon } from './AdminCompaniesTab.icons';
-import { assigningTopics, departmentIdsOf, filesFor, WHOLE_COMPANY } from './audiences';
+import { assigningTopics, departmentIdsOf, filesFor, reportRecipients, WHOLE_COMPANY } from './audiences';
 import { texts } from './CompanySchedule.i18n';
-import { CreateNote, DayChip, Gate, LanguageChip, LiveDot, PlanCard, PlanFoot, PlanHead, PlanIcon, PlanNote, ScheduleBody, ScheduleRoot, Segmented, SegmentOption, Step, StepRow, Steps, SwitchLine, TopicChips } from './CompanySchedule.styled';
+import { CreateNote, DayChip, Gate, LanguageChip, LiveDot, PlanCard, PlanFoot, PlanHead, PlanIcon, PlanNote, ScheduleBody, ScheduleRoot, Segmented, SegmentOption, Step, StepRow, Steps, SwitchLine } from './CompanySchedule.styled';
 import { LearningFields } from './CompanyLearningCard';
 import { AgentSide, AgentSteps } from './ScheduleAgent';
 import { agentPlan } from './agentPlan';
@@ -22,9 +22,9 @@ import { buildWeekNow, fetchSchedule, moveWeekTime, planWeek, proposeWeekTopics,
 const POLL_MS = 5000;
 const DAYS = [0, 1, 2, 3, 4, 5, 6];
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
-const STATIONS = [3, 4, 5, 6, 7, 8, 9, 10];
+const STATIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const MAX_BRIEF = 1000;
-const WEEK_OPTIONS = [2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 26];
+const WEEK_OPTIONS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 26];
 
 function inProgress(schedule: WeeklySchedule, now: number): boolean {
   return schedule.past.some((week) => week.status === 'building' || (week.status === 'planned' && new Date(week.slot).getTime() <= now))
@@ -37,6 +37,22 @@ function preparing(schedule: WeeklySchedule): boolean {
 
 type Texts = typeof texts.he;
 
+function whenText(days: number[], locale: string, t: Texts): string {
+  if (days.length === DAYS.length) return t.everyDay;
+  const names = days.map((day) => weekdayName(day, locale));
+  return names.length === 1 ? t.oneDay(names[0]) : t.someDays(names);
+}
+
+function toggledDays(days: number[], day: number): number[] {
+  if (!days.includes(day)) return [...days, day].sort((a, b) => a - b);
+  return days.length === 1 ? days : days.filter((d) => d !== day);
+}
+
+function topicsSource(audience: string, t: Texts): string {
+  if (audience.startsWith('dept:')) return t.topicsFrom.department;
+  return audience.startsWith('site:') ? t.topicsFrom.site : t.topicsFrom.company;
+}
+
 export function Switch({ checked, label, soft = false, onChange }: { checked: boolean; label: string; soft?: boolean; onChange: (checked: boolean) => void }) {
   return (
     <SwitchLine className={soft ? 'soft' : undefined}>
@@ -47,7 +63,7 @@ export function Switch({ checked, label, soft = false, onChange }: { checked: bo
   );
 }
 
-function PlanSteps({ value, locale, contactEmail, t, onChange }: { value: WeeklyPlan; locale: string; contactEmail: string; t: Texts; onChange: (patch: Partial<WeeklyPlan>) => void }) {
+function PlanSteps({ value, locale, recipients, t, onChange }: { value: WeeklyPlan; locale: string; recipients: string[] | null; t: Texts; onChange: (patch: Partial<WeeklyPlan>) => void }) {
   const { languages } = value;
   const toggleLanguage = (code: string) => {
     if (!languages.includes(code)) onChange({ languages: LANGS.map((lang) => lang.code).filter((c) => c === code || languages.includes(c)) });
@@ -60,12 +76,15 @@ function PlanSteps({ value, locale, contactEmail, t, onChange }: { value: Weekly
         <div className="body">
           <h4 id="plan-when">{t.stepWhen}</h4>
           <StepRow>
-            <StepRow role="radiogroup" aria-labelledby="plan-when" style={{ gap: 6 }}>
-              {DAYS.map((day) => (
-                <DayChip key={day} type="button" role="radio" aria-checked={value.dayOfWeek === day} aria-label={weekdayName(day, locale)} $active={value.dayOfWeek === day} onClick={() => onChange({ dayOfWeek: day })}>
-                  {weekdayShort(day, locale)}
-                </DayChip>
-              ))}
+            <StepRow role="group" aria-labelledby="plan-when" style={{ gap: 6 }}>
+              {DAYS.map((day) => {
+                const on = value.daysOfWeek.includes(day);
+                return (
+                  <DayChip key={day} type="button" aria-pressed={on} aria-label={weekdayName(day, locale)} $active={on} onClick={() => onChange({ daysOfWeek: toggledDays(value.daysOfWeek, day) })}>
+                    {weekdayShort(day, locale)}
+                  </DayChip>
+                );
+              })}
             </StepRow>
             <span className="word">{t.atHour}</span>
             <SelectInput aria-label={t.hour} value={value.hour} onChange={(event) => onChange({ hour: Number(event.target.value) })}>
@@ -73,12 +92,11 @@ function PlanSteps({ value, locale, contactEmail, t, onChange }: { value: Weekly
             </SelectInput>
             <span className="divider" />
             <span className="word">{t.forWeeks}</span>
-            <SelectInput aria-label={t.weeksLabel} value={value.weeks ?? ''} onChange={(event) => onChange({ weeks: event.target.value ? Number(event.target.value) : null })}>
-              <option value="">{t.noEnd}</option>
+            <SelectInput aria-label={t.weeksLabel} value={value.weeks} onChange={(event) => onChange({ weeks: Number(event.target.value) })}>
               {WEEK_OPTIONS.map((weeks) => <option key={weeks} value={weeks}>{t.weeksCount(weeks)}</option>)}
             </SelectInput>
           </StepRow>
-          <PlanDeadline own={value.deadline ?? null} company={value.companyDeadline ?? DEFAULT_WEEKLY_DEADLINE} contactEmail={contactEmail} onChange={(deadline) => onChange({ deadline })} />
+          <PlanDeadline own={value.deadline ?? null} company={value.companyDeadline ?? DEFAULT_WEEKLY_DEADLINE} recipients={recipients} onChange={(deadline) => onChange({ deadline })} />
         </div>
       </Step>
       <Step>
@@ -91,7 +109,7 @@ function PlanSteps({ value, locale, contactEmail, t, onChange }: { value: Weekly
                 <SegmentOption key={count} type="button" role="radio" aria-checked={value.stationCount === count} $active={value.stationCount === count} onClick={() => onChange({ stationCount: count })}>{count}</SegmentOption>
               ))}
             </Segmented>
-            <span className="word">{t.stationsWord}</span>
+            <span className="word">{t.stationsWord(value.stationCount)}</span>
             <span className="divider" />
             <span className="word">{t.languagesWord}</span>
             {LANGS.map((lang) => {
@@ -243,8 +261,9 @@ export default function CompanySchedule({ company, audience, onOpenFiles, onChan
   };
 
   const ended = Boolean(plan.enabled && plan.endsAt && new Date(plan.endsAt) < new Date());
-  const facts = [t.stationCount(plan.stationCount), plan.weeks && plan.endsAt ? t.weeksUntil(plan.weeks, dayMonthOf(plan.endsAt, locale)) : '', plan.languages.length === 1 && plan.languages[0] === 'he' ? '' : t.inLanguages(plan.languages.map((code) => languageOf(code).label).join(', ')), plan.notifyWorkers ? t.emailsOn : t.emailsOff].filter(Boolean).join(' · ');
+  const facts = [t.stationCount(plan.stationCount), plan.endsAt ? t.weeksUntil(plan.weeks, dayMonthOf(plan.endsAt, locale)) : t.weeksCount(plan.weeks), plan.languages.length === 1 && plan.languages[0] === 'he' ? '' : t.inLanguages(plan.languages.map((code) => languageOf(code).label).join(', ')), plan.notifyWorkers ? t.emailsOn : t.emailsOff].filter(Boolean).join(' · ');
   const fileTopics = agent.files.reduce((sum, file) => sum + file.topics, 0);
+  const plannedActivities = value.weeks * value.daysOfWeek.length;
 
   return (
     <ScheduleRoot>
@@ -256,7 +275,7 @@ export default function CompanySchedule({ company, audience, onOpenFiles, onChan
             {plan.enabled || paused ? (
               <>
                 <h3>
-                  {t.summary(weekdayName(plan.dayOfWeek, locale), hourLabel(plan.hour))}
+                  {t.summary(whenText(plan.daysOfWeek, locale, t), hourLabel(plan.hour))}
                   {ended ? <Pill>{t.ended}</Pill> : plan.enabled ? <LiveDot>{t.active}</LiveDot> : <Pill>{t.paused}</Pill>}
                 </h3>
                 <p>{paused ? t.pausedNote : facts}</p>
@@ -267,6 +286,7 @@ export default function CompanySchedule({ company, audience, onOpenFiles, onChan
               <>
                 <h3>{t.introTitle}</h3>
                 <p>{t.introBody}</p>
+                {creating && <PlanNote>{topicsSource(audience, t)}</PlanNote>}
               </>
             )}
             {siteWide && <PlanNote>{t.siteReach}</PlanNote>}
@@ -291,14 +311,13 @@ export default function CompanySchedule({ company, audience, onOpenFiles, onChan
             </div>
           )}
         </PlanHead>
-        {creating && <TopicChips aria-label={t.readTitle}>{bankTopics.map((topic) => <li key={topic}>{topic}</li>)}</TopicChips>}
         {showForm && (
           <>
-            <PlanSteps value={value} locale={locale} contactEmail={company.contactEmail ?? ''} t={t} onChange={change} />
+            <PlanSteps value={value} locale={locale} recipients={reportRecipients(company, audience)} t={t} onChange={change} />
             <PlanFoot>
               <Switch soft checked={value.notifyWorkers} label={t.notify} onChange={(notifyWorkers) => change({ notifyWorkers })} />
               <span className="grow" />
-              {creating && <CreateNote>{value.weeks && value.weeks < fileTopics ? t.createNoteFewer(value.weeks, fileTopics) : t.createNote(fileTopics)}</CreateNote>}
+              {creating && <CreateNote>{plannedActivities < fileTopics ? t.createNoteFewer(plannedActivities, fileTopics) : t.createNote(fileTopics)}</CreateNote>}
               {!creating && <Button type="button" onClick={() => setDraft(null)}>{t.cancel}</Button>}
               <Button type="button" $variant="primary" disabled={working} onClick={savePlan}>
                 {creating && <CompanyIcon name="spark" size={16} />}

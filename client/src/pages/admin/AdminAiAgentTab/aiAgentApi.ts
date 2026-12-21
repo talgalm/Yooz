@@ -15,10 +15,16 @@ export interface CompanyDepartment {
   name: string;
 }
 
+export interface SiteContact {
+  name: string;
+  email: string;
+}
+
 export interface CompanySite {
   _id: string;
   name: string;
   departments: CompanyDepartment[];
+  contacts?: SiteContact[];
 }
 
 export type WorkerLogin = 'email' | 'phone';
@@ -47,6 +53,7 @@ export interface Organization {
   activityTheme?: string;
   learning?: CompanyLearning;
   emailLanguage?: EmailLanguage;
+  workerLanguage?: EmailLanguage;
   weeklyDeadline?: WeeklyDeadline;
   createdAt: string;
 }
@@ -68,6 +75,7 @@ export interface OrganizationInput {
   color?: string;
   industry?: string;
   emailLanguage?: EmailLanguage;
+  workerLanguage?: EmailLanguage;
 }
 
 export interface KnowledgeDocument {

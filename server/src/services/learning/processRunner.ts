@@ -4,7 +4,10 @@ import { ADMIN_EMAIL } from '../../config';
 import { Activity, CustomTheme, Employee, Game, KnowledgeRecord, LearningProcess, Organization, Report, Station, bankKeyOf, type IActivity, type IEmployee, type ILearningProcess, type IOrganization } from '../../models';
 import { createParticipantSession } from '../../utils/participantAuth';
 import { emailLanguageOf } from '../../utils/organizationLanguage';
-import { loginEmail } from '../workerAccounts';
+import { loginEmail, type WorkerLanguage } from '../workerAccounts';
+import { siteContactEmails } from '../siteContacts';
+import { isWorkerLanguage, setWorkerLanguage } from '../workerLanguage';
+import { namesIn, READ_WAIT_MS, SEND_WAIT_MS, type NameOf } from '../localNames';
 import { USD_TO_ILS } from '../aiAgent/gemini';
 import { STATION_FORMATS } from '../aiAgent/stationFormats';
 import { appBaseUrl, sendEmail } from '../email';
@@ -23,7 +26,7 @@ import { isQuietTime, nextSendTime, personalAreaOpen, reminderSendAt, RETEST_FIN
 import { itemsPerStation, retestDocsOf, retestItemCount, retestStationSettings, retestStationsOf, stationItemTexts } from './retestStations';
 import { channelsFor, learningBlockers, retestKinds, retestStationCount, sanitizeLearningSettings } from './settings';
 import { historyOf, lessonView, pickCurrent, processView, resultView, type WorkerHome, type WorkerTheme } from './workerHome';
-import { mapDesignOf, nextWeeklyFor, weeklyForWorker, weeklySessionFor } from '../weekly/weeklyRunner';
+import { mapDesignOf, nextWeeklyFor, planLanguagesFor, weeklyForWorker, weeklySessionFor } from '../weekly/weeklyRunner';
 import {
   ANSWER_GAME_TYPES,
   LATE_RESULT_WINDOW_MS,
@@ -465,6 +468,20 @@ function weakTopics(topics: TopicScore[] | undefined): string[] {
   return (topics ?? []).filter((t) => t.weak).map((t) => t.topic);
 }
 
+function topicNamesOf(proc: Pick<ILearningProcess, 'topics' | 'retest'> | null | undefined): string[] {
+  return [...(proc?.topics ?? []), ...(proc?.retest?.topics ?? [])].map((t) => t.topic);
+}
+
+async function localWords(proc: Pick<ILearningProcess, 'topics' | 'language'>, activityName: string): Promise<{ testName: string; topics: string[] }> {
+  const topics = weakTopics(proc.topics);
+  const nameOf = await namesIn(proc.language, [activityName, ...topics], SEND_WAIT_MS);
+  return { testName: nameOf(activityName), topics: topics.map(nameOf) };
+}
+
+function localTopics<T extends { topic: string }>(topics: T[], nameOf: NameOf): T[] {
+  return topics.map((each) => ({ ...each, topic: nameOf(each.topic) }));
+}
+
 export function analyzeProcess(processId: string, now = new Date()): Promise<void> {
   return analysisSlot(() => analyzeNow(processId, now));
 }
@@ -830,11 +847,12 @@ export async function sendLesson(processId: string, now = new Date()): Promise<v
   if (context.employee.disabledAt) return cancelForDisabledWorker(proc, now);
   if (await deferForQuietHours(proc, now, (at) => { proc.sendRetryAt = at; })) return;
   if (!proc.lesson) return sendQuiz(proc, context, now);
+  const words = await localWords(proc, context.activity.name);
   const message = lessonMessage({
     language: proc.language,
     name: context.employee.name,
-    testName: context.activity.name,
-    topics: weakTopics(proc.topics),
+    testName: words.testName,
+    topics: words.topics,
     daysUntilRetest: proc.settings.daysUntilRetest,
     hoursUntilRetest: proc.settings.hoursUntilRetest,
     link: `${await freshAreaLink(context.employee, now)}/lesson/${proc._id}`,
@@ -854,11 +872,12 @@ export async function sendLesson(processId: string, now = new Date()): Promise<v
 
 async function sendQuiz(proc: ProcessDoc, context: { employee: EmployeeDoc; activity: IActivity }, now: Date): Promise<void> {
   const dueAt = retestDueAt(now, proc.settings);
+  const words = await localWords(proc, context.activity.name);
   const message = refreshMessage({
     language: proc.language,
     name: context.employee.name,
-    testName: context.activity.name,
-    topics: weakTopics(proc.topics),
+    testName: words.testName,
+    topics: words.topics,
     questionCount: retestItems(proc.retest),
     dueAt,
     link: await freshAreaLink(context.employee, now),
@@ -886,7 +905,8 @@ export async function sendRetest(processId: string, now = new Date()): Promise<v
   };
   if (await deferForQuietHours(proc, now, deferRetest)) return;
   const dueAt = retestDueAt(now, proc.settings);
-  const message = retestMessage({ language: proc.language, name: context.employee.name, topics: weakTopics(proc.topics), dueAt, link: await freshAreaLink(context.employee, now), reminder: false, lessonRead: Boolean(proc.lessonReadAt) });
+  const words = await localWords(proc, context.activity.name);
+  const message = retestMessage({ language: proc.language, name: context.employee.name, topics: words.topics, dueAt, link: await freshAreaLink(context.employee, now), reminder: false, lessonRead: Boolean(proc.lessonReadAt) });
   const { delivered, errors } = await deliver(proc, context.employee, message);
   if (!delivered) return afterFailedSend(proc, errors, now);
   proc.retest = { ...proc.retest, sentAt: now, dueAt };
@@ -908,9 +928,10 @@ export async function sendReminder(processId: string, now = new Date()): Promise
   if (!context) return release(proc);
   if (context.employee.disabledAt) return cancelForDisabledWorker(proc, now);
   const link = await freshAreaLink(context.employee, now);
+  const words = await localWords(proc, context.activity.name);
   const message = isRefreshQuiz(proc)
-    ? refreshMessage({ language: proc.language, name: context.employee.name, testName: context.activity.name, topics: weakTopics(proc.topics), questionCount: retestItems(proc.retest), dueAt, link, reminder: true })
-    : retestMessage({ language: proc.language, name: context.employee.name, topics: weakTopics(proc.topics), dueAt, link, reminder: true, lessonRead: Boolean(proc.lessonReadAt) });
+    ? refreshMessage({ language: proc.language, name: context.employee.name, testName: words.testName, topics: words.topics, questionCount: retestItems(proc.retest), dueAt, link, reminder: true })
+    : retestMessage({ language: proc.language, name: context.employee.name, topics: words.topics, dueAt, link, reminder: true, lessonRead: Boolean(proc.lessonReadAt) });
   const { delivered, errors } = await deliver(proc, context.employee, message);
   if (!delivered) {
     log(proc, 'reminder_failed', errors.join('; '));
@@ -1078,8 +1099,16 @@ export async function startExtraRound(processId: string, byEmail: string, now = 
   return (await LearningProcess.findById(processId).lean()) as ILearningProcess;
 }
 
-function contactAddress(proc: ILearningProcess, activity: IActivity, organizationEmail?: string): string {
-  return proc.settings.contactEmail || activity.managerEmail?.trim().toLowerCase() || organizationEmail || '';
+type ContactSource = Pick<IOrganization, 'contactEmail' | 'sites'>;
+
+export function contactAddresses(proc: Pick<ILearningProcess, 'settings'>, activity: Pick<IActivity, 'managerEmail'>, organization: ContactSource | null | undefined, siteId?: Types.ObjectId | null): string[] {
+  const chosen = proc.settings.contactEmail;
+  if (chosen && chosen !== organization?.contactEmail) return [chosen];
+  const site = siteContactEmails(organization, siteId);
+  if (site.length > 0) return site;
+  const manager = activity.managerEmail?.trim().toLowerCase();
+  if (manager) return [manager];
+  return organization?.contactEmail ? [organization.contactEmail] : [];
 }
 
 export async function notifyContact(processId: string, now = new Date()): Promise<void> {
@@ -1089,8 +1118,8 @@ export async function notifyContact(processId: string, now = new Date()): Promis
   if (!context) return release(proc);
   if (context.employee.disabledAt) return skipContact(proc, now, 'העובד הושבת, ולכן לא נשלחה עליו הודעה לאיש הקשר');
   const organization = await Organization.findById(proc.organizationId).lean();
-  const to = contactAddress(proc, context.activity, organization?.contactEmail);
-  if (!to) return skipContact(proc, now, 'לחברה ולמבחן אין מייל של איש קשר, ולכן ההודעה על העובד לא נשלחה לאף אחד');
+  const to = contactAddresses(proc, context.activity, organization, context.employee.siteId);
+  if (to.length === 0) return skipContact(proc, now, 'לאתר של העובד, לחברה ולמבחן אין מייל של איש קשר, ולכן ההודעה על העובד לא נשלחה לאף אחד');
   const stillWeak = proc.status === 'failed_again' ? weakTopics(proc.retest.topics) : weakTopics(proc.topics);
   const message = contactMessage({
     employeeName: context.employee.name,
@@ -1108,7 +1137,7 @@ export async function notifyContact(processId: string, now = new Date()): Promis
     refresh: proc.kind === 'refresh',
     language: emailLanguageOf(organization),
   });
-  const result = await sendEmail({ to: [to], subject: message.subject, text: message.text, html: message.html, fromName: 'YOOZ' });
+  const result = await sendEmail({ to, subject: message.subject, text: message.text, html: message.html, fromName: 'YOOZ' });
   if (!result.success) {
     log(proc, 'contact_failed', result.error ?? '');
     return release(proc);
@@ -1274,6 +1303,11 @@ export async function workerHome(token: string, now = new Date()): Promise<Worke
   return workerHomeFor(await employeeByToken(token), now, true);
 }
 
+export async function setLanguageByToken(token: string, language: WorkerLanguage): Promise<void> {
+  const employee = await employeeByToken(token);
+  await setWorkerLanguage(employee._id, language);
+}
+
 export async function employeeForWorker(employeeId: string, organizationId: string): Promise<EmployeeDoc> {
   const employee = await Employee.findOne({ _id: employeeId, organizationId });
   if (!employee) throw new LearningActionError('not_found');
@@ -1285,18 +1319,22 @@ export async function workerHomeFor(employee: EmployeeDoc, now = new Date(), lin
   if (linkOnly && !personalAreaOpen(processes, OPEN_STATUSES, now)) throw new LearningActionError('expired');
   const current = pickCurrent(processes, now);
   const activities = await Activity.find({ _id: { $in: processes.map((p) => p.activityId) } }, { name: 1, managerEmail: 1, module: 1 }).lean();
-  const testNames = new Map(activities.map((a) => [String(a._id), a.name]));
-  const organization = await Organization.findById(employee.organizationId, { name: 1, contactEmail: 1, activityTheme: 1 }).lean();
+  const organization = await Organization.findById(employee.organizationId, { name: 1, contactEmail: 1, sites: 1, activityTheme: 1, weeklyPlan: 1, weeklyPlans: 1, learning: 1 }).lean();
+  const weekly = await weeklyForWorker(employee);
+  const nameOf = await namesIn(employee.language, [organization?.name, ...activities.map((a) => a.name), ...weekly.map((item) => item.name), ...topicNamesOf(current)]);
+  const testNames = new Map(activities.map((a) => [String(a._id), nameOf(a.name)]));
   const activity = current ? activities.find((a) => String(a._id) === String(current.activityId)) : undefined;
   const theme = await themeOf(activity?.module?.theme);
-  const contactEmail = current && activity ? contactAddress(current, activity as IActivity, organization?.contactEmail) : '';
+  const contactEmail = current && activity ? contactAddresses(current, activity, organization, employee.siteId)[0] ?? '' : '';
+  const view = current ? processView(current, testNames.get(String(current.activityId)) ?? '', theme, contactEmail, now) : null;
   return {
     name: employee.name,
     language: employee.language,
-    organization: organization?.name ?? null,
-    current: current ? processView(current, testNames.get(String(current.activityId)) ?? '', theme, contactEmail, now) : null,
+    languages: [...new Set([employee.language, ...(organization ? planLanguagesFor(organization, employee) : [])])].filter(isWorkerLanguage),
+    organization: organization ? nameOf(organization.name) : null,
+    current: view && { ...view, topics: localTopics(view.topics, nameOf) },
     history: historyOf(processes, current ? String(current._id) : null, testNames),
-    weekly: await weeklyForWorker(employee),
+    weekly: weekly.map((item) => ({ ...item, name: nameOf(item.name) })),
     nextWeekly: await nextWeeklyFor(employee, now),
     companyMap: await mapDesignOf(organization?.activityTheme),
   };
@@ -1319,14 +1357,17 @@ export async function lessonFor(employee: EmployeeDoc, processId: string, now = 
     Activity.findById(proc.activityId, { name: 1, module: 1 }).lean(),
     Organization.findById(employee.organizationId, { name: 1 }).lean(),
   ]);
-  return lessonView(proc, {
+  const lesson = proc.lesson;
+  const nameOf = await namesIn(employee.language, [activity?.name, organization?.name, ...topicNamesOf(proc), lesson.title, lesson.text, ...(lesson.keyPoints ?? [])], READ_WAIT_MS);
+  const view = lessonView(proc, {
     name: employee.name,
     language: employee.language,
-    testName: activity?.name ?? '',
-    organization: organization?.name ?? null,
+    testName: nameOf(activity?.name ?? ''),
+    organization: organization ? nameOf(organization.name) : null,
     theme: await themeOf(activity?.module?.theme),
     now,
   });
+  return { ...view, title: nameOf(view.title), text: nameOf(view.text), keyPoints: view.keyPoints.map(nameOf), weakTopics: localTopics(view.weakTopics, nameOf) };
 }
 
 export async function markLessonRead(employee: EmployeeDoc, processId: string, now = new Date()): Promise<{ read: true }> {
@@ -1352,9 +1393,10 @@ export async function resultFor(employee: EmployeeDoc, processId: string) {
   const proc = await LearningProcess.findOne({ _id: processId, employeeId: employee._id }).lean();
   if (!proc) throw new LearningActionError('not_found');
   const activity = await Activity.findById(proc.activityId, { name: 1, module: 1 }).lean();
-  const view = resultView(proc, { name: employee.name, language: employee.language, testName: activity?.name ?? '', theme: await themeOf(activity?.module?.theme) });
+  const nameOf = await namesIn(employee.language, [activity?.name, ...topicNamesOf(proc)]);
+  const view = resultView(proc, { name: employee.name, language: employee.language, testName: nameOf(activity?.name ?? ''), theme: await themeOf(activity?.module?.theme) });
   if (!view) throw new LearningActionError('not_found');
-  return view;
+  return { ...view, topics: localTopics(view.topics, nameOf) };
 }
 
 async function themeOf(themeId: string | undefined): Promise<WorkerTheme | null> {

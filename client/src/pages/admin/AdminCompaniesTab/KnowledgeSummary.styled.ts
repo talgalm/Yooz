@@ -24,22 +24,34 @@ export const Hero = styled(Panel)({
   padding: '26px 30px',
 });
 
+export const Scope = styled('div')({ flexBasis: '100%', fontSize: 15, fontWeight: 700, color: SOFT });
+
+export const Gauges = styled('ul')({
+  flexBasis: '100%',
+  listStyle: 'none',
+  margin: 0,
+  padding: 0,
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+  gap: 20,
+});
+
+export const GaugeCell = styled('li')({
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  gap: 10,
+  minWidth: 0,
+  textAlign: 'center',
+});
+
+export const GaugeNote = styled('p')({ margin: 0, maxWidth: 300, fontSize: 13, lineHeight: 1.5, color: FAINT });
+
 export const HistogramStrip = styled('div')({
   flexBasis: '100%',
   minWidth: 0,
   paddingTop: 22,
   borderTop: `1px solid ${ROW_LINE}`,
-});
-
-export const Kicker = styled('div')({ fontSize: 15, fontWeight: 700, color: SOFT });
-
-export const Headline = styled('h4')({
-  margin: '4px 0 0',
-  fontSize: 28,
-  lineHeight: 1.25,
-  fontWeight: 800,
-  color: INK,
-  '& .value': { fontVariantNumeric: 'tabular-nums' },
 });
 
 export const Stats = styled('ul')({
@@ -55,13 +67,24 @@ export const Stats = styled('ul')({
 
 export const Note = styled('p')({ margin: '16px 0 0', fontSize: 12.5, color: NOTE });
 
+export const StatsRow = styled(Stats)({
+  flexBasis: '100%',
+  margin: 0,
+  display: 'flex',
+  flexWrap: 'wrap',
+  columnGap: 28,
+  rowGap: 10,
+  paddingTop: 22,
+  borderTop: `1px solid ${ROW_LINE}`,
+});
+
 export const GaugeBox = styled('div')({
   position: 'relative',
-  width: 300,
-  height: 198,
-  flex: 'none',
-  '& .center': { position: 'absolute', insetInline: 0, top: 104, textAlign: 'center' },
-  '& strong': { display: 'block', fontSize: 46, lineHeight: 1, fontWeight: 800, color: INK, fontVariantNumeric: 'tabular-nums' },
+  width: '100%',
+  maxWidth: 300,
+  containerType: 'inline-size',
+  '& .center': { position: 'absolute', insetInline: 0, top: '52%', textAlign: 'center' },
+  '& strong': { display: 'block', fontSize: 'clamp(30px, 15cqi, 46px)', lineHeight: 1, fontWeight: 800, color: INK, fontVariantNumeric: 'tabular-nums' },
   '& small': { display: 'block', marginTop: 6, fontSize: 13, fontWeight: 500, color: FAINT },
 });
 

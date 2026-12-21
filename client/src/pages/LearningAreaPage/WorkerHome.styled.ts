@@ -62,6 +62,25 @@ export const OrgLine = styled('div')({ marginTop: 2, color: 'var(--tint)', fontS
 
 export const AccountWrap = styled('div')({ position: 'relative', flex: 'none' });
 
+export const HeaderActions = styled('div')({ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' });
+
+export const LanguageButton = styled('button')({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 6,
+  height: 48,
+  padding: '0 14px',
+  border: '1px solid var(--me-line)',
+  borderRadius: 999,
+  background: 'var(--me-bg)',
+  color: 'var(--me-ink)',
+  font: `700 14px ${font.sans}`,
+  cursor: 'pointer',
+  transition: `background ${motion.quick} ${motion.standard}`,
+  '&:hover': { background: 'var(--me-hover)' },
+  '&:focus-visible': { outline: '2px solid var(--accent-ink)', outlineOffset: 2 },
+});
+
 export const AvatarButton = styled('button')({
   display: 'inline-flex',
   alignItems: 'center',

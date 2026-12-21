@@ -260,7 +260,7 @@ export async function verifyWorkerClaim(input: RegistrationInput & { code: unkno
     const claimed = await Employee.findOneAndUpdate(
       { _id: attempt._id, username: { $exists: false }, claimCodeHash: attempt.claimCodeHash, disabledAt: null },
       {
-        $set: { username: registration.username, passwordHash, language: registration.language, registeredAt: now, lastLoginAt: now },
+        $set: { username: registration.username, passwordHash, registeredAt: now, lastLoginAt: now },
         $unset: CLAIM_FIELDS,
       },
       { returnDocument: 'after' },

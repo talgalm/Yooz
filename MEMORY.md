@@ -2033,6 +2033,11 @@ Adaptive learning (remedial tests, §19) uses the same Gemini client, knowledge 
   In the admin an organization is called a company ("חברה"). weeklyPlan? is the automatic weekly activity (section 20).
   `emailLanguage?` `he|en` (`EMAIL_LANGUAGES`; unset reads as Hebrew, `emailLanguageOf`) is the language of
   every email to the company's contact and managers ("Email and Excel language" below).
+  `workerLanguage?` `he|en` (unset reads as Hebrew, `companyWorkerLanguage`) is the language a new
+  worker from the Excel import gets when the file has no language for them ("שפת העובדים" in the
+  company details). `sites[].contacts[]` {name, email} are the site's contacts ("Site contacts" below).
+  The old company `contactEmail` is no longer in the admin form: it stays stored, and is used only
+  for a site without contacts, a worker without a site and the periodic company report.
   `learning?` {enabled, passMark, daysUntilRetest, hoursUntilRetest} is the company's remedial learning default:
   a department whose plan has no `learning` of its own gets it (`companyLearning()`: this, else the
   first plan's setting, else the defaults).
@@ -2223,13 +2228,38 @@ as assigned; the old {topics: [{documentId, topic}]} body still replaces the lis
 a topic the AI had picked keeps `by: ai`, the rest are `manual`). `PUT
 /api/admin/organizations/:id/sites/:siteId/documents/:documentId` {inUse} unticks a file on a site
 (its topics there move to `parkedTopics`) or ticks it back (409 on a write conflict). Customers see
-department topics and site files read-only. `PUT /:id` clears `contactEmail`, `industry` and
-`color` when they come empty, and the details card warns when there is no contact email. `PUT
+department topics and site files read-only. `PUT /:id` clears `industry` and `color` when they
+come empty, and `contactEmail` only when it is sent empty (left out, it stays).
+
+**Site contacts.** `PUT /api/admin/organizations/:id/sites/:siteId/contacts` {contacts: [{name,
+email}]} (up to 10, valid emails, lower case, no repeats; `parseSiteContacts` in
+`services/siteContacts.ts`) sets `sites.$.contacts`. Saving the structure (`parseStructure`) and the
+Excel import (`placeRows`) keep every site's contacts. The boot migration `moveContactToSites` (one
+time, marked `site-contacts` in `migrations`) copied the company `contactEmail` into every site that
+had no contacts. The weekly "who did not do it" report is split by site (`bySite`): each site's
+contacts get the list of their own workers (`contactsOfSite`, falling back to the company
+`contactEmail`). A learning notice about a worker who did not pass goes to `contactAddresses`: the
+test's own `learning.contactEmail` when it differs from the company one, else the worker's site
+contacts, else the activity `managerEmail`, else the company `contactEmail`; the worker home's
+"contact" link uses the first of them. Weekly activities no longer copy the company contact into
+`learning.contactEmail`. Admin: creating a site (`NewGroupForm`) goes on to `SiteContactsStep`
+("מי מקבל את הדוחות של ...", save or skip), and a site's "כללי" unit has a settings tab
+(`SiteSettings` in `SiteContacts.tsx`) to add, change or remove contacts. The deadline hint names
+the site's contacts, or says each site gets its own report for a company-wide plan. `PUT
 /:id/structure` is 400 `duplicate_name` (trimmed, case-insensitive: sites per company, departments
 per site), 409 `structure_in_use` with `units` while workers are still placed in a removed unit, 409
 `structure_building` while a removed unit has a week building; otherwise a removed unit's planned,
 skipped and failed weeks, prepared drafts, weekly plan and parked topics go, and its published weeks
 stay. Worker import takes up to 10MB (413 `too_large` with `maxMb`).
+**Adding a worker by hand** (admin, logged `add_worker`): `POST /:id/workers` {name, phone?, email?,
+siteId, departmentId?, language?} needs a name and a phone or an email (`newWorkerInput` in
+`organizationInput.ts`, the same checks as editing a contact, 400 `invalid_name` / `invalid_email` /
+`invalid_phone` / `contact_required` / `invalid_language` / `invalid_placement`, 409 `email_taken` /
+`phone_taken` / `contact_taken`). The worker is created like an Excel row: `importedAt`, an
+`accessToken`, no account yet, the chosen language or the company's `workerLanguage`. UI: "הוספת
+עובד" on the workers card of a site or department (`WorkerAddForm.tsx`, `.i18n.ts`), placed in that
+unit.
+
 **Worker actions** (admin, logged, `WorkerActions.tsx` in the workers table): `POST
 /:id/workers/:workerId/disable` sets `disabledAt` and bumps `tokenVersion`, `/enable` clears it;
 `PUT /:id/workers/:workerId` {name, email, phone} (empty removes, one contact must stay, 409
@@ -2525,7 +2555,11 @@ A trivia question has an optional `topic` (admin form field; skipped by machine 
   `claimSentAt`.
   Unique per organization + email, or
   organization + phone. Created from the test's login, by sign-up through the company invite link,
-  or by Excel import (`POST /api/admin/organizations/:id/workers/import`).
+  or by Excel import (`POST /api/admin/organizations/:id/workers/import`). The import reads an
+  optional language column (שפה / language / lang; he, עברית, hebrew, en, אנגלית, english:
+  `languageFromCell`): a new worker without one, or with a language the system does not have, gets
+  the company `workerLanguage`; an existing worker keeps theirs unless the row names one. The
+  preview shows the language. Claiming an imported account keeps its language.
 - `LearningProcess` (`learning_processes`, `models/LearningProcess.ts`): organizationId, activityId,
   `reportId` (unique, so a finish that arrives twice opens one process), employeeId, `status`,
   analyzeAfter, `lockedUntil`, language, `settings` (snapshot at opening, so later edits do not touch
@@ -2728,8 +2762,23 @@ matches an imported employee that has no account yet, `POST /register` doesn't c
 answers `{ verify: 'sent' }`; `POST /register/verify` {inviteToken, login, password, code, language,
 name?, place?} completes it (`invalid_code` 400, `code_expired` 410, `send_failed` 502;
 `ClaimCodeForm.tsx` on the join page). A brand-new worker registers at once as before.
-`PUT /language` {language: he|en} (worker JWT) saves `Employee.language`; the avatar menu on `/my`
-shows the other language above sign out. Sign out clears the worker token and the game's session
+`PUT /language` {language: he|en} (worker JWT), and `PUT /api/learning/:token/language` for the
+link, save the worker language (`setWorkerLanguage`: `Employee.language`, the open learning
+processes' `language`, and the `lang` of the worker's unfinished reports), so every later SMS and
+email goes out in it. Inside an activity the language drawer also calls `PUT
+/api/activities/:code/language` (participant JWT): it sets the report's `lang` and, for a known
+worker, does the same. The home sends `languages` (the worker's language plus the languages of the
+enabled plans that reach them, `planLanguagesFor`); when there are two or more, a globe button
+beside the avatar (on `/my` and on the link) opens the shared `LangDrawer` sheet with all of them
+(`onChoose` saves through the area source and reloads the home; the avatar menu holds sign out
+only). Starting an activity from the home stores the home language as the game language too.
+Names are shown in the worker's language: `services/localNames.ts` (`namesIn`, `namesByLanguage`)
+translates the company name, activity names and topic names through the `ContentTranslation` cache
+(`translationsFor`, Hebrew sources only). The home, lesson and result views wait at most 1.5s
+(`PAGE_WAIT_MS`; a slower translation still fills the cache for the next load), and the publish,
+reminder, lesson, refresh and retest messages wait up to 25s (`SEND_WAIT_MS`), once per language per
+send. A lesson opened in another language than it was written in (the worker switched after it was
+sent) is translated on open, title, text and key points, waiting up to 20s (`READ_WAIT_MS`). Sign out clears the worker token and the game's session
 (`forgetWorkerSession`: `yooz_token` and its cookie, the per-game progress keys, `yooz_worker_session`),
 and `belongsToAnotherWorker` drops a stored game owned by another worker on load and on `/my/login`,
 so on a shared phone the next worker never continues the previous one's report. A 401 on a worker
@@ -2800,11 +2849,20 @@ schedule and it goes **straight to the workers, with no approval** (the user's c
 `services/weekly/` (`slots.ts`, `material.ts`, `messages.ts`, `weeklyRunner.ts`, tests in
 `weekly.test.ts`), `routes/weeklyActivities.ts`.
 
-**Plan.** `Organization.weeklyPlan` {enabled, dayOfWeek 0-6 (0 = Sunday), hour 0-23 (both Israel
-time), stationCount 3-12 (default 5), language he|en, notifyWorkers (default true), learning
+**Plan.** `Organization.weeklyPlan` {enabled, daysOfWeek (0-6, 0 = Sunday, one or more; an old plan
+with `dayOfWeek` reads as that one day, `publishDays`), hour 0-23 (both Israel time), weeks (1-26,
+default 12; there is no endless plan any more, and an old plan saved without weeks reads as 26
+from `enabledAt`), stationCount 1-12 (default 5), language he|en, notifyWorkers (default true), learning
 (the department's own; `planOf` falls back to `companyLearning` when the plan has none. The plan form sends it, `parseWeeklyLearning` checks it, and when it changes `PUT .../plan` applies it to that audience's published weekly activities and open processes, like the company card does for all), ownerEmail (the admin who turned it on; the
 request and activity are created as them), enabledAt}. Missing means off; `planOf` fills the
 defaults, including `learning` for a plan saved before it existed.
+Each chosen day is a slot of its own (`slotOn`), so a plan makes weeks x days activities, and the
+admin can pick every day of the week. Changing the days or the hour moves each planned slot to the
+nearest chosen day (`shiftSlot`, `reslotWeeks`). A publish that lands in quiet hours (Shabbat or
+night, `isQuietTime`) holds its worker notice in `notifyAt`, and the sweep sends it when they end
+(`sendHeldNotices`). The admin form (`CompanySchedule.tsx`) has day chips that toggle, weeks 1-26 with
+no "בלי סוף", 1-10 stations, and instead of the list of bank topics a line saying the topics come
+from the knowledge bank of that company, site or department.
 
 **Remedial learning on every weekly activity.** With `learning.enabled`, `buildWeekly` publishes the
 activity with `learning` = `weeklyLearning(plan, organization.contactEmail)` (the learning defaults
@@ -2852,7 +2910,7 @@ publish time), extra (built on demand outside the plan), topic? (set by an admin
 status `planned | skipped | building | published | failed`, source `topic | new_files | gaps |
 bank | series`, documentIds, topics, materialUpTo (the newest file this week used), requestId, activityId,
 error (`no_material`, `no_valid_stations`, `interrupted`, `no_workers`, an agent error code),
-notified (emails sent), startedAt, publishedAt, `attempts` (default 0), `retryAt`, `alertedAt`. Rows exist only for weeks someone touched or that ran; the upcoming
+notified (emails sent), notifyAt (a publish notice held until quiet hours end), startedAt, publishedAt, `attempts` (default 0), `retryAt`, `alertedAt`. Rows exist only for weeks someone touched or that ran; the upcoming
 weeks are computed from the plan (`upcomingSlots`, four ahead, `israelTimeOn` keeps the wall hour
 across DST).
 
@@ -3003,9 +3061,9 @@ none without notifyWorkers or when it would fall at or after dueAt), `reportMiss
 `reminded`; not in quiet hours) goes by email or SMS (`notifyChannelOf`) to the unit's active
 registered workers with no completed report, in their own language (`weeklyReminderMessage`); 2
 hours after dueAt (`WEEKLY_FINISH_GRACE_MS`, so a test started before dueAt can still be finished)
-it closes the week (`closedAt`, `missed`) and, with reportMissed and a contact email, emails the
-contact once in `emailLanguageOf(org)` the names and units of who did not do it and how many did
-(`weeklyMissedMessage`, `reportedAt`). After dueAt `weeklySessionFor` refuses a worker who had not
+it closes the week (`closedAt`, `missed`) and, with reportMissed, emails each site's contacts once
+in `emailLanguageOf(org)` the names and units of their workers who did not do it and how many did
+(`weeklyMissedMessage`, `reportedAt` once any site got it). After dueAt `weeklySessionFor` refuses a worker who had not
 started with `closed`, 410 from both start routes (`weeklyStartStatus`). Worker items carry `dueAt`
 and `missed`: the map card and the list show "עד <day>, <time>", and a missed week shows as missed
 instead of the start button. In the timeline a published week shows its deadline, how many missed,
@@ -3135,12 +3193,16 @@ since two tests can share a name). The head row has "ייצוא לאקסל"
 and "בניית פעילות על הנושאים החלשים" next to the period select. In the company space after "לוז"
 (`section=knowledge`, bulb icon): `CompanyKnowledge.tsx` with `.styled.ts`, `.i18n.ts`,
 `knowledgeApi.ts`, `knowledgeFormat.ts`. The top is `KnowledgeSummary.tsx` (`.styled.ts`, and
-`.icons.tsx` for the gauge), the user's pick D1 of the second board (14.12,
-`temp-imgs/worker-knowledge/round2/board.png`): a card with the audience name, "ממוצע הציונים עומד
-על X%" (the mean of the workers' levels), lines for tested of all workers, passed the company pass
-mark (`learning.passMark`, default 60), below it, and the weekly readiness where there is a
-schedule; on the left a half-circle gauge 0-100 (0 on the right in Hebrew) with a tick at the pass
-mark. Across the bottom of the same card (18.12, the spec wants it in every statistics screen)
+`.icons.tsx` for the gauge, `ScoreGauge` with optional pass-mark zones and one marker). Since 21.12
+the card opens with the audience name and three half-circle gauges 0-100 (0 on the right in
+Hebrew), each with a note under it: ממוצע ציונים (the mean of the workers' levels, zones and a tick
+at the company pass mark `learning.passMark`, default 60), אחוז השתתפות (the weekly readiness
+`totals.readiness` where there is a schedule, otherwise tested of all workers), and a third that
+depends on the scope: for a site or department "לעומת ממוצע החברה" (the difference from
+`totals.companyAverage`, the mean level of every worker of the company over the same period, with a
+black tick at the company average), and for the whole company "עברו במבחן החוזר" (`totals.retests`
+{taken, passed} from `retestTotals`: remedial processes that ended `passed` or `failed_again`,
+closed inside the period). Under the gauges: passed the pass mark, below it. Across the bottom of the same card (18.12, the spec wants it in every statistics screen)
 "התפלגות הציונים": `client/src/components/ScoreHistogram.tsx` (`.styled.ts`, `.i18n.ts`, pure
 layout in `scoreBands.ts`, tested), built from divs, not SVG: ten columns of workers per score band
 from the server's `histogram.buckets` (so it follows the unit and the period), 0 on the right in

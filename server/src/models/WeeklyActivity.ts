@@ -37,6 +37,7 @@ export interface IWeeklyActivity {
   retryAt?: Date;
   alertedAt?: Date;
   notified: number;
+  notifyAt?: Date;
   startedAt?: Date;
   leaseUntil?: Date;
   publishedAt?: Date;
@@ -84,6 +85,7 @@ const weeklyActivitySchema = new Schema<IWeeklyActivity>(
     retryAt: { type: Date },
     alertedAt: { type: Date },
     notified: { type: Number, default: 0 },
+    notifyAt: { type: Date },
     startedAt: { type: Date },
     leaseUntil: { type: Date },
     publishedAt: { type: Date },

@@ -74,7 +74,7 @@ export interface QuestionStat {
 }
 
 export interface CompanyKnowledgeData {
-  totals: { workers: number; tested: number; needsAttention: number; topics: number; openProcesses: number; results: number; readiness: number | null };
+  totals: { workers: number; tested: number; needsAttention: number; topics: number; openProcesses: number; results: number; readiness: number | null; companyAverage?: number | null; retests?: { taken: number; passed: number } };
   histogram: { scope: string; buckets: HistogramBucket[]; untested: number };
   topics: TopicSnapshot[];
   questions: QuestionStat[];

@@ -72,6 +72,7 @@ export interface WorkerHistoryItem {
 export interface WorkerHome {
   name: string;
   language: LearningLanguage;
+  languages: LearningLanguage[];
   organization: string | null;
   current: WorkerProcessView | null;
   history: WorkerHistoryItem[];
