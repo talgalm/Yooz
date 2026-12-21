@@ -55,7 +55,7 @@ const RoadmapHeaderItem = styled('div')({
   maxWidth: ROADMAP_HEADER_CELL_W,
   minHeight: 36,
   boxSizing: 'border-box',
-  background: 'rgba(255,255,255,0.10)',
+  background: 'var(--session-cell-bg, rgba(255,255,255,0.10))',
   borderRadius: 10,
   '& > span': {
     width: '100%',
@@ -69,7 +69,7 @@ const RoadmapHeaderItem = styled('div')({
     fontSize: ROADMAP_HEADER_ICON_PX,
     fontWeight: 700,
     lineHeight: 1,
-    border: `1px solid ${ROADMAP_HEADER_BTN_BORDER}`,
+    border: `1px solid var(--session-cell-border, ${ROADMAP_HEADER_BTN_BORDER})`,
     '&:hover': {
       borderColor: '#e0e0e0',
     },
@@ -117,8 +117,8 @@ const RoadmapHeaderPoints = styled('div')({
   padding: '0 4px',
   boxSizing: 'border-box',
   borderRadius: 10,
-  border: `1px solid ${ROADMAP_HEADER_BTN_BORDER}`,
-  background: 'rgba(255,255,255,0.08)',
+  border: `1px solid var(--session-cell-border, ${ROADMAP_HEADER_BTN_BORDER})`,
+  background: 'var(--session-points-bg, rgba(255,255,255,0.08))',
   color: '#fff',
   fontSize: 14,
   fontWeight: 800,
@@ -328,9 +328,9 @@ export default function ActivitySessionHeader({
       top: 0,
       zIndex: 30,
       flexShrink: 0,
-      background: 'transparent',
+      background: 'var(--session-bg, transparent)',
       boxShadow: 'none',
-      borderBottom: puzzleChrome ? '1px solid rgba(0,0,0,0.42)' : '1px solid #DCDCDC',
+      borderBottom: puzzleChrome ? '1px solid rgba(0,0,0,0.42)' : '1px solid var(--session-divider, #DCDCDC)',
     }}
     >
       <RoadmapHeaderTop>

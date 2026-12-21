@@ -162,8 +162,35 @@ export const OFFICE_THEME: RoadmapThemeKit = {
   decorationCategories: [],
 };
 
+export const CASE47_MAP = '/assets/games/investigation/art/maps.webp';
+
+const CASE47_THEME: RoadmapThemeKit = {
+  ...NATURE_THEME,
+  containerBg: '#1d1510',
+  headerGradient: 'linear-gradient(#382619, #1d1510)',
+  headerBorder: '#966b38',
+  headerIconColor: '#ffe6b0',
+  sceneBgTop: '#1d1510',
+  sceneBgMid: '#4a3221',
+  sceneBgBottom: '#241910',
+  roadBorder: '#29180e',
+  roadSurface: '#ae7639',
+  roadCenterLine: '#ffe3a3',
+  nodeActiveBorder: '#f4b752',
+  nodeActiveBg: '#de8117',
+  nodeCompletedBorder: '#c99b54',
+  nodeCompletedBg: '#19563b',
+  nodeLockedBorder: '#97784b',
+  nodeLockedBg: '#302923',
+  showClouds: false,
+  showHouses: false,
+  showSideWaves: false,
+  decorationCategories: [],
+};
+
 export function getThemeKit(theme?: string): RoadmapThemeKit {
   switch (theme) {
+    case 'case47':         return CASE47_THEME;
     case 'ocean':          return OCEAN_THEME;
     case 'desert':         return DESERT_THEME;
     case 'office':         return OFFICE_THEME;

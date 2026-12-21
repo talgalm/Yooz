@@ -7,7 +7,9 @@ import storySideWave from '../../assets/story-side-wave.svg';
 import storySideWaveBlue from '../../assets/story-side-wave-blue.svg';
 import storySideWaveDesert from '../../assets/story-side-wave-desert.svg';
 import { ROADMAP_DECORATIONS } from './roadmapTrees';
-import { getThemeKit, getHeaderIconColor, NATURE_THEME, OCEAN_DECORATIONS, DESERT_DECORATIONS, type RoadmapThemeKit } from './roadmapThemes';
+import { getThemeKit, getHeaderIconColor, CASE47_MAP, NATURE_THEME, OCEAN_DECORATIONS, DESERT_DECORATIONS, type RoadmapThemeKit } from './roadmapThemes';
+
+import './case47Roadmap.css';
 
 const NODE_SIZE = 80;
 const VERTICAL_SPACING = 190;
@@ -102,7 +104,7 @@ const RoadmapActivityName = styled('div')({
   fontSize: 18,
   fontWeight: 800,
   lineHeight: 1.3,
-  color: '#1a1a1a',
+  color: 'var(--roadmap-title, #1a1a1a)',
   textAlign: 'center',
   userSelect: 'none',
   '@media (min-width: 768px)': {
@@ -524,18 +526,19 @@ function getNodePosition(index: number, W: number): { x: number; y: number } {
   }
 }
 
-function buildSvgPath(items: RoadmapItem[], W: number): string {
+function buildSvgPath(items: RoadmapItem[], W: number, trimEnds: boolean): string {
   if (!items.length || W <= 0) return '';
   const numRows = getNumRows(items.length);
   const { trackLeft, trackRight, turnRadius } = getTrackMetrics(W);
-  let d = `M ${trackLeft} ${getRowY(0)}`;
+  const lastX = trimEnds ? getNodePosition(items.length - 1, W).x : null;
+  let d = `M ${trimEnds ? getNodePosition(0, W).x : trackLeft} ${getRowY(0)}`;
 
   for (let row = 0; row < numRows; row++) {
     const y = getRowY(row);
     const goesLeftToRight = row % 2 === 0;
     const rowEnd = goesLeftToRight ? trackRight : trackLeft;
     const lineEnd = row === numRows - 1
-      ? rowEnd
+      ? lastX ?? rowEnd
       : goesLeftToRight ? trackRight - turnRadius : trackLeft + turnRadius;
 
     d += ` L ${lineEnd} ${y}`;
@@ -552,7 +555,9 @@ function buildSvgPath(items: RoadmapItem[], W: number): string {
     } else {
       d += ` A ${turnRadius} ${turnRadius} 0 0 0 ${trackLeft} ${y + turnRadius}`;
       d += ` L ${trackLeft} ${nextY - turnRadius}`;
-      d += ` A ${turnRadius} ${turnRadius} 0 0 0 ${trackLeft + turnRadius} ${nextY}`;
+      // A single station on the final double row may sit inside the normal bend.
+      const radiusX = lastX !== null && row === numRows - 2 ? Math.min(turnRadius, lastX - trackLeft) : turnRadius;
+      d += ` A ${radiusX} ${turnRadius} 0 0 0 ${trackLeft + radiusX} ${nextY}`;
     }
   }
 
@@ -723,11 +728,17 @@ export default function RoadmapView({
 }: RoadmapViewProps) {
   const kit = useMemo(() => getThemeKit(theme), [theme]);
   const headerIconColor = useMemo(() => getHeaderIconColor(theme, customTheme), [theme, customTheme]);
-  const activeNodeColor = customTheme?.roadmapActiveNodeColor || NATURE_THEME.nodeActiveBg;
-  const pathColor = customTheme?.roadmapPathColor || NATURE_THEME.roadSurface;
+  const isCase47 = theme === 'case47' && !customTheme;
+  const colors = isCase47 ? kit : NATURE_THEME;
+  const activeNodeColor = customTheme?.roadmapActiveNodeColor || colors.nodeActiveBg;
+  const pathColor = customTheme?.roadmapPathColor || colors.roadSurface;
   const containerBg: React.CSSProperties = customTheme?.roadmapImage
     ? { backgroundImage: `url(${customTheme.roadmapImage})`, backgroundSize: 'cover', backgroundPosition: 'center', backgroundRepeat: 'no-repeat' }
     : { background: kit.containerBg };
+  const scrollStyle = isCase47 ? {
+    background: `linear-gradient(#170f0866, #130b0577), url(${CASE47_MAP}) center / cover`,
+  } : undefined;
+  const caseClass = isCase47 ? 'case47-roadmap' : undefined;
   const scrollRef   = useRef<HTMLDivElement>(null);
   const canvasRef   = useRef<HTMLDivElement>(null);
   const activeNodeRef = useRef<HTMLDivElement>(null);
@@ -761,7 +772,9 @@ export default function RoadmapView({
     return () => ro.disconnect();
   }, []);
 
-  const contentHeight = getContentHeight(items.length);
+  const contentHeight = getContentHeight(items.length) + (isCase47 ? 112 : 0);
+  // Use spare height beneath the lamp without adding scrolling to short routes.
+  const topInset = isCase47 ? Math.min(88, Math.max(0, scrollAreaH - contentHeight)) : 0;
   const totalHeight   = Math.max(contentHeight, scrollAreaH);
   const numRows       = getNumRows(items.length);
 
@@ -776,8 +789,8 @@ export default function RoadmapView({
   );
 
   const svgPath = useMemo(
-    () => W > 0 ? buildSvgPath(items, W) : '',
-    [items, W],
+    () => W > 0 ? buildSvgPath(items, W, isCase47) : '',
+    [items, W, isCase47],
   );
 
   const footstepPoints = useMemo(() => {
@@ -1336,6 +1349,11 @@ export default function RoadmapView({
   );
 
   const themeVars: React.CSSProperties & Record<string, string> = {
+    ...(isCase47 && {
+      '--session-bg': kit.headerGradient,
+      '--session-divider': kit.headerBorder,
+      '--roadmap-title': kit.headerIconColor,
+    }),
     '--node-active-border': customTheme?.roadmapActiveNodeColor || kit.nodeActiveBorder,
     '--node-active-bg': activeNodeColor,
     '--node-completed-border': kit.nodeCompletedBorder,
@@ -1371,12 +1389,12 @@ export default function RoadmapView({
 
   if (W <= 0) {
     return (
-      <RoadmapContainer style={{ ...containerBg, ...themeVars, ...(preview && { height: '100%' }) }}>
+      <RoadmapContainer className={caseClass} style={{ ...containerBg, ...themeVars, ...(preview && { height: '100%' }) }}>
         {!preview && header}
         {activityNameOnRoadmap ? (
           <RoadmapActivityName>{activityNameOnRoadmap}</RoadmapActivityName>
         ) : null}
-        <ScrollArea ref={scrollRef}>
+        <ScrollArea ref={scrollRef} style={scrollStyle}>
           <div ref={canvasRef} style={{ width: '100%', minHeight: '100svh' }} />
         </ScrollArea>
       </RoadmapContainer>
@@ -1384,19 +1402,20 @@ export default function RoadmapView({
   }
 
   return (
-    <RoadmapContainer style={{ ...containerBg, ...themeVars, ...(preview && { height: '100%' }) }}>
+    <RoadmapContainer className={caseClass} style={{ ...containerBg, ...themeVars, ...(preview && { height: '100%' }) }}>
       {!preview && header}
       {activityNameOnRoadmap ? (
         <RoadmapActivityName>{activityNameOnRoadmap}</RoadmapActivityName>
       ) : null}
 
-      <ScrollArea ref={scrollRef}>
+      <ScrollArea ref={scrollRef} style={scrollStyle}>
         <PathCanvas
           ref={canvasRef}
-          height={totalHeight}
-          style={{ ['--roadmap-w' as string]: `${W}px` }}
+          height={totalHeight - topInset}
+          style={{ ['--roadmap-w' as string]: `${W}px`, ...(topInset && { marginTop: topInset, minHeight: 0 }) }}
         >
-          {!customTheme?.roadmapImage && <SceneBackground width={W} height={totalHeight} kit={kit} />}
+          {isCase47 && <div className="case47-evidence" aria-hidden="true" />}
+          {!isCase47 && !customTheme?.roadmapImage && <SceneBackground width={W} height={totalHeight} kit={kit} />}
           {!customTheme?.roadmapImage && <WorldDecorations W={W} numRows={numRows} totalH={totalHeight} />}
 
           {!customTheme?.roadmapImage && ganeiYehoshuaScenery.map((s) => (
@@ -1410,16 +1429,17 @@ export default function RoadmapView({
           ))}
 
           {!kit.hideRoad && (
-            <svg style={{ position: 'absolute', top: 0, left: 0, zIndex: 2 }}
-              width={W} height={totalHeight} viewBox={`0 0 ${W} ${totalHeight}`}
+            <svg className={isCase47 ? 'case47-track' : undefined} style={{ position: 'absolute', top: 0, left: 0, zIndex: 2 }}
+              width={W} height={totalHeight - topInset} viewBox={`0 0 ${W} ${totalHeight - topInset}`}
               overflow="visible">
               <path d={svgPath} fill="none" stroke={kit.roadBorder}
                 strokeWidth={ROAD_BORDER} strokeLinecap="round" strokeLinejoin="round" />
               <path d={svgPath} fill="none" stroke={pathColor}
                 strokeWidth={ROAD_WIDTH} strokeLinecap="round" strokeLinejoin="round" />
+              {isCase47 && <path d={svgPath} fill="none" stroke="#3b2111" strokeWidth={7} />}
               <path d={svgPath} fill="none" stroke={kit.roadCenterLine}
                 strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"
-                strokeDasharray="20 24" />
+                strokeDasharray={isCase47 ? "2 10" : "20 24"} />
             </svg>
           )}
 
@@ -1557,13 +1577,21 @@ export default function RoadmapView({
                 style={{ position: 'absolute', left: pos.x, top: pos.y, zIndex: 10 }}
                 ref={state === 'active' ? activeNodeRef : undefined}>
                 <NodeWrapper state={state}
+                  data-case47-node={isCase47 ? state : undefined}
                   revisit={canRevisit}
                   animateIn={state === 'completed' && index === completedCount - 1 && showFootsteps}
                   style={canRevisit ? { cursor: 'pointer' } : undefined}
                   {...(state === 'active' || canRevisit ? nodeTapProps(index) : {})}>
                   <NodeNumber state={state}>{index + 1}</NodeNumber>
+                  {isCase47 && !managerLocked && state !== 'active' && (
+                    <svg className="case47-status" viewBox="0 0 24 24" aria-hidden="true">
+                      {state === 'completed'
+                        ? <path d="m5 12 5 5 9-10" fill="none" stroke="currentColor" strokeWidth="3" />
+                        : <path fill="currentColor" fillRule="evenodd" d="M6 10V8a6 6 0 0 1 12 0v2h2v11H4V10zm3 0h6V8a3 3 0 0 0-6 0z" />}
+                    </svg>
+                  )}
                   {managerLocked && (
-                    <ManagerLockBadge aria-label="locked by manager" title="Locked by manager">
+                    <ManagerLockBadge style={isCase47 ? { top: '95%' } : undefined} aria-label="locked by manager" title="Locked by manager">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <rect x="3" y="11" width="18" height="10" rx="2" />
                         <path d="M7 11V7a5 5 0 0 1 10 0v4" />

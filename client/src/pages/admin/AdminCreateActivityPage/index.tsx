@@ -466,7 +466,8 @@ export default function AdminCreateActivityPage() {
   const [groupNames, setGroupNames] = useState<string[]>(() => [defaultGroupName(1), defaultGroupName(2)]);
 
   const [moduleType, setModuleType] = useState<ModuleType>('story');
-  const [moduleTheme, setModuleTheme] = useState<string>('');
+  const [chosenTheme, setModuleTheme] = useState<string>('');
+  const moduleTheme = chosenTheme === 'case47' && moduleType !== 'story' ? '' : chosenTheme;
   const [backgroundImage, setBackgroundImage] = useState('');
   const [selectedItems, setSelectedItems] = useState<ModuleItem[]>([]);
   const [routes, setRoutes] = useState<RouteDraft[]>([]);
@@ -1358,7 +1359,7 @@ export default function AdminCreateActivityPage() {
 
   const moduleTypeLabel = moduleType === 'map' ? t.map : moduleType === 'spiders' ? t.spiders : moduleType === 'story' ? t.story : t.noModule;
 
-  const themeOptions = [...builtInThemeOptions(t), ...customThemes.map(customThemeOption)];
+  const themeOptions = [...builtInThemeOptions(t, moduleType), ...customThemes.map(customThemeOption)];
   const selectedTheme = themeOptions.find((o) => o.id === moduleTheme) ?? themeOptions[0];
   const loginFieldLabel = (f: LoginField) => (f === 'name' ? t.fieldName : f === 'email' ? t.fieldEmail : t.fieldPhone);
   const loginFieldsSummary = Array.from(loginFields).map(loginFieldLabel).join(', ') || t.reviewNoneSet;
