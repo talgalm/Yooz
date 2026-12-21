@@ -1,4 +1,4 @@
-import { talliesByScoreRow, tallyAnswers, testResultOf } from '../../utils/testGrade';
+import { failedNextStep, talliesByScoreRow, tallyAnswers, testResultOf } from '../../utils/testGrade';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import ActivityLogoutButton from '../../components/ActivityLogoutButton';
@@ -1690,6 +1690,7 @@ export default function StoryModulePage() {
           hideLeaderboardInHeader={data.hideLeaderboardInHeader}
           learningTest={data.learningTest}
           testResult={data.learningTest ? testResultOf(scores.map((s) => s.answers)) : null}
+          failedNext={data.learningTest ? failedNextStep(testResultOf(scores.map((s) => s.answers)), data.learningFollowUp) : null}
           finalDurationMs={finalDurationMs}
           onStay={() => {
             userStayedRef.current = true;

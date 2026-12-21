@@ -7,6 +7,18 @@ export interface TestResult extends AnswerTally {
   grade: number;
 }
 
+export type AfterFail = 'lesson' | 'new_lesson' | 'none';
+
+export interface TestFollowUp {
+  passMark: number;
+  next: AfterFail;
+}
+
+export function failedNextStep(result: TestResult | null | undefined, followUp: TestFollowUp | undefined): AfterFail | null {
+  if (!result || !followUp || result.answered === 0) return null;
+  return result.correct * 100 < followUp.passMark * result.answered ? followUp.next : null;
+}
+
 interface AnswerLike {
   questionIndex?: unknown;
   isCorrect?: unknown;

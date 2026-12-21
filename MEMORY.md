@@ -2555,6 +2555,15 @@ A trivia question has an optional `topic` (admin form field; skipped by machine 
   answers are matched to score rows by game name (`talliesByScoreRow`), not by position, so a text
   station no longer moves the grade. `GameScore.answers` carries each game's tally, rebuilt from
   `my-progress` `itemResults` on resume.
+- **Fail line on the finish screen** (21.12). The module response of a learning test carries
+  `learningFollowUp` {passMark, next} (`services/learning/failNote.ts`): on a test with learning on
+  (not a draft, no learning blockers) next is `lesson`; on a retest it is `new_lesson` while rounds
+  are left, `none` after the last, and `lesson` after a refresh quiz. When the grade is below the
+  pass mark (`failedNextStep` in `utils/testGrade.ts`, the server's integer check), the finish screen
+  shows "לא עברת הפעם. בקרוב יישלח אליך קטע לימוד קצר, ואחריו מבחן חוזר." (or "הסבר חדש, ואחריו
+  מבחן חוזר נוסף", or only "לא עברת הפעם.") under the grade, and drops the confetti. Not sent for a
+  retest with an order or riddle station (their points count on the server, not in the screen's
+  tally) or a retest that is no longer `retest_sent`. A pass shows nothing new.
 
 **Statuses.** pending -> analyzing -> passed_first (closed, not in the process) | awaiting_approval
 -> scheduled (content ready, lesson not delivered yet) -> lesson_sent (retest scheduled) ->
