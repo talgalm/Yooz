@@ -9,6 +9,7 @@ import {
 } from '../../../utils/investigationStation';
 import GameDesignSection from '../AdminGameConfigPage/GameDesignSection';
 import InvestigationStation from '../../../components/stations/InvestigationStation';
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { texts } from './InvestigationForm.i18n';
 
 const Fields = styled('div')({
@@ -33,10 +34,13 @@ function ImageField({ label, url, change }: { label: string; url: string; change
 interface Props {
   value: InvestigationSettings;
   onChange: (value: InvestigationSettings) => void;
+  stationName: string;
 }
 
-export default function InvestigationForm({ value, onChange }: Props) {
+export default function InvestigationForm({ value, onChange, stationName }: Props) {
   const t = useTranslations(texts);
+  const previewKey = useDebouncedValue(JSON.stringify([stationName, value.title, value.introLabel, value.instructions,
+    value.startLabel, value.packageUrl, value.rounds[0]?.imageUrl, value.rounds[0]?.options.length]), 500);
   const update = (patch: Partial<InvestigationSettings>) => onChange({ ...value, ...patch });
   const edit = (index: number, patch: Partial<InvestigationRound>) =>
     update({ rounds: value.rounds.map((round, i) => i === index ? { ...round, ...patch } : round) });
@@ -69,10 +73,8 @@ export default function InvestigationForm({ value, onChange }: Props) {
         embedded={{
           theme: value.investigationTheme,
           select: investigationTheme => update({ investigationTheme }),
-          preview: <InvestigationStation
-            key={JSON.stringify([value.title, value.introLabel, value.instructions, value.startLabel, value.packageUrl, value.rounds[0]?.imageUrl, value.rounds[0]?.options.length])}
-            name={value.title || t.title} onComplete={() => {}}
-            settings={{ ...value, rounds: [{ ...value.rounds[0], question: t.question, options: value.rounds[0]?.options.length === 3 ? ['1', '2', '3'] : ['1', '2'], correct: 0 }] }} />,
+          preview: <InvestigationStation key={previewKey} name={stationName} onComplete={() => {}}
+            settings={{ ...value, design: value.investigationTheme === 'custom' ? value.design : {}, rounds: [{ ...value.rounds[0], question: t.question, options: value.rounds[0]?.options.length === 3 ? ['1', '2', '3'] : ['1', '2'], correct: 0 }] }} />,
         }} />
       <SectionDescription>{t.mediaHelp}</SectionDescription>
       <Fields>

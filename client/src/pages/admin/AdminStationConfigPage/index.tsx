@@ -2566,7 +2566,7 @@ export default function AdminStationConfigPage() {
               )}
               {stationType === 'ar' && <ArStationForm value={arSettings} onChange={setArSettings} />}
               {stationType === 'world' && <WorldStationForm value={worldSettings} onChange={setWorldSettings} />}
-              {stationType === 'investigation' && <InvestigationForm value={investigation} onChange={setInvestigation} />}
+              {stationType === 'investigation' && <InvestigationForm value={investigation} onChange={setInvestigation} stationName={name} />}
             </FormSectionCardWide>
 
             <FormSectionCardWide>

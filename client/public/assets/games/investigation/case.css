@@ -832,10 +832,24 @@ h1:focus { outline: none; }
 }
 .general-theme #game[data-phase] .sign :is(.floor-label, #detail) { color: var(--print); }
 .general-theme #progress-number { text-shadow: none; }
-.general-theme .sorter { filter: saturate(.6) hue-rotate(142deg); }
+.general-theme .sorter { filter: grayscale(1) sepia(.3) hue-rotate(140deg) brightness(1.04); }
+.general-theme .hatch :is(.wall-left, .lid-edge) { fill: #46575b; }
+.general-theme .hatch .wall-right { fill: #263336; }
+.general-theme .hatch .lid { fill: #7a8c8f; stroke: #46575b; }
 .general-theme .floor-label { border-color: currentColor; }
-.general-theme #game:is([data-phase="feedback"], [data-phase="results"]) :is(h1, .outcome-note) {
+.general-theme #game:is([data-phase="feedback"], [data-phase="resetting"], [data-phase="results"]) :is(h1, .outcome-note) {
   color: var(--print);
+}
+.general-theme .solution { color: var(--print); }
+.general-theme .solution b {
+  color: var(--game-button-text, white);
+  background: var(--brand);
+  box-shadow: 0 2px var(--rim);
+}
+.general-theme #game[data-phase="results"] h1::before {
+  clip-path: var(--check);
+  background: var(--brand);
+  filter: none;
 }
 .general-theme #game .controls .push {
   border-radius: 16px;

@@ -913,6 +913,8 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   Existing investigations without a theme retain Archive 47. The activity endpoint and item preview pass
   the activity design only to investigations set to inherit. A floor image takes precedence over the shared
   background. The players receive CSS variables through their same-origin configure messages.
+  The editor shows the player preview for every option, and a text edit reloads it only after a
+  short pause (`useDebouncedValue`). A light text colour turns the cards dark navy so it stays readable.
   Classic puzzle settings and other station types are unchanged.
 - **Game screen design** (`settings.design?: GameDesign`) for the React games listed in
   `DESIGNABLE_GAME_TYPES` applies to `trueFalse`, `order` and `trivia`. `background?: {kind:'default'} |

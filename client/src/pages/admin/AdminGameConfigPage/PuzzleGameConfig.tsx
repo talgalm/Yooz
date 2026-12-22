@@ -8,6 +8,7 @@ import { embeddedTheme, embeddedDesignToSave, type EmbeddedTheme } from '../../.
 import { parseGameDesign, type GameDesign } from '../../../utils/gameDesign';
 import GameDesignSection from './GameDesignSection';
 import JigsawGame from '../../../components/games/PuzzleGame/JigsawGame';
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import banks from './jigsawBanks.json';
 import FileUploadButton from '../../../components/FileUploadButton';
 import {
@@ -112,6 +113,7 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
       timeLimitSeconds: 300,
     });
     const [puzzleShuffleAnswers, setPuzzleShuffleAnswers] = useState(true);
+    const previewKey = useDebouncedValue(JSON.stringify([puzzleImage, pieceCount, showCaption, preview]), 500);
 
     const gridInitRef = useRef(false);
     useEffect(() => {
@@ -342,9 +344,9 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
         {jigsaw && (
           <GameDesignSection value={design} onChange={setDesign} gameType="jigsaw" embedded={{
             theme: jigsawTheme, select: setJigsawTheme,
-            preview: <JigsawGame key={JSON.stringify([puzzleImage, pieceCount, showCaption, preview])}
-              game={{ _id: 'preview', type: 'puzzle', name: preview.name || t.puzzleImage,
-                settings: { mode: 'puzzle', puzzleImage, jigsawTheme, design, showCaption,
+            preview: <JigsawGame key={previewKey}
+              game={{ _id: 'preview', type: 'puzzle', name: preview.name,
+                settings: { mode: 'puzzle', puzzleImage, jigsawTheme, design: jigsawTheme === 'custom' ? design : undefined, showCaption,
                   instructions: preview.instructions, startButtonText: preview.startButtonText, ...jigsawGrid(pieceCount) } }}
               onComplete={() => {}} />,
           }} />

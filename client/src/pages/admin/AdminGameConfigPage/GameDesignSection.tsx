@@ -46,6 +46,27 @@ const PreviewColumn = styled('div')({
   top: 16,
 });
 
+const StandalonePreview = styled(PreviewColumn)({
+  alignItems: 'flex-start',
+  position: 'static',
+  marginTop: 12,
+});
+
+const EmbeddedPreviewFrame = styled('div')({
+  width: 195,
+  height: 360,
+  overflow: 'hidden',
+  borderRadius: 16,
+  direction: 'ltr',
+});
+
+const EmbeddedPreviewScale = styled('div')({
+  width: 390,
+  height: 720,
+  transform: 'scale(.5)',
+  transformOrigin: 'top left',
+});
+
 const Hint = styled('p')({
   margin: '0 0 4px',
   fontSize: 13,
@@ -207,6 +228,12 @@ export default function GameDesignSection({ value, onChange, previewTitle, gameT
     update({ background: undefined });
   };
 
+  const embeddedPreview = embedded && (
+    <EmbeddedPreviewFrame inert>
+      <EmbeddedPreviewScale>{embedded.preview}</EmbeddedPreviewScale>
+    </EmbeddedPreviewFrame>
+  );
+
   const editor = (
     <Layout>
       <Controls>
@@ -284,7 +311,7 @@ export default function GameDesignSection({ value, onChange, previewTitle, gameT
 
         <div>
           <SubLabel>{embedded ? t.embeddedText : t.textColor}</SubLabel>
-          {!embedded && <Hint>{textFor(t.textColorHint, gameType)}</Hint>}
+          <Hint>{embedded ? t.embeddedTextHint : textFor(t.textColorHint, gameType)}</Hint>
           <ColorField
             value={value.textColor}
             fallback={embedded ? '#16324b' : GAME_DESIGN_DEFAULTS.textColor}
@@ -307,13 +334,7 @@ export default function GameDesignSection({ value, onChange, previewTitle, gameT
 
       <PreviewColumn>
         <SubLabel>{t.preview}</SubLabel>
-        {embedded ? (
-          <div inert style={{ width: 195, height: 360, overflow: 'hidden', borderRadius: 16, direction: 'ltr' }}>
-            <div style={{ width: 390, height: 720, transform: 'scale(.5)', transformOrigin: 'top left' }}>
-              {embedded.preview}
-            </div>
-          </div>
-        ) : <GameDesignPreview
+        {embedded ? embeddedPreview : <GameDesignPreview
           design={value}
           gameType={gameType}
           title={previewTitle?.trim() || t.previewTitle}
@@ -332,12 +353,17 @@ export default function GameDesignSection({ value, onChange, previewTitle, gameT
           onChange={(e: ChangeEvent<HTMLSelectElement>) => embedded.select(e.target.value as EmbeddedTheme)}>
           <option value="activity">{t.inherit}</option>
           <option value="neutral">{t.general}</option>
-          <option value="case47">{t.archive}</option>
+          <option value="case47">{t.case47}</option>
           <option value="custom">{t.customDesign}</option>
         </Select>
         {embedded.theme === 'activity' && <Hint>{t.inheritHint}</Hint>}
-        {gameType === 'investigation' && <Hint>{t.floorHint}</Hint>}
-        {embedded.theme === 'custom' && <><Hint>{t.customDesignHint}</Hint>{editor}</>}
+        {gameType === 'investigation' && embedded.theme !== 'case47' && <Hint>{t.floorHint}</Hint>}
+        {embedded.theme === 'custom' ? <><Hint>{t.customDesignHint}</Hint>{editor}</> : (
+          <StandalonePreview>
+            <SubLabel>{t.preview}</SubLabel>
+            {embeddedPreview}
+          </StandalonePreview>
+        )}
       </div>
     );
   }
