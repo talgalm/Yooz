@@ -71,10 +71,10 @@ const RoadmapHeaderItem = styled('div')({
     lineHeight: 1,
     border: `1px solid var(--session-cell-border, ${ROADMAP_HEADER_BTN_BORDER})`,
     '&:hover': {
-      borderColor: '#e0e0e0',
+      borderColor: 'var(--session-cell-border, #e0e0e0)',
     },
     '&:active': {
-      borderColor: '#c4c4c4',
+      borderColor: 'var(--session-cell-border, #c4c4c4)',
     },
     '& svg': {
       width: ROADMAP_HEADER_ICON_PX,

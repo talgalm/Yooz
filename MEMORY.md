@@ -229,7 +229,7 @@ saving it empty `$unset`s it, like `opening`).
 `portalId?`, `isContinuous?` (portal-login continuous activity), `folderId?` (dashboard folder).
 
 **Module** (`module: IModuleConfig`):
-- `type: 'story'|'mission'|'spiders'|'map'`, `theme?` (e.g. `'spy'`), `backgroundImage?`.
+- `type: 'story'|'mission'|'spiders'|'map'`, `theme?` (including `'case47'` for story activities), `backgroundImage?`.
 - `items: IModuleItem[]` — ordered `{type:'game'|'station'|'mission', ref: ObjectId,
   groups?: string[] (only these groups see it), spiderSvg?, isFinal? (spiders lock),
   collageSplit? (split a collage station into N parts across the activity: `{splitGroupId,
@@ -1265,6 +1265,9 @@ Shared: `StationDescriptionPopup`, floating clue button for info stations.
   me" cue, alongside the highlighted card.
 - **Roadmap**: `RoadmapView` (story path) / `SpidersView` (graph, `isFinal` lock) — themed via
   `CustomTheme` (`ThemedBackground`, `themes/SpyThemeWrapper`).
+  The built-in `case47` story theme uses the investigation map, brass header and station markers.
+  The road and footsteps end at the final marker. Stations use light cream text unless a custom
+  colour is supplied. Shared theme kits live in `client/src/utils/roadmapThemes.ts`.
 - **Re-entry** (`module.items[].revisitable`): a completed item stays tappable on the roadmap and
   renders with a brighter, ringed node so it reads as still-open. A revisit is read-only —
   `revisitReturnIndex` in `StoryModulePage` holds the real progress index, and `endRevisit()`

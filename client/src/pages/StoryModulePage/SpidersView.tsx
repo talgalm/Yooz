@@ -7,7 +7,8 @@ import storySideWave from '../../assets/story-side-wave.svg';
 import storySideWaveBlue from '../../assets/story-side-wave-blue.svg';
 import storySideWaveDesert from '../../assets/story-side-wave-desert.svg';
 import { ROADMAP_DECORATIONS } from './roadmapTrees';
-import { getThemeKit, getHeaderIconColor, OCEAN_DECORATIONS, DESERT_DECORATIONS, type RoadmapThemeKit } from './roadmapThemes';
+import { getThemeKit, getHeaderIconColor, type RoadmapThemeKit } from '../../utils/roadmapThemes';
+import { OCEAN_DECORATIONS, DESERT_DECORATIONS } from './roadmapThemes';
 
 const NODE_SIZE = 90;
 const SVG_SIZE = 110;

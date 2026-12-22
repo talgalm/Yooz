@@ -137,7 +137,7 @@ Step 1 (basics + setup):
 - Activity name (required, large input at top).
 - "Include on roadmap" checkbox (story module only): show activity name on roadmap.
 - Module type: None (no module - direct to /home) / Story (סיפור) / Spiders (עכבישים).
-- Theme picker (story+spiders only): Default / Ocean (אוקיינוס) / Desert (מדבר) / Office (משרד) / Ganei Yehoshua (גני יהושע) / custom themes. "+" to create a new CustomTheme.
+- Theme picker (story+spiders only): Default / Ocean (אוקיינוס) / Desert (מדבר) / Office (משרד) / Case 47 (story only) / Ganei Yehoshua (גני יהושע) / custom themes. "+" to create a new CustomTheme.
 - Login fields: name (שם) / email (אימייל) / phone (טלפון) - pick any combination. If email selected, "Allow Google Sign-in" toggle.
 - Connection type: Single (יחיד) / Group (קבוצה).
 - Group entry mode (group only): Preset (admin defines groups, counter 2-50 + name inputs) / Self-service (participants create groups on join - reveals groupMinMembers + groupMaxMembers inputs).
@@ -187,7 +187,7 @@ Per-item options:
 
 Module options:
 - backgroundImage: roadmap background.
-- theme: module-level theme key ('ocean','desert','office','ganei-yehoshua', custom theme _id, or empty for default).
+- theme: module-level theme key ('ocean','desert','office','ganei-yehoshua','case47' (Case 47, story only), custom theme _id, or empty for default).
 - showStationNumbers (spiders only): show station number in top-right of each node.
 - showItemTitleNumbers: prefix "N. " to item title.
 

@@ -466,7 +466,7 @@ export default function AdminCreateActivityPage() {
   const [groupNames, setGroupNames] = useState<string[]>(() => [defaultGroupName(1), defaultGroupName(2)]);
 
   const [moduleType, setModuleType] = useState<ModuleType>('story');
-  const [chosenTheme, setModuleTheme] = useState<string>('');
+  const [chosenTheme, setChosenTheme] = useState<string>('');
   const moduleTheme = chosenTheme === 'case47' && moduleType !== 'story' ? '' : chosenTheme;
   const [backgroundImage, setBackgroundImage] = useState('');
   const [selectedItems, setSelectedItems] = useState<ModuleItem[]>([]);
@@ -577,7 +577,7 @@ export default function AdminCreateActivityPage() {
     try {
       await adminApiFetch(`/api/admin/themes/${id}`, { method: 'DELETE' });
       setCustomThemes((prev) => prev.filter((t) => t._id !== id));
-      if (moduleTheme === id) setModuleTheme('');
+      if (moduleTheme === id) setChosenTheme('');
     } catch {
     }
   };
@@ -631,7 +631,7 @@ export default function AdminCreateActivityPage() {
         if (a.module) {
           const mType = a.module.type === 'mission' ? 'story' : a.module.type;
           setModuleType(mType as ModuleType);
-          setModuleTheme(a.module.theme || '');
+          setChosenTheme(a.module.theme || '');
           setBackgroundImage(a.module.backgroundImage || '');
           if (a.module.showStationNumbers) setShowStationNumbers(true);
           if (a.module.showItemTitleNumbers) setShowItemTitleNumbers(true);
@@ -2870,7 +2870,7 @@ export default function AdminCreateActivityPage() {
           options={themeOptions}
           canCreate={canEditContent}
           canManage={canManageTheme}
-          onChange={setModuleTheme}
+          onChange={setChosenTheme}
           onCreate={() => { setEditingTheme(null); setThemeModalOpen(true); }}
           onEdit={(ct) => { setEditingTheme(ct); setThemeModalOpen(true); }}
           onDelete={handleDeleteTheme}
@@ -2892,7 +2892,7 @@ export default function AdminCreateActivityPage() {
               }
               return [saved, ...prev];
             });
-            setModuleTheme(saved._id);
+            setChosenTheme(saved._id);
             setThemeModalOpen(false);
             setEditingTheme(null);
           }}

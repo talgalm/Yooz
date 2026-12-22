@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CASE47_MAP } from '../pages/StoryModulePage/roadmapThemes';
+import { CASE47_MAP } from '../utils/roadmapThemes';
 import NatureBackground from './NatureBackground';
 import OceanBackground from './OceanBackground';
 import DesertBackground from './DesertBackground';

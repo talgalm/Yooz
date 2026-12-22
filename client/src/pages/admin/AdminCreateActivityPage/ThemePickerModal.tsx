@@ -1,5 +1,5 @@
 import { styled } from '@mui/material/styles';
-import { CASE47_MAP, getThemeKit } from '../../StoryModulePage/roadmapThemes';
+import { CASE47_MAP, getThemeKit } from '../../../utils/roadmapThemes';
 import type { CustomTheme } from './ThemeFormModal';
 
 export interface ThemeOption {
