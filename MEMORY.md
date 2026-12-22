@@ -3096,7 +3096,11 @@ in `emailLanguageOf(org)` the names and units of their workers who did not do it
 (`weeklyMissedMessage`, `reportedAt` once any site got it). After dueAt `weeklySessionFor` refuses a worker who had not
 started with `closed`, 410 from both start routes (`weeklyStartStatus`). Worker items carry `dueAt`
 and `missed`: the map card and the list show "עד <day>, <time>", and a missed week shows as missed
-instead of the start button. In the timeline a published week shows its deadline, how many missed,
+instead of the start button. A finished week carries `score`, its grade out of 100
+(`weeklyGradeOf`: the floor of the share of correct answers, the same number the finish screen shows
+and the one the learning process grades by; absent when no question was answered). The map card shows
+"ציון <score>" and never the game points, which differ per game (10 a trivia or true/false answer,
+100 an ordering round), so their sum says nothing about how the worker did. In the timeline a published week shows its deadline, how many missed,
 and whether a reminder and a report went out (`past` adds dueAt, closed, missed, reminded, reported;
 the plan adds `deadline` and `companyDeadline`).
 

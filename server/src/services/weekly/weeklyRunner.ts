@@ -30,6 +30,7 @@ import { limitedRunner } from '../../utils/limitedRunner';
 import { appBaseUrl, sendEmail } from '../email';
 import { getSmsProvider } from '../sms/smsProvider';
 import { notifyChannelOf, type WorkerNotifyChannel } from './notifyChannel';
+import { collectAnswers, scoreOf } from '../learning/gaps';
 import { sanitizeLearningSettings } from '../learning/settings';
 import type { LearningSettings } from '../learning/types';
 import { chooseMaterial, topicsOf, topicsToPlan, unitMaterialDoc, weekTopic, withBrief, type Material, type PastWeek, type PlannedTopic, type WeakTopic } from './material';
@@ -851,7 +852,7 @@ export interface WorkerWeeklyItem {
   publishedAt: Date;
   done: boolean;
   stations: number;
-  points: number;
+  score?: number;
   map: WorkerWeeklyMap;
   progress?: { done: number; total: number };
   dueAt?: Date;
@@ -870,6 +871,11 @@ export function pointsOf(itemResults: StationResult[] | undefined): number {
   return [...firstScore.values()].reduce((sum, score) => sum + score, 0);
 }
 
+export function weeklyGradeOf(itemResults: unknown): number | undefined {
+  const { total, percent } = scoreOf(collectAnswers(itemResults, new Map()));
+  return total > 0 ? Math.floor(percent) : undefined;
+}
+
 export type WorkerMapDesign = Omit<WorkerWeeklyMap, 'stationIds'>;
 
 export async function mapDesignOf(theme: string | undefined): Promise<WorkerMapDesign> {
@@ -885,7 +891,7 @@ export async function weeklyForWorker(employee: Pick<IEmployee, '_id' | 'organiz
   const ids = rows.map((row) => row.activityId).filter((id): id is Types.ObjectId => Boolean(id));
   const [activities, reports] = await Promise.all([
     Activity.find({ _id: { $in: ids }, status: 'live' }, { name: 1, 'module.theme': 1, 'module.items.ref': 1 }).lean(),
-    Report.find({ activityId: { $in: ids }, employeeId: employee._id }, { activityId: 1, completionStatus: 1, joinedAt: 1, 'data.itemResults.itemIndex': 1, 'data.itemResults.completedAt': 1, 'data.itemResults.score': 1 }).sort({ joinedAt: -1 }).lean(),
+    Report.find({ activityId: { $in: ids }, employeeId: employee._id }, { activityId: 1, completionStatus: 1, joinedAt: 1, 'data.itemResults.itemIndex': 1, 'data.itemResults.itemId': 1, 'data.itemResults.completedAt': 1, 'data.itemResults.questionAnswers.questionIndex': 1, 'data.itemResults.questionAnswers.isCorrect': 1 }).sort({ joinedAt: -1 }).lean(),
   ]);
   const firstJoined = new Map<string, Date>();
   for (const report of reports) {
@@ -913,13 +919,14 @@ export async function weeklyForWorker(employee: Pick<IEmployee, '_id' | 'organiz
     const total = items.length;
     const doneStations = Math.min(stationsDone(report?.data?.itemResults), total);
     const closesAt = done ? null : weeklyClosesAt(row.dueAt, firstJoined.get(String(activity._id)));
+    const grade = done ? weeklyGradeOf(report?.data?.itemResults) : undefined;
     return [{
       id: String(row._id),
       name: activity.name,
       publishedAt: new Date(row.publishedAt ?? row.slot),
       done,
       stations: total,
-      points: pointsOf(report?.data?.itemResults),
+      ...(grade !== undefined && { score: grade }),
       map: {
         theme,
         customTheme: custom ? { mainColor: custom.mainColor, roadmapImage: custom.roadmapImage, roadmapActiveNodeColor: custom.roadmapActiveNodeColor, roadmapPathColor: custom.roadmapPathColor } : null,

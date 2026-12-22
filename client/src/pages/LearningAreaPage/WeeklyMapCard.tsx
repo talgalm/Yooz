@@ -52,7 +52,7 @@ export default function WeeklyMapCard({ weekly, companyMap, next, locale, t, sta
             items={items}
             currentItemIndex={position.current}
             completedCount={position.completed}
-            currentPoints={weekly?.points ?? 0}
+            currentPoints={0}
             showFootsteps={false}
             onFootstepsComplete={ignore}
             onNodeTap={ignore}
@@ -80,7 +80,7 @@ export default function WeeklyMapCard({ weekly, companyMap, next, locale, t, sta
         {playable && (
           <>
             <h2 dir="auto">{weekly.name}</h2>
-            <p className="num">{state === 'progress' ? t.mapProgress(done, total, weekly.points) : t.mapNew(total)}</p>
+            <p className="num">{state === 'progress' ? t.mapProgress(done, total) : t.mapNew(total)}</p>
             {due && <p className="num">{t.until(due.day, due.time)}</p>}
             <MapButton type="button" disabled={starting} onClick={() => onStart(weekly.id)}>
               {starting ? t.starting : state === 'progress' ? t.mapContinue : t.mapStart}
@@ -98,7 +98,7 @@ export default function WeeklyMapCard({ weekly, companyMap, next, locale, t, sta
         {weekly && state === 'finished' && (
           <>
             <h2>{t.mapFinishedTitle}</h2>
-            <p className="num"><bdi>{weekly.name}</bdi>{` · ${t.points(weekly.points)}`}</p>
+            <p className="num"><bdi>{weekly.name}</bdi>{weekly.score !== undefined && ` · ${t.grade(weekly.score)}`}</p>
             {nextLine && <MapNext className="num"><CalendarIcon size={20} />{t.mapNextOpens(nextLine.day, nextLine.time)}</MapNext>}
           </>
         )}
