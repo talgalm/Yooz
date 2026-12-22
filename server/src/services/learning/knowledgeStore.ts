@@ -1,9 +1,9 @@
 import { Types } from 'mongoose';
 import { Activity, Employee, KnowledgeRecord, LearningProcess, Report, WeeklyActivity, type ILearningProcess, type KnowledgeSource } from '../../models';
 import { audiencesOf, belongsTo, workersOf, WHOLE_COMPANY } from '../audience';
-import { classifyTopics } from './content';
+import { nameTopicsOnce } from './contentReuse';
 import { loadGames, testGameRefs } from './gameLoader';
-import { collectAnswers, topicScores, withTopics, answerKey } from './gaps';
+import { collectAnswers, topicScores } from './gaps';
 import { averageLevel, companyTopics, OK_LEVEL, questionStats, summaryOf, testResults, topicProfiles, type KnowledgePoint, type TestAnswerRow, type ProfileSummary, type QuestionStat, type TopicProfile, type TopicSnapshot } from './knowledge';
 import { averageReadiness, readinessOf, scoreHistogram, type HistogramBucket, type PublishedWeek, type Readiness } from './readiness';
 import { countersFor, type LearningCounters } from './report';
@@ -84,8 +84,7 @@ export async function recordActivityKnowledge(activityId: string, reportId: stri
   if (weekly && missing.length > 0) {
     const known = [...new Set([...(weekly.topic ? [weekly.topic] : []), ...(weekly.topics ?? [])])];
     const language: LearningLanguage = (report.lang ?? employee.language) === 'en' ? 'en' : 'he';
-    const classified = await classifyTopics(missing.map((a) => ({ key: answerKey(a), text: a.text })), language, known, { add: () => undefined });
-    graded = withTopics(answers, classified);
+    graded = await nameTopicsOnce({ activityId: activity._id, language, answers, knownTopics: known, meter: { add: () => undefined } });
   }
   const scores = topicScores(graded, OK_LEVEL);
   return recordTopics({

@@ -2530,7 +2530,18 @@ A trivia question has an optional `topic` (admin form field; skipped by machine 
   topics, finishedAt}, approvedAt/By, contactNotifiedAt, adminNotifiedAt, cancelledAt/By, closedAt,
   lastError, sendFailures, sendRetryAt (when a failed send may run again), costUsd, log, `aiFailures`
   (failed AI steps in a row), `costCapWaivedAt`, `contactSkippedAt` (no contact to tell), and
-  `retest.startedAt`. Index {organizationId, updatedAt} for the cost cap.
+  `retest.startedAt`. Index {organizationId, updatedAt} for the cost cap. `packageId` is the shared
+  content package the current round came from (see "Shared content" below); an archived round keeps
+  it as `RoundRecord.packageId`.
+- `LearningPackage` (`learning_packages`, `models/LearningPackage.ts`): one written lesson + retest,
+  shared by every worker who failed the same test on the same topics. activityId (the test),
+  language, kind, round, `afterPackageId` (the package the workers had in the round before, null in
+  the first round), `settingsKey` (sha1 of the settings that shape the content), topics, `topicKeys`
+  (normalised and sorted, for matching), lesson, stations, documentIds, costUsd (what writing it
+  cost), uses. Removed with the test's learning data (`removeLearningData`).
+- `LearningTopicMap` (`learning_topic_maps`, `models/LearningTopicMap.ts`): the topic Gemini gave
+  each untagged question of a test, so all its workers get the same topic names. Unique per
+  activityId + language; `entries` [{key (gameId:questionIndex), text, topic}], first entry wins.
 - `Activity.learningRetestOf`: set on the personal retest activity (one per process, `status: live`,
   name login, one trivia game tagged `learning-retest`, and `customInstructions` from
   `retestInstructions` so the opening popup states the question count, topics, one attempt, the time
@@ -2568,7 +2579,9 @@ retest_sent -> passed | failed_again | no_response. Also error and cancelled.
    found by question index in the game's own list: `questions[i].topic` for trivia and ball,
    `statements[i].topic` for true/false, `items[i].topic` for the sort game; each of the four config
    forms has the optional topic input, and a sort item also feeds the lesson as "where does X go"). At or above the mark it closes as
-   passed_first. Otherwise questions without a topic are sorted by Gemini (`classifyTopics`), a topic
+   passed_first. Otherwise questions without a topic are sorted by Gemini (`classifyTopics`) once per
+   test and language and kept in `LearningTopicMap` (`nameTopicsOnce`); later workers reuse those
+   names and only a question not seen before (or whose text changed) goes to Gemini. A topic
    is weak below the mark (`gaps.ts`), material comes from the organization bank (whole when small,
    per-topic search otherwise), the internet if allowed, and always the test's own questions with
    their correct answers. Gemini writes the lesson (`writeLesson`, word limit and sources checked)
@@ -2584,6 +2597,19 @@ retest_sent -> passed | failed_again | no_response. Also error and cancelled.
    writing. Over it the process is error `cost_cap`, `ADMIN_EMAIL` gets at most one email per
    organization a day, and "לנסות שוב" lets that process past the cap for 24 hours
    (`costCapWaivedAt`).
+   **Shared content** (`services/learning/contentReuse.ts`, 21.12): before writing, `writeRoundContent`
+   looks for a `LearningPackage` of the same test, language, kind, round, previous package and
+   settings, written in the last 30 days, that covers all the worker's weak topics: the exact set
+   first, else one with one extra topic when the worker has at least 2 (`pickPackage`). A match gives
+   the worker its lesson and stations with no AI call (no cost, no cost-cap check, a log line says
+   so), each list-station's items in a new random order (`shuffledStations`; answers are already
+   shuffled by the games). No match writes as before and saves the result as a new package. Round 2
+   and on match by the package of the round before, so workers who shared a round share the next
+   one too; a round after a personal one (an older process, or a result sent through the API) is
+   written for that worker alone and not stored. Writes for the same key wait for each other inside
+   one server (`oneAtATime`), so workers who finish together trigger one write. Measured 21.12 on a
+   local copy of a 5-worker test: 2 packages written, 3 workers served from them, topic naming ran
+   once; two of them in round 2 shared one more package.
 3. With approval it waits (awaiting_approval); after approving in the report (lesson title and text
    editable), or directly without approval: the retest game and activity are built,
    `retest.scheduledAt` = day + daysUntilRetest at sendHour (or the lesson time + hoursUntilRetest), and the lesson goes out right away.
