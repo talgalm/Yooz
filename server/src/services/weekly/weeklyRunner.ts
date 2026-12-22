@@ -28,7 +28,7 @@ import { holdTopicAssignment, queueTopicAssignment } from '../topicAssignment';
 import { keepLeased, leaseEnd, leaseExpired, whileLeased, type LeasedRow } from '../leases';
 import { limitedRunner } from '../../utils/limitedRunner';
 import { appBaseUrl, sendEmail } from '../email';
-import { getSmsProvider } from '../sms/smsProvider';
+import { sendNewTestNotice, smsWeekOf } from './weeklySms';
 import { notifyChannelOf, type WorkerNotifyChannel } from './notifyChannel';
 import { sanitizeLearningSettings } from '../learning/settings';
 import type { LearningSettings } from '../learning/types';
@@ -158,21 +158,16 @@ export async function previewMaterial(organization: IOrganization, audience: str
   return { ...material, documents: material.documentIds.map((id) => titles.get(id) ?? '').filter(Boolean) };
 }
 
-async function notifyWorkers(organization: IOrganization, activityName: string, audience: string): Promise<number> {
+async function notifyWorkers(organization: IOrganization, activityName: string, audience: string, now: Date): Promise<number> {
   const workers = await Employee.find({ ...registered(organization._id), ...workersOf(audience) }, { username: 1, email: 1, phone: 1, name: 1, language: 1 }).lean();
   const namesFor = namesByLanguage([organization.name, activityName]);
   let sent = 0;
   for (const worker of workers) {
     const nameOf = await namesFor(worker.language);
     const message = newWeeklyMessage({ language: worker.language, workerName: worker.name, organization: nameOf(organization.name), activityName: nameOf(activityName), url: `${appBaseUrl()}/my` });
-    const email = worker.email ?? (worker.username?.includes('@') ? worker.username : undefined);
-    const result = email
-      ? await sendEmail({ to: [email], subject: message.subject, text: message.text, html: message.html, fromName: 'YOOZ' })
-      : worker.phone
-        ? await getSmsProvider().send(worker.phone, message.sms)
-        : { success: false, error: 'no_contact' };
-    if (result.success) sent += 1;
-    else console.error('[weekly] email failed', String(worker._id), result.error);
+    const outcome = await sendNewTestNotice(worker, message, now);
+    if (outcome.status === 'sent') sent += 1;
+    else if (outcome.status === 'failed') console.error('[weekly] notice failed', String(worker._id), outcome.error);
   }
   return sent;
 }
@@ -182,7 +177,7 @@ async function announce(weekly: { _id: Types.ObjectId; audience?: string | null 
     await WeeklyActivity.updateOne({ _id: weekly._id }, { $set: { notifyAt: nextSendTime(now) } });
     return;
   }
-  const notified = await notifyWorkers(organization, activityName, weekly.audience ?? WHOLE_COMPANY);
+  const notified = await notifyWorkers(organization, activityName, weekly.audience ?? WHOLE_COMPANY, now);
   await WeeklyActivity.updateOne({ _id: weekly._id }, { $set: { notified } });
 }
 
@@ -193,7 +188,7 @@ async function sendHeldNotices(now: Date): Promise<number> {
     if (!row) return sent;
     const [organization, activity] = await Promise.all([Organization.findById(row.organizationId).lean(), Activity.findOne({ _id: row.activityId, status: 'live' }, { name: 1 }).lean()]);
     if (!organization || !activity || !planOf(organization, row.audience ?? WHOLE_COMPANY).notifyWorkers) continue;
-    const notified = await notifyWorkers(organization, activity.name, row.audience ?? WHOLE_COMPANY);
+    const notified = await notifyWorkers(organization, activity.name, row.audience ?? WHOLE_COMPANY, now);
     await WeeklyActivity.updateOne({ _id: row._id }, { $set: { notified } });
     sent += 1;
   }
@@ -932,7 +927,7 @@ export async function weeklyForWorker(employee: Pick<IEmployee, '_id' | 'organiz
   });
 }
 
-export async function nextWeeklyFor(employee: Pick<IEmployee, 'organizationId' | 'siteId' | 'departmentId' | 'email' | 'username' | 'phone'>, now = new Date()): Promise<{ at: Date; notify: boolean; channel: WorkerNotifyChannel | null } | null> {
+export async function nextWeeklyFor(employee: Pick<IEmployee, 'organizationId' | 'siteId' | 'departmentId' | 'email' | 'username' | 'phone' | 'newTestSmsWeek'>, now = new Date()): Promise<{ at: Date; notify: boolean; channel: WorkerNotifyChannel | null } | null> {
   const { organizationId } = employee;
   const organization = await Organization.findById(organizationId, { weeklyPlan: 1, weeklyPlans: 1, sites: 1 }).lean();
   if (!organization) return null;
@@ -951,7 +946,10 @@ export async function nextWeeklyFor(employee: Pick<IEmployee, 'organizationId' |
     })
     .filter((entry): entry is { at: Date; notify: boolean } => entry !== null)
     .sort((a, b) => a.at.getTime() - b.at.getTime())[0];
-  return next ? { ...next, channel: notifyChannelOf(employee) } : null;
+  if (!next) return null;
+  const channel = notifyChannelOf(employee);
+  const textedThatWeek = channel === 'sms' && employee.newTestSmsWeek === smsWeekOf(next.at);
+  return { ...next, notify: next.notify && !textedThatWeek, channel };
 }
 
 export async function weeklySessionFor(employee: Pick<IEmployee, '_id' | 'organizationId' | 'siteId' | 'departmentId' | 'name' | 'email' | 'phone' | 'language'>, weeklyId: string, lang?: string, now = new Date()) {

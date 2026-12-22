@@ -1,10 +1,5 @@
 import type { Texts } from '../../context/LanguageContext';
 
-type Channel = 'email' | 'sms' | 'both' | 'whatsapp';
-
-const heChannel: Record<Channel, string> = { email: 'במייל', sms: 'ב-SMS', both: 'במייל וב-SMS', whatsapp: 'בוואטסאפ' };
-const enChannel: Record<Channel, string> = { email: 'by email', sms: 'by SMS', both: 'by email and SMS', whatsapp: 'on WhatsApp' };
-
 function heLeft(hours: number): string {
   if (hours < 24) return 'נשארו פחות מ-24 שעות';
   const days = Math.ceil(hours / 24);
@@ -40,7 +35,7 @@ const he = {
   lessonSent: 'נשלח',
   beingChecked: 'נבדק',
   preparingTitle: 'השיעור בדרך',
-  preparingBody: (channel: Channel) => `השיעור הקצר נכתב לפי מה שהתפספס במבחן, ויגיע אליך ${heChannel[channel]}.`,
+  preparingBody: 'השיעור הקצר נכתב לפי מה שהתפספס במבחן, ויופיע כאן כשיהיה מוכן.',
   nothingNow: 'אין מה לעשות עכשיו',
   twoSteps: 'עוד שני צעדים\nועוברים',
   oneStep: 'עוד צעד אחד\nועוברים',
@@ -123,7 +118,7 @@ export const texts: Texts<typeof he> = {
     lessonSent: 'Sent',
     beingChecked: 'Checking',
     preparingTitle: 'Your lesson is on its way',
-    preparingBody: (channel: Channel) => `The short lesson is written from what you missed in the test, and will reach you ${enChannel[channel]}.`,
+    preparingBody: 'The short lesson is written from what you missed in the test, and will appear here when it is ready.',
     nothingNow: 'Nothing to do right now',
     twoSteps: 'Two more steps\nand you pass',
     oneStep: 'One more step\nand you pass',

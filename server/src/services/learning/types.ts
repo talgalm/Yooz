@@ -1,3 +1,4 @@
+import type { Lang } from '../../utils/languages';
 export const LEARNING_RETEST_TAG = 'learning-retest';
 export const LATE_RESULT_WINDOW_MS = 10 * 60_000;
 export const ANSWER_GAME_TYPES = ['trivia', 'trueFalse', 'ballGame', 'trashSort'];
@@ -89,7 +90,7 @@ export const OPEN_STATUSES: LearningStatus[] = ['pending', 'analyzing', 'awaitin
 export const NEEDS_ATTENTION_STATUSES: LearningStatus[] = ['awaiting_approval', 'failed_again', 'no_response', 'error'];
 export const IN_PROCESS_STATUSES: LearningStatus[] = ['awaiting_approval', 'scheduled', 'lesson_sent', 'retest_sent', 'passed', 'failed_again', 'no_response', 'error', 'cancelled'];
 
-export type LearningLanguage = 'he' | 'en';
+export type LearningLanguage = Lang;
 
 export interface GradedAnswer {
   gameId: string;

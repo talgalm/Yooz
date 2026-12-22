@@ -6,11 +6,10 @@ import { appBaseUrl, sendEmail } from '../email';
 import { learningReportLink } from '../learning/processRunner';
 import { isQuietTime } from '../learning/schedule';
 import { namesByLanguage } from '../localNames';
-import { getSmsProvider } from '../sms/smsProvider';
 import { contactsOfSite } from '../siteContacts';
 import { bySite, closingCutoff, missedList } from './deadline';
 import { weeklyMissedMessage, weeklyReminderMessage } from './deadlineMessages';
-import { workerEmailOf } from './notifyChannel';
+import { sendReminderNotice } from './weeklySms';
 
 const SWEEP_BATCH = 200;
 const WORKER_FIELDS = { name: 1, email: 1, username: 1, phone: 1, language: 1, siteId: 1, departmentId: 1 };
@@ -45,14 +44,9 @@ export async function sendWeeklyReminder(weeklyId: string, now = new Date()): Pr
     if (done.has(String(worker._id))) continue;
     const nameOf = await namesFor(worker.language);
     const message = weeklyReminderMessage({ language: worker.language, workerName: worker.name, organization: nameOf(organization.name), activityName: nameOf(activity.name), dueAt: row.dueAt, url });
-    const email = workerEmailOf(worker);
-    const result = email
-      ? await sendEmail({ to: [email], subject: message.subject, text: message.text, html: message.html, fromName: 'YOOZ' })
-      : worker.phone
-        ? await getSmsProvider().send(worker.phone, message.sms)
-        : { success: false, error: 'no_contact' };
-    if (result.success) sent += 1;
-    else console.error('[weekly] reminder failed', String(worker._id), result.error);
+    const outcome = await sendReminderNotice(worker, message);
+    if (outcome.status === 'sent') sent += 1;
+    else if (outcome.status === 'failed') console.error('[weekly] reminder failed', String(worker._id), outcome.error);
   }
   await WeeklyActivity.updateOne({ _id: row._id }, { $set: { reminded: sent } });
   return sent;

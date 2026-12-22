@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { collectAnswers, passes, scoreOf, topicScores, withTopics, answerKey, type GameForGrading } from './gaps';
 import { israelDayAt, personalAreaOpen, reminderAt, retestDueAt, retestSendAt } from './schedule';
-import { channelsFor, learningBlockers, sanitizeLearningSettings, DEFAULT_LEARNING_SETTINGS } from './settings';
+import { channelsFor, learningBlockers, learningChannelsOf, sanitizeLearningSettings, DEFAULT_LEARNING_SETTINGS } from './settings';
 import { contactMessage, lessonMessage, personalLinkMessage, retestInstructions, retestMessage } from './messages';
-import { lessonProblems, retestStationProblems, sourcesFor } from './content';
+import { lessonProblems, proofProblems, proofSourceOf, retestStationProblems, sourcesFor } from './content';
 import { countersFor } from './report';
 import { belongsToEmployee, normalizedEmail, originalQuestionsOf, parallelLimit, resumeStatusOf, sendRetryDelayMs } from './processRunner';
 import { OPEN_STATUSES } from './types';
@@ -128,6 +128,15 @@ test('the channel falls back to what the employee has', () => {
   assert.deepEqual(channelsFor('both', { email: 'a@b.co', phone: '050' }), ['email', 'sms']);
   assert.deepEqual(channelsFor('sms', { email: 'a@b.co' }), ['email']);
   assert.deepEqual(channelsFor('email', {}), []);
+});
+
+test('an SMS goes only when a test opens, the lesson and the reminders wait in the area', () => {
+  assert.deepEqual(learningChannelsOf('sms', { phone: '0541234567' }, true), ['sms']);
+  assert.deepEqual(learningChannelsOf('sms', { phone: '0541234567' }, false), []);
+  assert.deepEqual(learningChannelsOf('both', { email: 'a@b.co', phone: '0541234567' }, false), ['email']);
+  assert.deepEqual(learningChannelsOf('both', { email: 'a@b.co', phone: '0541234567' }, true), ['email', 'sms']);
+  assert.deepEqual(learningChannelsOf('email', { phone: '0541234567' }, false), []);
+  assert.deepEqual(learningChannelsOf('whatsapp', { phone: '0541234567' }, false), ['whatsapp']);
 });
 
 test('messages carry the topics, the link and the deadline, in the language the employee played in', () => {
@@ -393,4 +402,16 @@ test('learning analyses: no more than the limit run at once, and every one still
   }).catch(() => -1)));
   assert.equal(peak, 2);
   assert.deepEqual(done, [0, 1, 2, -1, 4, 5, 6]);
+});
+
+test('every retest item needs proof from the lesson, a close rewording passes and an invented one does not', () => {
+  const passages = [{ id: 'D1', title: 'Hours', text: 'A driver must rest at least 9 hours between two working days, of which at least 7 hours are continuous sleep. Engines are switched off in every break.' }];
+  const lesson = { title: 'Rest', text: 'A driver must rest at least 9 hours between two working days, of which at least 7 hours are continuous sleep.', keyPoints: ['Rest 9 hours'], sources: [] };
+  const items = (proofs: string[]) => ({ questions: proofs.map((proof) => ({ proof, text: 'q', answers: ['a', 'b', 'c', 'd'], correctIndex: 0, topic: 't' })) });
+  const fromLesson = proofSourceOf(passages, lesson);
+  assert.deepEqual(proofProblems('trivia', items(['A driver must rest at least 9 hours between two working days.']), fromLesson), []);
+  assert.deepEqual(proofProblems('trivia', items(['Drivers rest at least 9 hours between working days, 7 of them sleeping.']), fromLesson), []);
+  assert.deepEqual(proofProblems('trivia', items(['Engines are switched off in every break.']), fromLesson), ['item 1: its proof is not a sentence from the lesson']);
+  assert.deepEqual(proofProblems('trivia', items(['Engines are switched off in every break.']), proofSourceOf(passages, null)), []);
+  assert.deepEqual(proofProblems('trivia', items(['Every driver reports to human resources after an accident.']), proofSourceOf(passages, null)), ['item 1: its proof is not a sentence from the passages']);
 });

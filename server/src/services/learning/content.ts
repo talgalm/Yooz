@@ -1,20 +1,21 @@
 import { Types } from 'mongoose';
 import { KnowledgeDocument } from '../../models';
-import { generate, parseJson } from '../aiAgent/gemini';
+import { generate, LEARNING_MODEL, parseJson } from '../aiAgent/gemini';
 import { WHOLE_BANK_WORD_LIMIT } from '../aiAgent/knowledgeBank';
 import { cleanContent, cleanText, normalizeForCompare, STATION_FORMATS } from '../aiAgent/stationFormats';
 import { searchChunks } from '../aiAgent/vectorSearch';
+import { answerCheckProblems } from './answerCheck';
 import { ITEM_LIST, retestItemsOf, stationItemTexts } from './retestStations';
 import type { Lesson, LearningLanguage, LessonSource, RetestKind, RetestStation } from './types';
+import { languageOf } from '../../utils/languages';
 
-const LANGUAGE_NAME: Record<LearningLanguage, string> = { he: 'Hebrew', en: 'English' };
 const MAX_ATTEMPTS = 3;
 const SEARCH_PER_TOPIC = 5;
 const MAX_MATERIAL_CHARS = 90_000;
 
 export class LearningError extends Error {
-  constructor(readonly code: 'ai_failed' | 'no_material' | 'cost_cap') {
-    super(code);
+  constructor(readonly code: 'ai_failed' | 'no_material' | 'cost_cap', readonly detail = '') {
+    super(detail ? `${code}: ${detail}` : code);
   }
 }
 
@@ -54,7 +55,7 @@ export async function classifyTopics(questions: { key: string; text: string }[],
       role: 'user',
       parts: [{
         text: [
-          `These are questions from a workplace test. Group them into 2-6 topics, each 2-5 words, in ${LANGUAGE_NAME[language]}.`,
+          `These are questions from a workplace test. Group them into 2-6 topics, each 2-5 words, in ${languageOf(language).name}.`,
           'Give every question exactly one topic. Questions about the same subject share the same topic name.',
           knownTopics.length > 0 ? `Prefer these existing topic names when they fit: ${knownTopics.join('; ')}` : '',
           '',
@@ -125,7 +126,7 @@ export async function gatherMaterial(input: {
   if (input.webSearch) {
     for (const topic of input.topics.slice(0, 4)) {
       const response = await generate({
-        contents: [{ role: 'user', parts: [{ text: `Search the web and give the key facts a worker needs about "${topic}", in the context of "${input.testName}". Answer in ${LANGUAGE_NAME[input.language]}, factual, up to 200 words.` }] }],
+        contents: [{ role: 'user', parts: [{ text: `Search the web and give the key facts a worker needs about "${topic}", in the context of "${input.testName}". Answer in ${languageOf(input.language).name}, factual, up to 200 words.` }] }],
         googleSearch: true,
         temperature: 0.2,
       });
@@ -165,6 +166,41 @@ export function lessonProblems(lesson: { title: string; text: string; sourceIds:
   return problems;
 }
 
+const FAITHFUL_RULES = [
+  'Write short everyday sentences in the words workers use at work, with correct spelling.',
+  'Keep every condition and exception of a rule exactly as the passages state it: when it applies, to whom, and what is excluded. Never widen or narrow a rule.',
+  'A number or a name the passages give only as an example is not a rule.',
+];
+
+const LESSON_RULES = [
+  'Leave out other rules from the passages, even related ones: the worker needs only these topics.',
+  'Where it helps, show the rule on one concrete moment at work (what the worker sees or does).',
+  ...FAITHFUL_RULES,
+];
+
+const UNDERSTANDING_RULES: Partial<Record<RetestKind, string>> = {
+  trivia: 'Check understanding, not memory: at least half of the questions describe a short moment at work (one sentence: what a worker sees or does) and ask what is right to do, or whether it is allowed.',
+  trueFalse: 'Check understanding, not memory: at least half of the statements describe a short moment at work as what a worker does (a worker who sees X does Y). The statement is true when the rule requires or allows that, and false when it does not. Never add a verdict to the statement itself, such as "and this is wrong" or "this follows the procedure". Every item is a statement, never a question.',
+};
+
+const RETEST_RULES = [
+  'The correct answer says exactly what the proof says: no added people, steps, places or actions, and nothing it requires left out.',
+  'A moment at work has exactly one right answer under the rule. When it has numbers, work them out before you mark the answer.',
+  'When the rule depends on a condition (a time, a distance, an amount, who may do it), the item and its correct answer state that condition.',
+  'Never copy a sentence from the lesson or the passages. A worker who only memorized the lesson wording must not be able to answer.',
+  'The correct answer is complete: if the rule needs two things, it has both. No wrong answer is also correct.',
+  'Every answer answers the question asked, in the same kind and unit (a question about time gets times).',
+  'Never put a straight double quote inside a text or an answer: write an abbreviation with the gershayim sign, as in \u05DE\u05E0\u05DB\u05F4\u05DC.',
+  ...FAITHFUL_RULES,
+];
+
+function proofRule(fromLesson: boolean): string {
+  const where = fromLesson ? 'the lesson, since the worker is tested only on what the lesson taught' : 'the passages';
+  return `Every item starts with proof: the one sentence from ${where} that makes the correct answer right, copied word for word. Then write the item from that sentence only.`;
+}
+
+const FALSE_STATEMENT_RULE = 'A false statement changes one detail that matters (a number, a condition or an exception), so only a worker who knows the rule spots it.';
+
 export async function writeLesson(input: { topics: string[]; passages: Passage[]; language: LearningLanguage; maxWords: number; testName: string; meter: CostMeter; previousLesson?: { title: string; text: string } }): Promise<Lesson> {
   const ids = new Set(input.passages.map((p) => p.id));
   let previous = '';
@@ -174,8 +210,9 @@ export async function writeLesson(input: { topics: string[]; passages: Passage[]
         role: 'user',
         parts: [{
           text: [
-            `Write a short lesson in ${LANGUAGE_NAME[input.language]} for a worker who did not pass the test "${input.testName}".`,
+            `Write a short lesson in ${languageOf(input.language).name} for a worker who did not pass the test "${input.testName}".`,
             `It teaches only these topics: ${input.topics.join('; ')}.`,
+            ...LESSON_RULES,
             `Up to ${input.maxWords} words, simple and clear, for a phone screen. Short paragraphs separated by a blank line. Plain text, no markdown, plain hyphens only.`,
             'Use only facts from the passages below and no terms that do not appear in them. Do not mention the test, the score or the passages.',
             'Add 2-4 key points (one short sentence each) and the ids of the passages the lesson is based on.',
@@ -196,6 +233,7 @@ export async function writeLesson(input: { topics: string[]; passages: Passage[]
         },
         required: ['title', 'text', 'keyPoints', 'sourceIds'],
       },
+      model: LEARNING_MODEL,
       temperature: 0.4,
     });
     input.meter.add(response.costUsd);
@@ -212,7 +250,7 @@ export async function writeLesson(input: { topics: string[]; passages: Passage[]
     }
     previous = problems.join('; ');
   }
-  throw new LearningError('ai_failed');
+  throw new LearningError('ai_failed', previous);
 }
 
 export function sourcesFor(ids: string[], passages: Passage[]): LessonSource[] {
@@ -287,6 +325,44 @@ export function sequenceEvidence(lesson: Lesson | null | undefined, weakQuestion
   return evidence;
 }
 
+const PROOF_FIELD = 'proof';
+const PROOF_GRAM = 3;
+const PROOF_MATCH = 0.3;
+
+function listedItems(kind: RetestKind, content: Record<string, unknown>): Record<string, unknown>[] {
+  const listKey = ITEM_LIST[kind];
+  const items = listKey ? content[listKey] : null;
+  return Array.isArray(items) ? items.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object') : [];
+}
+
+export function isQuotedFrom(proof: string, source: string): boolean {
+  const words = proof.split(/\s+/).map(normalizeForCompare).filter(Boolean);
+  if (words.length < PROOF_GRAM) return false;
+  let found = 0;
+  for (let i = 0; i + PROOF_GRAM <= words.length; i += 1) if (source.includes(words.slice(i, i + PROOF_GRAM).join(''))) found += 1;
+  return found / (words.length - PROOF_GRAM + 1) >= PROOF_MATCH;
+}
+
+export interface ProofSource {
+  where: string;
+  texts: string[];
+}
+
+export function proofSourceOf(passages: Passage[], lesson?: Lesson | null): ProofSource {
+  return lesson ? { where: 'the lesson', texts: [lesson.text, ...lesson.keyPoints] } : { where: 'the passages', texts: passages.map((p) => p.text) };
+}
+
+export function proofProblems(kind: RetestKind, content: Record<string, unknown>, source: ProofSource): string[] {
+  const text = normalizeForCompare(source.texts.join(' '));
+  return listedItems(kind, content).flatMap((item, i) => (isQuotedFrom(String(item[PROOF_FIELD] ?? ''), text) ? [] : [`item ${i + 1}: its proof is not a sentence from ${source.where}`]));
+}
+
+function withoutProof(kind: RetestKind, content: Record<string, unknown>): Record<string, unknown> {
+  const listKey = ITEM_LIST[kind];
+  if (!listKey || !Array.isArray(content[listKey])) return content;
+  return { ...content, [listKey]: listedItems(kind, content).map((item) => Object.fromEntries(Object.entries(item).filter(([key]) => key !== PROOF_FIELD))) };
+}
+
 type ObjectSchema = { type?: string; properties: Record<string, unknown>; required: string[] };
 
 function retestSchema(kind: RetestKind, count: number, topics: string[]): Record<string, unknown> {
@@ -295,8 +371,9 @@ function retestSchema(kind: RetestKind, count: number, topics: string[]): Record
   const withTopic = (schema: ObjectSchema): ObjectSchema => ({ ...schema, type: 'object', properties: { ...schema.properties, topic }, required: [...schema.required, 'topic'] });
   const listKey = ITEM_LIST[kind];
   const sequence = isSequenceKind(kind);
+  const withProof = (schema: ObjectSchema): ObjectSchema => (sequence ? schema : { ...schema, properties: { [PROOF_FIELD]: { type: 'string' }, ...schema.properties }, required: [PROOF_FIELD, ...schema.required] });
   const body = listKey
-    ? { properties: { [listKey]: { type: 'array', minItems: sequence ? 0 : count, maxItems: count, items: withTopic((base.properties[listKey] as { items: ObjectSchema }).items) } }, required: [listKey] }
+    ? { properties: { [listKey]: { type: 'array', minItems: sequence ? 0 : count, maxItems: count, items: withTopic(withProof((base.properties[listKey] as { items: ObjectSchema }).items)) } }, required: [listKey] }
     : withTopic(base);
   const noSequence = sequence ? { noSequence: { type: 'boolean' } } : {};
   return { type: 'object', properties: { title: { type: 'string' }, ...noSequence, ...body.properties }, required: ['title', ...(sequence ? ['noSequence'] : []), ...body.required] };
@@ -327,9 +404,12 @@ export async function writeRetestStation(input: {
         role: 'user',
         parts: [{
           text: [
-            `Write ${KIND_PROMPT[input.kind]}${listed ? ` with exactly ${input.count} items` : ''} for a short retest in ${LANGUAGE_NAME[input.language]}, only on these topics: ${input.topics.join('; ')}.`,
+            `Write ${KIND_PROMPT[input.kind]}${listed ? ` with exactly ${input.count} items` : ''} for a short retest in ${languageOf(input.language).name}, only on these topics: ${input.topics.join('; ')}.`,
             'Spread the items across the topics. Keep the difficulty of the original test, and check the same knowledge in new wording: never copy a question the worker already saw.',
             STATION_FORMATS[input.kind].guidance,
+            UNDERSTANDING_RULES[input.kind] ?? '',
+            ...(sequence ? [] : [proofRule(Boolean(input.lesson)), ...RETEST_RULES]),
+            input.kind === 'trueFalse' ? FALSE_STATEMENT_RULE : '',
             sequence ? 'The material below is only about these topics. Use only an order that the material itself gives for one of these topics (the steps, stages or ranking of that topic). Never bring an order from another subject, even a related one, and never invent one.' : '',
             sequence ? 'If the material gives no real order for these topics, set noSequence to true and return an empty rounds list. Otherwise set noSequence to false.' : '',
             `Give the station a short title of 2-5 words${input.takenTitles?.length ? `, different from the other stations: ${input.takenTitles.join('; ')}` : ''}. Use only facts from the ${sequence ? 'material' : 'passages and the lesson'} below. Plain text, plain hyphens only. Every item lists its topic and the ids of the passages it is based on.`,
@@ -344,6 +424,7 @@ export async function writeRetestStation(input: {
         }],
       }],
       jsonSchema: retestSchema(input.kind, input.count, input.topics),
+      model: LEARNING_MODEL,
       temperature: 0.5,
     });
     input.meter.add(response.costUsd);
@@ -351,9 +432,12 @@ export async function writeRetestStation(input: {
     if (sequence && noSequence === true) return null;
     const problems = retestStationProblems(input.kind, content, input.count, input.topics, ids, [...input.originalQuestions.map((q) => q.text), ...(input.avoid ?? [])]);
     if (!String(title ?? '').trim()) problems.push('the station has no title');
-    if (problems.length === 0) return { kind: input.kind, title: String(title).trim(), content: withTopicNames(input.kind, content, input.topics) };
+    const source = proofSourceOf(material, input.lesson);
+    if (!sequence) problems.push(...proofProblems(input.kind, content, source));
+    if (!sequence && problems.length === 0) problems.push(...await answerCheckProblems(input.kind, content, source.texts, input.meter));
+    if (problems.length === 0) return { kind: input.kind, title: String(title).trim(), content: withTopicNames(input.kind, withoutProof(input.kind, content), input.topics) };
     previous = problems.join('; ');
   }
   if (sequence) return null;
-  throw new LearningError('ai_failed');
+  throw new LearningError('ai_failed', previous);
 }

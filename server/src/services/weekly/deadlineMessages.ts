@@ -1,35 +1,18 @@
-import { emailHtml, formatDate, type OutgoingMessage } from '../learning/messages';
+import { formatDate, outgoingMessage, type OutgoingMessage } from '../learning/messages';
 import type { LearningLanguage } from '../learning/types';
+import { textsFor } from '../messageTexts';
+import { firstInOneUnit } from '../sms/smsUnits';
 import { MISSED_LISTED, type MissedWorker } from './deadline';
 
-function message(language: LearningLanguage, subject: string, lines: string[], sms: string, button: { label: string; url: string }): OutgoingMessage {
-  const dir = language === 'he' ? 'rtl' : 'ltr';
-  return {
-    subject,
-    text: [...lines, `${button.label}: ${button.url}`].join('\n\n'),
-    sms,
-    html: emailHtml({ dir, lines, button }),
-    dir,
-  };
-}
-
 export function weeklyReminderMessage(input: { language: LearningLanguage; workerName: string; organization: string; activityName: string; dueAt: Date; url: string }): OutgoingMessage {
+  const t = textsFor(input.language);
   const when = formatDate(input.dueAt, input.language);
-  if (input.language === 'en') {
-    return message(
-      'en',
-      `Reminder: "${input.activityName}" is open until ${when}`,
-      [`Hi ${input.workerName},`, `The activity "${input.activityName}" from ${input.organization} is still waiting for you.`, `You can do it until ${when}. After that it closes.`, 'It takes a few minutes, and you can do it from your phone.'],
-      `Reminder from ${input.organization}: "${input.activityName}" is open until ${when}. ${input.url}`,
-      { label: 'Open the activity', url: input.url },
-    );
-  }
-  return message(
-    'he',
-    `תזכורת: "${input.activityName}" פתוחה עד ${when}`,
-    [`היי ${input.workerName},`, `הפעילות "${input.activityName}" של ${input.organization} עדיין מחכה לך.`, `אפשר לעשות אותה עד ${when}. אחרי זה היא נסגרת.`, 'זה לוקח כמה דקות, ואפשר לעשות את זה מהטלפון.'],
-    `תזכורת מ${input.organization}: הפעילות "${input.activityName}" פתוחה עד ${when}. ${input.url}`,
-    { label: 'לפעילות', url: input.url },
+  return outgoingMessage(
+    input.language,
+    t.weekly.reminder.subject(input.activityName, when),
+    [t.hey(input.workerName), t.weekly.reminder.stillWaiting(input.activityName, input.organization), t.weekly.reminder.until(when), t.weekly.fewMinutes],
+    firstInOneUnit([t.weekly.reminder.sms.named(input.organization, input.url), t.weekly.reminder.sms.plain(input.url)]),
+    { label: t.weekly.button, url: input.url },
   );
 }
 
@@ -50,26 +33,17 @@ function listed(missed: MissedWorker[]): string[] {
 }
 
 export function weeklyMissedMessage(input: MissedSummary): OutgoingMessage {
+  const t = textsFor(input.language).weekly.missed;
   const place = input.unit ? `${input.organization}, ${input.unit}` : input.organization;
   const when = formatDate(input.dueAt, input.language);
   const count = input.missed.length;
   const more = count - Math.min(count, MISSED_LISTED);
-  if (input.language === 'en') {
-    const subject = `${count === 1 ? '1 worker' : `${count} workers`} did not do the weekly activity: ${place}`;
-    const lines = [
-      `The weekly activity "${input.activityName}" of ${place} closed on ${when}.`,
-      `${input.done} of ${input.total} workers did it. ${count === 1 ? 'This worker did not:' : 'These workers did not:'}`,
-      ...listed(input.missed),
-      ...(more > 0 ? [`And ${more} more.`] : []),
-    ];
-    return message('en', subject, lines, subject, { label: 'Open the activity report', url: input.url });
-  }
-  const subject = `${count === 1 ? 'עובד אחד לא עשה' : `${count} עובדים לא עשו`} את הפעילות השבועית: ${place}`;
+  const subject = t.subject(count, place);
   const lines = [
-    `הפעילות השבועית "${input.activityName}" של ${place} נסגרה ב${when}.`,
-    `${input.done} מתוך ${input.total} עובדים עשו אותה. ${count === 1 ? 'העובד הזה לא עשה אותה:' : 'העובדים האלה לא עשו אותה:'}`,
+    t.closed(input.activityName, place, when),
+    t.didIt(input.done, input.total, count),
     ...listed(input.missed),
-    ...(more > 0 ? [`ועוד ${more}.`] : []),
+    ...(more > 0 ? [t.more(more)] : []),
   ];
-  return message('he', subject, lines, subject, { label: 'לדוח הפעילות', url: input.url });
+  return outgoingMessage(input.language, subject, lines, subject, { label: t.button, url: input.url });
 }

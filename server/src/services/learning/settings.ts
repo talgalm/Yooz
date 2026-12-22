@@ -122,6 +122,11 @@ export function channelsFor(channel: LearningChannel, contact: { email?: string;
   return [];
 }
 
+export function learningChannelsOf(channel: LearningChannel, worker: { email?: string; phone?: string }, testOpens: boolean): DeliveryChannel[] {
+  const channels = channelsFor(channel, { email: worker.email, phone: worker.phone });
+  return testOpens ? channels : channels.filter((each) => each !== 'sms');
+}
+
 export function retestStationCount(originalStations: number, weakTopics: number, allTopics: number): number {
   const most = Math.max(1, originalStations);
   if (weakTopics <= 0 || allTopics <= 0) return 1;
