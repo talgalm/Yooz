@@ -246,6 +246,7 @@ TRIVIA (טריוויה):
 - questions: [{ text, hint?, media? (image url, FileUploadButton + URL field), answers: [{ text, isCorrect, explanation? }] }]
 - Scoring: { correctAnswerPoints (10), wrongAnswerPenalty (0), timeLimitSeconds (10 per question; 0 = no limit) }
 - shuffleAnswers toggle (default ON).
+- On Stage trivia toggle (triviaMode, default classic). Stage submits a single choice on tap. Multiple choices require confirmation in both modes. A design background overrides the stage.
 - includeHelpers toggle (helper UI; default ON).
 - multiChoice toggle (default OFF = single-correct radio; ON = multi-select, multiple correct allowed). In single mode, marking one correct unchecks all others.
 - Floor: total score never goes below 0.

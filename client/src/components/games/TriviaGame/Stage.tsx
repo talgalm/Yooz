@@ -1,22 +1,23 @@
 import type { ReactNode } from 'react';
 import { useTranslations } from '../../../context/LanguageContext';
 import { texts } from './TriviaGame.i18n';
-import './stage.css';
+import { GAME_CONSTANTS } from '../types';
+import { GoldButton, Hud, Welcome } from './stageStyled';
 
-export function StageWelcome({ title, score, children, onClick, label }: {
+export function StageWelcome({ title, finished = false, children, onClick, label }: {
   title: string;
-  score?: number;
+  finished?: boolean;
   children: ReactNode;
   onClick: () => void;
   label: string;
 }) {
   return (
-    <section className="trivia-stage welcome">
-      <img className="mascot" src={`/assets/games/trivia-stage/${score ? 'cup' : 'cube'}.webp`} alt="" />
-      <h1 className={title.length > 9 ? 'headline long' : 'headline'} dir="auto">{title}</h1>
-      <div className="facts">{children}</div>
-      <button className="gold" type="button" onClick={onClick}>{label}</button>
-    </section>
+    <Welcome>
+      <img src={`/assets/games/trivia-stage/${finished ? 'cup' : 'cube'}.webp`} alt="" />
+      <h1 dir="auto">{title}</h1>
+      <div>{children}</div>
+      <GoldButton type="button" onClick={onClick}>{label}</GoldButton>
+    </Welcome>
   );
 }
 
@@ -30,7 +31,7 @@ export function StageHud({ index, count, seconds, limit, score, children }: {
 }) {
   const t = useTranslations(texts);
   return (
-    <div className="hud">
+    <Hud>
       <div className="progress">
         <strong>{t.questionLabel} <bdi dir="ltr">{index + 1}/{count}</bdi></strong>
         <div className="trail" aria-hidden>
@@ -41,12 +42,12 @@ export function StageHud({ index, count, seconds, limit, score, children }: {
         </div>
       </div>
       {seconds !== null && limit > 0 ? (
-        <div role="timer" className={seconds <= 3 ? 'dial urgent' : 'dial'}
+        <div role="timer" className={seconds <= GAME_CONSTANTS.TIMER_WARNING_SECONDS ? 'dial urgent' : 'dial'}
           style={{ background: `conic-gradient(var(--ring) ${seconds / limit * 100}%, #303574 0)` }}>
           <strong>{seconds}</strong>
         </div>
       ) : <span />}
       <div className="score"><span aria-hidden>⭐</span>{score} {t.points}{children}</div>
-    </div>
+    </Hud>
   );
 }

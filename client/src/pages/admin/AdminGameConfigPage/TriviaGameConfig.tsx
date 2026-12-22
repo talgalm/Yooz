@@ -249,18 +249,6 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
 
     return (
       <>
-        <ScoringRow>
-          <ScoringLabel>{t.stageTrivia}</ScoringLabel>
-          <ScoringToggleButton
-            type="button"
-            aria-label={t.stageTrivia}
-            aria-pressed={stageTrivia}
-            selected={stageTrivia}
-            onClick={() => setStageTrivia((v) => !v)}
-          >
-            {stageTrivia ? 'ON' : 'OFF'}
-          </ScoringToggleButton>
-        </ScoringRow>
         <div>
           <SectionSubHeaderRow>
             <SectionLabelNoMargin>{t.questions}</SectionLabelNoMargin>
@@ -398,6 +386,18 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
                 onChange={(e) => setTriviaScoring((s) => ({ ...s, timeLimitSeconds: Number(e.target.value) }))}
                 min={0}
               />
+            </ScoringRow>
+            <ScoringRow>
+              <ScoringLabel>{t.stageTrivia}<br /><small>{t.stageTriviaHelp}</small></ScoringLabel>
+              <ScoringToggleButton
+                type="button"
+                aria-label={t.stageTrivia}
+                aria-pressed={stageTrivia}
+                selected={stageTrivia}
+                onClick={() => setStageTrivia((v) => !v)}
+              >
+                {stageTrivia ? 'ON' : 'OFF'}
+              </ScoringToggleButton>
             </ScoringRow>
             <ScoringRow>
               <ScoringLabel>{t.shuffleAnswers}</ScoringLabel>
