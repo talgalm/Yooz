@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { companyTopics, isForgetting, levelOf, nextRoundTopics, refreshDue, refreshTopics, summaryOf, topicProfiles, type KnowledgePoint } from './knowledge';
+import { companyTopics, isForgetting, levelOf, nextRoundTopics, questionStats, refreshDue, refreshTopics, summaryOf, testResults, topicProfiles, type KnowledgePoint } from './knowledge';
 import { attentionOf, recordGroups, timelineOf, withEventTopics } from './knowledgeStore';
 import { mediaKindOf, pickLessonMedia, questionMediaOf, topicsMatch, youtubeId } from './lessonMedia';
-import { statementProblems } from './content';
-import { channelsFor, retestItemCounts, sanitizeLearningSettings, sanitizeTopicMedia } from './settings';
+import { retestStationProblems } from './content';
+import { itemsPerStation, retestItemCount, retestStationSettings, retestStationsOf, stationItemTexts } from './retestStations';
+import { channelsFor, retestKinds, retestStationCount, sanitizeLearningSettings, sanitizeTopicMedia } from './settings';
 import { parseExternalResult } from './externalResults';
 import { externalGraded, externalOriginals, sanitizeLessonMedia } from './processRunner';
 import { countersFor, weakTopicsOf } from './report';
@@ -19,8 +20,9 @@ function point(topic: string, percent: number, at: Date, source: KnowledgePoint[
   return { topic, correct: Math.round(percent / 10), total: 10, percent, at, source };
 }
 
-test('level follows the latest result more than the older ones', () => {
-  assert.equal(levelOf([33.3, 100]), 83.3);
+test('a retake replaces the earlier result', () => {
+  assert.equal(levelOf([33.3, 100]), 100);
+  assert.equal(levelOf([90, 55]), 55);
   assert.equal(levelOf([100]), 100);
   assert.equal(levelOf([]), 0);
 });
@@ -46,11 +48,11 @@ test('topic profiles rank weak, forgotten and stale topics first', () => {
   const firstAid = profiles.find((p) => p.topic === 'עזרה ראשונה');
   assert.equal(firstAid?.forgetting, true);
   assert.equal(firstAid?.trend, -35);
-  assert.equal(firstAid?.status, 'ok');
+  assert.equal(firstAid?.status, 'weak');
   assert.equal(profiles.find((p) => p.topic === 'פינוי בחירום')?.stale, true);
   assert.equal(profiles.find((p) => p.topic === 'עבודה בגובה')?.status, 'strong');
   const summary = summaryOf(profiles);
-  assert.deepEqual(summary.weak, ['סולמות ופיגומים']);
+  assert.deepEqual(summary.weak, ['סולמות ופיגומים', 'עזרה ראשונה']);
   assert.deepEqual(summary.forgetting, ['עזרה ראשונה']);
   assert.deepEqual(summary.stale, ['פינוי בחירום']);
   assert.equal(summary.topics, 4);
@@ -152,20 +154,23 @@ test('true/false statements are checked like the trivia retest', () => {
   const good = [
     { text: 'עבודה מעל 2 מטר היא עבודה בגובה', isTrue: true, topic: 'גובה', sourceIds: ['P1'] },
     { text: 'מותר לעלות לפיגום בלי אישור', isTrue: false, topic: 'גובה', sourceIds: ['P1'] },
+    { text: 'רתמה נבדקת לפני כל שימוש', isTrue: true, topic: 'גובה', sourceIds: ['P1'] },
+    { text: 'סולם מתקפל משמש גם כפיגום', isTrue: false, topic: 'גובה', sourceIds: ['P1'] },
   ];
-  assert.deepEqual(statementProblems(good, 2, ['גובה'], ids, []), []);
-  const bad = statementProblems([{ ...good[0] }, { ...good[0], topic: 'אחר', sourceIds: ['P9'] }], 3, ['גובה'], ids, ['עבודה מעל 2 מטר היא עבודה בגובה']);
-  assert.ok(bad.some((p) => p.includes('exactly 3')));
+  const problems = (statements: unknown[], count: number, original: string[] = []) => retestStationProblems('trueFalse', { statements }, count, ['גובה'], ids, original);
+  assert.deepEqual(problems(good, 4), []);
+  const bad = problems([{ ...good[0] }, { ...good[0], topic: 'אחר', sourceIds: ['P9'] }], 4, ['עבודה מעל 2 מטר היא עבודה בגובה']);
+  assert.ok(bad.some((p) => p.includes('exactly 4')));
   assert.ok(bad.some((p) => p.includes('unknown topic')));
-  assert.ok(bad.some((p) => p.includes('unknown sourceIds')));
+  assert.ok(bad.some((p) => p.includes('unknown_source')));
   assert.ok(bad.some((p) => p.includes('duplicate')));
   assert.ok(bad.some((p) => p.includes('repeats an original')));
-  assert.ok(bad.some((p) => p.includes('mix true and false')));
+  assert.ok(bad.some((p) => p.includes('both_values')));
 });
 
 test('phase 2 and 3 settings are sanitized with safe defaults', () => {
   const plain = sanitizeLearningSettings({ enabled: true });
-  assert.equal(plain.retestFormat, 'trivia');
+  assert.equal(plain.retestFormat, 'mixed');
   assert.equal(plain.rounds, 1);
   assert.equal(plain.lessonMedia, true);
   assert.deepEqual(plain.refresh, { enabled: false, afterDays: 60, questions: 5 });
@@ -175,7 +180,8 @@ test('phase 2 and 3 settings are sanitized with safe defaults', () => {
   assert.equal(custom.lessonMedia, false);
   assert.equal(custom.channel, 'whatsapp');
   assert.deepEqual(custom.refresh, { enabled: true, afterDays: 7, questions: 8 });
-  assert.equal(sanitizeLearningSettings({ retestFormat: 'ball' }).retestFormat, 'trivia');
+  assert.equal(sanitizeLearningSettings({ retestFormat: 'ball' }).retestFormat, 'mixed');
+  assert.equal(sanitizeLearningSettings({ retestFormat: 'trivia' }).retestFormat, 'trivia');
   assert.deepEqual(sanitizeTopicMedia([
     { topic: 'גובה', url: 'https://cdn.example.com/a.png', kind: 'image', caption: 'רתמה' },
     { topic: '', url: 'https://cdn.example.com/b.png' },
@@ -193,13 +199,33 @@ test('WhatsApp goes to the phone and falls back to email', () => {
   assert.deepEqual(channelsFor('email', { phone: '0501234567' }), ['sms']);
 });
 
-test('a mixed retest splits the items between multiple choice and true/false', () => {
-  assert.deepEqual(retestItemCounts('trivia', 5), { questions: 5, statements: 0 });
-  assert.deepEqual(retestItemCounts('trueFalse', 3), { questions: 0, statements: 4 });
-  assert.deepEqual(retestItemCounts('trueFalse', 6), { questions: 0, statements: 6 });
-  assert.deepEqual(retestItemCounts('mixed', 6), { questions: 3, statements: 3 });
-  assert.deepEqual(retestItemCounts('mixed', 5), { questions: 3, statements: 2 });
-  assert.deepEqual(retestItemCounts('mixed', 3), { questions: 3, statements: 2 });
+test('the retest grows with the share of weak topics, never past the test, and rotates through every kind', () => {
+  assert.equal(retestStationCount(5, 5, 5), 5);
+  assert.equal(retestStationCount(5, 1, 5), 1);
+  assert.equal(retestStationCount(5, 2, 5), 2);
+  assert.equal(retestStationCount(5, 3, 7), 3);
+  assert.equal(retestStationCount(3, 9, 4), 3);
+  assert.equal(retestStationCount(0, 2, 3), 1);
+  assert.equal(retestStationCount(4, 0, 3), 1);
+  assert.deepEqual(retestKinds('mixed', 7), ['trivia', 'trueFalse', 'ballGame', 'order', 'riddle', 'trivia', 'trueFalse']);
+  assert.deepEqual(retestKinds('trueFalse', 2), ['trueFalse', 'trueFalse']);
+  assert.equal(itemsPerStation('trueFalse', 3), 4);
+  assert.equal(itemsPerStation('order', 5), 3);
+  assert.equal(itemsPerStation('riddle', 5), 1);
+});
+
+test('retest stations count their items, keep each item topic, and read older retests', () => {
+  const legacy = { questions: [{ text: 'שאלה', answers: ['א', 'ב', 'ג', 'ד'], correctIndex: 0, explanation: '', topic: 'גובה' }], statements: [{ text: 'היגד', isTrue: true, topic: 'גובה' }] };
+  assert.deepEqual(retestStationsOf(legacy).map((s) => s.kind), ['trivia', 'trueFalse']);
+  assert.equal(retestItemCount(legacy), 2);
+  const order = { kind: 'order' as const, title: 'סדר', content: { rounds: [{ title: 'שלבי עלייה לפיגום', cards: ['א', 'ב', 'ג'], topic: 'פיגומים' }] } };
+  const riddle = { kind: 'riddle' as const, title: 'חידה', content: { clue: 'מה מחברים לנקודת עיגון?', answer: 'רתמה', successMessage: 'כן', topic: 'גובה' } };
+  assert.equal(retestItemCount({ questions: [], stations: [order, riddle] }), 2);
+  assert.deepEqual(stationItemTexts(order), ['שלבי עלייה לפיגום']);
+  assert.deepEqual(stationItemTexts(riddle), ['מה מחברים לנקודת עיגון?']);
+  const settings = retestStationSettings(order) as { rounds: { title: string; topic: string }[] };
+  assert.deepEqual(settings.rounds.map((r) => [r.title, r.topic]), [['שלבי עלייה לפיגום', 'פיגומים']]);
+  assert.equal((retestStationSettings(riddle) as { answer: string }).answer, 'רתמה');
 });
 
 test('external results are validated before they open a process', () => {
@@ -287,4 +313,30 @@ test('a refresh quiz lists as weak only what the quiz showed', () => {
   assert.deepEqual(weakTopicsOf({ kind: 'refresh', round: 0, topics: chosen, retest: { questions: [] } }), []);
   assert.deepEqual(weakTopicsOf({ kind: 'refresh', round: 0, topics: chosen, retest: { questions: [], topics: [{ topic: 'גובה', correct: 1, total: 3, percent: 33, weak: true }] } }), ['גובה']);
   assert.deepEqual(weakTopicsOf({ kind: 'remedial', round: 1, topics: chosen, retest: { questions: [] } }), ['גובה']);
+});
+
+test('question stats keep only the latest attempt of each worker at a test and rank the hardest questions first', () => {
+  const answer = (questionIndex: number, isCorrect: boolean) => ({ gameId: 'g1', questionIndex, text: `Q${questionIndex}`, isCorrect, topic: 'גובה' });
+  const stats = questionStats([
+    { employeeId: 'dana', activityId: 'a1', at: daysAgo(5), answers: [answer(0, false), answer(1, false)] },
+    { employeeId: 'dana', activityId: 'a1', at: daysAgo(1), answers: [answer(0, true), answer(1, false)] },
+    { employeeId: 'yossi', activityId: 'a1', at: daysAgo(2), answers: [answer(0, true), answer(1, true), { ...answer(2, true), text: '' }] },
+  ]);
+  assert.deepEqual(stats.map((s) => [s.text, s.correct, s.answered, s.percent]), [['Q1', 1, 2, 50], ['Q0', 2, 2, 100]]);
+  assert.equal(stats[0].topic, 'גובה');
+});
+
+test('testResults counts each worker once, by their latest attempt', () => {
+  const first = new Date('2026-12-01T08:00:00Z');
+  const retake = new Date('2026-12-03T08:00:00Z');
+  const rows = [
+    { employeeId: 'a', correct: 1, total: 4, at: first },
+    { employeeId: 'a', correct: 1, total: 4, at: first },
+    { employeeId: 'a', correct: 3, total: 4, at: retake },
+    { employeeId: 'a', correct: 4, total: 4, at: retake },
+    { employeeId: 'b', correct: 2, total: 5, at: first },
+    { employeeId: 'c', correct: 0, total: 0, at: first },
+  ];
+  assert.deepEqual(testResults(rows, 60), { average: 64, scored: 2, passed: 1 });
+  assert.deepEqual(testResults([], 60), { average: null, scored: 0, passed: 0 });
 });

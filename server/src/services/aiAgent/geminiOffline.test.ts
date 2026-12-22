@@ -1,0 +1,69 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+process.env.GEMINI_API_KEY = 'offline-test-key';
+
+interface Reply {
+  text: string;
+  finishReason: string;
+}
+
+interface SentBody {
+  systemInstruction?: { parts: { text: string }[] };
+  contents: { parts: { text?: string }[] }[];
+}
+
+function stubGemini(answer: (body: SentBody, call: number) => Reply): SentBody[] {
+  const sent: SentBody[] = [];
+  globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
+    const body = JSON.parse(String(init?.body)) as SentBody;
+    sent.push(body);
+    const reply = answer(body, sent.length);
+    return new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: reply.text }] }, finishReason: reply.finishReason }],
+      usageMetadata: { promptTokenCount: 1_000_000, candidatesTokenCount: 0 },
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }) as typeof fetch;
+  return sent;
+}
+
+const promptOf = (body: SentBody) => body.contents[0].parts.map((part) => part.text ?? '').join('');
+const topics = (...names: string[]) => JSON.stringify({ topics: names });
+
+test('a glitch is asked again once and billed, a cut answer is an error at once', async () => {
+  const { generate, IncompleteAnswer } = await import('./gemini');
+  const sent = stubGemini((_body, call) => (call === 1 ? { text: '', finishReason: 'OTHER' } : { text: 'שלום', finishReason: 'STOP' }));
+  const result = await generate({ model: 'gemini-2.5-flash-lite', contents: [{ role: 'user', parts: [{ text: 'x' }] }] });
+  assert.equal(result.text, 'שלום');
+  assert.equal(sent.length, 2);
+  assert.equal(result.costUsd, 0.2);
+  const cut = stubGemini(() => ({ text: '{"topics": ["ע', finishReason: 'MAX_TOKENS' }));
+  await assert.rejects(() => generate({ model: 'gemini-2.5-flash-lite', contents: [{ role: 'user', parts: [{ text: 'x' }] }] }), (err: unknown) => err instanceof IncompleteAnswer && err.finishReason === 'MAX_TOKENS' && err.costUsd === 0.1);
+  assert.equal(cut.length, 1);
+});
+
+test('topics of a long document come from every part and are merged once, and a blocked answer leaves no topics but a note', async () => {
+  const { suggestTopics } = await import('./knowledgeBank');
+  const part = (n: number) => `${`פרק ${n}: ${'מילה '.repeat(30)}\n`.repeat(500)}`;
+  const text = [1, 2, 3].map(part).join('');
+  const sent = stubGemini((body) => {
+    const prompt = promptOf(body);
+    if (prompt.includes('Topics found in its')) return { text: topics('עבודה בגובה', 'כיבוי אש', 'עזרה ראשונה'), finishReason: 'STOP' };
+    const chapter = /פרק (\d)/.exec(prompt)?.[1];
+    return { text: topics(`נושא ${chapter}`, 'בטיחות כללית'), finishReason: 'STOP' };
+  });
+  const result = await suggestTopics('נוהל', text);
+  assert.ok(text.length > 160_000);
+  const partPrompts = sent.slice(0, -1).map(promptOf);
+  assert.ok(partPrompts.length >= 3);
+  assert.ok(partPrompts.some((prompt) => prompt.includes('פרק 1')) && partPrompts.some((prompt) => prompt.includes('פרק 3')));
+  assert.match(promptOf(sent[sent.length - 1]), /- נושא 1\n[\s\S]*- נושא 3/);
+  assert.equal((promptOf(sent[sent.length - 1]).match(/בטיחות כללית/g) ?? []).length, 1);
+  assert.deepEqual(result.topics, ['עבודה בגובה', 'כיבוי אש', 'עזרה ראשונה']);
+  assert.deepEqual(result.notes, []);
+
+  stubGemini(() => ({ text: '', finishReason: 'SAFETY' }));
+  const blocked = await suggestTopics('נוהל', 'טקסט קצר על בטיחות באתר בנייה');
+  assert.deepEqual(blocked.topics, []);
+  assert.deepEqual(blocked.notes, ['topics_failed:SAFETY']);
+});

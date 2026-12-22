@@ -367,6 +367,7 @@ export interface WorkerJwtPayload {
   realm: 'worker';
   employeeId: string;
   organizationId: string;
+  v?: number;
 }
 
 export interface JwtPayload {

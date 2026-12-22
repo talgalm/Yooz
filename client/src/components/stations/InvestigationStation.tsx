@@ -7,6 +7,7 @@ import { embeddedDesignVars } from '../../utils/embeddedGameDesign';
 import { investigationForPlayer, investigationResult, validInvestigationRound } from '../../utils/investigationStation';
 import { PrimaryButton } from '../styled';
 import { texts } from './InvestigationStation.i18n';
+import { useFrameTopInset } from '../../context/stageTopInsetContext';
 
 const Frame = styled('iframe')({
   display: 'block',
@@ -27,6 +28,7 @@ interface InvestigationStationProps {
 
 export default function InvestigationStation({ name, settings, legacy, onComplete }: InvestigationStationProps) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const sendTopInset = useFrameTopInset(frame, 'yooz:investigation:inset');
   const submitted = useRef(false);
   const [openedAt] = useState(() => performance.now());
   const [rejected, setRejected] = useState(false);
@@ -78,5 +80,5 @@ export default function InvestigationStation({ name, settings, legacy, onComplet
       </div>
     );
   }
-  return <Frame ref={frame} title={name} src="/assets/games/investigation/index.html" onLoad={configure} />;
+  return <Frame ref={frame} title={name} src="/assets/games/investigation/index.html" onLoad={() => { configure(); sendTopInset(); }} />;
 }

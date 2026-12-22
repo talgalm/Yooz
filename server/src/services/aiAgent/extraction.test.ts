@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { docxSections, kindFromFileName, linesFromItems, orderLine, slideText, tidySpacing } from './extraction';
+import JSZip from 'jszip';
+import { docxSections, ExtractionError, extractSections, kindFromFileName, linesFromItems, orderLine, pagesWithLittleText, slideText, tidySpacing, wordParagraphText } from './extraction';
 import { chunkSections, wordCount } from './chunking';
 import { straightenBrackets, withoutPageFurniture } from './extraction';
+import { sentencePieces } from './sectionChunks';
 
 test('a Hebrew PDF line laid out right to left comes back in reading order', () => {
   const visual = [
@@ -61,6 +63,36 @@ test('Word headings start new sections and entities are decoded', () => {
 
 test('slide text keeps one line per paragraph', () => {
   assert.equal(slideText('<a:p><a:r><a:t>כותרת</a:t></a:r></a:p><a:p><a:r><a:t>שורה</a:t></a:r></a:p>'), 'כותרת\nשורה');
+  assert.equal(slideText('<a:p><a:r><a:t>שורה</a:t></a:r><a:br><a:rPr lang="he-IL"/></a:br><a:r><a:t>שנייה</a:t></a:r></a:p>'), 'שורה\nשנייה');
+});
+
+test('Word tabs, line and page breaks keep the words apart, and tab stops are not text', () => {
+  const xml = '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="720"/></w:tabs></w:pPr><w:r><w:t>עמודה</w:t><w:tab/><w:t>שנייה</w:t><w:br/><w:t>שורה</w:t></w:r></w:p>'
+    + '<w:p><w:r><w:t>עמוד</w:t><w:br w:type="page"/><w:t xml:space="preserve"> הבא</w:t><w:cr/><w:t>מס</w:t><w:noBreakHyphen/><w:t>3</w:t></w:r></w:p>';
+  assert.deepEqual(docxSections(xml), [{ page: null, heading: '', text: 'עמודה\tשנייה\nשורה\nעמוד\nהבא\nמס-3' }]);
+  assert.equal(wordParagraphText('<w:r><w:tab/></w:r>'), '');
+});
+
+test('a text file in the old Hebrew encoding or with a byte order mark reads as Hebrew', async () => {
+  const hebrew = 'נוהל עבודה בגובה - סעיף ראשון, שורה שנייה עם עוד מילים';
+  const legacy = Buffer.from([...hebrew].map((ch) => (ch >= 'א' && ch <= 'ת' ? ch.charCodeAt(0) - 0x5d0 + 0xe0 : ch.charCodeAt(0))));
+  assert.equal((await extractSections(legacy, 'text'))[0].text, hebrew);
+  assert.equal((await extractSections(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(hebrew)]), 'text'))[0].text, hebrew);
+  assert.equal((await extractSections(Buffer.from(hebrew), 'text'))[0].text, hebrew);
+});
+
+test('an Office file that unpacks past the limit is too large, and a broken one is unreadable', async () => {
+  const zip = new JSZip();
+  zip.file('word/document.xml', `<w:p><w:r><w:t>${'א'.repeat(40 * 1024 * 1024)}</w:t></w:r></w:p>`);
+  const bomb = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  await assert.rejects(() => extractSections(bomb, 'docx'), (err: unknown) => err instanceof ExtractionError && err.reason === 'too_large');
+  await assert.rejects(() => extractSections(Buffer.from('not a zip'), 'pptx'), (err: unknown) => err instanceof ExtractionError && err.reason === 'unreadable');
+});
+
+test('PDF pages with almost no text are picked out, to be noted as unread', () => {
+  const pages = [{ page: 1, heading: '', text: 'נוהל '.repeat(20) }, { page: 2, heading: '', text: '' }, { page: 3, heading: '', text: 'חותמת' }];
+  assert.deepEqual(pagesWithLittleText(pages), [2, 3]);
+  assert.deepEqual(pagesWithLittleText([{ page: null, heading: '', text: '' }]), []);
 });
 
 test('file kinds come from the extension', () => {
@@ -116,6 +148,21 @@ test('regulations are cut by section and definition, and a later part keeps its 
   assert.ok(chunks.some((c) => c.text.startsWith('2. אחריות')));
   assert.equal(chunks.map((c) => c.text).join(' '), text.replace(/\n/g, ' '));
   assert.deepEqual(chunks.map((c) => c.index), chunks.map((_, i) => i));
+});
+
+test('one long paragraph is split on sentence ends, and a continuation that starts with a number is not a new section', () => {
+  const sentence = (i: number) => `המבצע ידאג שהעובד ישתמש ברתמה תקינה בכל עבודה מספר ${i}.`;
+  const paragraph = Array.from({ length: 50 }, (_, i) => sentence(i)).join(' ').replace(sentence(20), `${sentence(20)} 7.`);
+  const sections = ['1.', 'הגדרות', filler(40, 'מילה'), '2.', 'אחריות', paragraph, '3.', 'תחולה', filler(40, 'מקום'), '4.', 'סוף', filler(10, 'x'), '5.', 'עוד', filler(10, 'y')].join('\n');
+  const chunks = chunkSections([{ page: null, heading: '', text: sections }]);
+  const parts = chunks.filter((c) => c.text.includes('רתמה'));
+  assert.ok(parts.length >= 3);
+  assert.ok(chunks.every((c) => wordCount(c.text) <= 150));
+  assert.ok(parts.slice(0, -1).every((c) => /\.$/.test(c.text)));
+  assert.ok(parts.every((c) => c.heading === '' || c.heading.startsWith('2.')));
+  assert.equal(chunks.map((c) => c.text).join(' '), sections.replace(/\n/g, ' '));
+  assert.deepEqual(sentencePieces('a b. c d e. f', 3), ['a b.', 'c d e.', 'f']);
+  assert.deepEqual(sentencePieces('one two three four five', 2), ['one two', 'three four', 'five']);
 });
 
 test('a section that runs over a page break is kept together and starts on its first page', () => {

@@ -5,7 +5,7 @@ import { languageOf } from '../../../utils/languages';
 import { texts } from './AdminAiAgentTab.i18n';
 import { statusLabel, statusTone } from './agentLabels';
 import { agentRequestUrl } from './agentRoutes';
-import { fetchRequests, shekels, type GenerationRequestSummary } from './aiAgentApi';
+import { fetchRequests, type GenerationRequestSummary } from './aiAgentApi';
 import { CardTitle, Chip, ClickableRow, Muted, Table, TableCard } from './styled';
 
 const SHOWN = 12;
@@ -35,7 +35,6 @@ export default function RequestHistory({ bank }: { bank: string }) {
                 <th>{t.requestCol}</th>
                 <th>{t.statusCol}</th>
                 <th>{t.dateCol}</th>
-                <th>{t.costCol}</th>
               </tr>
             </thead>
             <tbody>
@@ -51,7 +50,6 @@ export default function RequestHistory({ bank }: { bank: string }) {
                   </td>
                   <td><Chip $tone={statusTone(r.status)}>{statusLabel(t, r.status)}</Chip></td>
                   <td style={{ color: '#888', whiteSpace: 'nowrap' }}>{new Date(r.createdAt).toLocaleDateString(languageOf(lang).locale)}</td>
-                  <td style={{ color: '#888', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{t.costValue.replace('{value}', shekels(r.costUsd))}</td>
                 </ClickableRow>
               ))}
             </tbody>

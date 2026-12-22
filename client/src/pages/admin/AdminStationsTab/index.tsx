@@ -41,6 +41,7 @@ import {
   AdminCardNoPadding,
   CellBold,
   CellMuted,
+  CellSubline,
   CellAlignEnd,
   MobileCardHeader,
   MobileCardNameRow,
@@ -364,9 +365,10 @@ interface AdminStationsTabProps {
   defaultType?: string;
   hideCreateButton?: boolean;
   typeFilter?: string;
+  title?: string;
 }
 
-export default function AdminStationsTab({ stations, folders, onRefresh, defaultType, hideCreateButton, typeFilter = 'all' }: AdminStationsTabProps) {
+export default function AdminStationsTab({ stations, folders, onRefresh, defaultType, hideCreateButton, typeFilter = 'all', title }: AdminStationsTabProps) {
   const navigate = useNavigate();
   const t = useTranslations(texts);
 
@@ -816,7 +818,7 @@ export default function AdminStationsTab({ stations, folders, onRefresh, default
   return (
     <>
       <SectionHeaderRow>
-        <PageTitleNoMargin>{t.title}</PageTitleNoMargin>
+        <PageTitleNoMargin>{title ?? t.title}</PageTitleNoMargin>
         <HeaderButtons>
           {canEdit && (
             <SmallActionButton onClick={() => setFolderModal({ mode: 'create' })}>
@@ -993,9 +995,9 @@ export default function AdminStationsTab({ stations, folders, onRefresh, default
                       <td>
                         <CellBold>{station.name}</CellBold>
                         {(station.customer || station.theme) && (
-                          <CellMuted style={{ fontSize: 12 }}>
+                          <CellSubline>
                             {[station.customer, station.theme].filter(Boolean).join(' · ')}
-                          </CellMuted>
+                          </CellSubline>
                         )}
                       </td>
                       <td><Chip>{typeLabel(station.type)}</Chip></td>
@@ -1058,9 +1060,9 @@ export default function AdminStationsTab({ stations, folders, onRefresh, default
                     <div>
                       <MobileCardNameRow>{station.name}</MobileCardNameRow>
                       {(station.customer || station.theme) && (
-                        <CellMuted style={{ fontSize: 12 }}>
+                        <CellSubline>
                           {[station.customer, station.theme].filter(Boolean).join(' · ')}
-                        </CellMuted>
+                        </CellSubline>
                       )}
                       {station.tags && station.tags.length > 0 && (
                         <div style={{ marginTop: 4 }}>

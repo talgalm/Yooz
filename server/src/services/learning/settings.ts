@@ -1,11 +1,12 @@
 import { Types } from 'mongoose';
-import { LEARNING_CHANNELS, MAX_ROUNDS, MAX_TOPIC_MEDIA, RETEST_FORMATS, type DeliveryChannel, type LearningChannel, type LearningSettings, type RetestFormat, type TopicMedia } from './types';
+import { LEARNING_CHANNELS, MAX_RETEST_HOURS, MAX_ROUNDS, MAX_TOPIC_MEDIA, RETEST_FORMATS, RETEST_KINDS, type DeliveryChannel, type LearningChannel, type LearningSettings, type RetestFormat, type RetestKind, type TopicMedia } from './types';
 
 export const DEFAULT_LEARNING_SETTINGS: LearningSettings = {
   enabled: false,
   passMark: 60,
   retestQuestions: 5,
   daysUntilRetest: 2,
+  hoursUntilRetest: 0,
   daysToComplete: 3,
   reminderHoursBefore: 24,
   sendHour: 9,
@@ -15,12 +16,27 @@ export const DEFAULT_LEARNING_SETTINGS: LearningSettings = {
   webSearch: false,
   contactEmail: '',
   documentIds: [],
-  retestFormat: 'trivia',
+  retestFormat: 'mixed',
   rounds: 1,
   lessonMedia: true,
   topicMedia: [],
   refresh: { enabled: false, afterDays: 60, questions: 5 },
 };
+
+export type WholeRange = readonly [min: number, max: number];
+
+export const LEARNING_LIMITS = {
+  passMark: [1, 100],
+  retestQuestions: [3, 8],
+  daysUntilRetest: [0, 14],
+  daysToComplete: [1, 14],
+  reminderHoursBefore: [0, 72],
+  sendHour: [0, 23],
+  lessonMaxWords: [60, 400],
+  rounds: [1, MAX_ROUNDS],
+} as const satisfies Record<string, WholeRange>;
+
+export const REFRESH_LIMITS = { afterDays: [7, 365], questions: [3, 8] } as const satisfies Record<string, WholeRange>;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -41,9 +57,14 @@ export function sanitizeTopicMedia(raw: unknown): TopicMedia[] {
   return items;
 }
 
-function intIn(raw: unknown, min: number, max: number, fallback: number): number {
+function intIn(raw: unknown, [min, max]: WholeRange, fallback: number): number {
   const value = Number(raw);
   return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback;
+}
+
+export function inWholeMinutes(raw: unknown, max: number): number | null {
+  const hours = Number(raw);
+  return Number.isFinite(hours) ? Math.min(max, Math.max(0, Math.round(hours * 60) / 60)) : null;
 }
 
 export function sanitizeLearningSettings(raw: unknown): LearningSettings {
@@ -53,14 +74,15 @@ export function sanitizeLearningSettings(raw: unknown): LearningSettings {
   const refresh = (input.refresh && typeof input.refresh === 'object' ? input.refresh : {}) as Record<string, unknown>;
   return {
     enabled: input.enabled === true,
-    passMark: intIn(input.passMark, 1, 100, d.passMark),
-    retestQuestions: intIn(input.retestQuestions, 3, 8, d.retestQuestions),
-    daysUntilRetest: intIn(input.daysUntilRetest, 0, 14, d.daysUntilRetest),
-    daysToComplete: intIn(input.daysToComplete, 1, 14, d.daysToComplete),
-    reminderHoursBefore: intIn(input.reminderHoursBefore, 0, 72, d.reminderHoursBefore),
-    sendHour: intIn(input.sendHour, 0, 23, d.sendHour),
+    passMark: intIn(input.passMark, LEARNING_LIMITS.passMark, d.passMark),
+    retestQuestions: intIn(input.retestQuestions, LEARNING_LIMITS.retestQuestions, d.retestQuestions),
+    daysUntilRetest: intIn(input.daysUntilRetest, LEARNING_LIMITS.daysUntilRetest, d.daysUntilRetest),
+    hoursUntilRetest: inWholeMinutes(input.hoursUntilRetest, MAX_RETEST_HOURS) ?? d.hoursUntilRetest,
+    daysToComplete: intIn(input.daysToComplete, LEARNING_LIMITS.daysToComplete, d.daysToComplete),
+    reminderHoursBefore: intIn(input.reminderHoursBefore, LEARNING_LIMITS.reminderHoursBefore, d.reminderHoursBefore),
+    sendHour: intIn(input.sendHour, LEARNING_LIMITS.sendHour, d.sendHour),
     channel: (LEARNING_CHANNELS as readonly string[]).includes(String(input.channel)) ? input.channel as LearningChannel : d.channel,
-    lessonMaxWords: intIn(input.lessonMaxWords, 60, 400, d.lessonMaxWords),
+    lessonMaxWords: intIn(input.lessonMaxWords, LEARNING_LIMITS.lessonMaxWords, d.lessonMaxWords),
     requireApproval: input.requireApproval === true,
     webSearch: input.webSearch === true,
     contactEmail: EMAIL.test(contactEmail) ? contactEmail : '',
@@ -68,13 +90,13 @@ export function sanitizeLearningSettings(raw: unknown): LearningSettings {
       ? [...new Set(input.documentIds.map(String).filter((id) => Types.ObjectId.isValid(id)))].slice(0, 50)
       : [],
     retestFormat: (RETEST_FORMATS as readonly string[]).includes(String(input.retestFormat)) ? input.retestFormat as RetestFormat : d.retestFormat,
-    rounds: intIn(input.rounds, 1, MAX_ROUNDS, d.rounds),
+    rounds: intIn(input.rounds, LEARNING_LIMITS.rounds, d.rounds),
     lessonMedia: input.lessonMedia !== false,
     topicMedia: sanitizeTopicMedia(input.topicMedia),
     refresh: {
       enabled: refresh.enabled === true,
-      afterDays: intIn(refresh.afterDays, 7, 365, d.refresh.afterDays),
-      questions: intIn(refresh.questions, 3, 8, d.refresh.questions),
+      afterDays: intIn(refresh.afterDays, REFRESH_LIMITS.afterDays, d.refresh.afterDays),
+      questions: intIn(refresh.questions, REFRESH_LIMITS.questions, d.refresh.questions),
     },
   };
 }
@@ -100,11 +122,18 @@ export function channelsFor(channel: LearningChannel, contact: { email?: string;
   return [];
 }
 
-export function retestItemCounts(format: RetestFormat, total: number): { questions: number; statements: number } {
-  if (format === 'trueFalse') return { questions: 0, statements: Math.max(4, total) };
-  if (format === 'mixed') {
-    const statements = Math.max(2, Math.floor(total / 2));
-    return { questions: Math.max(3, total - statements), statements };
-  }
-  return { questions: total, statements: 0 };
+export function learningChannelsOf(channel: LearningChannel, worker: { email?: string; phone?: string }, testOpens: boolean): DeliveryChannel[] {
+  const channels = channelsFor(channel, { email: worker.email, phone: worker.phone });
+  return testOpens ? channels : channels.filter((each) => each !== 'sms');
+}
+
+export function retestStationCount(originalStations: number, weakTopics: number, allTopics: number): number {
+  const most = Math.max(1, originalStations);
+  if (weakTopics <= 0 || allTopics <= 0) return 1;
+  return Math.min(most, Math.ceil((most * Math.min(weakTopics, allTopics)) / allTopics));
+}
+
+export function retestKinds(format: RetestFormat, stations: number): RetestKind[] {
+  const cycle: readonly RetestKind[] = format === 'mixed' ? RETEST_KINDS : [format];
+  return Array.from({ length: Math.max(1, stations) }, (_, index) => cycle[index % cycle.length]);
 }

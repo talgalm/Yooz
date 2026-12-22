@@ -5,7 +5,7 @@ import { timelineEntries } from './timelineEntries';
 import type { PastWeek, UpcomingWeek } from './weeklyApi';
 
 function past(id: string, slot: string): PastWeek {
-  return { id, slot, extra: false, status: 'published', source: 'bank', topic: '', topics: [], documents: [], error: null, requestId: null, publishedAt: slot, notified: 0, activity: null, done: 0 };
+  return { id, slot, extra: false, status: 'published', source: 'bank', topic: '', topics: [], documents: [], error: null, attempts: 0, retryAt: null, alerted: false, requestId: null, publishedAt: slot, notified: 0, activity: null, done: 0 };
 }
 
 function upcoming(slot: string): UpcomingWeek {

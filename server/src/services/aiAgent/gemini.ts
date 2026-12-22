@@ -1,6 +1,7 @@
 import { GEMINI_API_KEY } from '../../config';
 
 export const AGENT_MODEL = process.env.GEMINI_AGENT_MODEL || 'gemini-3.8-flash';
+export const LEARNING_MODEL = process.env.GEMINI_LEARNING_MODEL || 'gemini-3.1-flash-lite';
 export const EMBEDDING_MODEL = process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-2';
 export const EMBEDDING_DIMENSIONS = 768;
 export const IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image';
@@ -21,7 +22,10 @@ interface ModelPrice {
 
 const MODEL_PRICES: Record<string, ModelPrice> = {
   'gemini-3.8-flash': { inputPerMillion: 0.75, outputPerMillion: 3.75 },
-  'gemini-3.5-flash-lite': { inputPerMillion: 0.1, outputPerMillion: 0.4 },
+  'gemini-3.5-flash-lite': { inputPerMillion: 0.3, outputPerMillion: 2.5 },
+  'gemini-3.1-flash-lite': { inputPerMillion: 0.25, outputPerMillion: 1.5 },
+  'gemini-3-flash-preview': { inputPerMillion: 0.5, outputPerMillion: 3 },
+  'gemini-2.5-flash-lite': { inputPerMillion: 0.1, outputPerMillion: 0.4 },
   'gemini-embedding-2': { inputPerMillion: 0.15, outputPerMillion: 0 },
   'gemini-embedding-001': { inputPerMillion: 0.15, outputPerMillion: 0 },
 };
@@ -35,6 +39,7 @@ export interface FunctionCall {
 
 export interface GeminiPart {
   text?: string;
+  fileData?: { mimeType: string; fileUri: string };
   functionCall?: FunctionCall;
   functionResponse?: { name: string; response: Record<string, unknown> };
   thoughtSignature?: string;
@@ -91,6 +96,7 @@ interface RawResponse {
     finishReason?: string;
     groundingMetadata?: { groundingChunks?: { web?: { uri?: string; title?: string } }[] };
   }[];
+  promptFeedback?: { blockReason?: string };
   usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
 }
 
@@ -98,6 +104,23 @@ export class GeminiError extends Error {
   constructor(message: string, readonly status: number) {
     super(message);
   }
+}
+
+export class IncompleteAnswer extends GeminiError {
+  constructor(readonly finishReason: string, readonly costUsd: number) {
+    super(`Gemini stopped before a complete answer: ${finishReason}`, 0);
+  }
+}
+
+const COMPLETE_FINISH = 'STOP';
+const RETRYABLE_FINISHES = new Set(['OTHER', 'MALFORMED_FUNCTION_CALL', 'UNEXPECTED_TOOL_CALL', 'TOO_MANY_TOOL_CALLS', 'RECITATION', 'FINISH_REASON_UNSPECIFIED', 'UNKNOWN']);
+const FINISH_ATTEMPTS = 2;
+
+export type FinishOutcome = 'complete' | 'retry' | 'fail';
+
+export function finishOutcome(finishReason: string): FinishOutcome {
+  if (finishReason === COMPLETE_FINISH) return 'complete';
+  return RETRYABLE_FINISHES.has(finishReason) ? 'retry' : 'fail';
 }
 
 export function priceFor(model: string): ModelPrice {
@@ -129,7 +152,7 @@ export function parseGenerateResponse(data: RawResponse, model: string, searched
     usage,
     costUsd: costOf(model, usage) + (searched ? WEB_SEARCH_PRICE_USD : 0),
     sources,
-    finishReason: candidate?.finishReason ?? 'UNKNOWN',
+    finishReason: candidate?.finishReason ?? data.promptFeedback?.blockReason ?? 'UNKNOWN',
   };
 }
 
@@ -180,12 +203,22 @@ async function postJson<T>(url: string, body: unknown, timeoutMs: number): Promi
 
 export async function generate(options: GenerateOptions): Promise<GenerateResult> {
   const model = options.model || AGENT_MODEL;
-  const data = await postJson<RawResponse>(
-    `${API_BASE}/${model}:generateContent`,
-    requestBody(options),
-    options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-  );
-  return parseGenerateResponse(data, model, Boolean(options.googleSearch));
+  let lostUsd = 0;
+  let finishReason = 'UNKNOWN';
+  for (let attempt = 1; attempt <= FINISH_ATTEMPTS; attempt += 1) {
+    const data = await postJson<RawResponse>(
+      `${API_BASE}/${model}:generateContent`,
+      requestBody(options),
+      options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    );
+    const result = parseGenerateResponse(data, model, Boolean(options.googleSearch));
+    const outcome = finishOutcome(result.finishReason);
+    if (outcome === 'complete') return { ...result, costUsd: result.costUsd + lostUsd };
+    lostUsd += result.costUsd;
+    finishReason = result.finishReason;
+    if (outcome === 'fail') break;
+  }
+  throw new IncompleteAnswer(finishReason, lostUsd);
 }
 
 export interface GeneratedImage {

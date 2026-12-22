@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { audienceGroups, audienceLabel, filesFor, hasStructure, parentAudience, placementLabel, WHOLE_COMPANY } from './audiences';
+import { assigningTopics, audienceGroups, audienceLabel, filesFor, hasStructure, parentAudience, placementLabel, WHOLE_COMPANY } from './audiences';
 
 const labels = { whole: 'כל החברה' };
 const company = {
@@ -28,17 +28,25 @@ test('an audience reads as its name, and an unknown one falls back to the whole 
   assert.equal(placementLabel(company, null, null), null);
 });
 
-test('a department sees its own files and the general files of its site it was not hidden from', () => {
+const pick = (departmentId: string, topic: string) => ({ departmentId, topic, by: 'ai' as const });
+
+test('a department sees only the files with topics assigned to it, narrowed to those topics; a site sees the union of its departments', () => {
   const documents = [
-    { _id: 'general', audience: 'site:s1' },
-    { _id: 'hidden', audience: 'site:s1', hiddenIn: ['dept:d1'] },
-    { _id: 'own', audience: 'dept:d1' },
-    { _id: 'neighbour', audience: 'dept:d2' },
-    { _id: 'elsewhere', audience: 'site:s2' },
+    { _id: 'shared', topics: ['גובה', 'חירום'], departmentTopics: [pick('d1', 'גובה'), pick('d2', 'גובה'), pick('d2', 'חירום')] },
+    { _id: 'gypsum', topics: ['לוחות'], departmentTopics: [pick('d1', 'לוחות')] },
+    { _id: 'none', topics: ['מנופים'], departmentTopics: [] },
   ];
   assert.equal(parentAudience(company, 'dept:d2'), 'site:s1');
-  assert.equal(parentAudience(company, 'site:s1'), null);
-  assert.deepEqual(filesFor(documents, company, 'dept:d1').map((d) => d._id), ['general', 'own']);
-  assert.deepEqual(filesFor(documents, company, 'dept:d2').map((d) => d._id), ['general', 'hidden', 'neighbour']);
-  assert.deepEqual(filesFor(documents, company, 'site:s1').map((d) => d._id), ['general', 'hidden']);
+  assert.deepEqual(filesFor(documents, company, 'dept:d1').map((d) => [d._id, d.topics]), [['shared', ['גובה']], ['gypsum', ['לוחות']]]);
+  assert.deepEqual(filesFor(documents, company, 'dept:d2').map((d) => [d._id, d.topics]), [['shared', ['גובה', 'חירום']]]);
+  assert.deepEqual(filesFor(documents, company, 'site:s1').map((d) => d._id), ['shared', 'gypsum']);
+  assert.deepEqual(filesFor(documents, company, 'site:s2'), []);
+  assert.equal(filesFor(documents, company, WHOLE_COMPANY).length, 3);
+});
+
+test('topics are still being assigned while a ready file has not been placed in one of the departments', () => {
+  const placed = { status: 'ready', topics: ['גובה'], assignedDepartments: ['d1'] };
+  assert.equal(assigningTopics([placed], ['d1']), false);
+  assert.equal(assigningTopics([placed], ['d1', 'd2']), true);
+  assert.equal(assigningTopics([{ ...placed, status: 'processing', assignedDepartments: [] }], ['d1']), false);
 });

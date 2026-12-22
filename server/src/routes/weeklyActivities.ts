@@ -4,16 +4,20 @@ import { authenticateAdmin, requireRole } from '../middleware/adminAuth';
 import { createdByEmailForNewResource } from '../middleware/customerScope';
 import { Organization, type IOrganization } from '../models';
 import { validAudience } from '../services/audience';
-import { buildNow, DEFAULT_PLAN, movePublication, planWeek, proposeTopics, rebuildWeek, retryWeek, savePlan, saveTopics, scheduleFor, scheduleSeries, SERIES_LOOKAHEAD, WeeklyError, type PlanInput } from '../services/weekly/weeklyRunner';
+import { buildNow, DEFAULT_WEEKS, MAX_WEEKS, movePublication, planOf, planWeek, proposeTopics, rebuildWeek, retryWeek, savePlan, saveTopics, scheduleFor, scheduleSeries, SERIES_LOOKAHEAD, WeeklyError, type PlanInput } from '../services/weekly/weeklyRunner';
+import { publishDays } from '../services/weekly/slots';
 import { MAX_BRIEF } from '../services/weekly/material';
+import { parsePlanDeadline } from '../services/weekly/deadline';
+import { applyLearning, parseWeeklyLearning, sameLearning } from '../services/learning/companyLearning';
+import { runLearningSweep } from '../services/learning/processRunner';
 import { logAdminAction } from './admin';
-import { LANGUAGE_CODES } from '../utils/languages';
+import { DEFAULT_LANG, isLanguage, LANGUAGE_CODES } from '../utils/languages';
 
 const router = Router();
 
 router.use(authenticateAdmin, requireRole('admin', 'super_admin'));
 
-const WEEKLY_STATUS: Record<string, number> = { not_found: 404, not_upcoming: 409, busy: 409, invalid: 400, invalid_time: 400, plan_off: 409, no_topics: 409 };
+const WEEKLY_STATUS: Record<string, number> = { not_found: 404, not_upcoming: 409, busy: 409, invalid: 400, invalid_time: 400, plan_off: 409, no_topics: 409, unit_required: 400 };
 
 type WithOrganization = Request<{ organizationId: string; slot?: string; weeklyId?: string }> & { organization?: IOrganization; audience?: string };
 
@@ -23,8 +27,8 @@ async function loadOrganization(req: WithOrganization, res: Response, next: Next
     res.status(404).json({ error: 'not_found' });
     return;
   }
-  const audience = validAudience(organization, req.query.audience);
-  if (audience === null || audience.startsWith('site:')) {
+  const audience = validAudience(organization, req.query.audience ?? req.body?.audience);
+  if (audience === null) {
     res.status(400).json({ error: 'invalid' });
     return;
   }
@@ -49,29 +53,27 @@ function intIn(raw: unknown, min: number, max: number): number | null {
 
 function chosenLanguages(body: Record<string, unknown>): string[] {
   const picked = Array.isArray(body.languages) ? LANGUAGE_CODES.filter((code) => (body.languages as unknown[]).includes(code)) : [];
-  return picked.length > 0 ? picked : [body.language === 'en' ? 'en' : 'he'];
+  return picked.length > 0 ? picked : [typeof body.language === 'string' && isLanguage(body.language) ? body.language : DEFAULT_LANG];
 }
 
 function parsePlan(body: Record<string, unknown>): PlanInput | null {
-  const dayOfWeek = intIn(body.dayOfWeek, 0, 6);
+  const hasDays = (Array.isArray(body.daysOfWeek) && body.daysOfWeek.length > 0) || intIn(body.dayOfWeek, 0, 6) !== null;
   const hour = intIn(body.hour, 0, 23);
-  const stationCount = intIn(body.stationCount, 3, 12);
-  if (dayOfWeek === null || hour === null || stationCount === null) return null;
-  const learning = (body.learning && typeof body.learning === 'object' ? body.learning : {}) as Record<string, unknown>;
+  const stationCount = intIn(body.stationCount, 1, 12);
+  const learning = body.learning === undefined ? undefined : parseWeeklyLearning(body.learning);
+  const deadline = parsePlanDeadline(body.deadline);
+  if (!hasDays || hour === null || stationCount === null || learning === null || deadline === null) return null;
   return {
+    ...deadline,
     enabled: body.enabled === true,
-    dayOfWeek,
+    daysOfWeek: publishDays(body.daysOfWeek, body.dayOfWeek),
     hour,
     stationCount,
     languages: chosenLanguages(body),
     notifyWorkers: body.notifyWorkers !== false,
     brief: typeof body.brief === 'string' ? body.brief.trim().slice(0, MAX_BRIEF) : '',
-    weeks: intIn(body.weeks, 1, SERIES_LOOKAHEAD),
-    learning: {
-      enabled: learning.enabled !== false,
-      passMark: intIn(learning.passMark, 1, 100) ?? DEFAULT_PLAN.learning.passMark,
-      daysUntilRetest: intIn(learning.daysUntilRetest, 0, 14) ?? DEFAULT_PLAN.learning.daysUntilRetest,
-    },
+    weeks: intIn(body.weeks, 1, MAX_WEEKS) ?? DEFAULT_WEEKS,
+    ...(learning && { learning }),
   };
 }
 
@@ -90,7 +92,12 @@ router.put('/:organizationId/plan', loadOrganization, async (req: WithOrganizati
     return;
   }
   try {
+    const before = planOf(req.organization!, req.audience!).learning;
     await savePlan(req.organization!, req.audience!, input, createdByEmailForNewResource(req));
+    if (input.learning && !sameLearning(before, input.learning)) {
+      await applyLearning(req.organization!._id, input.learning, new Date(), req.audience!);
+      void runLearningSweep().catch((err) => console.error('[learning] sweep after a settings change failed', err));
+    }
     logAdminAction(req, input.enabled ? 'weekly_plan_saved' : 'weekly_plan_paused', 'organization', req.params.organizationId, req.organization!.name, { ...input });
     res.json(await scheduleFor((await Organization.findById(req.params.organizationId).lean())!, req.audience!));
   } catch (err) {

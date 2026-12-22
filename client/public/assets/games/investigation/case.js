@@ -12,6 +12,8 @@ const threeChoices = row => row.options.length === 3;
 const conveyorDuration = 980;
 const latchDuration = 560;
 const correctFeedbackDuration = 1100;
+const readingTimePerCharacter = 60;
+const longestReadingTime = 8000;
 const laneTilt = { left: -1, center: 0, right: 1 };
 const lanes = {
   left: {
@@ -293,7 +295,7 @@ function setPhase(value) {
   phase = value;
   game.dataset.phase = value;
   start.hidden = value !== 'start';
-  progress.hidden = value === 'start';
+  progress.hidden = value === 'start' || value === 'results';
   answers.hidden = value !== 'question' && value !== 'moving';
   retry.hidden = value !== 'feedback' || game.dataset.correct !== 'false';
   replay.hidden = value !== 'results';
@@ -323,6 +325,35 @@ function floorName(i) {
   return [labels.floor + ' ' + (i + 1), rounds[i].location].filter(Boolean).join(' · ');
 }
 
+function questionLength(text) {
+  if (text.length > 110) return 'long';
+  return text.length > 70 ? 'medium' : 'short';
+}
+
+function feedbackDetail(round, correct) {
+  const lines = [];
+  if (!correct) {
+    const solution = document.createElement('span');
+    solution.className = 'solution';
+    const answer = document.createElement('b');
+    answer.textContent = round.options[round.correct];
+    solution.append(labels.solution + ':', answer);
+    lines.push(solution);
+  }
+  if (round.explanation) {
+    const explanation = document.createElement('span');
+    explanation.textContent = round.explanation;
+    lines.push(explanation);
+  }
+  detail.replaceChildren(...lines);
+  detail.hidden = !lines.length;
+}
+
+function readingTime(round) {
+  if (!round.explanation) return correctFeedbackDuration;
+  return Math.min(longestReadingTime, correctFeedbackDuration + round.explanation.length * readingTimePerCharacter);
+}
+
 function showRound(animateEvidence = true) {
   const round = rounds[index];
   game.removeAttribute('data-correct');
@@ -331,6 +362,7 @@ function showRound(animateEvidence = true) {
   selectRoutes(round);
   outcomeNote.hidden = true;
   title.textContent = round.question;
+  title.dataset.length = questionLength(round.question);
   detail.textContent = '';
   detail.hidden = true;
   announcement.textContent = '';
@@ -521,13 +553,12 @@ async function choose(chosen) {
   announcement.textContent = '';
   game.dataset.correct = String(correct);
   title.textContent = correct ? labels.correct : labels.wrong;
-  detail.textContent = correct ? round.explanation
-    : [labels.solution + ' · ' + round.options[round.correct], round.explanation].filter(Boolean).join('. ');
-  detail.hidden = !detail.textContent;
+  delete title.dataset.length;
+  feedbackDetail(round, correct);
   setPhase('feedback');
   title.focus({ preventScroll: true });
   if (correct) {
-    await hold(correctFeedbackDuration);
+    await hold(readingTime(round));
     await continueAfterFeedback();
   }
 }
@@ -535,15 +566,20 @@ async function choose(chosen) {
 async function continueAfterFeedback() {
   if (phase !== 'feedback') return;
   const correct = game.dataset.correct === 'true';
+  if (correct && index === rounds.length - 1) {
+    celebration.replaceChildren();
+    closeRevealedHatches();
+    results();
+    return;
+  }
   setPhase('resetting');
   celebration.replaceChildren();
-  if (correct && index < rounds.length - 1) {
+  if (correct) {
     await ascend();
     return;
   }
   await closeRevealedHatches();
-  if (correct) results();
-  else showRound();
+  showRound();
 }
 
 function cameraAt(elevation) {
@@ -726,15 +762,19 @@ function resultCopy() {
   floorLabel.hidden = false;
   floorLabel.textContent = labels.finishLabel;
   title.textContent = stationCopy.finishTitle || labels.finishTitle;
-  outcomeNote.textContent = rounds.length + '/' + rounds.length;
-  outcomeNote.hidden = false;
+  delete title.dataset.length;
+  outcomeNote.hidden = true;
   detail.textContent = stationCopy.finishText || labels.finishText;
   detail.hidden = false;
 }
 
 window.addEventListener('message', event => {
-  if (event.origin !== location.origin || event.source !== window.parent ||
-      event.data?.type !== 'yooz:investigation:configure') return;
+  if (event.origin !== location.origin || event.source !== window.parent) return;
+  if (event.data?.type === 'yooz:investigation:inset' && Number.isFinite(event.data.top)) {
+    document.documentElement.style.setProperty('--host-top', Math.max(0, event.data.top) + 'px');
+    return;
+  }
+  if (event.data?.type !== 'yooz:investigation:configure') return;
   const { config, labels: copy, lang, dir, name } = event.data;
   applyDesign(event.data.designVars);
   muted = event.data.muted;
@@ -756,6 +796,7 @@ window.addEventListener('message', event => {
     if (phase === 'question') {
       floorLabel.textContent = floorName(index);
       title.textContent = rounds[index].question;
+      title.dataset.length = questionLength(rounds[index].question);
       selectRoutes(rounds[index]);
     }
     return;

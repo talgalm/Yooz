@@ -1,4 +1,4 @@
-import type { TestResult } from '../../utils/testGrade';
+import type { AfterFail, TestResult } from '../../utils/testGrade';
 import React, { useState } from 'react';
 import ActivityLogoutButton from '../../components/ActivityLogoutButton';
 import ClientLogo from '../../components/ClientLogo';
@@ -381,6 +381,24 @@ const SaveStatusBanner = styled('div')<{ warning?: boolean }>(({ warning }) => (
   alignItems: 'center',
 }));
 
+const TestNote = styled('div')({
+  width: '100%',
+  maxWidth: 340,
+  marginBottom: 24,
+  padding: '12px 16px',
+  borderRadius: 12,
+  background: 'rgba(255,255,255,0.12)',
+  border: '1px solid rgba(255,255,255,0.25)',
+  color: '#fff',
+  fontSize: 15,
+  fontWeight: 600,
+  lineHeight: 1.5,
+  textAlign: 'center',
+  animation: `${statSlideUp} 0.5s ease-out 0.6s both`,
+});
+
+const FAIL_NOTE_KEYS: Record<AfterFail, string> = { lesson: 'finishFailLesson', new_lesson: 'finishFailNewLesson', none: 'finishFailNone' };
+
 const SaveRetryButton = styled('button')({
   padding: '8px 20px',
   background: '#fff',
@@ -434,6 +452,7 @@ interface FinishScreenProps {
   hideLeaderboardInHeader?: boolean;
   learningTest?: boolean;
   testResult?: TestResult | null;
+  failedNext?: AfterFail | null;
   finalDurationMs?: number | null;
   scoresSaveStatus?: 'pending' | 'saved' | 'queued';
   onRetrySaveScores?: () => void;
@@ -463,6 +482,7 @@ export default function FinishScreen({
   hideLeaderboardInHeader,
   learningTest,
   testResult,
+  failedNext,
   finalDurationMs,
   scoresSaveStatus = 'saved',
   onRetrySaveScores,
@@ -482,7 +502,7 @@ export default function FinishScreen({
   return (
     <PageRoot>
       <SparklesBg />
-      <ConfettiOverlay />
+      {!failedNext && <ConfettiOverlay />}
       <HeaderBar style={{ position: 'relative', zIndex: 1, background: 'rgba(0,0,0,0.1)', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
         <AccentText style={{ color: '#fff' }}>{activityName}</AccentText>
         <HeaderActions>
@@ -521,6 +541,8 @@ export default function FinishScreen({
             <CheckmarkIcon />
           </Badge>
         )}
+
+        {failedNext && <TestNote role="status">{t[FAIL_NOTE_KEYS[failedNext]]}</TestNote>}
 
         <StatCardsRow>
           <StatCard delay={0}>

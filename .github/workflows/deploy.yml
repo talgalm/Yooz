@@ -19,7 +19,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          # The docs-follow-features rule diffs this push against its base.
+          # The docs-follow-features rule diffs the PR against its base branch.
           fetch-depth: 0
 
       - name: Setup Node
@@ -35,15 +35,13 @@ jobs:
       - name: Typecheck, tests, guidelines
         run: npm run check
 
+      # Pull requests only: a merge to main already passed this on its PR, and
+      # checking just the merge commit fails a PR split into ordered parts.
       - name: A feature also updates MEMORY.md
+        if: github.event_name == 'pull_request'
         env:
-          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
-        run: |
-          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
-            echo "No base to diff against — skipping."
-          else
-            node scripts/guidelines.mjs --diff "$BASE"
-          fi
+          BASE: origin/${{ github.base_ref }}
+        run: node scripts/guidelines.mjs --diff "$BASE"
 
   deploy:
     name: Build & Deploy to EC2

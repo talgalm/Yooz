@@ -1,5 +1,6 @@
 import { adminApiFetch } from '../../../utils/adminApi';
 import { authHeaders, triggerBlobDownload } from '../../../hooks/useAnalytics';
+import { langHeader } from '../../../utils/currentLang';
 import type { LearningStatus } from '../../../utils/learning';
 
 export type TopicStatus = 'strong' | 'ok' | 'weak';
@@ -47,6 +48,12 @@ export interface CompanyWorkerRow {
 export interface CompanyTestRow {
   id: string;
   name: string;
+  audience: string;
+  date: string | null;
+  passMark: number;
+  average: number | null;
+  scored: number;
+  passed: number;
   refresh: boolean;
   counters: { tested: number; failedFirst: number; passedAfter: number; needsAttention: number; inProgress: number; refreshes?: number; refreshPassed?: number };
 }
@@ -58,10 +65,19 @@ export interface HistogramBucket {
   focus: number;
 }
 
+export interface QuestionStat {
+  text: string;
+  topic: string;
+  correct: number;
+  answered: number;
+  percent: number;
+}
+
 export interface CompanyKnowledgeData {
-  totals: { workers: number; tested: number; needsAttention: number; topics: number; openProcesses: number; results: number; readiness: number | null };
+  totals: { workers: number; tested: number; needsAttention: number; topics: number; openProcesses: number; results: number; readiness: number | null; companyAverage?: number | null; retests?: { taken: number; passed: number } };
   histogram: { scope: string; buckets: HistogramBucket[]; untested: number };
   topics: TopicSnapshot[];
+  questions: QuestionStat[];
   workers: CompanyWorkerRow[];
   tests: CompanyTestRow[];
 }
@@ -108,7 +124,7 @@ export const fetchCompanyKnowledge = (companyId: string, days = 0, audience = ''
   adminApiFetch<CompanyKnowledgeData>(`/api/admin/company-knowledge/${companyId}${knowledgeQuery(days, audience)}`);
 
 export async function downloadKnowledgeExcel(companyId: string, days: number, audience = ''): Promise<void> {
-  const res = await fetch(`/api/admin/company-knowledge/${companyId}/export${knowledgeQuery(days, audience)}`, { headers: authHeaders() });
+  const res = await fetch(`/api/admin/company-knowledge/${companyId}/export${knowledgeQuery(days, audience)}`, { headers: { ...authHeaders(), ...langHeader() } });
   await triggerBlobDownload(res, 'knowledge.xlsx');
 }
 

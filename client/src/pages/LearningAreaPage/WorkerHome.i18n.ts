@@ -1,10 +1,5 @@
 import type { Texts } from '../../context/LanguageContext';
 
-type Channel = 'email' | 'sms' | 'both' | 'whatsapp';
-
-const heChannel: Record<Channel, string> = { email: 'במייל', sms: 'ב-SMS', both: 'במייל וב-SMS', whatsapp: 'בוואטסאפ' };
-const enChannel: Record<Channel, string> = { email: 'by email', sms: 'by SMS', both: 'by email and SMS', whatsapp: 'on WhatsApp' };
-
 function heLeft(hours: number): string {
   if (hours < 24) return 'נשארו פחות מ-24 שעות';
   const days = Math.ceil(hours / 24);
@@ -22,6 +17,7 @@ function enLeft(hours: number): string {
 const he = {
   hi: (name: string) => `היי ${name}`,
   accountMenu: 'תפריט החשבון',
+  language: 'שפה',
   signOut: 'התנתקות',
   stepTest: 'מבחן',
   stepLesson: 'שיעור קצר',
@@ -39,7 +35,7 @@ const he = {
   lessonSent: 'נשלח',
   beingChecked: 'נבדק',
   preparingTitle: 'השיעור בדרך',
-  preparingBody: (channel: Channel) => `השיעור הקצר נכתב לפי מה שהתפספס במבחן, ויגיע אליך ${heChannel[channel]}.`,
+  preparingBody: 'השיעור הקצר נכתב לפי מה שהתפספס במבחן, ויופיע כאן כשיהיה מוכן.',
   nothingNow: 'אין מה לעשות עכשיו',
   twoSteps: 'עוד שני צעדים\nועוברים',
   oneStep: 'עוד צעד אחד\nועוברים',
@@ -75,21 +71,28 @@ const he = {
   weeklyStopped: (done: number, total: number) => `עצרת באמצע · ${done} מתוך ${total} תחנות (${Math.round((done / total) * 100)}%)`,
   mapHere: 'כאן עצרת',
   mapStartHere: 'מתחילים כאן',
-  mapProgress: (done: number, total: number, points: number) => `${done} מתוך ${total} תחנות · ${points} נקודות`,
+  mapProgress: (done: number, total: number) => `${done} מתוך ${total} תחנות`,
   mapNew: (total: number) => `פעילות חדשה · ${total} תחנות`,
   mapContinue: 'להמשיך לשחק',
   mapStart: 'להתחיל לשחק',
   mapFinishedTitle: 'סיימת את כל הפעילויות',
-  points: (points: number) => `${points} נקודות`,
+  grade: (grade: number) => `ציון ${grade}`,
   mapAllStations: (total: number) => `${total} מתוך ${total} תחנות`,
   mapNextOpens: (day: string, time: string) => `הפעילות הבאה תיפתח ב${day} ב-${time}`,
   mapFirstTitle: 'הפעילות הראשונה שלך בדרך',
   mapNoneTitle: 'עוד אין פעילות פתוחה',
   mapEmailed: 'נשלח לך מייל כשהיא תיפתח.',
+  mapTexted: 'נשלח לך SMS כשהיא תיפתח.',
   mapFirstOpens: (day: string, time: string) => `תיפתח ב${day} ב-${time}`,
   doneTitle: 'הושלמו',
   donePassed: (score: number) => `עברת · ${score}%`,
   weeklyMoreOpen: 'עוד פעילויות פתוחות',
+  weeklyOpenUntil: (day: string, time: string) => `מחכה לך · עד ${day}, ${time}`,
+  weeklyClosed: 'הזמן לפעילות הזו נגמר.',
+  mapMissedTitle: 'הזמן לפעילות הזו נגמר',
+  mapMissedLine: (day: string, time: string) => `נסגרה ב${day}, ${time}`,
+  weeklyMissed: (day: string) => `לא בוצעה · נסגרה ב-${day}`,
+  pastTitle: 'פעילויות קודמות',
 };
 
 export const texts: Texts<typeof he> = {
@@ -97,6 +100,7 @@ export const texts: Texts<typeof he> = {
   en: {
     hi: (name: string) => `Hi ${name}`,
     accountMenu: 'Account menu',
+    language: 'Language',
     signOut: 'Sign out',
     stepTest: 'Test',
     stepLesson: 'Short lesson',
@@ -114,7 +118,7 @@ export const texts: Texts<typeof he> = {
     lessonSent: 'Sent',
     beingChecked: 'Checking',
     preparingTitle: 'Your lesson is on its way',
-    preparingBody: (channel: Channel) => `The short lesson is written from what you missed in the test, and will reach you ${enChannel[channel]}.`,
+    preparingBody: 'The short lesson is written from what you missed in the test, and will appear here when it is ready.',
     nothingNow: 'Nothing to do right now',
     twoSteps: 'Two more steps\nand you pass',
     oneStep: 'One more step\nand you pass',
@@ -150,20 +154,27 @@ export const texts: Texts<typeof he> = {
     weeklyStopped: (done: number, total: number) => `Stopped halfway · ${done} of ${total} stations (${Math.round((done / total) * 100)}%)`,
     mapHere: 'You stopped here',
     mapStartHere: 'Start here',
-    mapProgress: (done: number, total: number, points: number) => `${done} of ${total} stations · ${points} points`,
+    mapProgress: (done: number, total: number) => `${done} of ${total} stations`,
     mapNew: (total: number) => `New activity · ${total} stations`,
     mapContinue: 'Keep playing',
     mapStart: 'Start playing',
     mapFinishedTitle: 'You finished every activity',
-    points: (points: number) => `${points} points`,
+    grade: (grade: number) => `Grade ${grade}`,
     mapAllStations: (total: number) => `${total} of ${total} stations`,
     mapNextOpens: (day: string, time: string) => `The next activity opens ${day} at ${time}`,
     mapFirstTitle: 'Your first activity is on its way',
     mapNoneTitle: 'No activity is open yet',
     mapEmailed: 'We will email you when it opens.',
+    mapTexted: 'We will text you when it opens.',
     mapFirstOpens: (day: string, time: string) => `Opens ${day} at ${time}`,
     doneTitle: 'Done',
     donePassed: (score: number) => `Passed · ${score}%`,
     weeklyMoreOpen: 'More open activities',
+    weeklyOpenUntil: (day: string, time: string) => `Waiting for you · until ${day}, ${time}`,
+    weeklyClosed: 'The time for this activity is over.',
+    mapMissedTitle: 'The time for this activity is over',
+    mapMissedLine: (day: string, time: string) => `Closed ${day}, ${time}`,
+    weeklyMissed: (day: string) => `Not done · closed ${day}`,
+    pastTitle: 'Earlier activities',
   },
 };

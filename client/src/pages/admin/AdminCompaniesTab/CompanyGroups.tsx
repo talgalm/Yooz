@@ -4,11 +4,12 @@ import { languageOf } from '../../../utils/languages';
 import type { CompanySite, Organization } from '../AdminAiAgentTab/aiAgentApi';
 import { Button, ErrorBox, Row, Spacer, TextInput } from '../AdminAiAgentTab/styled';
 import { CompanyIcon } from './AdminCompaniesTab.icons';
-import { fetchGroups, saveStructure, siteDrafts, type GroupSummaries, type GroupSummary } from './companyApi';
+import { fetchGroups, saveStructure, siteDrafts, type GroupSummaries, type GroupSummary, type UnitScheduleState } from './companyApi';
 import { texts } from './CompanyGroups.i18n';
-import { GroupIcon, GroupNext, GroupsHead, GroupStats, GroupTile, GroupTop, MiniChips, NewGroupCard, UnitAdd, UnitAddForm, UnitItem, UnitLabel, UnitRail } from './CompanyGroups.styled';
+import { GroupIcon, GroupNext, GroupsHead, GroupStats, GroupTile, GroupTop, NewGroupCard, UnitAdd, UnitAddForm, UnitItem, UnitLabel, UnitRail } from './CompanyGroups.styled';
 import { UnplacedWorkers } from './CompanyWorkers';
 import WorkerImport from './WorkerImport';
+import { SiteContactsStep } from './SiteContacts';
 import { companyColor } from './companyColors';
 import { percent, scoreTone } from './knowledgeFormat';
 import { dayMonthOf, timeOf, weekdayOf } from './scheduleFormat';
@@ -30,11 +31,28 @@ export function useGroupSummaries(companyId: string | null) {
   return { summaries, reload };
 }
 
+type ScheduleTexts = Pick<(typeof texts)['he'], 'noNext' | 'schedulePaused' | 'scheduleEnded' | 'scheduleIdle'>;
+
+const STATE_RANK: UnitScheduleState[] = ['active', 'paused', 'ended', 'none'];
+
+export function scheduleStateText(state: UnitScheduleState | undefined, t: ScheduleTexts): string {
+  if (state === 'active') return t.scheduleIdle;
+  if (state === 'paused') return t.schedulePaused;
+  if (state === 'ended') return t.scheduleEnded;
+  return t.noNext;
+}
+
+const groupScheduleState = (summary?: GroupSummary): UnitScheduleState | undefined => {
+  const states = Object.values(summary?.units ?? {}).map((unit) => unit.schedule);
+  return STATE_RANK.find((state) => states.includes(state));
+};
+
 function GroupCard({ site, summary, color, onOpen }: { site: CompanySite; summary?: GroupSummary; color: string; onOpen: () => void }) {
   const t = useTranslations(texts);
   const { lang } = useLang();
   const locale = languageOf(lang).locale;
   const readiness = summary?.readiness ?? null;
+  const knowledge = summary?.knowledge ?? null;
   return (
     <GroupTile type="button" aria-label={t.open(site.name)} onClick={onOpen}>
       <GroupTop>
@@ -42,19 +60,15 @@ function GroupCard({ site, summary, color, onOpen }: { site: CompanySite; summar
         <b>{site.name}</b>
         <CompanyIcon name="chevron" size={18} stroke={2} />
       </GroupTop>
-      {site.departments.length > 0 && (
-        <MiniChips>
-          {site.departments.map((department) => <span key={department._id}>{department.name}</span>)}
-        </MiniChips>
-      )}
       <GroupStats>
         <span><b>{summary?.workers ?? '-'}</b><small>{t.workers}</small></span>
         <span><b>{summary?.documents ?? '-'}</b><small>{t.files}</small></span>
         <span><b className={readiness === null ? 'none' : scoreTone(readiness)}>{readiness === null ? '-' : percent(readiness)}</b><small>{t.readiness}</small></span>
+        <span><b className={knowledge === null ? 'none' : scoreTone(knowledge)}>{knowledge === null ? '-' : percent(knowledge)}</b><small>{t.knowledge}</small></span>
       </GroupStats>
       <GroupNext>
         <CompanyIcon name="calendar" size={15} />
-        {summary?.nextAt ? t.next(`${weekdayOf(summary.nextAt, locale)} ${dayMonthOf(summary.nextAt, locale)}, ${timeOf(summary.nextAt, locale)}`) : t.noNext}
+        {summary?.nextAt ? t.next(`${weekdayOf(summary.nextAt, locale)} ${dayMonthOf(summary.nextAt, locale)}, ${timeOf(summary.nextAt, locale)}`) : scheduleStateText(groupScheduleState(summary), t)}
       </GroupNext>
     </GroupTile>
   );
@@ -65,6 +79,7 @@ function NewGroupForm({ company, onCancel, onCreated }: { company: Organization;
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [created, setCreated] = useState<{ id: string; name: string } | null>(null);
 
   const create = async (event: FormEvent) => {
     event.preventDefault();
@@ -74,12 +89,14 @@ function NewGroupForm({ company, onCancel, onCreated }: { company: Organization;
     setFailed(false);
     try {
       const { sites } = await saveStructure(company._id, { sites: [...siteDrafts(company), { name: trimmed, departments: [] }] });
-      await onCreated(sites[sites.length - 1]._id);
+      setCreated({ id: sites[sites.length - 1]._id, name: trimmed });
     } catch {
       setFailed(true);
       setBusy(false);
     }
   };
+
+  if (created) return <SiteContactsStep companyId={company._id} siteId={created.id} siteName={created.name} onDone={() => onCreated(created.id)} />;
 
   return (
     <NewGroupCard onSubmit={(e) => void create(e)}>
@@ -147,7 +164,7 @@ export default function CompanyGroups({ company, summaries, limited, onChanged, 
         {!limited && !needle && (creating || empty ? (
           <NewGroupForm company={company} onCancel={empty ? undefined : () => setCreating(false)} onCreated={created} />
         ) : (
-          <NewTile type="button" style={{ minHeight: 236 }} onClick={() => setCreating(true)}>
+          <NewTile type="button" style={{ minHeight: 0 }} onClick={() => setCreating(true)}>
             <span>
               <i><CompanyIcon name="plus" size={22} stroke={2.2} /></i>
               {t.newGroup}
@@ -176,7 +193,7 @@ export function GroupUnits({ company, site, active, counts, limited, onSelect, o
   const unitOf = (id: string) => counts?.units[id];
   const scheduleOf = (id: string) => {
     const next = unitOf(id)?.nextAt;
-    return next ? t.unitSchedule(weekdayOf(next, locale), timeOf(next, locale)) : t.noNext;
+    return next ? t.unitSchedule(weekdayOf(next, locale), timeOf(next, locale)) : scheduleStateText(unitOf(id)?.schedule, t);
   };
 
   const add = async (event: FormEvent) => {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Types } from 'mongoose';
-import { audienceName, audiencesOf, belongsTo, departmentAudience, documentReaches, documentsOf, parentAudience, parseStructure, placementFor, placementOfUnit, siteAudience, validAudience, workersOf, WHOLE_COMPANY } from './audience';
+import { audienceName, audiencesOf, audiencesWithin, belongsTo, departmentAudience, documentReaches, documentsOf, parentAudience, parseStructure, placementFor, placementOfUnit, siteAudience, validAudience, workersOf, WHOLE_COMPANY } from './audience';
 
 const siteId = new Types.ObjectId();
 const drywall = new Types.ObjectId();
@@ -14,11 +14,12 @@ const company = {
   ],
 };
 
-test('a worker belongs only to their own unit: a department worker gets nothing of the site, a site worker nothing of its departments', () => {
+test('a worker gets their department, their whole site and the whole company, and the site view counts every worker of the site', () => {
   assert.deepEqual(audiencesOf({}), [WHOLE_COMPANY]);
-  assert.deepEqual(audiencesOf({ siteId }), [siteAudience(siteId)]);
-  assert.deepEqual(audiencesOf({ siteId, departmentId: drywall }), [departmentAudience(drywall)]);
-  assert.equal(belongsTo({ siteId, departmentId: drywall }, siteAudience(siteId)), false);
+  assert.deepEqual(audiencesOf({ siteId }), [siteAudience(siteId), WHOLE_COMPANY]);
+  assert.deepEqual(audiencesOf({ siteId, departmentId: drywall }), [departmentAudience(drywall), siteAudience(siteId), WHOLE_COMPANY]);
+  assert.equal(belongsTo({ siteId, departmentId: drywall }, siteAudience(siteId)), true);
+  assert.equal(belongsTo({ siteId: otherSite }, siteAudience(siteId)), false);
   assert.equal(belongsTo({ siteId }, departmentAudience(drywall)), false);
   assert.equal(belongsTo({ siteId, departmentId: drywall }, WHOLE_COMPANY), true);
 });
@@ -51,7 +52,9 @@ test('an invitation link places the worker in its group, or in its department an
 
 test('the workers of an audience and its readable name', () => {
   assert.deepEqual(workersOf(WHOLE_COMPANY), {});
-  assert.deepEqual(workersOf(siteAudience(siteId)), { siteId, departmentId: null });
+  assert.deepEqual(workersOf(siteAudience(siteId)), { siteId });
+  assert.deepEqual(audiencesWithin(company, siteAudience(siteId)), [siteAudience(siteId), departmentAudience(drywall), departmentAudience(electric)]);
+  assert.deepEqual(audiencesWithin(company, departmentAudience(drywall)), [departmentAudience(drywall)]);
   assert.deepEqual(workersOf(departmentAudience(drywall)), { departmentId: drywall });
   assert.equal(audienceName(company, departmentAudience(drywall)), 'אתר חיפה - גבס');
   assert.equal(audienceName(company, siteAudience(otherSite)), 'אתר תל אביב');

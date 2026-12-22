@@ -1,20 +1,33 @@
 import { Types } from 'mongoose';
 import { KnowledgeDocument } from '../../models';
-import { generate, parseJson } from '../aiAgent/gemini';
+import { generate, LEARNING_MODEL, parseJson } from '../aiAgent/gemini';
 import { WHOLE_BANK_WORD_LIMIT } from '../aiAgent/knowledgeBank';
 import { cleanContent, cleanText, normalizeForCompare, STATION_FORMATS } from '../aiAgent/stationFormats';
 import { searchChunks } from '../aiAgent/vectorSearch';
-import type { Lesson, LearningLanguage, LessonSource, RetestQuestion, RetestStatement } from './types';
+import { answerCheckProblems } from './answerCheck';
+import { ITEM_LIST, retestItemsOf, stationItemTexts } from './retestStations';
+import type { Lesson, LearningLanguage, LessonSource, RetestKind, RetestStation } from './types';
+import { languageOf } from '../../utils/languages';
 
-const LANGUAGE_NAME: Record<LearningLanguage, string> = { he: 'Hebrew', en: 'English' };
 const MAX_ATTEMPTS = 3;
 const SEARCH_PER_TOPIC = 5;
 const MAX_MATERIAL_CHARS = 90_000;
 
 export class LearningError extends Error {
-  constructor(readonly code: 'ai_failed' | 'no_material') {
-    super(code);
+  constructor(readonly code: 'ai_failed' | 'no_material' | 'cost_cap', readonly detail = '') {
+    super(detail ? `${code}: ${detail}` : code);
   }
+}
+
+const TOPIC_SEPARATORS = /[\s\p{Pd}"'`´״׳“”„‘’]+/gu;
+
+export function topicKey(name: string): string {
+  return name.normalize('NFKC').toLowerCase().replace(TOPIC_SEPARATORS, ' ').trim();
+}
+
+export function matchTopic(topics: string[], name: unknown): string | undefined {
+  const key = topicKey(typeof name === 'string' ? name : '');
+  return key ? topics.find((topic) => topicKey(topic) === key) : undefined;
 }
 
 export interface Passage {
@@ -42,7 +55,7 @@ export async function classifyTopics(questions: { key: string; text: string }[],
       role: 'user',
       parts: [{
         text: [
-          `These are questions from a workplace test. Group them into 2-6 topics, each 2-5 words, in ${LANGUAGE_NAME[language]}.`,
+          `These are questions from a workplace test. Group them into 2-6 topics, each 2-5 words, in ${languageOf(language).name}.`,
           'Give every question exactly one topic. Questions about the same subject share the same topic name.',
           knownTopics.length > 0 ? `Prefer these existing topic names when they fit: ${knownTopics.join('; ')}` : '',
           '',
@@ -113,7 +126,7 @@ export async function gatherMaterial(input: {
   if (input.webSearch) {
     for (const topic of input.topics.slice(0, 4)) {
       const response = await generate({
-        contents: [{ role: 'user', parts: [{ text: `Search the web and give the key facts a worker needs about "${topic}", in the context of "${input.testName}". Answer in ${LANGUAGE_NAME[input.language]}, factual, up to 200 words.` }] }],
+        contents: [{ role: 'user', parts: [{ text: `Search the web and give the key facts a worker needs about "${topic}", in the context of "${input.testName}". Answer in ${languageOf(input.language).name}, factual, up to 200 words.` }] }],
         googleSearch: true,
         temperature: 0.2,
       });
@@ -126,7 +139,7 @@ export async function gatherMaterial(input: {
 
   const questionLines = input.originalQuestions
     .filter((q) => q.text && q.correctAnswer)
-    .map((q) => `${q.text} - ${q.correctAnswer}${q.explanation ? ` (${q.explanation})` : ''}`);
+    .map(questionLine);
   if (questionLines.length > 0) {
     passages.push({ id: 'T1', title: input.testName, text: questionLines.join('\n') });
   }
@@ -153,6 +166,41 @@ export function lessonProblems(lesson: { title: string; text: string; sourceIds:
   return problems;
 }
 
+const FAITHFUL_RULES = [
+  'Write short everyday sentences in the words workers use at work, with correct spelling.',
+  'Keep every condition and exception of a rule exactly as the passages state it: when it applies, to whom, and what is excluded. Never widen or narrow a rule.',
+  'A number or a name the passages give only as an example is not a rule.',
+];
+
+const LESSON_RULES = [
+  'Leave out other rules from the passages, even related ones: the worker needs only these topics.',
+  'Where it helps, show the rule on one concrete moment at work (what the worker sees or does).',
+  ...FAITHFUL_RULES,
+];
+
+const UNDERSTANDING_RULES: Partial<Record<RetestKind, string>> = {
+  trivia: 'Check understanding, not memory: at least half of the questions describe a short moment at work (one sentence: what a worker sees or does) and ask what is right to do, or whether it is allowed.',
+  trueFalse: 'Check understanding, not memory: at least half of the statements describe a short moment at work as what a worker does (a worker who sees X does Y). The statement is true when the rule requires or allows that, and false when it does not. Never add a verdict to the statement itself, such as "and this is wrong" or "this follows the procedure". Every item is a statement, never a question.',
+};
+
+const RETEST_RULES = [
+  'The correct answer says exactly what the proof says: no added people, steps, places or actions, and nothing it requires left out.',
+  'A moment at work has exactly one right answer under the rule. When it has numbers, work them out before you mark the answer.',
+  'When the rule depends on a condition (a time, a distance, an amount, who may do it), the item and its correct answer state that condition.',
+  'Never copy a sentence from the lesson or the passages. A worker who only memorized the lesson wording must not be able to answer.',
+  'The correct answer is complete: if the rule needs two things, it has both. No wrong answer is also correct.',
+  'Every answer answers the question asked, in the same kind and unit (a question about time gets times).',
+  'Never put a straight double quote inside a text or an answer: write an abbreviation with the gershayim sign, as in \u05DE\u05E0\u05DB\u05F4\u05DC.',
+  ...FAITHFUL_RULES,
+];
+
+function proofRule(fromLesson: boolean): string {
+  const where = fromLesson ? 'the lesson, since the worker is tested only on what the lesson taught' : 'the passages';
+  return `Every item starts with proof: the one sentence from ${where} that makes the correct answer right, copied word for word. Then write the item from that sentence only.`;
+}
+
+const FALSE_STATEMENT_RULE = 'A false statement changes one detail that matters (a number, a condition or an exception), so only a worker who knows the rule spots it.';
+
 export async function writeLesson(input: { topics: string[]; passages: Passage[]; language: LearningLanguage; maxWords: number; testName: string; meter: CostMeter; previousLesson?: { title: string; text: string } }): Promise<Lesson> {
   const ids = new Set(input.passages.map((p) => p.id));
   let previous = '';
@@ -162,8 +210,9 @@ export async function writeLesson(input: { topics: string[]; passages: Passage[]
         role: 'user',
         parts: [{
           text: [
-            `Write a short lesson in ${LANGUAGE_NAME[input.language]} for a worker who did not pass the test "${input.testName}".`,
+            `Write a short lesson in ${languageOf(input.language).name} for a worker who did not pass the test "${input.testName}".`,
             `It teaches only these topics: ${input.topics.join('; ')}.`,
+            ...LESSON_RULES,
             `Up to ${input.maxWords} words, simple and clear, for a phone screen. Short paragraphs separated by a blank line. Plain text, no markdown, plain hyphens only.`,
             'Use only facts from the passages below and no terms that do not appear in them. Do not mention the test, the score or the passages.',
             'Add 2-4 key points (one short sentence each) and the ids of the passages the lesson is based on.',
@@ -184,6 +233,7 @@ export async function writeLesson(input: { topics: string[]; passages: Passage[]
         },
         required: ['title', 'text', 'keyPoints', 'sourceIds'],
       },
+      model: LEARNING_MODEL,
       temperature: 0.4,
     });
     input.meter.add(response.costUsd);
@@ -200,7 +250,7 @@ export async function writeLesson(input: { topics: string[]; passages: Passage[]
     }
     previous = problems.join('; ');
   }
-  throw new LearningError('ai_failed');
+  throw new LearningError('ai_failed', previous);
 }
 
 export function sourcesFor(ids: string[], passages: Passage[]): LessonSource[] {
@@ -213,17 +263,6 @@ export function sourcesFor(ids: string[], passages: Passage[]): LessonSource[] {
   return sources;
 }
 
-export function retestProblems(questions: Record<string, unknown>[], count: number, topics: string[], passageIds: Set<string>, original: string[]): string[] {
-  const problems = STATION_FORMATS.trivia.validate({ questions }, passageIds).map((p) => `${p.code}${p.item !== undefined ? ` (question ${p.item + 1})` : ''}${p.detail ? `: ${p.detail}` : ''}`);
-  if (questions.length !== count) problems.push(`${questions.length} questions, exactly ${count} are needed`);
-  const originalKeys = new Set(original.map(normalizeForCompare));
-  questions.forEach((q, i) => {
-    if (originalKeys.has(normalizeForCompare(String(q.text ?? '')))) problems.push(`question ${i + 1} repeats an original question word for word`);
-    if (!topics.includes(String(q.topic ?? ''))) problems.push(`question ${i + 1} has an unknown topic`);
-  });
-  return problems;
-}
-
 function lessonBlock(lesson: Lesson | null | undefined): string {
   return lesson ? `Lesson the worker received:\n${lesson.title}\n${lesson.text}` : '';
 }
@@ -233,110 +272,131 @@ function avoidBlock(originals: OriginalQuestion[], avoid: string[]): string {
   return lines.length ? `Questions the worker already saw (do not repeat them):\n${lines.map((text) => `- ${text}`).join('\n')}` : '';
 }
 
-export async function writeRetest(input: {
-  topics: string[];
-  passages: Passage[];
-  lesson?: Lesson | null;
-  originalQuestions: OriginalQuestion[];
-  avoid?: string[];
-  count: number;
-  language: LearningLanguage;
-  meter: CostMeter;
-}): Promise<RetestQuestion[]> {
-  const ids = new Set(input.passages.map((p) => p.id));
-  const format = STATION_FORMATS.trivia;
-  const questionSchema = ((format.schema.properties as Record<string, { items: { properties: Record<string, unknown>; required: string[] } }>).questions).items;
-  let previous = '';
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-    const response = await generate({
-      contents: [{
-        role: 'user',
-        parts: [{
-          text: [
-            `Write a short retest of exactly ${input.count} multiple choice questions in ${LANGUAGE_NAME[input.language]}, only on these topics: ${input.topics.join('; ')}.`,
-            'Spread the questions across the topics. Keep the difficulty of the original test, and check the same knowledge in new wording: never copy an original question.',
-            format.guidance,
-            'Use only facts from the passages and the lesson below. Plain text, plain hyphens only. Every question lists its topic and the ids of the passages it is based on.',
-            previous ? `Your previous attempt failed these checks, fix them: ${previous}` : '',
-            '',
-            lessonBlock(input.lesson),
-            '',
-            avoidBlock(input.originalQuestions, input.avoid ?? []),
-            '',
-            passageBlock(input.passages),
-          ].filter(Boolean).join('\n'),
-        }],
-      }],
-      jsonSchema: {
-        type: 'object',
-        properties: {
-          questions: {
-            type: 'array',
-            minItems: input.count,
-            maxItems: input.count,
-            items: {
-              type: 'object',
-              properties: { ...questionSchema.properties, topic: { type: 'string', enum: input.topics } },
-              required: [...questionSchema.required, 'topic'],
-            },
-          },
-        },
-        required: ['questions'],
-      },
-      temperature: 0.5,
-    });
-    input.meter.add(response.costUsd);
-    const parsed = cleanContent(parseJson<{ questions?: unknown }>(response.text) ?? {});
-    const questions = Array.isArray(parsed.questions) ? parsed.questions as Record<string, unknown>[] : [];
-    const problems = retestProblems(questions, input.count, input.topics, ids, [...input.originalQuestions.map((q) => q.text), ...(input.avoid ?? [])]);
-    if (problems.length === 0) {
-      return questions.map((q) => ({
-        text: String(q.text).trim(),
-        answers: (q.answers as unknown[]).map((a) => String(a).trim()),
-        correctIndex: Number(q.correctIndex),
-        explanation: String(q.explanation ?? '').trim(),
-        topic: String(q.topic),
-      }));
-    }
-    previous = problems.join('; ');
-  }
-  throw new LearningError('ai_failed');
-}
+const KIND_PROMPT: Record<RetestKind, string> = {
+  trivia: 'a multiple choice station',
+  trueFalse: 'a true or false station',
+  ballGame: 'a ball throwing game station',
+  order: 'an ordering station',
+  riddle: 'a riddle station',
+};
 
-export function statementProblems(statements: Record<string, unknown>[], count: number, topics: string[], passageIds: Set<string>, original: string[]): string[] {
-  const problems: string[] = [];
-  if (statements.length !== count) problems.push(`${statements.length} statements, exactly ${count} are needed`);
+export function retestStationProblems(kind: RetestKind, content: Record<string, unknown>, count: number, topics: string[], passageIds: Set<string>, original: string[]): string[] {
+  const problems = STATION_FORMATS[kind].validate(content, passageIds).map((p) => `${p.code}${p.item !== undefined ? ` (item ${p.item + 1})` : ''}${p.detail ? `: ${p.detail}` : ''}`);
+  const items = retestItemsOf({ kind, content });
+  if (ITEM_LIST[kind] && items.length !== count) problems.push(`${items.length} items, exactly ${count} are needed`);
   const originalKeys = new Set(original.map(normalizeForCompare));
-  const seen = new Set<string>();
-  statements.forEach((s, i) => {
-    const text = typeof s.text === 'string' ? s.text.trim() : '';
-    if (text.length < 8 || text.length > 160) problems.push(`statement ${i + 1} must be 8-160 characters`);
-    if (typeof s.isTrue !== 'boolean') problems.push(`statement ${i + 1} has no isTrue`);
-    if (!topics.includes(String(s.topic ?? ''))) problems.push(`statement ${i + 1} has an unknown topic`);
-    const ids = Array.isArray(s.sourceIds) ? s.sourceIds.map(String) : [];
-    if (ids.length === 0) problems.push(`statement ${i + 1} has no sourceIds`);
-    if (ids.some((id) => !passageIds.has(id))) problems.push(`statement ${i + 1} has unknown sourceIds`);
-    const key = normalizeForCompare(text);
-    if (key && seen.has(key)) problems.push(`statement ${i + 1} is a duplicate`);
-    if (key && originalKeys.has(key)) problems.push(`statement ${i + 1} repeats an original question word for word`);
-    seen.add(key);
+  const texts = stationItemTexts({ kind, content });
+  items.forEach((item, i) => {
+    const key = normalizeForCompare(texts[i] ?? '');
+    if (key && originalKeys.has(key)) problems.push(`item ${i + 1} repeats an original question word for word`);
+    if (!matchTopic(topics, item.topic)) problems.push(`item ${i + 1} has an unknown topic`);
   });
-  const values = new Set(statements.map((s) => s.isTrue === true));
-  if (statements.length > 1 && values.size < 2) problems.push('mix true and false statements');
   return problems;
 }
 
-export async function writeStatements(input: {
+export function withTopicNames(kind: RetestKind, content: Record<string, unknown>, topics: string[]): Record<string, unknown> {
+  const named = (item: Record<string, unknown>) => ({ ...item, topic: matchTopic(topics, item.topic) ?? item.topic });
+  const listKey = ITEM_LIST[kind];
+  if (!listKey) return named(content);
+  const items = content[listKey];
+  return Array.isArray(items) ? { ...content, [listKey]: items.map((item) => (item && typeof item === 'object' ? named(item as Record<string, unknown>) : item)) } : content;
+}
+
+const SEQUENCE_KINDS: RetestKind[] = ['order'];
+
+export function isSequenceKind(kind: RetestKind): boolean {
+  return SEQUENCE_KINDS.includes(kind);
+}
+
+function questionLine(q: OriginalQuestion): string {
+  return `${q.text} - ${q.correctAnswer}${q.explanation ? ` (${q.explanation})` : ''}`;
+}
+
+export function weakTopicQuestions(originals: OriginalQuestion[], graded: { text: string; topic?: string }[], weakTopics: string[]): OriginalQuestion[] {
+  const weakTexts = new Set(graded.filter((a) => matchTopic(weakTopics, a.topic)).map((a) => normalizeForCompare(a.text)).filter(Boolean));
+  return originals.filter((q) => q.text && q.correctAnswer && weakTexts.has(normalizeForCompare(q.text)));
+}
+
+export function sequenceEvidence(lesson: Lesson | null | undefined, weakQuestions: OriginalQuestion[]): Passage[] {
+  const evidence: Passage[] = [];
+  if (lesson?.text.trim()) evidence.push({ id: 'L1', title: lesson.title, text: [lesson.text, ...(lesson.keyPoints ?? [])].join('\n') });
+  const lines = weakQuestions.filter((q) => q.text && q.correctAnswer).map(questionLine);
+  if (lines.length > 0) evidence.push({ id: 'Q1', title: 'Questions on these topics', text: lines.join('\n') });
+  return evidence;
+}
+
+const PROOF_FIELD = 'proof';
+const PROOF_GRAM = 3;
+const PROOF_MATCH = 0.3;
+
+function listedItems(kind: RetestKind, content: Record<string, unknown>): Record<string, unknown>[] {
+  const listKey = ITEM_LIST[kind];
+  const items = listKey ? content[listKey] : null;
+  return Array.isArray(items) ? items.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object') : [];
+}
+
+export function isQuotedFrom(proof: string, source: string): boolean {
+  const words = proof.split(/\s+/).map(normalizeForCompare).filter(Boolean);
+  if (words.length < PROOF_GRAM) return false;
+  let found = 0;
+  for (let i = 0; i + PROOF_GRAM <= words.length; i += 1) if (source.includes(words.slice(i, i + PROOF_GRAM).join(''))) found += 1;
+  return found / (words.length - PROOF_GRAM + 1) >= PROOF_MATCH;
+}
+
+export interface ProofSource {
+  where: string;
+  texts: string[];
+}
+
+export function proofSourceOf(passages: Passage[], lesson?: Lesson | null): ProofSource {
+  return lesson ? { where: 'the lesson', texts: [lesson.text, ...lesson.keyPoints] } : { where: 'the passages', texts: passages.map((p) => p.text) };
+}
+
+export function proofProblems(kind: RetestKind, content: Record<string, unknown>, source: ProofSource): string[] {
+  const text = normalizeForCompare(source.texts.join(' '));
+  return listedItems(kind, content).flatMap((item, i) => (isQuotedFrom(String(item[PROOF_FIELD] ?? ''), text) ? [] : [`item ${i + 1}: its proof is not a sentence from ${source.where}`]));
+}
+
+function withoutProof(kind: RetestKind, content: Record<string, unknown>): Record<string, unknown> {
+  const listKey = ITEM_LIST[kind];
+  if (!listKey || !Array.isArray(content[listKey])) return content;
+  return { ...content, [listKey]: listedItems(kind, content).map((item) => Object.fromEntries(Object.entries(item).filter(([key]) => key !== PROOF_FIELD))) };
+}
+
+type ObjectSchema = { type?: string; properties: Record<string, unknown>; required: string[] };
+
+function retestSchema(kind: RetestKind, count: number, topics: string[]): Record<string, unknown> {
+  const base = STATION_FORMATS[kind].schema as ObjectSchema;
+  const topic = { type: 'string', enum: topics };
+  const withTopic = (schema: ObjectSchema): ObjectSchema => ({ ...schema, type: 'object', properties: { ...schema.properties, topic }, required: [...schema.required, 'topic'] });
+  const listKey = ITEM_LIST[kind];
+  const sequence = isSequenceKind(kind);
+  const withProof = (schema: ObjectSchema): ObjectSchema => (sequence ? schema : { ...schema, properties: { [PROOF_FIELD]: { type: 'string' }, ...schema.properties }, required: [PROOF_FIELD, ...schema.required] });
+  const body = listKey
+    ? { properties: { [listKey]: { type: 'array', minItems: sequence ? 0 : count, maxItems: count, items: withTopic(withProof((base.properties[listKey] as { items: ObjectSchema }).items)) } }, required: [listKey] }
+    : withTopic(base);
+  const noSequence = sequence ? { noSequence: { type: 'boolean' } } : {};
+  return { type: 'object', properties: { title: { type: 'string' }, ...noSequence, ...body.properties }, required: ['title', ...(sequence ? ['noSequence'] : []), ...body.required] };
+}
+
+export async function writeRetestStation(input: {
+  kind: RetestKind;
+  count: number;
   topics: string[];
   passages: Passage[];
   lesson?: Lesson | null;
   originalQuestions: OriginalQuestion[];
   avoid?: string[];
-  count: number;
+  takenTitles?: string[];
+  evidence?: Passage[];
   language: LearningLanguage;
   meter: CostMeter;
-}): Promise<RetestStatement[]> {
-  const ids = new Set(input.passages.map((p) => p.id));
+}): Promise<RetestStation | null> {
+  const sequence = isSequenceKind(input.kind);
+  const material = sequence ? input.evidence ?? [] : input.passages;
+  if (sequence && material.length === 0) return null;
+  const ids = new Set(material.map((p) => p.id));
+  const listed = Boolean(ITEM_LIST[input.kind]);
   let previous = '';
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     const response = await generate({
@@ -344,46 +404,40 @@ export async function writeStatements(input: {
         role: 'user',
         parts: [{
           text: [
-            `Write exactly ${input.count} true or false statements in ${LANGUAGE_NAME[input.language]} for a short quiz, only on these topics: ${input.topics.join('; ')}.`,
-            STATION_FORMATS.trueFalse.guidance,
-            'Spread them across the topics, check the same knowledge as the original test in new wording, and never copy a question the worker already saw.',
-            'Use only facts from the passages and the lesson below. Plain text, plain hyphens only. Every statement lists its topic and the ids of the passages it is based on.',
+            `Write ${KIND_PROMPT[input.kind]}${listed ? ` with exactly ${input.count} items` : ''} for a short retest in ${languageOf(input.language).name}, only on these topics: ${input.topics.join('; ')}.`,
+            'Spread the items across the topics. Keep the difficulty of the original test, and check the same knowledge in new wording: never copy a question the worker already saw.',
+            STATION_FORMATS[input.kind].guidance,
+            UNDERSTANDING_RULES[input.kind] ?? '',
+            ...(sequence ? [] : [proofRule(Boolean(input.lesson)), ...RETEST_RULES]),
+            input.kind === 'trueFalse' ? FALSE_STATEMENT_RULE : '',
+            sequence ? 'The material below is only about these topics. Use only an order that the material itself gives for one of these topics (the steps, stages or ranking of that topic). Never bring an order from another subject, even a related one, and never invent one.' : '',
+            sequence ? 'If the material gives no real order for these topics, set noSequence to true and return an empty rounds list. Otherwise set noSequence to false.' : '',
+            `Give the station a short title of 2-5 words${input.takenTitles?.length ? `, different from the other stations: ${input.takenTitles.join('; ')}` : ''}. Use only facts from the ${sequence ? 'material' : 'passages and the lesson'} below. Plain text, plain hyphens only. Every item lists its topic and the ids of the passages it is based on.`,
             previous ? `Your previous attempt failed these checks, fix them: ${previous}` : '',
             '',
-            lessonBlock(input.lesson),
+            sequence ? '' : lessonBlock(input.lesson),
             '',
             avoidBlock(input.originalQuestions, input.avoid ?? []),
             '',
-            passageBlock(input.passages),
+            passageBlock(material),
           ].filter(Boolean).join('\n'),
         }],
       }],
-      jsonSchema: {
-        type: 'object',
-        properties: {
-          statements: {
-            type: 'array',
-            minItems: input.count,
-            maxItems: input.count,
-            items: {
-              type: 'object',
-              properties: { text: { type: 'string' }, isTrue: { type: 'boolean' }, topic: { type: 'string', enum: input.topics }, sourceIds: { type: 'array', items: { type: 'string' } } },
-              required: ['text', 'isTrue', 'topic', 'sourceIds'],
-            },
-          },
-        },
-        required: ['statements'],
-      },
+      jsonSchema: retestSchema(input.kind, input.count, input.topics),
+      model: LEARNING_MODEL,
       temperature: 0.5,
     });
     input.meter.add(response.costUsd);
-    const parsed = cleanContent(parseJson<{ statements?: unknown }>(response.text) ?? {});
-    const statements = Array.isArray(parsed.statements) ? parsed.statements as Record<string, unknown>[] : [];
-    const problems = statementProblems(statements, input.count, input.topics, ids, [...input.originalQuestions.map((q) => q.text), ...(input.avoid ?? [])]);
-    if (problems.length === 0) {
-      return statements.map((s) => ({ text: String(s.text).trim(), isTrue: s.isTrue === true, topic: String(s.topic) }));
-    }
+    const { title, noSequence, ...content } = cleanContent(parseJson<Record<string, unknown>>(response.text) ?? {});
+    if (sequence && noSequence === true) return null;
+    const problems = retestStationProblems(input.kind, content, input.count, input.topics, ids, [...input.originalQuestions.map((q) => q.text), ...(input.avoid ?? [])]);
+    if (!String(title ?? '').trim()) problems.push('the station has no title');
+    const source = proofSourceOf(material, input.lesson);
+    if (!sequence) problems.push(...proofProblems(input.kind, content, source));
+    if (!sequence && problems.length === 0) problems.push(...await answerCheckProblems(input.kind, content, source.texts, input.meter));
+    if (problems.length === 0) return { kind: input.kind, title: String(title).trim(), content: withTopicNames(input.kind, withoutProof(input.kind, content), input.topics) };
     previous = problems.join('; ');
   }
-  throw new LearningError('ai_failed');
+  if (sequence) return null;
+  throw new LearningError('ai_failed', previous);
 }

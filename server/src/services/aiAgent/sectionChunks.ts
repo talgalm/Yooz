@@ -16,6 +16,7 @@ interface Line {
   page: number | null;
   heading: string;
   words: number;
+  continues?: boolean;
 }
 
 interface Piece {
@@ -36,6 +37,27 @@ function countWords(lines: Line[]): number {
 function linesOf(sections: TextSection[]): Line[] {
   return sections.flatMap(({ text, page, heading }) => text.split('\n').map((raw) => raw.trim()).filter(Boolean)
     .map((line) => ({ text: line, page, heading, words: line.split(/\s+/).length })));
+}
+
+const SENTENCE_END = /(?<=[.!?;:׃])\s+/;
+
+export function sentencePieces(text: string, maxWords = SECTION_CHUNK_WORDS): string[] {
+  const pieces: string[][] = [[]];
+  for (const sentence of text.split(SENTENCE_END)) {
+    const words = sentence.split(/\s+/).filter(Boolean);
+    if (pieces[pieces.length - 1].length + words.length > maxWords) pieces.push([]);
+    for (const word of words) {
+      if (pieces[pieces.length - 1].length >= maxWords) pieces.push([]);
+      pieces[pieces.length - 1].push(word);
+    }
+  }
+  return pieces.filter((piece) => piece.length > 0).map((piece) => piece.join(' '));
+}
+
+function withLongLinesSplit(lines: Line[]): Line[] {
+  return lines.flatMap((line) => (line.words <= SECTION_CHUNK_WORDS
+    ? [line]
+    : sentencePieces(line.text).map((text, i) => ({ ...line, text, words: text.split(/\s+/).length, continues: i > 0 }))));
 }
 
 export function isSectioned(sections: TextSection[]): boolean {
@@ -85,7 +107,7 @@ function piecesOf(unit: Line[]): Piece[] {
 }
 
 export function sectionChunks(sections: TextSection[]): SectionChunk[] {
-  const units = splitAt(linesOf(sections), (line, previous) => SECTION_START.test(line.text) || line.heading !== previous.heading);
+  const units = splitAt(withLongLinesSplit(linesOf(sections)), (line, previous) => (!line.continues && SECTION_START.test(line.text)) || line.heading !== previous.heading);
   const chunks: Piece[] = [];
   for (const piece of units.flatMap(piecesOf)) {
     const last = chunks.at(-1);

@@ -3,6 +3,7 @@ import { Activity, Employee, LearningProcess } from '../../models';
 import { queueAnalysis, resolveEmployee } from './processRunner';
 import { sanitizeLearningSettings } from './settings';
 import { OPEN_STATUSES, type ExternalAnswer, type LearningLanguage } from './types';
+import { DEFAULT_LANG, isLanguage } from '../../utils/languages';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_ANSWERS = 200;
@@ -16,7 +17,7 @@ export interface ExternalResultInput {
 }
 
 export class ExternalResultError extends Error {
-  constructor(readonly code: 'test_not_found' | 'learning_off' | 'process_open', readonly processId?: string) {
+  constructor(readonly code: 'test_not_found' | 'learning_off' | 'process_open' | 'worker_disabled', readonly processId?: string) {
     super(code);
   }
 }
@@ -37,7 +38,7 @@ export function parseExternalResult(body: unknown, now = new Date()): { value?: 
   if (email && !EMAIL.test(email)) return { error: 'worker.email is not a valid email' };
   if (!email && !/^\+?\d{9,15}$/.test(phone)) return { error: 'worker.email or worker.phone is required' };
   const name = text(worker.name, 100) || (email ? email.split('@')[0] : phone);
-  const language: LearningLanguage = worker.language === 'en' ? 'en' : 'he';
+  const language: LearningLanguage = typeof worker.language === 'string' && isLanguage(worker.language) ? worker.language : DEFAULT_LANG;
   if (!Array.isArray(input.answers) || input.answers.length === 0) return { error: 'answers must be a non-empty array' };
   if (input.answers.length > MAX_ANSWERS) return { error: `answers can have up to ${MAX_ANSWERS} items` };
   const answers: ExternalAnswer[] = [];
@@ -76,6 +77,7 @@ export async function submitExternalResult(organizationId: string, input: Extern
   const settings = sanitizeLearningSettings(test.learning);
   if (!settings.enabled) throw new ExternalResultError('learning_off');
   const known = await Employee.findOne(input.worker.email ? { organizationId: orgId, email: input.worker.email } : { organizationId: orgId, phone: input.worker.phone });
+  if (known?.disabledAt) throw new ExternalResultError('worker_disabled');
   if (known) {
     const open = await LearningProcess.findOne({ activityId: test._id, employeeId: known._id, status: { $in: OPEN_STATUSES } }, { _id: 1 }).lean();
     if (open) throw new ExternalResultError('process_open', String(open._id));

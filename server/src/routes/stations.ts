@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { authenticateAdmin } from '../middleware/adminAuth';
-import { createdByEmailForNewResource, customerCanOpenItem, customerMongoFilter, customerOwnsDoc } from '../middleware/customerScope';
+import { createdByEmailForNewResource, customerCanEditItem, customerCanOpenItem, customerMongoFilter, customerOwnsDoc } from '../middleware/customerScope';
 import { CreateStationRequest } from '../types';
 import { Station, StationFolder } from '../models';
 import { validInvestigation } from '../utils/shared/investigationRules';
@@ -60,7 +60,7 @@ router.put('/:id', authenticateAdmin, async (req: Request<{ id: string }, {}, Cr
 
   const existing = await Station.findById(req.params.id);
   if (!existing) { res.status(404).json({ error: 'Station not found' }); return; }
-  if (!(await customerCanOpenItem(req, existing))) { res.status(404).json({ error: 'Station not found' }); return; }
+  if (!(await customerCanEditItem(req, existing))) { res.status(404).json({ error: 'Station not found' }); return; }
 
   const stationType = type && STATION_TYPES.includes(type) ? type : 'text';
 

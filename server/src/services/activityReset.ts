@@ -1,12 +1,17 @@
-import type { HydratedDocument } from 'mongoose';
+import type { HydratedDocument, Types } from 'mongoose';
 import { Activity, ActivityGroup, Report, type IActivity } from '../models';
 import { israelDayString } from '../utils/israelTime';
+import { onlyLeader } from './leases';
 import { removeLearningData } from './learning/processRunner';
 
+export async function wipePlays(activityId: Types.ObjectId): Promise<void> {
+  await Report.deleteMany({ activityId });
+  await ActivityGroup.deleteMany({ activityId });
+  await removeLearningData(activityId);
+}
+
 export async function wipeActivityData(activity: HydratedDocument<IActivity>): Promise<void> {
-  await Report.deleteMany({ activityId: activity._id });
-  await ActivityGroup.deleteMany({ activityId: activity._id });
-  await removeLearningData(activity._id);
+  await wipePlays(activity._id);
   activity.orderSurveySession = undefined;
   activity.shareClicks = undefined;
   activity.shareCompleted = undefined;
@@ -46,7 +51,7 @@ export async function runDailyResets(): Promise<number> {
 }
 
 export function startDailyResetScheduler(): void {
-  const run = () => runDailyResets().catch((err) => console.error('[dailyReset] sweep crashed', err));
+  const run = onlyLeader(() => runDailyResets().catch((err) => console.error('[dailyReset] sweep crashed', err)));
   setInterval(run, 5 * 60_000);
   run();
 }

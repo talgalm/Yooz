@@ -10,7 +10,7 @@ import SourcePanel from './SourcePanel';
 import StationEditor from './StationEditor';
 import StationImagePanel from './StationImagePanel';
 import StationList, { type ListRow, type RowKey } from './StationList';
-import { SOURCELESS_KINDS, buildDuration, kindLabel, stationSummary, statusLabel, statusTone } from './agentLabels';
+import { SOURCELESS_KINDS, kindLabel, stationSummary, statusLabel, statusTone } from './agentLabels';
 import { AGENT_URL, agentRequestUrl, companyUrl } from './agentRoutes';
 import CompanyCrumbs from '../AdminCompaniesTab/CompanyCrumbs';
 import {
@@ -25,7 +25,6 @@ import {
   regenerateStation,
   repeatRequest,
   saveRequest,
-  shekels,
   type DraftActivity,
   type DraftStation,
   type Evidence,
@@ -34,8 +33,13 @@ import {
   type StationKind,
   ILLUSTRATED_KINDS,
   scheduleSeries,
+  type CompanySite,
 } from './aiAgentApi';
+import { audienceGroups } from '../AdminCompaniesTab/audiences';
 import { itemReference, itemSourceIds } from './stationItems';
+import { retryDelay, worthRetrying } from './pollBackoff';
+import { saveErrorText } from './requestErrors';
+import { texts as requestErrorTexts } from './requestErrors.i18n';
 import {
   AddRow,
   Button,
@@ -91,6 +95,7 @@ function draftRows(t: Texts, activity: DraftActivity, unseen: Set<number>): List
 
 export default function RequestView({ id }: { id: string }) {
   const t = useTranslations(texts);
+  const errorTexts = useTranslations(requestErrorTexts);
   const navigate = useNavigate();
   const canSchedule = useAdminAuth().admin?.role !== 'customer';
   const [request, setRequest] = useState<GenerationRequest | null>(null);
@@ -108,6 +113,8 @@ export default function RequestView({ id }: { id: string }) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [seriesNote, setSeriesNote] = useState<string | null>(null);
   const [scheduling, setScheduling] = useState(false);
+  const [bankSites, setBankSites] = useState<CompanySite[]>([]);
+  const [seriesUnit, setSeriesUnit] = useState<string | null>(null);
   const [savedIds, setSavedIds] = useState<string[]>([]);
   const [playCode, setPlayCode] = useState<string | null>(null);
   const [newKind, setNewKind] = useState<StationKind>('trivia');
@@ -128,12 +135,23 @@ export default function RequestView({ id }: { id: string }) {
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
+    let loaded = false;
+    let running = true;
     const tick = async () => {
       try {
         const current = await load();
-        if (!cancelled && RUNNING_STATUSES.includes(current.status)) timer = setTimeout(tick, POLL_MS);
-      } catch {
-        if (!cancelled) setLoadFailed(true);
+        if (cancelled) return;
+        loaded = true;
+        failures = 0;
+        setLoadFailed(false);
+        running = RUNNING_STATUSES.includes(current.status);
+        if (running) timer = setTimeout(tick, POLL_MS);
+      } catch (err) {
+        if (cancelled) return;
+        failures += 1;
+        if (!loaded) setLoadFailed(true);
+        if (running && worthRetrying(err)) timer = setTimeout(tick, retryDelay(failures, POLL_MS));
       }
     };
     void tick();
@@ -167,10 +185,15 @@ export default function RequestView({ id }: { id: string }) {
     if (!bankKey) return;
     if (bankKey === GENERAL_BANK) {
       setBankName(null);
+      setBankSites([]);
       return;
     }
     fetchOrganizations()
-      .then((data) => setBankName(data.organizations.find((o) => o._id === bankKey)?.name ?? null))
+      .then((data) => {
+        const bank = data.organizations.find((o) => o._id === bankKey);
+        setBankName(bank?.name ?? null);
+        setBankSites(bank?.sites ?? []);
+      })
       .catch(() => setBankName(null));
   }, [bankKey]);
 
@@ -239,21 +262,32 @@ export default function RequestView({ id }: { id: string }) {
       const { activityIds } = await saveRequest(request._id, drafts);
       setSavedIds(activityIds);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : t.errorGeneric);
+      setActionError(saveErrorText(errorTexts, err));
     } finally {
       setBusy(false);
     }
   };
 
+  const seriesGroups = audienceGroups({ sites: bankSites });
+  const seriesUnits = seriesGroups.flatMap((group) => group.options.map((option) => option.value));
+  const requestUnit = request.settings.audience ?? '';
+  const seriesAudience = seriesUnit ?? (seriesUnits.includes(requestUnit) ? requestUnit : '');
+  const needsUnit = seriesUnits.length > 0;
+
   const publishSeries = async () => {
+    if (needsUnit && !seriesAudience) {
+      setSeriesNote(t.seriesUnitRequired);
+      return;
+    }
     setScheduling(true);
     setSeriesNote(null);
     try {
-      const { slots } = await scheduleSeries(request.bankKey, savedIds);
+      const { slots } = await scheduleSeries(request.bankKey, savedIds, seriesAudience || undefined);
       const first = slots[0] ? new Date(slots[0]).toLocaleDateString(undefined, { timeZone: 'Asia/Jerusalem', day: 'numeric', month: 'numeric' }) : '';
       setSeriesNote(t.seriesScheduled.replace('{n}', String(slots.length)).replace('{date}', first));
     } catch (err) {
-      setSeriesNote(err instanceof Error && err.message === 'plan_off' ? t.seriesPlanOff : t.seriesFailed);
+      const code = err instanceof Error ? err.message : '';
+      setSeriesNote(code === 'plan_off' ? (seriesAudience ? t.seriesPlanOffUnit : t.seriesPlanOff) : code === 'unit_required' ? t.seriesUnitRequired : t.seriesFailed);
     }
     setScheduling(false);
   };
@@ -302,7 +336,7 @@ export default function RequestView({ id }: { id: string }) {
     rows = runningPlan.map((p, i) => {
       const done = written[i];
       if (done) return { key: i, kind: done.kind, title: done.title, sub: [kindLabel(t, done.kind), stationSummary(t, done)].filter(Boolean).join(' · ') };
-      return { key: i, kind: p.kind, title: p.title, sub: kindLabel(t, p.kind), state: i === written.length && request.status === 'writing' ? 'writing' : 'queued' };
+      return { key: i, kind: p.kind, title: p.title, sub: kindLabel(t, p.kind), state: request.status === 'writing' ? 'writing' : 'queued' };
     });
   } else if (running) {
     skeleton = request.settings.stationCount;
@@ -317,15 +351,8 @@ export default function RequestView({ id }: { id: string }) {
   const message = activity && (selected === 'intro' || selected === 'outro') ? selected : null;
 
   const title = activity?.title ?? plan?.activities[activityIndex]?.title ?? request.plan?.activities[activityIndex]?.title ?? null;
-  const duration = buildDuration(request.startedAt, request.finishedAt);
   const stationTotal = activity?.stations.length ?? (awaiting ? planStations.length : runningPlan.length);
-  const meta = running || awaiting
-    ? [statusLabel(t, request.status), t.costValue.replace('{value}', shekels(request.costUsd))]
-    : [
-      t.metaStations.replace('{n}', String(stationTotal)),
-      duration ? t.metaBuilt.replace('{time}', duration) : '',
-      t.costValue.replace('{value}', shekels(request.costUsd)),
-    ].filter(Boolean);
+  const meta = running || awaiting ? [statusLabel(t, request.status)] : [t.metaStations.replace('{n}', String(stationTotal))];
 
   const errorText = request.error ? (t[`err_${request.error}` as keyof Texts] ?? t.errorGeneric) : null;
   const stopText = request.stopReason ? t[`stop_${request.stopReason}` as keyof Texts] : null;
@@ -384,7 +411,6 @@ export default function RequestView({ id }: { id: string }) {
         : <CompanyCrumbs trail={[{ label: bankName ?? '', to: companyUrl(request.bankKey, 'schedule') }]} current={t.requestCrumb} />}
       <Strip>
         <StripPrompt title={request.prompt}><b>{t.requestLabel}</b>{request.prompt}</StripPrompt>
-        <Chip>{bankName ?? t.generalBank}</Chip>
         {(running || awaiting) && (
           <Chip $tone={statusTone(request.status)}>
             {running && <PulseDot aria-hidden />}
@@ -403,7 +429,6 @@ export default function RequestView({ id }: { id: string }) {
           </>
         ) : saved ? (
           <>
-            <Chip>{t.savedShort}</Chip>
             {playCode && (
               <Button type="button" onClick={() => window.open(`/play/${playCode}`, '_blank', 'noopener')}>
                 <UiIcon name="play" size={16} />
@@ -414,10 +439,22 @@ export default function RequestView({ id }: { id: string }) {
               {t.openActivity}
             </Button>
             {canSchedule && request.settings.series && savedIds.length > 1 && request.bankKey !== 'general' && (
-              <Button type="button" disabled={scheduling} onClick={() => void publishSeries()}>
-                <UiIcon name="refresh" size={16} />
-                {scheduling ? t.seriesScheduling : t.seriesSchedule}
-              </Button>
+              <>
+                {needsUnit && (
+                  <SelectInput value={seriesAudience} onChange={(e) => setSeriesUnit(e.target.value)} aria-label={t.seriesUnit} title={t.seriesUnit}>
+                    <option value="" disabled>{t.seriesUnitPick}</option>
+                    {seriesGroups.map((group) => (
+                      <optgroup key={group.site} label={group.site}>
+                        {group.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                      </optgroup>
+                    ))}
+                  </SelectInput>
+                )}
+                <Button type="button" disabled={scheduling || (needsUnit && !seriesAudience)} onClick={() => void publishSeries()}>
+                  <UiIcon name="refresh" size={16} />
+                  {scheduling ? t.seriesScheduling : t.seriesSchedule}
+                </Button>
+              </>
             )}
             {request.settings.englishVersion && <Chip>{t.englishSaved}</Chip>}
             {seriesNote && <Muted role="status">{seriesNote}</Muted>}

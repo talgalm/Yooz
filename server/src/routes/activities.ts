@@ -16,6 +16,8 @@ import { organizerContactsOf } from '../utils/organizerContacts';
 import { resolveCeiling, normalizeScore } from '../utils/scoreNormalization';
 import { startOfTodayIsrael } from '../utils/israelTime';
 import { readLang } from '../utils/requestLang';
+import { isLanguage } from '../utils/languages';
+import { isWorkerLanguage, setWorkerLanguage } from '../services/workerLanguage';
 import { translateContent, applyTranslations } from '../services/contentTranslation';
 import { participantPuzzleSettings } from '../utils/jigsawSettings';
 import { withActivityGameDesign } from '../utils/gameDesign';
@@ -24,8 +26,11 @@ import { onGroupMemberCompleted } from '../services/groupRewardService';
 import { onReportCompleted } from '../services/learning/processRunner';
 import { LATE_RESULT_WINDOW_MS } from '../services/learning/types';
 import { requiresWorkerLogin } from '../services/workerAccounts';
+import { withoutHelp } from '../services/learning/testItems';
+import { failFollowUp } from '../services/learning/failNote';
 import activityGroupsRouter from './activityGroups';
 import { comparePointsThenTime, rankGroupTotals, rankWith } from '../utils/ranking';
+import { gradesOnServer, isModuleGame, regradedAnswers } from '../utils/answerGrading';
 
 const router = Router();
 
@@ -278,7 +283,9 @@ router.get('/:code/module', async (req: Request<{ code: string }>, res: Response
       }, data, lang);
     }
   });
-  const populatedItems = populated.flatMap((item, position) => (item ? [{ ...item, stationIndex: servedOrder[position] }] : []));
+  const learningTest = activity.learning?.enabled === true || Boolean(activity.learningRetestOf);
+  const learningFollowUp = learningTest ? await failFollowUp(activity) : null;
+  const populatedItems = populated.flatMap((item, position) => (item ? [{ ...(learningTest ? withoutHelp(item) : item), stationIndex: servedOrder[position] }] : []));
   const servedIndices = servedOrder.filter((_, position) => populated[position]);
 
   let filteredPopups: typeof activity.module.popups = [];
@@ -348,7 +355,6 @@ router.get('/:code/module', async (req: Request<{ code: string }>, res: Response
     })),
   };
 
-  const learningTest = activity.learning?.enabled === true || Boolean(activity.learningRetestOf);
   res.setHeader('Cache-Control', 'no-store');
   res.json(await translateContent({
     code: activity.code,
@@ -366,6 +372,7 @@ router.get('/:code/module', async (req: Request<{ code: string }>, res: Response
     ...(activity.leaderboardGroupTotalsOnly && { leaderboardGroupTotalsOnly: true }),
     ...(activity.leaderboardAutoOpen && !learningTest && { leaderboardAutoOpen: true }),
     ...(learningTest && { learningTest: true }),
+    ...(learningFollowUp && { learningFollowUp }),
     ...(activity.activityDurationMinutes && { activityDurationMinutes: activity.activityDurationMinutes }),
     ...(activity.roadmapTimerMinutes && { roadmapTimerMinutes: activity.roadmapTimerMinutes }),
     lockedFromIndex: typeof activity.lockedFromIndex === 'number' ? activity.lockedFromIndex : null,
@@ -394,7 +401,7 @@ router.get('/:code/lock-stream', async (req: Request<{ code: string }>, res: Res
     try { res.write(': ping\n\n'); } catch { }
   }, 25000);
 
-  const unsubscribe = subscribe(activity.code, res);
+  const unsubscribe = subscribe(activity.code, res, initial);
   req.on('close', () => {
     clearInterval(heartbeat);
     unsubscribe();
@@ -499,6 +506,15 @@ router.get('/:code/leaderboard', async (req: Request<{ code: string }>, res: Res
   res.json({ leaderboard, ...(groups && { groups }), leaderboardMode: activity.leaderboardMode || 'points', leaderboardAsGrade: asGrade });
 });
 
+type GradedActivity = Parameters<typeof gradesOnServer>[0] & { module?: { items?: Parameters<typeof isModuleGame>[0] } };
+
+async function withServerVerdicts<T extends { itemId?: unknown; questionAnswers?: unknown }>(activity: GradedActivity | null, itemResult: T): Promise<T> {
+  if (!gradesOnServer(activity) || !Array.isArray(itemResult.questionAnswers) || itemResult.questionAnswers.length === 0) return itemResult;
+  const knownGame = isModuleGame(activity?.module?.items, itemResult.itemId) && mongoose.isValidObjectId(itemResult.itemId);
+  const game = knownGame ? await Game.findById(itemResult.itemId, { type: 1, settings: 1 }).lean() : null;
+  return { ...itemResult, questionAnswers: regradedAnswers(game, itemResult.questionAnswers) };
+}
+
 router.patch('/:code/progress', authenticateToken, async (req: Request<{ code: string }>, res: Response) => {
   const { itemResult, totalItemsCompleted, lastActiveItemIndex, runningTotal, progressOnly } = req.body;
   const { activityCode } = req.participant!;
@@ -516,7 +532,7 @@ router.patch('/:code/progress', authenticateToken, async (req: Request<{ code: s
   }
 
   const activity = await Activity.findOne({ code: activityCode })
-    .select('module.type module.items.ref module.items.groups module.groupOrders')
+    .select('module.type module.items.type module.items.ref module.items.groups module.groupOrders organizationId learning.enabled learningRetestOf')
     .lean();
   const updatePayload: Record<string, unknown> = progressUpdateFor(
     { lastActiveItemIndex, totalItemsCompleted, runningTotal, itemResult },
@@ -543,9 +559,10 @@ router.patch('/:code/progress', authenticateToken, async (req: Request<{ code: s
     const stationIndex = activity?.module
       ? stationIndexFor(activity.module, req.participant!.group, itemResult.itemIndex, itemResult.itemId)
       : undefined;
+    const recorded = await withServerVerdicts(activity, itemResult);
     await Report.updateOne(
       { _id: report._id, 'data.itemResults.itemIndex': { $ne: itemResult.itemIndex } },
-      { $push: { 'data.itemResults': { ...itemResult, stationIndex: typeof stationIndex === 'number' ? stationIndex : undefined } } },
+      { $push: { 'data.itemResults': { ...recorded, stationIndex: typeof stationIndex === 'number' ? stationIndex : undefined } } },
     );
   }
 
@@ -612,6 +629,21 @@ router.get('/:code/order-survey/status', authenticateToken, async (req: Request<
 
   const live = await getOrderSurveyLiveState(activity);
   res.json(live);
+});
+
+router.put('/:code/language', authenticateToken, async (req: Request<{ code: string }>, res: Response) => {
+  if (req.params.code !== req.participant!.activityCode) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
+  const language = req.body?.language;
+  if (typeof language !== 'string' || !isLanguage(language)) {
+    res.status(400).json({ error: 'invalid_language' });
+    return;
+  }
+  const report = await Report.findOneAndUpdate(ownReportFilter(req.participant!), { $set: { lang: language } }, { projection: { employeeId: 1 } }).lean();
+  if (report?.employeeId && isWorkerLanguage(language)) await setWorkerLanguage(report.employeeId, language);
+  res.json({ language });
 });
 
 router.post('/:code/scores', authenticateToken, async (req: Request<{ code: string }>, res: Response) => {

@@ -3,9 +3,9 @@ import type { Texts } from '../../../context/LanguageContext';
 const he = {
   title: 'ייבוא עובדים מאקסל',
   titleCompany: 'ייבוא מבנה ועובדים מאקסל',
-  hint: 'קובץ עם עמודות שם, טלפון ומחלקה, ואפשר גם עמודת מייל. העובדים נכנסים לקבוצה הזו, כל אחד למחלקה שלו, ומחלקה שעוד לא קיימת נפתחת. שורה עם עמודת קבוצה אחרת הולכת לקבוצה ההיא.',
-  hintDepartment: 'קובץ עם שתי עמודות: שם, וטלפון או מייל. כל העובדים בקובץ נכנסים למחלקה הזו.',
-  hintCompany: 'קובץ עם עמודות שם, טלפון או מייל, קבוצה ומחלקה. כל עובד נכנס לקבוצה ולמחלקה שלו, וקבוצות ומחלקות שעוד לא קיימות נפתחות לבד. אפשר לכתוב בעמודת הקבוצה גם אתר, משרד או סניף.',
+  hint: 'קובץ עם עמודות שם, טלפון ומחלקה, ואפשר גם עמודת מייל. העובדים נכנסים לקבוצה הזו, כל אחד למחלקה שלו, ומחלקה שעוד לא קיימת נפתחת. שורה עם עמודת קבוצה אחרת הולכת לקבוצה ההיא. אפשר להוסיף עמודת שפה (עברית או אנגלית). עובד חדש בלי שפה, או עם שפה שאין במערכת, מקבל את שפת העובדים של החברה.',
+  hintDepartment: 'קובץ עם שתי עמודות: שם, וטלפון או מייל. כל העובדים בקובץ נכנסים למחלקה הזו. אפשר להוסיף עמודת שפה (עברית או אנגלית). עובד חדש בלי שפה, או עם שפה שאין במערכת, מקבל את שפת העובדים של החברה.',
+  hintCompany: 'קובץ עם עמודות שם, טלפון או מייל, קבוצה ומחלקה. כל עובד נכנס לקבוצה ולמחלקה שלו, וקבוצות ומחלקות שעוד לא קיימות נפתחות לבד. אפשר לכתוב בעמודת הקבוצה גם אתר, משרד או סניף. אפשר להוסיף עמודת שפה (עברית או אנגלית). עובד חדש בלי שפה, או עם שפה שאין במערכת, מקבל את שפת העובדים של החברה.',
   colGroupPlace: 'קבוצה ומחלקה',
   emptyCompany: 'לא מצאנו עובדים בקובץ. בשורה הראשונה צריכות להיות כותרות כמו שם, טלפון, קבוצה ומחלקה.',
   choose: 'בחירת קובץ',
@@ -21,6 +21,9 @@ const he = {
   colContact: 'טלפון / מייל',
   colPlace: 'מחלקה',
   colStatus: 'מצב',
+  colLanguage: 'שפה',
+  languageNames: { he: 'עברית', en: 'אנגלית' },
+  languageKept: 'בלי שינוי',
   status_new: 'חדש',
   status_update: 'קיים, יעודכן',
   problem_no_name: 'חסר שם',
@@ -38,6 +41,7 @@ const he = {
   empty: 'לא מצאנו עובדים בקובץ. בשורה הראשונה צריכות להיות כותרות כמו שם, טלפון ומחלקה.',
   emptyDepartment: 'לא מצאנו עובדים בקובץ. בכל שורה צריכים להיות שם, וטלפון או מייל.',
   unreadable: 'לא הצלחנו לקרוא את הקובץ. שומרים אותו כ-xlsx או csv ומנסים שוב.',
+  tooLarge: (mb: number) => `הקובץ גדול מדי. אפשר לייבא קובץ של עד ${mb}MB. מוחקים ממנו עמודות או גיליונות שלא צריך, או מחלקים אותו לכמה קבצים.`,
 };
 
 export const texts: Texts<typeof he> = {
@@ -45,9 +49,9 @@ export const texts: Texts<typeof he> = {
   en: {
     title: 'Import workers from Excel',
     titleCompany: 'Import structure and workers from Excel',
-    hint: 'A file with name, phone and department columns, and optionally an email column. The workers join this group, each in their department, and a department that does not exist yet is opened. A row with a different group column goes to that group.',
-    hintDepartment: 'A file with two columns: name, and phone or email. Every worker in the file joins this department.',
-    hintCompany: 'A file with name, phone or email, group and department columns. Each worker joins their group and department, and groups and departments that do not exist yet are opened. The group column may also say site, office or branch.',
+    hint: 'A file with name, phone and department columns, and optionally an email column. The workers join this group, each in their department, and a department that does not exist yet is opened. A row with a different group column goes to that group. You can add a language column (Hebrew or English). A new worker without a language, or with one the system does not have, gets the company worker language.',
+    hintDepartment: 'A file with two columns: name, and phone or email. Every worker in the file joins this department. You can add a language column (Hebrew or English). A new worker without a language, or with one the system does not have, gets the company worker language.',
+    hintCompany: 'A file with name, phone or email, group and department columns. Each worker joins their group and department, and groups and departments that do not exist yet are opened. The group column may also say site, office or branch. You can add a language column (Hebrew or English). A new worker without a language, or with one the system does not have, gets the company worker language.',
     colGroupPlace: 'Group and department',
     emptyCompany: 'No workers were found in the file. The first row needs titles such as name, phone, group and department.',
     choose: 'Choose a file',
@@ -63,6 +67,9 @@ export const texts: Texts<typeof he> = {
     colContact: 'Phone / email',
     colPlace: 'Department',
     colStatus: 'Status',
+    colLanguage: 'Language',
+    languageNames: { he: 'Hebrew', en: 'English' },
+    languageKept: 'No change',
     status_new: 'New',
     status_update: 'Exists, will be updated',
     problem_no_name: 'No name',
@@ -80,5 +87,6 @@ export const texts: Texts<typeof he> = {
     empty: 'No workers were found in the file. The first row needs titles such as name, phone and department.',
     emptyDepartment: 'No workers were found in the file. Each row needs a name, and a phone or email.',
     unreadable: 'The file could not be read. Save it as xlsx or csv and try again.',
+    tooLarge: (mb: number) => `The file is too large. You can import a file of up to ${mb}MB. Remove columns or sheets you do not need, or split it into a few files.`,
   },
 };

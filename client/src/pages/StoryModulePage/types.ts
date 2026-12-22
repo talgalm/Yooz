@@ -1,6 +1,6 @@
 import type { LatLng } from '../../utils/geo';
 import type { MapDesign } from '../../utils/mapDesign';
-import type { AnswerTally } from '../../utils/testGrade';
+import type { AnswerTally, TestFollowUp } from '../../utils/testGrade';
 
 export interface GameData {
   _id: string;
@@ -178,6 +178,7 @@ export interface ActivityModuleResponse {
   leaderboardGroupTotalsOnly?: boolean;
   leaderboardAutoOpen?: boolean;
   learningTest?: boolean;
+  learningFollowUp?: TestFollowUp;
   activityDurationMinutes?: number;
   roadmapTimerMinutes?: number;
   lockedFromIndex?: number | null;

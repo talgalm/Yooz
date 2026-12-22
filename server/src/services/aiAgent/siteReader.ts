@@ -153,12 +153,60 @@ function plainText(html: string): string {
     .join('\n');
 }
 
-export function htmlToText(html: string, maxChars: number): string {
+function readablePart(html: string): string {
   const page = html
     .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/<(script|style|svg|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ');
   const main = mainPart(page);
-  const mainText = main === null ? '' : plainText(withoutFurniture(main));
-  if (mainText.replace(/\s/g, '').length >= MIN_MAIN_CHARS) return mainText.slice(0, maxChars);
-  return plainText(withoutFurniture(page)).slice(0, maxChars);
+  const mainHtml = main === null ? '' : withoutFurniture(main);
+  if (plainText(mainHtml).replace(/\s/g, '').length >= MIN_MAIN_CHARS) return mainHtml;
+  return withoutFurniture(page);
+}
+
+export function htmlToText(html: string, maxChars: number): string {
+  return plainText(readablePart(html)).slice(0, maxChars);
+}
+
+const MIN_BODY_LETTERS = 150;
+const SHORT_BODY_LETTERS = 600;
+const MIN_BODY_SHARE = 0.2;
+
+function withoutHeadingsAndLinks(html: string): string {
+  const open = /<(a|h[1-6])\b[^>]*>/gi;
+  const neverClosed = new Set<string>();
+  let kept = '';
+  let last = 0;
+  for (let match = open.exec(html); match; match = open.exec(html)) {
+    const name = match[1].toLowerCase();
+    if (neverClosed.has(name)) continue;
+    const close = new RegExp(`</${name}\\s*>`, 'gi');
+    close.lastIndex = open.lastIndex;
+    const end = close.exec(html);
+    if (!end) {
+      neverClosed.add(name);
+      continue;
+    }
+    kept += `${html.slice(last, match.index)}\n`;
+    last = end.index + end[0].length;
+    open.lastIndex = last;
+  }
+  return kept + html.slice(last);
+}
+
+export interface ReadPage {
+  text: string;
+  letters: number;
+  bodyLetters: number;
+}
+
+const letterCount = (text: string): number => text.match(/\p{L}/gu)?.length ?? 0;
+
+export function readPage(html: string, maxChars: number): ReadPage {
+  const part = readablePart(html);
+  const text = plainText(part);
+  return { text: text.slice(0, maxChars), letters: letterCount(text), bodyLetters: letterCount(plainText(withoutHeadingsAndLinks(part))) };
+}
+
+export function isHeadingsAndLinks(page: Pick<ReadPage, 'letters' | 'bodyLetters'>): boolean {
+  return page.bodyLetters < MIN_BODY_LETTERS || (page.bodyLetters < SHORT_BODY_LETTERS && page.bodyLetters < page.letters * MIN_BODY_SHARE);
 }

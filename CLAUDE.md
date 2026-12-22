@@ -104,6 +104,11 @@ Each has its own React context (`AdminAuthContext`, `AuthContext`, `ManagerAuthC
   every other language, and `useTranslations` fills the gaps from Hebrew per key (`fillFrom`,
   covered by `LanguageContext.test.ts`). Functions and arrays are taken whole, never merged into.
   Verified by adding a third language (Arabic, RTL) and running the gate: nothing else changed.
+  The server's messages are the one exception: every SMS and email a worker or a company contact
+  gets is written in `server/src/services/messageTexts/<code>.ts`, one file per language, plus a
+  line in its `index.ts`. `MESSAGE_TEXTS` is a `Record<Lang, MessageTexts>`, so a language row
+  with no texts file fails the typecheck, and `messageTexts.test.ts` renders every message in
+  every language.
 - **Game configs live in `game.settings`** as `Record<string, unknown>` server-side, typed per game type client-side. When adding a new game type, add the settings interface in `server/src/types/index.ts`, the type to `validTypes` in `AdminGameConfigPage/index.tsx`, and the matching config form beside it. (`StationType` is a real union, but it lives in `server/src/models/Station.ts`.)
 - **No comments in code.** Say it with a name — a well-named function, variable or type. The
   why of a change goes in the commit message, how the system works goes in MEMORY.md. The

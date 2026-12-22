@@ -1,4 +1,4 @@
-import { styled } from '@mui/material/styles';
+import { keyframes, styled } from '@mui/material/styles';
 
 const INK = '#1d1a2e';
 const TEXT = '#3b3850';
@@ -11,7 +11,8 @@ export const GREEN = '#22a55a';
 export const GREEN_INK = '#16723a';
 export const RED = '#d64545';
 export const RED_INK = '#b3261e';
-const OK_FILL = '#dcdaea';
+export const ORANGE = '#f29b38';
+export const ORANGE_INK = '#b35f0b';
 const AMBER_BG = '#fdf3dc';
 const AMBER_INK = '#8a5a0b';
 
@@ -21,7 +22,7 @@ export type Tone = 'strong' | 'ok' | 'weak' | 'amber' | 'violet' | 'neutral';
 
 const TONES: Record<Tone, { bg: string; ink: string }> = {
   strong: { bg: '#e6f6ec', ink: GREEN_INK },
-  ok: { bg: '#f1f0f7', ink: TEXT },
+  ok: { bg: '#fdefdc', ink: ORANGE_INK },
   weak: { bg: '#fdecec', ink: RED_INK },
   amber: { bg: AMBER_BG, ink: AMBER_INK },
   violet: { bg: VIOLET_SOFT, ink: VIOLET_INK },
@@ -55,16 +56,6 @@ export const PanelHead = styled('div')({
   '& p': { margin: '3px 0 0', fontSize: 13, color: SOFT },
 });
 
-export const Totals = styled('div')({
-  display: 'flex',
-  gap: 16,
-  flexWrap: 'wrap',
-  fontSize: 13,
-  color: SOFT,
-  fontVariantNumeric: 'tabular-nums',
-  '& b': { color: INK, fontSize: 15, fontWeight: 800, marginInlineEnd: 4 },
-});
-
 export const TableScroll = styled('div')({ overflowX: 'auto', margin: '0 -4px', padding: '0 4px' });
 
 export const Table = styled('table')({
@@ -80,6 +71,7 @@ export const Table = styled('table')({
   '& .end': { textAlign: 'end' },
   '& .center': { textAlign: 'center' },
   '& .faint': { color: FAINT },
+  '& .nowrap': { whiteSpace: 'nowrap' },
   '@media (max-width: 1100px)': { '& .index, & .tested': { display: 'none' } },
 });
 
@@ -101,6 +93,7 @@ export const NameButton = styled('button')({
   fontWeight: 700,
   color: INK,
   textAlign: 'start',
+  whiteSpace: 'nowrap',
   cursor: 'pointer',
   borderRadius: 6,
   '&:focus-visible': { outline: 'none', boxShadow: '0 0 0 3px #e3defc' },
@@ -133,64 +126,10 @@ export const SortButton = styled('button')({
   '&:focus-visible': { outline: 'none', boxShadow: '0 0 0 3px #e3defc' },
 });
 
-export const IndexDot = styled('span')({
-  display: 'inline-grid',
-  placeItems: 'center',
-  width: 26,
-  height: 26,
-  borderRadius: '50%',
-  background: '#f1f0f7',
-  color: FAINT,
-  fontSize: 12,
-  fontWeight: 700,
-});
-
 export const TopicName = styled('div')({
   '& b': { display: 'block', fontSize: 14.5, fontWeight: 700, color: INK },
   '& small': { display: 'block', marginTop: 2, fontSize: 12.5, color: SOFT },
 });
-
-export const Spread = styled('div')({
-  display: 'flex',
-  gap: 3,
-  height: 24,
-  minWidth: 180,
-  '& span': {
-    display: 'grid',
-    placeItems: 'center',
-    minWidth: 24,
-    borderRadius: 6,
-    fontSize: 12,
-    fontWeight: 700,
-    fontVariantNumeric: 'tabular-nums',
-  },
-  '& .weak': { background: RED, color: '#fff' },
-  '& .ok': { background: OK_FILL, color: TEXT },
-  '& .strong': { background: GREEN, color: '#fff' },
-  '& .untested': { background: 'transparent', border: '1px dashed #cfcbe0', color: FAINT },
-});
-
-export const Legend = styled('div')({
-  display: 'flex',
-  gap: 18,
-  flexWrap: 'wrap',
-  marginTop: 14,
-  fontSize: 12.5,
-  color: SOFT,
-  '& span': { display: 'inline-flex', alignItems: 'center', gap: 6 },
-  '& i': { width: 11, height: 11, borderRadius: 3, display: 'inline-block' },
-  '& .weak': { background: RED },
-  '& .ok': { background: OK_FILL },
-  '& .strong': { background: GREEN },
-  '& .untested': { border: '1px dashed #cfcbe0' },
-});
-
-export const Score = styled('span', noForward)<{ $tone?: 'strong' | 'weak' | 'plain' }>(({ $tone = 'plain' }) => ({
-  fontSize: 15,
-  fontWeight: 800,
-  fontVariantNumeric: 'tabular-nums',
-  color: $tone === 'strong' ? GREEN_INK : $tone === 'weak' ? RED_INK : INK,
-}));
 
 export const Chip = styled('span', noForward)<{ $tone: Tone; $dashed?: boolean }>(({ $tone, $dashed }) => ({
   display: 'inline-flex',
@@ -209,16 +148,36 @@ export const Chip = styled('span', noForward)<{ $tone: Tone; $dashed?: boolean }
 
 export const Chips = styled('div')({ display: 'flex', gap: 6, flexWrap: 'wrap' });
 
-export const TestsGrid = styled('div')({ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(440px, 1fr))', gap: 18, '@media (max-width: 1100px)': { gridTemplateColumns: '1fr' } });
+export const ShowAll = styled('div')({ display: 'flex', justifyContent: 'center', marginTop: -6 });
 
-export const TestHead = styled('div')({
+export const StatusPill = styled(Chip)({
+  '&::before': { content: '""', width: 7, height: 7, borderRadius: '50%', background: 'currentColor', opacity: 0.75, marginInlineEnd: 2 },
+});
+
+export const WeakLine = styled('div')({
+  maxWidth: 280,
+  display: '-webkit-box',
+  WebkitLineClamp: 2,
+  WebkitBoxOrient: 'vertical',
+  overflow: 'hidden',
+  color: TEXT,
+  '& .more, &.none': { color: FAINT },
+});
+
+const spin = keyframes({ to: { transform: 'rotate(360deg)' } });
+
+export const LoadMore = styled('div')({
   display: 'flex',
   alignItems: 'center',
-  gap: 12,
-  marginBottom: 14,
-  '& .icon': { display: 'grid', placeItems: 'center', width: 36, height: 36, borderRadius: 10, background: VIOLET_SOFT, color: VIOLET_INK, flex: 'none' },
-  '& b': { display: 'block', fontSize: 15, fontWeight: 700, color: INK },
-  '& small': { display: 'block', marginTop: 2, fontSize: 12.5, color: SOFT },
+  justifyContent: 'center',
+  gap: 10,
+  padding: '16px 0 4px',
+  fontSize: 13.5,
+  fontWeight: 500,
+  color: FAINT,
+  '& .spinner': { width: 16, height: 16, borderRadius: '50%', border: '2.5px solid #e4e0ef', borderTopColor: '#6c5ce7', animation: `${spin} 0.8s linear infinite` },
+  '& .count': { fontSize: 13, fontWeight: 400, color: '#8a86a0' },
+  '@media (prefers-reduced-motion: reduce)': { '& .spinner': { animation: 'none' } },
 });
 
 export const StatStrip = styled('div', noForward)<{ $cols: number }>(({ $cols }) => ({
@@ -256,16 +215,6 @@ export const WorkerCell = styled('div')({
   alignItems: 'center',
   gap: 10,
   '& small': { display: 'block', fontSize: 12, color: FAINT },
-  '& small.alert': { color: RED_INK, fontWeight: 600 },
-});
-
-export const Change = styled('div')({
-  fontSize: 13,
-  '& .topic': { display: 'block', color: TEXT },
-  '& .values': { display: 'inline-flex', gap: 5, marginTop: 2, fontWeight: 700, fontVariantNumeric: 'tabular-nums' },
-  '& .from': { color: GREEN_INK },
-  '& .to': { color: RED_INK },
-  '& .arrow': { color: FAINT, fontWeight: 400 },
 });
 
 export const ProfileLink = styled('span')({
@@ -303,13 +252,13 @@ export const ProfileHead = styled(Panel)({
   '& p': { margin: '3px 0 0', fontSize: 13, color: SOFT },
 });
 
-export const LevelBar = styled('div', noForward)<{ $tone: 'strong' | 'ok' | 'weak' }>(({ $tone }) => ({
+export const LevelBar = styled('div', noForward)<{ $tone: 'strong' | 'ok' | 'weak'; $width?: number }>(({ $tone, $width = 150 }) => ({
   display: 'flex',
   alignItems: 'center',
   gap: 10,
-  '& .track': { position: 'relative', width: 150, height: 7, borderRadius: 4, background: '#efeef5', overflow: 'hidden' },
-  '& .fill': { position: 'absolute', insetBlock: 0, insetInlineStart: 0, borderRadius: 4, background: $tone === 'strong' ? GREEN : $tone === 'weak' ? RED : '#a9a6c0' },
-  '& b': { fontSize: 14, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: $tone === 'strong' ? GREEN_INK : $tone === 'weak' ? RED_INK : INK },
+  '& .track': { position: 'relative', width: $width, height: 7, borderRadius: 4, background: '#efeef5', overflow: 'hidden' },
+  '& .fill': { position: 'absolute', insetBlock: 0, insetInlineStart: 0, borderRadius: 4, background: $tone === 'strong' ? GREEN : $tone === 'weak' ? RED : ORANGE },
+  '& b': { fontSize: 14, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: $tone === 'strong' ? GREEN_INK : $tone === 'weak' ? RED_INK : ORANGE_INK },
 }));
 
 export const History = styled('div')({
@@ -323,7 +272,7 @@ export const History = styled('div')({
   '& .line': { width: 24, height: 1, background: '#d8d6e4' },
   '& .strong': { color: GREEN_INK },
   '& .weak': { color: RED_INK },
-  '& .ok': { color: INK },
+  '& .ok': { color: ORANGE_INK },
 });
 
 export const KindTile = styled('span', noForward)<{ $tone: Tone }>(({ $tone }) => ({

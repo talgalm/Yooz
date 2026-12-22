@@ -1,4 +1,6 @@
 import { adminApiFetch } from '../../../utils/adminApi';
+import type { LearningSettings } from '../../../utils/learning';
+import type { WeeklyDeadline } from '../AdminCompaniesTab/weeklyDeadlineApi';
 
 export const GENERAL_BANK = 'general';
 export const STATION_KINDS = ['trivia', 'trueFalse', 'order', 'ballGame', 'text', 'riddle', 'enteringText', 'feedback', 'photoTask'] as const;
@@ -13,13 +15,21 @@ export interface CompanyDepartment {
   name: string;
 }
 
+export interface SiteContact {
+  name: string;
+  email: string;
+}
+
 export interface CompanySite {
   _id: string;
   name: string;
   departments: CompanyDepartment[];
+  contacts?: SiteContact[];
 }
 
 export type WorkerLogin = 'email' | 'phone';
+export const EMAIL_LANGUAGES = ['he', 'en'] as const;
+export type EmailLanguage = typeof EMAIL_LANGUAGES[number];
 
 export interface Organization {
   _id: string;
@@ -31,6 +41,7 @@ export interface Organization {
   requestCount: number;
   activityCount: number;
   workerCount: number;
+  knowledgeAverage: number | null;
   learningOpen: number;
   learningAttention: number;
   logoUrl?: string;
@@ -39,7 +50,21 @@ export interface Organization {
   industry?: string;
   sites?: CompanySite[];
   workerLogin?: WorkerLogin;
+  activityTheme?: string;
+  learning?: CompanyLearning;
+  emailLanguage?: EmailLanguage;
+  workerLanguage?: EmailLanguage;
+  weeklyDeadline?: WeeklyDeadline;
   createdAt: string;
+}
+
+export type CompanyLearningKey = 'channel' | 'rounds' | 'requireApproval' | 'refresh' | 'retestQuestions' | 'daysToComplete' | 'reminderHoursBefore' | 'sendHour' | 'lessonMaxWords' | 'webSearch' | 'retestFormat' | 'lessonMedia';
+
+export interface CompanyLearning extends Partial<Pick<LearningSettings, CompanyLearningKey>> {
+  enabled: boolean;
+  passMark: number;
+  daysUntilRetest: number;
+  hoursUntilRetest?: number;
 }
 
 export interface OrganizationInput {
@@ -49,6 +74,8 @@ export interface OrganizationInput {
   webSearchDefault: WebSearchLevel;
   color?: string;
   industry?: string;
+  emailLanguage?: EmailLanguage;
+  workerLanguage?: EmailLanguage;
 }
 
 export interface KnowledgeDocument {
@@ -57,6 +84,7 @@ export interface KnowledgeDocument {
   kind: 'pdf' | 'docx' | 'pptx' | 'text' | 'url';
   fileName?: string;
   sourceUrl?: string;
+  fileUrl?: string;
   wordCount: number;
   chunkCount: number;
   topics: string[];
@@ -64,7 +92,16 @@ export interface KnowledgeDocument {
   error?: string;
   audience?: string;
   hiddenIn?: string[];
+  departmentTopics?: DepartmentTopic[];
+  parkedTopics?: DepartmentTopic[];
+  assignedDepartments?: string[];
   createdAt: string;
+}
+
+export interface DepartmentTopic {
+  departmentId: string;
+  topic: string;
+  by: 'ai' | 'manual';
 }
 
 export interface Evidence {
@@ -209,12 +246,6 @@ export const MAX_ACTIVITIES = 3;
 export const MAX_SERIES_PARTS = 6;
 export const ILLUSTRATED_KINDS: StationKind[] = ['text', 'trivia'];
 
-export const USD_TO_ILS = 3.12;
-
-export function shekels(usd: number): string {
-  return (usd * USD_TO_ILS).toFixed(2);
-}
-
 export const fetchOrganizations = () =>
   adminApiFetch<{ organizations: Organization[]; generalDocumentCount: number; generalRequestCount: number }>('/api/admin/organizations');
 
@@ -233,6 +264,7 @@ export interface OrganizationActivity {
   code: string;
   status: 'preview' | 'live';
   createdAt: string;
+  audience?: string;
   learning: boolean;
   fromAgent: boolean;
   players: number;
@@ -255,6 +287,7 @@ export interface OrganizationWorker {
   importedAt?: string;
   registeredAt?: string;
   lastLoginAt?: string;
+  disabledAt?: string | null;
   status: string | null;
 }
 
@@ -266,7 +299,7 @@ export const resetOrganizationInvite = (id: string) =>
   adminApiFetch<{ inviteToken: string }>(`/api/admin/organizations/${encodeURIComponent(id)}/invite`, { method: 'POST' });
 
 export const fetchDocuments = (bank: string) =>
-  adminApiFetch<{ documents: KnowledgeDocument[] }>(`/api/admin/knowledge/documents?bank=${encodeURIComponent(bank)}`);
+  adminApiFetch<{ documents: KnowledgeDocument[]; assigning?: boolean }>(`/api/admin/knowledge/documents?bank=${encodeURIComponent(bank)}`);
 
 export const addFileDocument = (body: { bank: string; audience?: string; fileUrl: string; fileName: string; title?: string }) =>
   adminApiFetch<{ document: KnowledgeDocument }>('/api/admin/knowledge/documents/file', { method: 'POST', body: JSON.stringify(body) });
@@ -329,5 +362,5 @@ export const fetchResultGaps = (bank: string, activityId: string | null, languag
 export const changeStationImage = (id: string, activity: number, station: number, action: 'remove' | 'regenerate') =>
   adminApiFetch<{ draft: DraftStation }>(`/api/admin/ai-agent/requests/${id}/stations/${activity}/${station}/image`, { method: 'POST', body: JSON.stringify({ action }) });
 
-export const scheduleSeries = (organizationId: string, activityIds: string[]) =>
-  adminApiFetch<{ slots: string[] }>(`/api/admin/weekly/${encodeURIComponent(organizationId)}/series`, { method: 'POST', body: JSON.stringify({ activityIds }) });
+export const scheduleSeries = (organizationId: string, activityIds: string[], audience?: string) =>
+  adminApiFetch<{ slots: string[] }>(`/api/admin/weekly/${encodeURIComponent(organizationId)}/series`, { method: 'POST', body: JSON.stringify({ activityIds, ...(audience && { audience }) }) });

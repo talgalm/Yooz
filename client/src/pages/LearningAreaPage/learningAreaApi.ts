@@ -4,6 +4,10 @@ import type { LearningChannel, LessonMedia } from '../../utils/learning';
 
 export type WorkerStage = 'preparing' | 'lesson' | 'retest' | 'checking' | 'passed' | 'not_passed';
 
+export type WorkerLanguage = 'he' | 'en';
+
+export const WORKER_LANGUAGES: WorkerLanguage[] = ['he', 'en'];
+
 export interface TopicScore {
   topic: string;
   correct: number;
@@ -49,19 +53,29 @@ export interface WorkerWeekly {
   publishedAt: string;
   done: boolean;
   stations: number;
-  points: number;
+  score?: number;
   map: WorkerWeeklyMap;
   progress?: { done: number; total: number };
+  dueAt?: string;
+  missed?: boolean;
+}
+
+export interface NextWeekly {
+  at: string;
+  notify: boolean;
+  channel?: 'email' | 'sms' | null;
 }
 
 export interface WorkerHome {
   name: string;
-  language: 'he' | 'en';
+  language: WorkerLanguage;
+  languages?: WorkerLanguage[];
   organization: string | null;
   current: WorkerProcess | null;
   history: WorkerHistoryItem[];
   weekly?: WorkerWeekly[];
-  nextWeekly?: { at: string; notify: boolean } | null;
+  nextWeekly?: NextWeekly | null;
+  companyMap?: Omit<WorkerWeeklyMap, 'stationIds'>;
 }
 
 export interface PersonalLesson {
@@ -126,6 +140,7 @@ export interface AreaSource {
   result: (processId: string) => Promise<WorkerResult>;
   startRetest: (processId: string) => Promise<{ token: string; participant: { activityCode: string } }>;
   startWeekly: (weeklyId: string) => Promise<{ token: string; participant: { activityCode: string } }>;
+  setLanguage?: (language: WorkerLanguage) => Promise<{ language: WorkerLanguage }>;
 }
 
 export function tokenSource(token: string): AreaSource {
@@ -137,6 +152,7 @@ export function tokenSource(token: string): AreaSource {
     result: (processId) => apiFetch<WorkerResult>(`/api/learning/${encodeURIComponent(token)}/results/${encodeURIComponent(processId)}`),
     startRetest: (processId) => startRetest(token, processId),
     startWeekly: (weeklyId) => apiFetch<{ token: string; participant: { activityCode: string } }>(`/api/learning/${encodeURIComponent(token)}/weekly/${encodeURIComponent(weeklyId)}/start`, { method: 'POST' }),
+    setLanguage: (language) => apiFetch<{ language: WorkerLanguage }>(`/api/learning/${encodeURIComponent(token)}/language`, { method: 'PUT', body: JSON.stringify({ language }) }),
   };
 }
 
@@ -148,4 +164,5 @@ export const accountSource: AreaSource = {
   result: (processId) => workerFetch<WorkerResult>(`/api/worker/results/${encodeURIComponent(processId)}`),
   startRetest: (processId) => workerFetch<{ token: string; participant: { activityCode: string } }>(`/api/worker/retests/${encodeURIComponent(processId)}/start`, { method: 'POST' }),
   startWeekly: (weeklyId) => workerFetch<{ token: string; participant: { activityCode: string } }>(`/api/worker/weekly/${encodeURIComponent(weeklyId)}/start`, { method: 'POST' }),
+  setLanguage: (language) => workerFetch<{ language: WorkerLanguage }>('/api/worker/language', { method: 'PUT', body: JSON.stringify({ language }) }),
 };

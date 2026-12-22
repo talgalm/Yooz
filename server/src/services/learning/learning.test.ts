@@ -2,11 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { collectAnswers, passes, scoreOf, topicScores, withTopics, answerKey, type GameForGrading } from './gaps';
 import { israelDayAt, personalAreaOpen, reminderAt, retestDueAt, retestSendAt } from './schedule';
-import { channelsFor, learningBlockers, sanitizeLearningSettings, DEFAULT_LEARNING_SETTINGS } from './settings';
+import { channelsFor, learningBlockers, learningChannelsOf, sanitizeLearningSettings, DEFAULT_LEARNING_SETTINGS } from './settings';
 import { contactMessage, lessonMessage, personalLinkMessage, retestInstructions, retestMessage } from './messages';
-import { lessonProblems, retestProblems, sourcesFor } from './content';
+import { lessonProblems, proofProblems, proofSourceOf, retestStationProblems, sourcesFor } from './content';
 import { countersFor } from './report';
-import { belongsToEmployee, normalizedEmail, originalQuestionsOf } from './processRunner';
+import { belongsToEmployee, normalizedEmail, originalQuestionsOf, parallelLimit, resumeStatusOf, sendRetryDelayMs } from './processRunner';
 import { OPEN_STATUSES } from './types';
 import { historyOf, lessonView, resultView, pickCurrent, processView, readingMinutes, stageOf, topicsWeakFirst, type HomeProcess } from './workerHome';
 import { israelDayString, israelHour } from '../../utils/israelTime';
@@ -84,6 +84,25 @@ test('a retest set to zero days opens right after the lesson, and zero survives 
   assert.equal(sanitizeLearningSettings({}).daysUntilRetest, 2);
 });
 
+test('a retest set in hours goes out that many hours after the lesson, ignoring the days and the send hour', () => {
+  const finished = new Date('2026-12-01T14:30:00Z');
+  assert.equal(retestSendAt(finished, { daysUntilRetest: 2, hoursUntilRetest: 4, sendHour: 9 }).toISOString(), '2026-12-01T18:30:00.000Z');
+  assert.equal(sanitizeLearningSettings({ hoursUntilRetest: 5 }).hoursUntilRetest, 5);
+  assert.equal(sanitizeLearningSettings({ hoursUntilRetest: 9999 }).hoursUntilRetest, 336);
+  assert.equal(sanitizeLearningSettings({}).hoursUntilRetest, 0);
+  assert.match(lessonMessage({ language: 'he', name: 'דנה', testName: 'בטיחות', topics: ['גובה'], daysUntilRetest: 0, hoursUntilRetest: 5, link: 'https://x' }).text, /בעוד 5 שעות יישלח אליך מבחן קצר\./);
+  assert.match(lessonMessage({ language: 'en', name: 'Dana', testName: 'Safety', topics: ['Height'], daysUntilRetest: 0, hoursUntilRetest: 1, link: 'https://x' }).text, /sent to you in an hour\./);
+});
+
+test('a retest can come minutes after the lesson, kept in whole minutes', () => {
+  const finished = new Date('2026-12-01T14:30:00Z');
+  assert.equal(sanitizeLearningSettings({ hoursUntilRetest: 0.25 }).hoursUntilRetest, 0.25);
+  assert.equal(sanitizeLearningSettings({ hoursUntilRetest: 0.2501 }).hoursUntilRetest, 0.25);
+  assert.equal(retestSendAt(finished, { daysUntilRetest: 0, hoursUntilRetest: 0.25, sendHour: 9 }).toISOString(), '2026-12-01T14:45:00.000Z');
+  assert.match(lessonMessage({ language: 'he', name: 'דנה', testName: 'בטיחות', topics: ['גובה'], daysUntilRetest: 0, hoursUntilRetest: 0.25, link: 'https://x' }).text, /בעוד 15 דקות יישלח אליך מבחן קצר\./);
+  assert.match(lessonMessage({ language: 'en', name: 'Dana', testName: 'Safety', topics: ['Height'], daysUntilRetest: 0, hoursUntilRetest: 1.5, link: 'https://x' }).text, /sent to you in 90 minutes\./);
+});
+
 test('the personal area stays open while a process is open and for 30 days after the last one closed', () => {
   const now = new Date('2026-12-31T10:00:00Z');
   assert.equal(personalAreaOpen([{ status: 'retest_sent' }], OPEN_STATUSES, now), true);
@@ -111,10 +130,22 @@ test('the channel falls back to what the employee has', () => {
   assert.deepEqual(channelsFor('email', {}), []);
 });
 
+test('an SMS goes only when a test opens, the lesson and the reminders wait in the area', () => {
+  assert.deepEqual(learningChannelsOf('sms', { phone: '0541234567' }, true), ['sms']);
+  assert.deepEqual(learningChannelsOf('sms', { phone: '0541234567' }, false), []);
+  assert.deepEqual(learningChannelsOf('both', { email: 'a@b.co', phone: '0541234567' }, false), ['email']);
+  assert.deepEqual(learningChannelsOf('both', { email: 'a@b.co', phone: '0541234567' }, true), ['email', 'sms']);
+  assert.deepEqual(learningChannelsOf('email', { phone: '0541234567' }, false), []);
+  assert.deepEqual(learningChannelsOf('whatsapp', { phone: '0541234567' }, false), ['whatsapp']);
+});
+
 test('messages carry the topics, the link and the deadline, in the language the employee played in', () => {
   const lesson = lessonMessage({ language: 'he', name: 'דנה', testName: 'בטיחות', topics: ['עבודה בגובה', 'מצבי חירום'], daysUntilRetest: 2, link: 'https://x/learn/t/lesson/p' });
   assert.match(lesson.text, /עבודה בגובה, מצבי חירום/);
   assert.match(lesson.text, /בעוד יומיים/);
+  const retestAtOnce = lessonMessage({ language: 'he', name: 'דנה', testName: 'בטיחות', topics: ['עבודה בגובה'], daysUntilRetest: 0, link: 'https://x' });
+  assert.match(retestAtOnce.text, /מיד אחרי הקריאה יישלח אליך מבחן קצר\./);
+  assert.match(lessonMessage({ language: 'en', name: 'Dana', testName: 'Safety', topics: ['Height'], daysUntilRetest: 0, link: 'https://x' }).text, /sent to you right after you read it\./);
   assert.match(lesson.html, /dir="rtl"/);
   assert.match(lesson.sms, /https:\/\/x\/learn\/t\/lesson\/p/);
   const english = retestMessage({ language: 'en', name: 'Dana', topics: ['Working at height'], dueAt: new Date('2026-12-06T07:00:00Z'), link: 'https://x/learn/t', reminder: true });
@@ -143,13 +174,14 @@ test('a lesson over the word limit, without sources or with unknown sources is s
 });
 
 test('a retest must have the exact count, real topics, and no question copied from the original', () => {
-  const question = (text: string, topic = 'עבודה בגובה') => ({ text, answers: ['א', 'ב', 'ג', 'ד'], correctIndex: 1, explanation: 'הסבר', topic, sourceIds: ['D1'] });
+  const question = (text: string, topic = 'עבודה בגובה') => ({ text, answers: ['רתמה', 'קסדה', 'כפפות', 'משקפיים'], correctIndex: 1, explanation: 'הסבר', topic, sourceIds: ['D1'] });
   const ids = new Set(['D1']);
   const good = [question('מה הגובה שדורש רתמה?'), question('מי מאשר עבודה בגובה?'), question('מתי בודקים את הציוד?')];
-  assert.deepEqual(retestProblems(good, 3, ['עבודה בגובה'], ids, ['שאלה אחרת']), []);
-  assert.ok(retestProblems(good.slice(0, 2), 3, ['עבודה בגובה'], ids, []).some((p) => p.includes('exactly 3')));
-  assert.ok(retestProblems(good, 3, ['עבודה בגובה'], ids, ['מה הגובה שדורש רתמה']).some((p) => p.includes('word for word')));
-  assert.ok(retestProblems([...good.slice(0, 2), question('שאלה על נושא אחר?', 'אחר')], 3, ['עבודה בגובה'], ids, []).some((p) => p.includes('unknown topic')));
+  const problems = (questions: unknown[], original: string[] = []) => retestStationProblems('trivia', { questions }, 3, ['עבודה בגובה'], ids, original);
+  assert.deepEqual(problems(good, ['שאלה אחרת']), []);
+  assert.ok(problems(good.slice(0, 2)).some((p) => p.includes('exactly 3')));
+  assert.ok(problems(good, ['מה הגובה שדורש רתמה']).some((p) => p.includes('word for word')));
+  assert.ok(problems([...good.slice(0, 2), question('שאלה על נושא אחר?', 'אחר')]).some((p) => p.includes('unknown topic')));
 });
 
 test('the original questions become material with their correct answers', () => {
@@ -230,6 +262,17 @@ test('worker home: the top card is the open process, else a recent result, else 
   assert.equal(pickCurrent([homeProcess('e', 'error'), homeProcess('c', 'cancelled')], now), null);
 });
 
+test('worker home: an open retest comes before a newer lesson, the one due first on top', () => {
+  const now = new Date('2026-12-20T10:00:00Z');
+  const newLesson = homeProcess('lesson', 'lesson_sent', { createdAt: new Date('2026-12-19T10:00:00Z') });
+  const lateRetest = homeProcess('late', 'retest_sent', { createdAt: new Date('2026-12-18T10:00:00Z'), retest: { dueAt: new Date('2026-12-23T07:00:00Z') } });
+  const soonRetest = homeProcess('soon', 'retest_sent', { createdAt: new Date('2026-12-10T10:00:00Z'), retest: { dueAt: new Date('2026-12-21T07:00:00Z') } });
+  assert.equal(pickCurrent([newLesson, soonRetest], now)?._id, 'soon');
+  assert.equal(pickCurrent([newLesson, lateRetest, soonRetest], now)?._id, 'soon');
+  const taken = homeProcess('taken', 'retest_sent', { retest: { dueAt: new Date('2026-12-21T07:00:00Z'), reportId: 'r1' } });
+  assert.equal(pickCurrent([newLesson, taken], now)?._id, 'lesson');
+});
+
 test('worker home: topics weakest first, reading time, scores and the retest window', () => {
   assert.deepEqual(topicsWeakFirst([
     { topic: 'ok', correct: 2, total: 2, percent: 100, weak: false },
@@ -264,7 +307,7 @@ test('worker home: history lists passed tests other than the top card', () => {
     homeProcess('1', 'passed_first', { firstScore: 91.7 }),
     homeProcess('3', 'failed_again'),
   ], '2', names);
-  assert.deepEqual(items.map((i) => [i.id, i.testName, i.score]), [['1', 'הדרכת קליטה', 92]]);
+  assert.deepEqual(items.map((i) => [i.id, i.testName, i.score]), [['1', 'הדרכת קליטה', 91]]);
 });
 
 test('worker lesson: weak topics only, sources marked by origin, and the retest window', () => {
@@ -328,4 +371,47 @@ test('the retest waits for the lesson: the email says so, and the home view know
   const base = { lesson: { text: 'a' }, lessonSentAt: now, lessonOpenedAt: now, retest: { questions: [], dueAt } };
   assert.deepEqual(processView(homeProcess('a', 'retest_sent', base), 'מבחן', null, '', now)?.lesson, { minutes: 1, opened: true, read: false });
   assert.equal(processView(homeProcess('b', 'retest_sent', { ...base, lessonReadAt: now }), 'מבחן', null, '', now)?.lesson?.read, true);
+});
+
+test('learning sends: a failed send waits longer each time, up to two hours, and gives up after about ten', () => {
+  const minutes = [1, 2, 3, 4, 5, 6, 10].map((n) => sendRetryDelayMs(n) / 60_000);
+  assert.deepEqual(minutes, [5, 10, 20, 40, 80, 120, 120]);
+  const hoursBeforeGivingUp = Array.from({ length: 9 }, (_, i) => sendRetryDelayMs(i + 1)).reduce((a, b) => a + b, 0) / 3_600_000;
+  assert.ok(hoursBeforeGivingUp > 8, `only ${hoursBeforeGivingUp} hours of retries`);
+});
+
+test('learning retry: a process in error picks up at the step that failed', () => {
+  const at = new Date('2026-12-17T09:00:00Z');
+  assert.equal(resumeStatusOf({ retest: { questions: [] } }), 'pending');
+  assert.equal(resumeStatusOf({ retest: { questions: [], scheduledAt: at } }), 'scheduled');
+  assert.equal(resumeStatusOf({ lessonSentAt: at, retest: { questions: [], scheduledAt: at } }), 'lesson_sent');
+  assert.equal(resumeStatusOf({ lessonSentAt: at, retest: { questions: [], scheduledAt: at, sentAt: at } }), null);
+});
+
+test('learning analyses: no more than the limit run at once, and every one still runs', async () => {
+  const limit = parallelLimit(2);
+  let running = 0;
+  let peak = 0;
+  const done = await Promise.all(Array.from({ length: 7 }, (_, i) => limit(async () => {
+    running += 1;
+    peak = Math.max(peak, running);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    running -= 1;
+    if (i === 3) throw new Error('boom');
+    return i;
+  }).catch(() => -1)));
+  assert.equal(peak, 2);
+  assert.deepEqual(done, [0, 1, 2, -1, 4, 5, 6]);
+});
+
+test('every retest item needs proof from the lesson, a close rewording passes and an invented one does not', () => {
+  const passages = [{ id: 'D1', title: 'Hours', text: 'A driver must rest at least 9 hours between two working days, of which at least 7 hours are continuous sleep. Engines are switched off in every break.' }];
+  const lesson = { title: 'Rest', text: 'A driver must rest at least 9 hours between two working days, of which at least 7 hours are continuous sleep.', keyPoints: ['Rest 9 hours'], sources: [] };
+  const items = (proofs: string[]) => ({ questions: proofs.map((proof) => ({ proof, text: 'q', answers: ['a', 'b', 'c', 'd'], correctIndex: 0, topic: 't' })) });
+  const fromLesson = proofSourceOf(passages, lesson);
+  assert.deepEqual(proofProblems('trivia', items(['A driver must rest at least 9 hours between two working days.']), fromLesson), []);
+  assert.deepEqual(proofProblems('trivia', items(['Drivers rest at least 9 hours between working days, 7 of them sleeping.']), fromLesson), []);
+  assert.deepEqual(proofProblems('trivia', items(['Engines are switched off in every break.']), fromLesson), ['item 1: its proof is not a sentence from the lesson']);
+  assert.deepEqual(proofProblems('trivia', items(['Engines are switched off in every break.']), proofSourceOf(passages, null)), []);
+  assert.deepEqual(proofProblems('trivia', items(['Every driver reports to human resources after an accident.']), proofSourceOf(passages, null)), ['item 1: its proof is not a sentence from the passages']);
 });

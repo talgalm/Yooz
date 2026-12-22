@@ -4,16 +4,16 @@ import { authenticateAdmin, requireRole } from '../middleware/adminAuth';
 import { createdByEmailForNewResource } from '../middleware/customerScope';
 import { GENERAL_BANK, KnowledgeDocument, Organization } from '../models';
 import { isMediaUrl } from '../services/mediaStore';
-import { kindFromFileName } from '../services/aiAgent/extraction';
-import { deleteDocument, ingestDocument } from '../services/aiAgent/knowledgeBank';
-import { planTopicsOfDocument } from '../services/weekly/weeklyRunner';
+import { ExtractionError, kindFromFileName } from '../services/aiAgent/extraction';
+import { deleteDocument, ingestDocument, MAX_BANK_FILE_BYTES } from '../services/aiAgent/knowledgeBank';
+import { planTopicsOfDocument, rebuildWeeksUsing } from '../services/weekly/weeklyRunner';
+import { holdTopicAssignment, isAssigningTopics, queueTopicAssignment } from '../services/topicAssignment';
 import { publicUrl } from '../services/aiAgent/siteReader';
 import { canUseBank } from '../services/aiAgent/access';
 import { parentAudience, validAudience, WHOLE_COMPANY } from '../services/audience';
 import { logAdminAction } from './admin';
 
 const router = Router();
-const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_TEXT_CHARS = 1_000_000;
 
 router.use(authenticateAdmin, requireRole('admin', 'super_admin', 'customer'));
@@ -37,9 +37,12 @@ async function downloadMedia(url: string): Promise<Buffer> {
   const res = await fetch(url, { signal: AbortSignal.timeout(60_000) });
   if (!res.ok) throw new Error(`download ${res.status}`);
   const size = Number(res.headers.get('content-length') ?? 0);
-  if (size > MAX_FILE_BYTES) throw new Error('too large');
+  if (size > MAX_BANK_FILE_BYTES) {
+    await res.body?.cancel();
+    throw new ExtractionError('too_large', `${size} bytes`);
+  }
   const buffer = Buffer.from(await res.arrayBuffer());
-  if (buffer.length > MAX_FILE_BYTES) throw new Error('too large');
+  if (buffer.length > MAX_BANK_FILE_BYTES) throw new ExtractionError('too_large', `${buffer.length} bytes`);
   return buffer;
 }
 
@@ -50,7 +53,7 @@ router.get('/documents', async (req: Request, res: Response) => {
     return;
   }
   const documents = await KnowledgeDocument.find({ bankKey: bank.bankKey }).sort({ createdAt: -1 }).lean();
-  res.json({ documents });
+  res.json({ documents, assigning: await isAssigningTopics(bank.bankKey) });
 });
 
 router.post('/documents/file', async (req: Request<{}, {}, { bank?: unknown; audience?: unknown; fileUrl?: unknown; fileName?: unknown; title?: unknown }>, res: Response) => {
@@ -76,12 +79,14 @@ router.post('/documents/file', async (req: Request<{}, {}, { bank?: unknown; aud
   });
   logAdminAction(req, 'add_knowledge_document', 'knowledge_document', String(doc._id), doc.title, { bank: bank.bankKey, kind });
   res.status(201).json({ document: doc });
+  const placed = holdTopicAssignment(bank.bankKey);
   downloadMedia(fileUrl)
     .then((buffer) => ingestDocument(String(doc._id), { buffer }))
-    .then(() => planTopicsOfDocument(String(doc._id)))
-    .catch(async () => {
-      await KnowledgeDocument.updateOne({ _id: doc._id }, { $set: { status: 'failed', error: 'unreadable' } });
-    });
+    .then(() => planTopicsOfDocument(String(doc._id), bank.bankKey))
+    .catch(async (err: unknown) => {
+      await KnowledgeDocument.updateOne({ _id: doc._id }, { $set: { status: 'failed', error: err instanceof ExtractionError ? err.reason : 'unreadable' } });
+    })
+    .finally(placed);
 });
 
 router.post('/documents/link', async (req: Request<{}, {}, { bank?: unknown; audience?: unknown; url?: unknown; title?: unknown }>, res: Response) => {
@@ -100,7 +105,8 @@ router.post('/documents/link', async (req: Request<{}, {}, { bank?: unknown; aud
   });
   logAdminAction(req, 'add_knowledge_document', 'knowledge_document', String(doc._id), doc.title, { bank: bank.bankKey, kind: 'url' });
   res.status(201).json({ document: doc });
-  void ingestDocument(String(doc._id), { url: url.href }).then(() => planTopicsOfDocument(String(doc._id)));
+  const placed = holdTopicAssignment(bank.bankKey);
+  void ingestDocument(String(doc._id), { url: url.href }).then(() => planTopicsOfDocument(String(doc._id), bank.bankKey)).finally(placed);
 });
 
 router.post('/documents/text', express.json({ limit: '3mb' }), async (req: Request<{}, {}, { bank?: unknown; audience?: unknown; title?: unknown; text?: unknown }>, res: Response) => {
@@ -118,7 +124,8 @@ router.post('/documents/text', express.json({ limit: '3mb' }), async (req: Reque
   });
   logAdminAction(req, 'add_knowledge_document', 'knowledge_document', String(doc._id), doc.title, { bank: bank.bankKey, kind: 'text' });
   res.status(201).json({ document: doc });
-  void ingestDocument(String(doc._id), { text }).then(() => planTopicsOfDocument(String(doc._id)));
+  const placed = holdTopicAssignment(bank.bankKey);
+  void ingestDocument(String(doc._id), { text }).then(() => planTopicsOfDocument(String(doc._id), bank.bankKey)).finally(placed);
 });
 
 router.patch('/documents/:id', async (req: Request<{ id: string }, {}, { title?: unknown; topics?: unknown; tags?: unknown }>, res: Response) => {
@@ -168,6 +175,8 @@ router.delete('/documents/:id', async (req: Request<{ id: string }>, res: Respon
     return;
   }
   await deleteDocument(req.params.id);
+  void rebuildWeeksUsing(req.params.id, doc.bankKey);
+  if (Types.ObjectId.isValid(doc.bankKey)) void queueTopicAssignment(doc.bankKey);
   logAdminAction(req, 'delete_knowledge_document', 'knowledge_document', req.params.id, doc.title);
   res.json({ ok: true });
 });

@@ -1,6 +1,8 @@
 import { Router, Request, Response } from 'express';
-import { LearningActionError, personalLesson, personalLessonRead, personalResult, workerHome, sendPersonalLinks, startRetestSession, startWeeklySession } from '../services/learning/processRunner';
+import { LearningActionError, personalLesson, personalLessonRead, personalResult, workerHome, sendPersonalLinks, setLanguageByToken, startRetestSession, startWeeklySession } from '../services/learning/processRunner';
+import { isWorkerLanguage } from '../services/workerLanguage';
 import { WeeklyError } from '../services/weekly/weeklyRunner';
+import { weeklyStartStatus } from '../services/weekly/deadline';
 import { createRateLimiter } from '../utils/participantRateLimit';
 import { readLang } from '../utils/requestLang';
 
@@ -25,7 +27,7 @@ function handle(res: Response, err: unknown): void {
     return;
   }
   if (err instanceof WeeklyError) {
-    res.status(404).json({ error: err.code });
+    res.status(weeklyStartStatus(err.code)).json({ error: err.code });
     return;
   }
   console.error('[learning] personal area error', err);
@@ -89,6 +91,20 @@ router.post('/:token/retests/:processId/start', async (req: Request<{ token: str
   try {
     const session = await startRetestSession(req.params.token, req.params.processId, readLang(req));
     res.json(session);
+  } catch (err) {
+    handle(res, err);
+  }
+});
+
+router.put('/:token/language', async (req: Request<{ token: string }>, res: Response) => {
+  const language = req.body?.language;
+  if (!isWorkerLanguage(language)) {
+    res.status(400).json({ error: 'invalid' });
+    return;
+  }
+  try {
+    await setLanguageByToken(req.params.token, language);
+    res.json({ language });
   } catch (err) {
     handle(res, err);
   }

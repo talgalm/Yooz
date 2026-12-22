@@ -154,6 +154,18 @@ export async function relaxLearningReportIndex(): Promise<void> {
   }
 }
 
+export async function clearPhoneEmails(): Promise<void> {
+  const mongoose = (await import('mongoose')).default;
+  const db = mongoose.connection.db;
+  if (!db) return;
+  try {
+    const result = await db.collection('employees').updateMany({ email: { $type: 'string', $not: /@/ } }, { $unset: { email: '' } });
+    if (result.modifiedCount > 0) console.log(`✅ Cleared ${result.modifiedCount} worker emails that held a phone number`);
+  } catch (err) {
+    console.warn('⚠️  Could not clear the phone numbers saved as worker emails:', (err as Error).message);
+  }
+}
+
 export async function addContentAudience(): Promise<void> {
   const mongoose = (await import('mongoose')).default;
   const db = mongoose.connection.db;
@@ -173,6 +185,47 @@ export async function addContentAudience(): Promise<void> {
     }
   } catch (err) {
     console.warn('⚠️  Could not add the content audience:', (err as Error).message);
+  }
+}
+
+const MIX_WEEKLY_RETESTS = 'mix-weekly-retests';
+
+export async function mixWeeklyRetests(): Promise<void> {
+  const mongoose = (await import('mongoose')).default;
+  const db = mongoose.connection.db;
+  if (!db) return;
+  try {
+    const migrations = db.collection<{ _id: string; at: Date }>('migrations');
+    if (await migrations.findOne({ _id: MIX_WEEKLY_RETESTS })) return;
+    const ids = await db.collection('weekly_activities').distinct('activityId', { activityId: { $ne: null } });
+    const result = ids.length > 0 ? await db.collection('activities').updateMany({ _id: { $in: ids }, 'learning.retestFormat': 'trivia' }, { $set: { 'learning.retestFormat': 'mixed' } }) : null;
+    await migrations.updateOne({ _id: MIX_WEEKLY_RETESTS }, { $setOnInsert: { at: new Date() } }, { upsert: true });
+    if (result && result.modifiedCount > 0) console.log(`✅ ${result.modifiedCount} weekly tests now retest with every station kind`);
+  } catch (err) {
+    console.warn('⚠️  Could not switch the weekly retests to every station kind:', (err as Error).message);
+  }
+}
+
+const SITE_CONTACTS = 'site-contacts';
+
+export async function moveContactToSites(): Promise<void> {
+  const mongoose = (await import('mongoose')).default;
+  const db = mongoose.connection.db;
+  if (!db) return;
+  try {
+    const migrations = db.collection<{ _id: string; at: Date }>('migrations');
+    if (await migrations.findOne({ _id: SITE_CONTACTS })) return;
+    const organizations = db.collection('organizations');
+    const owners = await organizations.find({ contactEmail: { $type: 'string', $ne: '' }, 'sites.0': { $exists: true } }, { projection: { contactEmail: 1 } }).toArray();
+    let moved = 0;
+    for (const owner of owners) {
+      const result = await organizations.updateOne({ _id: owner._id }, { $set: { 'sites.$[site].contacts': [{ name: '', email: owner.contactEmail }] } }, { arrayFilters: [{ 'site.contacts.0': { $exists: false } }] });
+      moved += result.modifiedCount;
+    }
+    await migrations.updateOne({ _id: SITE_CONTACTS }, { $setOnInsert: { at: new Date() } }, { upsert: true });
+    if (moved > 0) console.log(`✅ ${moved} companies now send their reports to a contact per site`);
+  } catch (err) {
+    console.warn('⚠️  Could not move the company contact to the sites:', (err as Error).message);
   }
 }
 

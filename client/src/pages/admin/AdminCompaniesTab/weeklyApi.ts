@@ -1,19 +1,23 @@
 import { adminApiFetch } from '../../../utils/adminApi';
+import type { CompanyLearning } from '../AdminAiAgentTab/aiAgentApi';
+import type { WeeklyDeadline } from './weeklyDeadlineApi';
 
 export type WeeklySource = 'topic' | 'new_files' | 'gaps' | 'bank' | 'series';
 export type WeeklyStatus = 'planned' | 'skipped' | 'building' | 'published' | 'failed';
 
 export interface WeeklyPlan {
   enabled: boolean;
-  dayOfWeek: number;
+  daysOfWeek: number[];
   hour: number;
   stationCount: number;
   language: 'he' | 'en';
   languages: string[];
   notifyWorkers: boolean;
-  learning: { enabled: boolean; passMark: number; daysUntilRetest: number };
+  learning: CompanyLearning;
+  deadline?: WeeklyDeadline | null;
+  companyDeadline?: WeeklyDeadline;
   brief?: string;
-  weeks?: number | null;
+  weeks: number;
   endsAt?: string | null;
 }
 
@@ -48,11 +52,19 @@ export interface PastWeek {
   topics: string[];
   documents: string[];
   error: string | null;
+  attempts: number;
+  retryAt: string | null;
+  alerted: boolean;
   requestId: string | null;
   publishedAt: string | null;
   notified: number;
   activity: { id: string; name: string; code: string } | null;
   done: number;
+  dueAt?: string | null;
+  closed?: boolean;
+  missed?: number | null;
+  reminded?: number | null;
+  reported?: boolean;
 }
 
 export interface NextMaterial {
@@ -65,6 +77,7 @@ export interface WeeklySchedule {
   plan: WeeklyPlan;
   configured: boolean;
   workers: number;
+  noWorkers: boolean;
   next: NextMaterial | null;
   upcoming: UpcomingWeek[];
   past: PastWeek[];

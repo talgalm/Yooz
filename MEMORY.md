@@ -53,8 +53,9 @@ API and the built React SPA — no separate frontend host.
 - **Video collages**: ffmpeg encode runs on AWS Lambda (see `LAMBDA_SETUP.md`,
   `server/src/lambda/collageHandler.ts`). The only ffmpeg still run on the box is the legacy
   synchronous `POST /api/collage/generate`.
-- **AI**: Google Gemini (`GEMINI_MODEL`, default `gemini-3.5-flash-lite`; production sets no `GEMINI_MODEL`, so the default is what runs. Moved off 2.5 on 2026-11-29 because Gemini 2.5 retires on 2026-12-01; 3.5 Flash-Lite does not think by default, so the short replies, like the 10-token answer check, keep working) for help/report/
-  avatar chat + answer checking. Azure Speech for TTS. TextMe (textme.co.il) for SMS.
+- **AI**: Google Gemini (`GEMINI_MODEL`, default `gemini-2.5-flash-lite`; production sets no `GEMINI_MODEL`, so the default is what runs. It is the cheapest Gemini text model ($0.10 in / $0.40 out per 1M tokens, against $0.30 / $2.50 for 3.5 Flash-Lite), has no shutdown date, and does not think by default, so the 10-token answer check gets its one-word reply. Only `gemini-2.5-flash` shut down on 2026-12-01; the brief move to 3.5 Flash-Lite on 2026-11-29 was reverted on 2026-12-14) for help/report/
+  avatar chat + answer checking. The company bank's department assignment uses the agent model
+  (gemini-3.8-flash) instead, since 17.12 (see "One company bank"). Azure Speech for TTS. TextMe (textme.co.il) for SMS.
 
 ### Dev commands (from repo root)
 ```bash
@@ -84,6 +85,66 @@ Deploys run one at a time (`concurrency: production-deploy` on the deploy job; o
 only the newest runs). Until 2026-10-16 merges landing together deployed in parallel onto the same
 box, and an older build could finish last: five merges within a minute left production without the
 newest one until a manual re-run (`workflow_dispatch`).
+
+**PM2 instances** (`deploy/ecosystem.config.js`): `instances: 1` since 17.12 (it was 2 in cluster
+mode). Since 18.12 the code is safe for more than one, and raising it again is a product call. What
+went wrong with two on 17.12: every instance ran the startup recovery, which marked whatever was
+running as interrupted, so a restart of one failed the other's live build and started a second one
+(two activities live for one week, the new-activity SMS twice to every worker). Ingests in flight
+were failed, the company report went out twice, and the "assigning topics" flag lived in one
+instance's memory, so about half of the polls read "done". How it works now (`services/leases.ts`,
+model `Lease`, collection `leases`: `{_id: name, holder, expiresAt, period?}`):
+- **Leader.** Each process has an `INSTANCE_ID` (host:pid:random). `startLeadership()` (`index.ts`,
+  after the migrations) takes or renews the `leader` lease every 30 s with a 90 s expiry
+  (`acquireLease`: one `updateOne` with upsert that matches only when the lease is ours or expired;
+  a duplicate key means someone else holds it). Timers wrapped in `onlyLeader(fn)` run on the leader
+  only: the hourly sweep, the daily reset, the Manage auto-stop, the retest clock, reward timers, the
+  collage SMS sweep and the recovery clock. `onLeadership(fn)` runs each time an instance becomes
+  leader (recovery, then `queueAllTopicAssignments`). SIGINT/SIGTERM steps down: it releases the
+  leader lease and expires every lease the process keeps alive, so another instance takes over and
+  recovers right away. A crash lets them run out after 90 s.
+- **Hourly sweep.** No timer aligned to the top of the hour any more: the leader checks every minute
+  and runs it when `claimPeriod('hourly-sweep', hourOf(now))` wins the hour (a UTC hour key, Israel's
+  offset is whole hours). It runs once per hour whichever instance leads, a new leader catches up a
+  missed hour, and a restart in the middle of an hour does not run it again.
+- **Row leases instead of "running means stuck".** Long jobs carry `leaseUntil`, set when they are
+  claimed and renewed every 30 s by `keepLeased` while they work: `WeeklyActivity.leaseUntil`
+  (building), `WeeklyActivity.prepare.leaseUntil` (preparing), `KnowledgeDocument.leaseUntil`
+  (processing), `GenerationRequest.leaseUntil` (a run, a station rewrite or a save). One predicate,
+  `leaseExpired(row, now)`: the lease ran out, or there is none and the row was not touched for 90 s
+  (rows from before 18.12, a request created and not yet claimed). The recovery clock
+  (`services/interruptedWork.ts`, leader, every minute) touches only expired rows, each through a
+  compare-and-set on the `leaseUntil` it read: a build is failed `interrupted` and retried at once,
+  a preparation goes back to queued, a request or a file is failed `interrupted` (and its company's
+  topic assignment is queued again), a stuck `saving` flag is cleared. It also queues the queued
+  preparations this process is not already holding. A single instance that restarts recovers its own
+  rows within about 3 minutes after a crash (its old leader lease and row leases run out after 90 s,
+  it checks leadership every 30 s, recovers on becoming leader and then every minute), and at once
+  after a clean stop (a deploy's `pm2 delete` sends SIGINT).
+- **Agent requests.** The in-memory `running` set is gone: `claimRequest` takes the request's lease
+  in one `findOneAndUpdate` (a run also needs a running status), so a rewrite or a save answers
+  `busy` while any instance runs the request.
+- **Topic assignment.** One run per company at a time across instances: `whileLeased('topics:<org>')`
+  waits, polling every 5 s, while another instance holds it. The "assigning" flag is in the DB: each
+  queued, running or retry-pending job, and each upload from its creation until its topics are
+  planned, holds a lease `topics-hold:<org>:<uuid>` (`holdLease`), and `isAssigningTopics` is "any
+  such lease not expired". A hold left expired by a dead process is taken by the recovery clock
+  (`takeExpiredLeases`) and the company's assignment queued again. `planTopicsOfDocument` runs under
+  `week-topics:<org>`, so two files ready at the same time on two instances cannot take the same
+  free week.
+- **Reports.** The company report and the activity reports claim a send before sending: one
+  `updateOne` that moves `lastSentAt` from the value read to now, put back if the send fails.
+- **Boot.** Migrations and seeds run under `whileLeased('boot-migrations')`, one instance at a time.
+- **Station locks.** `utils/lockBroadcaster.ts` pushes a lock to its own SSE subscribers at once and
+  polls `lockedFromIndex` every 3 s for the codes it has subscribers for, so a lock set through the
+  other instance reaches everyone within 3 s.
+- **Still per instance, on purpose:** the participant and help-assistant rate limiters (each instance
+  counts on its own, so with two the limit doubles), load shedding, the short caches
+  (`activityConfigCache` 30 s, the admin media list 60 s, participant counts 45 s, Manage settings
+  60 s: another instance may serve the old value until they expire), the collage encode queue and the
+  legacy collage progress map (the Lambda path keeps progress in `CollageJob`). Media cleanup and the
+  collage boot recovery stay on `NODE_APP_INSTANCE` 0. Learning steps were already safe
+  (`lockedUntil` claims) and still run on whichever instance handles them.
 
 `deploy/*.sh` (`1-create-secret.sh`, `2-launch-ec2.sh`, `3-deploy.sh`, `ssh.sh`, `logs.sh`)
 are first-time setup / manual ops. Lambda deploy: `.github/workflows/deploy-lambda.yml`.
@@ -303,12 +364,14 @@ GET/PUT return `nextSendAt` (null when disabled), shown under the hour field.
 Yooz-admin-only (no manager/customer self-service) — set from the "דוחות אוטומטיים" sub-tab in
 `AdminStatisticsTab/ActivityAnalytics` (`AutomatedReportSection`), `GET/PUT
 /api/admin/activities/:id/scheduled-report`. `services/scheduledReports.ts`'s hourly sweep
-(`runScheduledReports`, at the top of each hour, started from `index.ts`) sends when
+(`runScheduledReports`, once in each hour on the leader instance, see Deployment) sends when
 `scheduleSkipReason(settings, now)` is null - the Israel hour matches, the day of week (weekly) or
 the day count (interval) matches, and it hasn't already sent within this same Israel hour (mirrors
 `dailyReset`'s stamp-comparison above); `nextScheduledSend` walks the same check forward hour by
 hour (tested). It skips when `skipIfUnchanged` and
-a fresh `computeReportsSnapshot()` matches `lastSentSnapshot`. `sendScheduledReportNow(activity)`
+a fresh `computeReportsSnapshot()` matches `lastSentSnapshot`. Before sending, the sweep claims the
+send (`claimScheduledSend`: `lastSentAt` moves from the value read to now in one `updateOne`, put back
+if the send fails), so two instances never send the same report. `sendScheduledReportNow(activity)`
 is the one place that actually builds (`buildAnalyticsWorkbookBuffer`) and emails (Resend) the
 report and stamps `lastSentAt`/`lastSentSnapshot` — shared by both the cron and the manual
 `POST …/scheduled-report/send-now` ("שלח עכשיו" button), which sends immediately on the activity's
@@ -411,7 +474,12 @@ lets async handlers throw. `/api/health` (DB check) and `/api/load-status` are p
   (forced on by `dailyReset`), `leaderboardAsGrade`; group standings = average points per member who started (has a `data.totalScore`; joined-only members don't count, a 0 does), to one decimal, ties share a rank (`server/src/utils/ranking.ts`, tested)
   (Borda not used here), map modules included. Row cap is 50, or 500 for group activities — the participant view
   lists every teammate of the viewer's own group, so the cap must clear all groups combined.
-- `PATCH /:code/progress` *(participant JWT)* — incremental per-item progress save.
+- `PATCH /:code/progress` *(participant JWT)* — incremental per-item progress save. In a company or
+  learning activity the server rewrites `questionAnswers[].isCorrect` from the Game
+  (`utils/answerGrading.ts`: true/false, trash sort, trivia through the new `selectedInAuthoredOrder`,
+  jigsaw), and an answer for an item that isn't a game of the activity counts as wrong; the ball game
+  is kept as sent. Points are still the browser's. `POST /api/auth/login` sets `employeeId` only for a
+  solo company activity, never in a staff preview (`recordsOnWorker`).
 - `POST /:code/scores` *(participant JWT)* — final score submit → completes the Report.
 - `DELETE /:code/my-report` / `GET /:code/my-progress` *(participant JWT)* — replay support.
 - `GET /:code/order-survey/status` *(participant JWT)* — live order-survey phase.
@@ -596,8 +664,9 @@ No admin auth — the `statsShareToken` is the credential.
 - **`services/scheduledReports.ts`** — automated reports: `sendScheduledReportNow(activity)`
   (build + Resend send + stamp `lastSentAt`/`lastSentSnapshot`), `runScheduledReports()` (the
   hourly-by-Israel-time sweep), `scheduleSkipReason()` / `nextScheduledSend()` (the schedule
-  rule), `startScheduledReportsScheduler()` (once an hour at the top of the hour, started from
-  `index.ts`). See Activity model §4.
+  rule), `startScheduledReportsScheduler()` (started from `index.ts`; the leader checks every
+  minute and runs the hourly sweep once per hour through `claimPeriod`, see Deployment). See
+  Activity model §4.
 - **`utils/customerScope`** is in `middleware/customerScope.ts` (§7).
 - **`utils/israelTime.ts`** — `startOfTodayIsrael()` (UTC instant of Israel midnight),
   `israelDayString()` (`YYYY-MM-DD` in `Asia/Jerusalem`), `israelHour()` (0-23),
@@ -617,7 +686,8 @@ No admin auth — the `statsShareToken` is the credential.
 - **`utils/mediaInUse.ts`** — `docMentions(doc, publicId)` (stringify-and-scan: media URLs
   live in free-form bags like `game.settings`, so a field list would silently rot) and
   `findMediaUsage(publicId)` → every activity/game/station/mission/theme/library/siteContent/
-  portal/layout/tutorial still pointing at the asset. Delete-time only, never on list.
+  portal/layout/tutorial still pointing at the asset, and since 17.12 the `organizations` collection
+  too, so a company logo is in use. Delete-time only, never on list.
 - **`services/mediaCleanup.ts`** — daily S3 sweep (`startMediaCleanupScheduler`, production +
   primary worker only). Checks hourly from 1 min after boot and runs when the last run, stored in
   Mongo `scheduledjobs` (`_id: 'mediaCleanup'`, `lastRunAt`), is over 24h old; the claim is one
@@ -662,7 +732,16 @@ No admin auth — the `statsShareToken` is the credential.
   `avatarQuiz.ts`) and the Gemini output in `contentTranslation`. Copy in code and `.i18n.ts`
   files follows the same rule: plain hyphens only, except a lone `—` standing for an empty table
   cell. What admins type into the panel is stored and shown as written.
-- **`utils/lockBroadcaster.ts`** — SSE broadcast of manager progress lock.
+- **`utils/lockBroadcaster.ts`** - SSE broadcast of manager progress lock (pushed at once on the
+  instance that set it, and polled every 3 s for the other instances, `changedLocks`).
+- **`services/leases.ts`** - DB leases (`Lease` model, `leases` collection): the leader lease and
+  `onlyLeader`/`onLeadership`, `acquireLease`/`renewLease`/`releaseLease`, `whileLeased` (a named
+  lock that waits), `holdLease`/`anyLeaseHeld`/`takeExpiredLeases` (presence markers),
+  `claimPeriod` (once per period), `keepLeased` (renews a row's `leaseUntil`), `leaseExpired`. See
+  Deployment.
+- **`services/interruptedWork.ts`** - the leader's one-minute recovery clock over expired leases
+  (`recoverInterruptedRequests`, `recoverInterruptedIngests`, `recoverInterruptedWeeklies`,
+  `recoverTopicAssignments`).
 - **`utils/analyticsExcelExport.ts`** — ExcelJS workbook builders for exports.
 - **`utils/participantCountCache.ts`** — cached participant counts (popup participantCount trigger).
 - **`db/seed.ts`** — `migrateActivities` (legacy loginComponent → loginFields),
@@ -680,9 +759,18 @@ A `customer` admin sees **only activities they created (`createdByEmail`) or man
 - `customerMongoFilter(req)` → `{$or:[{createdByEmail},{managerEmail}]}` for list queries
   (empty `{}` for non-customers).
 - `customerOwnsDoc(req, doc)` → per-doc gate (non-customers always true).
-- `customerIsAssignedManager(req, doc)` — manages but didn't create.
-- `assertModuleOwnedByCustomer(...)` — on save, new module refs must be customer-owned
-  (existing refs grandfathered).
+- `assertModuleOwnedByCustomer(...)` — on save, every ref newly added to a module (items and
+  `missionRef`, matched by type and id) must be one the customer may edit; an unknown type or a bad
+  id is 403. Existing refs are grandfathered. There is no assigned-manager bypass any more
+  (`customerIsAssignedManager` was removed after the 17.12 QA: a customer set themselves as
+  `managerEmail` and attached another company's game).
+- `customerCanEditItem(req, item)` - a game, station or mission is writable by a customer only when
+  they created it, or a customer-role colleague listed in their company's `customerEmails` did (staff
+  emails in that list don't count). PUT in `games.ts`, `stations.ts` and `missions.ts` uses it.
+  `customerCanOpenItem` still gives read access to items used in the company's own activities, so a
+  customer can view but not edit staff-built games.
+- `customerTakesManagerSeat` - `PUT /api/admin/activities/:id` refuses (403) a customer who sets
+  `managerEmail` to themselves on an activity they did not create.
 - `createdByEmailForNewResource(req)` — stamps ownership on create.
 - `customerOrganizationIds(req)` — the companies whose `customerEmails` holds their email (`null`
   for non-customers).
@@ -796,6 +884,11 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   The preview and participant views use `components/games/PuzzleGame/JigsawGame.tsx` and the local
   player in `client/public/assets/games/jigsaw/`. On Continue the host computes the score with
   `puzzleScoring.ts` and submits duration and answer history through the standard game completion flow.
+  The question folder keeps its picture's proportions instead of stretching to the screen: `file.webp`
+  (landscape), `file-square.webp` (up to 5:4) and `file-tall.webp` (narrow portrait). The two extra pictures
+  are `file.webp` with only the plain middle paper extended, so the clip, holes and tab stay undistorted.
+  On a phone the folder wraps its content (a `border-image` slice of `file-tall.webp`: the top and bottom
+  stay whole, only the plain paper between them shortens), and the progress bar and folder sit centred.
 - **True/False**: `statements:{text, isTrue, media?, instruction?}[]`, `scoring:{correctPoints, wrongPenalty,
   timeLimitSeconds}` - `timeLimitSeconds: 0` means no time limit (no timer, no timeout), like trivia. The play
   screen stacks a small timer badge at the top, the statement with its optional `instruction` under it in the
@@ -902,6 +995,16 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   retry the same floor. Completion awards the configured points once and records attempts and elapsed time.
   The sample button loads editable Case 47 content. Existing `case47` stations open with that sample and
   retain their custom copy and points. Saving them in the editor writes the new type.
+  There is no retry setting: a wrong answer shows the right one and the same floor repeats until answered,
+  and the points don't drop for wrong attempts. After a right answer the card stays for 1.1s, or longer
+  when there is an explanation (60ms a character, at most 8s). The last right answer goes straight to the
+  finish card (centred, no floor meter). The finish button defaults to "סיום התחנה" (`continueLabel` overrides).
+  Although it is a station, the admin lists and offers it under Games (משחקים): the create menu, the
+  dashboard's Games leaf and the activity builder's Games tab. It still saves through `/admin/stations`.
+- **Full-bleed iframe games**: the jigsaw and the investigation draw under the activity bar. `PlayingPhase`
+  overlays the bar (no divider, no blur), measures its height and hands it down with `StageTopInsetProvider`
+  (`context/stageTopInsetContext.tsx`); `useFrameTopInset` posts it to the iframe (`yooz:jigsaw:inset`, `yooz:investigation:inset`), which pads its
+  own layout with the `--host-top` CSS variable.
 - **text** — title + description (`descPosition:'before'|'after'`).
 - **video** — `settings.mediaUrl`; HTML5 `<video>` (autoplay+controls) or YouTube/Vimeo
   `iframe` (via `utils/videoSource.resolveVideoSource`). Replay overlay on end. **Continue is
@@ -1951,11 +2054,25 @@ Adaptive learning (remedial tests, §19) uses the same Gemini client, knowledge 
   `off|gaps|allowed` (default off), industry? (up to 60 chars), color? (`#rrggbb`, the company cover
   colour; without one the client picks a fixed palette colour from the id), logoUrl?, inviteToken?.
   In the admin an organization is called a company ("חברה"). weeklyPlan? is the automatic weekly activity (section 20).
+  `emailLanguage?` `he|en` (`EMAIL_LANGUAGES`; unset reads as Hebrew, `emailLanguageOf`) is the language of
+  every email to the company's contact and managers ("Email and Excel language" below).
+  `workerLanguage?` `he|en` (unset reads as Hebrew, `companyWorkerLanguage`) is the language a new
+  worker from the Excel import gets when the file has no language for them ("שפת העובדים" in the
+  company details). `sites[].contacts[]` {name, email} are the site's contacts ("Site contacts" below).
+  The old company `contactEmail` is no longer in the admin form: it stays stored, and is used only
+  for a site without contacts, a worker without a site and the periodic company report.
+  `learning?` {enabled, passMark, daysUntilRetest, hoursUntilRetest} is the company's remedial learning default:
+  a department whose plan has no `learning` of its own gets it (`companyLearning()`: this, else the
+  first plan's setting, else the defaults).
 - `KnowledgeDocument` (`knowledge_documents`): `bankKey` (an organization id, or `general` for the
   YOOZ general bank), organizationId|null, title, `kind` pdf|docx|pptx|text|url, fileUrl/fileName or
   sourceUrl, `text` (select: false), wordCount, chunkCount, topics[] (AI suggested), tags[],
   `status` processing|ready|failed, `error` (a reason code: no_text, unsupported, unreadable,
-  site_unavailable, ai_failed, interrupted), costUsd.
+  site_unavailable, ai_failed, interrupted), costUsd, `departmentTopics[]` {departmentId, topic, by
+  ai|manual} (which of its topics each department gets) and `assignedDepartments[]` (departments the
+  AI already went over for this file, so it never re-picks them). Also `error` too_large and
+  no_content, `readNotes[]` (see Ingest), and `parkedTopics[]` {departmentId, topic, by}: a site's
+  topics of a file unticked on that site's list, restored when it is ticked again.
 - `KnowledgeChunk` (`knowledge_chunks`): bankKey, documentId, index, text, page, heading,
   `embedding` (768 numbers, `gemini-embedding-2`). Atlas vector index `knowledge_chunks_vector`
   (cosine, filters bankKey and documentId) is created at startup by `ensureVectorIndex()`.
@@ -1976,20 +2093,56 @@ lines. Pieces are joined by the real gap between them, since government PDFs car
 characters, and brackets a Hebrew line stores backwards are turned. Running heads and feet (a line of
 8+ letters at the top or bottom of 40% or more of the pages, compared by letters only, so a page
 number or spacing does not matter), lone page numbers and rule lines are dropped
-(`withoutPageFurniture`); Word and PowerPoint read from their XML with `jszip`), a link (`siteReader.ts`, ported
+(`withoutPageFurniture`). A PDF with no text layer (a scan, or text drawn as shapes, as "Microsoft
+Print to PDF" does when printing a web page) fails with `no_text`, and the panel asks for a file with
+text: scans and files of images are not read. From 15.12 to 21.12 the AI read such pages from their
+images (`pdfTranscription.ts`); it was removed on purpose to keep the cost of reading files down. Word and PowerPoint read
+from their XML with `jszip`), a link (`siteReader.ts`, ported
 from the parked Facebook branch: public HTTPS only, every resolved address and redirect checked, size
 cap; `pageContent.ts` reads the page's main part and drops menus, headers, search and print-only
 lines, but never forms or folded-away answers) or pasted text. Chunks of about 400 words with a
 40-word overlap and the page/heading they start on (`chunking.ts`). Text with numbered sections,
 definitions or questions (regulations, procedures, Q&A) is cut there instead (`sectionChunks.ts`): up
 to 150 words, one definition per chunk, headed by its section title. Documents keep the chunks of
-their last ingest. Embeddings in batches of 100, AI topic suggestions, then ready. Uploads go
+their last ingest. Embeddings in batches of 100, AI topic suggestions, then ready. Topics read the
+whole file in parts of 80,000 characters cut at line ends (`TOPIC_SAMPLE_CHARS`): up to 12 parts spread
+from first to last, 3-8 topics from each in parallel, then one merge call down to 3-12; a file of one
+part is a single call. Until 17.12 it read only the first 12,000 (then 80,000) characters, and topics
+from the end of a long procedure went missing. On 50 files from 10 industries, the files a judge model
+scored 3 or less out of 5 went from 9 to 3. `readNotes[]` on the document records what was not read:
+`unread_pages:<ranges>`, `topics_sampled:<read>/<parts>`, `topics_parts_failed:<n>/<m>`,
+`topics_not_merged`, `topics_failed:<reason>`.
+
+Reading limits and formats (17.12 QA): a bank file over 50MB (`MAX_BANK_FILE_BYTES`) fails with
+`too_large` (the upload itself takes 100MB because video shares it, 413 above that). Word and
+PowerPoint are read by `utils/zipArchive.ts` (`readZipTexts`), not jszip, capped at 10,000 entries and
+64MB unpacked, checked on the declared sizes and again while inflating, so a zip bomb is `too_large`
+and a broken file `unreadable`; the Excel worker import runs the same check before the xlsx reader. In
+Word a tab stays a tab, br/cr become new lines and a non-breaking hyphen a "-"; PowerPoint `a:br` a new
+line. A PDF's pages with under 50 non-space characters (`pagesWithLittleText`) are not read: the
+typed pages are kept and the others are noted in `unread_pages`. Text files and links are
+decoded by `textDecoding.ts` (`decodeText`: BOM, HTTP charset, `<meta charset>`, then UTF-8, falling
+back to windows-1255 when over 1% breaks as UTF-8). A link page that is only headings and links
+(`isHeadingsAndLinks`: under 150 letters outside them, or under 600 and under 20% of the page) fails
+with `no_content` and makes no topics. In the section cutter a line over 150 words is split at
+sentence ends (`sentencePieces`). Uploads go
 through `FileUploadButton` to S3 first; the server downloads them back only from our media URL
 (`isMediaUrl`). `mediaInUse` lists knowledge documents so the 30-day cleanup keeps their files.
 
 **Search** (`vectorSearch.ts`): `$vectorSearch` when the Atlas index is queryable (rechecked every 10
-minutes), otherwise an in-server similarity over up to 6000 chunks of the bank, so it also works on a
-cluster tier without Vector Search and on a local mongod.
+minutes), otherwise an in-server similarity over a cursor of every chunk of the bank (or the chosen
+documents) in batches of 500, keeping the top results (`keepTop`), so it also works on a cluster tier
+without Vector Search and on a local mongod.
+
+**Gemini answers** (`gemini.ts`): `generate` throws `IncompleteAnswer` (with `finishReason` and the
+cost already spent) on any finish other than STOP. Glitches (OTHER, malformed or unexpected tool call,
+recitation, unknown) are asked once more; MAX_TOKENS, SAFETY and the like fail at once. A research
+turn or web search that ends this way is logged and skipped; a topic answer that ends this way leaves
+the file ready with no topics.
+
+**Body limits** (`utils/jsonBodies.ts`, wired in `index.ts`): the global 100KB `express.json()` skips
+the three routes with their own parser (knowledge text 3MB, agent plan and save 2MB). Any JSON body or
+multer file that is too large is 413 `{error:'too_large'}`, never 500.
 
 **Run** (`agentRunner.ts`, in the server process, one at a time per request):
 1. Analyze: topics, audience and learner level from the request (JSON schema).
@@ -2011,15 +2164,29 @@ cluster tier without Vector Search and on a local mongod.
    plan (`no_material`). With approvePlan it stops at `awaiting_plan`; `PUT /requests/:id/plan`
    continues.
 5. Write each station (JSON schema per kind, `stationFormats.ts`), validate, rewrite up to 2 times
-   with the failed checks, keep the best attempt with its problems for review. Duplicate questions
+   with the failed checks, keep the best attempt with its problems for review. Each station's prompt
+   lists what the other stations of the activity teach (`otherStations`), and `WRITING_RULES` asks for
+   a different fact in every item (17.12). Written in parallel, without that, 17 of 48 weekly tests
+   asked the same fact again; on those 17, repeated items went from 19.9% to 8.2%. Since 14.12 every
+   station of the run is written at once (`writeAll`, `Promise.allSettled`; nothing writes after the
+   run stopped). A station that fails is written once more; if it fails again it is dropped from the
+   plan and the drafts together, so the station numbers that "rewrite station" uses still match, and
+   the run ends `ready` with a log step `station_dropped`. The run fails only when no station was
+   written. A cost or time limit keeps every station already written. `req.drafts` holds the
+   finished stations in plan order, because the builder screen matches drafts to plan
+   rows by index; every row not written yet shows "נכתבת...". All saves of a run go through
+   `RunContext.save(...paths)`, a chain that marks the paths and saves one at a time (two `save()`
+   calls on one Mongoose document at once throw). Duplicate questions
    across stations are flagged. The station name and subtitle come back as `stationTitle` and
    `stationDescription`, so they never take the place of a format's own `title` (enteringText) or
    `description` (photoTask).
 Limits per request (`limitsFor`): 24 actions plus 3 per station, a cost cap of
 `AI_AGENT_COST_CAP_ILS` (default 5 ILS) and 10 minutes plus half a minute per station; reaching one
-stops with `stopped` and keeps what was built. A station rewrite takes the same in-process lock as a
-run and is refused (409 `busy`) while the request runs, saves or is saved. A restart marks running
-requests and processing documents as failed (`interrupted`). Models: `GEMINI_AGENT_MODEL` (default
+stops with `stopped` and keeps what was built. A station rewrite takes the same lease as a run (the
+request's `leaseUntil`, held in the DB, so it holds across instances) and is refused (409 `busy`)
+while the request runs, saves or is saved. When the instance running a request or reading a document
+stops, its lease runs out and the leader's recovery clock marks it failed (`interrupted`), within
+about 3 minutes (see Deployment). Models: `GEMINI_AGENT_MODEL` (default
 `gemini-3.8-flash`), `GEMINI_EMBEDDING_MODEL` (default `gemini-embedding-2`), through the shared
 client `services/aiAgent/gemini.ts` (tools, JSON schema, Google Search sources, retries on 429/5xx,
 cost per call). Measured on a local run: about 0.2 ILS and 2-3 minutes for 5 stations, 0.45 ILS
@@ -2041,12 +2208,99 @@ restart clears a stuck `saving`.
 
 **Routes.** `/api/admin/organizations` (GET with per company documentCount, requestCount,
 activityCount (retests left out), workerCount (registered accounts), learningOpen and
-learningAttention, plus generalDocumentCount and generalRequestCount; POST; PUT replaces every field,
+learningAttention, knowledgeAverage (`companyAverages` in `knowledgeStore.ts`: the mean of every
+worker's level, null before any score), plus generalDocumentCount and generalRequestCount; POST; PUT replaces every field,
 including customerEmails, which the company settings edit as "מנהלי לקוח" (comma-separated,
-`companyManagers.ts`; each also needs a user with the customer role); DELETE refused with `organization_has_documents`
-or `organization_in_use` while it has files, activities or workers). `GET
+`companyManagers.ts`; each also needs a user with the customer role); DELETE never refuses: it
+removes the company and everything it owns, its activities with their learning data, reports and
+groups, its bank files and chunks, its workers, learning processes, knowledge records, weekly rows
+and AI requests). `GET
 /api/admin/organizations/:id/activities`: the company's activities (name, code, status, createdAt,
-`learning`, `fromAgent` when a GenerationRequest saved it, `players` = report count). `/api/admin/knowledge/documents` (GET `?bank=`, POST `/file` {bank, fileUrl,
+`learning`, `fromAgent` when a GenerationRequest saved it, `players` = report count). `PUT
+/api/admin/organizations/:id/learning` {enabled, passMark 1-100, daysUntilRetest 0-14, hoursUntilRetest 0-336, fractions kept in whole minutes so 0.25 is 15 minutes} (admin) saves
+`Organization.learning`, copies it onto every weekly plan (so it sets all departments at once), rewrites `learning` on every published or prepared weekly activity of the company, updates
+`settings.passMark` / `settings.daysUntilRetest` / `settings.hoursUntilRetest` on their open LearningProcesses, moves a waiting
+retest (`scheduled` / `lesson_sent` with a lesson) to `retestSendAt(lessonSentAt, settings)`
+(`applyLearning` in `services/learning/companyLearning.ts`, `liveRetestAt` tested; the body is checked by `parseWeeklyLearning`), then runs `runLearningSweep()` at once,
+so changing 2 days to 0 sends every waiting retest right away. A non-zero delay under 5 minutes is
+400 `delay_too_short` (`MIN_RETEST_MINUTES` in `organizationInput.ts` and the client's
+`retestDelay.ts`); 0 means right after the lesson. The body and the weekly plan's `learning` also
+take the optional `channel`, `rounds`, `requireApproval`, `refresh`, `retestQuestions`,
+`daysToComplete`, `reminderHoursBefore`, `sendHour`, `lessonMaxWords`, `webSearch`, `retestFormat`
+and `lessonMedia` (`COMPANY_LEARNING_KEYS`), carried to weekly tests and open processes; the rest
+keep their defaults. Every key is checked strictly by `checkLearning` (ranges from `LEARNING_LIMITS` /
+`REFRESH_LIMITS` in `settings.ts`, the same ones `sanitizeLearningSettings` clamps to; enums; booleans;
+`refresh` needs a boolean `enabled`), and a bad one is 400 `{error: 'invalid_setting', field}`; a bad
+id stays 400 `invalid`; null or missing means unset. The company learning card edits a local draft with Save and Discard and
+confirms a delay under an hour, so picking "hours" on the way to "48 hours" no longer saves "2
+hours". Its "הגדרות נוספות" disclosure (shown while learning is on) edits channel (email / SMS / both;
+WhatsApp only shown when already set), sendHour, daysToComplete, reminderHoursBefore, retestFormat,
+retestQuestions, rounds, lessonMaxWords, requireApproval and refresh; a key the company never set shows
+the default and is sent only once changed (`moreLearningOf` / `sameLearning` in
+`AdminCompaniesTab/companyLearning.ts`), so saving does not overwrite per-activity values it never
+touched. GET lists each company's computed
+`learning`. `PUT /api/admin/organizations/:id/departments/:departmentId/topics` {add, remove} (admin)
+applies the changes per document atomically (`topicEdits.ts`) and returns `{ok, documents}`, so a
+stale list on screen can't wipe what the AI added meanwhile, and it no longer marks the documents
+as assigned; the old {topics: [{documentId, topic}]} body still replaces the list (`setDepartmentTopics`:
+a topic the AI had picked keeps `by: ai`, the rest are `manual`). `PUT
+/api/admin/organizations/:id/sites/:siteId/documents/:documentId` {inUse} unticks a file on a site
+(its topics there move to `parkedTopics`) or ticks it back (409 on a write conflict). Customers see
+department topics and site files read-only. `PUT /:id` clears `industry` and `color` when they
+come empty, and `contactEmail` only when it is sent empty (left out, it stays).
+
+**Site contacts.** `PUT /api/admin/organizations/:id/sites/:siteId/contacts` {contacts: [{name,
+email}]} (up to 10, valid emails, lower case, no repeats; `parseSiteContacts` in
+`services/siteContacts.ts`) sets `sites.$.contacts`. Saving the structure (`parseStructure`) and the
+Excel import (`placeRows`) keep every site's contacts. The boot migration `moveContactToSites` (one
+time, marked `site-contacts` in `migrations`) copied the company `contactEmail` into every site that
+had no contacts. The weekly "who did not do it" report is split by site (`bySite`): each site's
+contacts get the list of their own workers (`contactsOfSite`, falling back to the company
+`contactEmail`). A learning notice about a worker who did not pass goes to `contactAddresses`: the
+test's own `learning.contactEmail` when it differs from the company one, else the worker's site
+contacts, else the activity `managerEmail`, else the company `contactEmail`; the worker home's
+"contact" link uses the first of them. Weekly activities no longer copy the company contact into
+`learning.contactEmail`. Admin: creating a site (`NewGroupForm`) goes on to `SiteContactsStep`
+("מי מקבל את הדוחות של ...", save or skip), and a site's "כללי" unit has a settings tab
+(`SiteSettings` in `SiteContacts.tsx`) to add, change or remove contacts. The deadline hint names
+the site's contacts, or says each site gets its own report for a company-wide plan. `PUT
+/:id/structure` is 400 `duplicate_name` (trimmed, case-insensitive: sites per company, departments
+per site), 409 `structure_in_use` with `units` while workers are still placed in a removed unit, 409
+`structure_building` while a removed unit has a week building; otherwise a removed unit's planned,
+skipped and failed weeks, prepared drafts, weekly plan and parked topics go, and its published weeks
+stay. Worker import takes up to 10MB (413 `too_large` with `maxMb`).
+**Adding a worker by hand** (admin, logged `add_worker`): `POST /:id/workers` {name, phone?, email?,
+siteId, departmentId?, language?} needs a name and a phone or an email (`newWorkerInput` in
+`organizationInput.ts`, the same checks as editing a contact, 400 `invalid_name` / `invalid_email` /
+`invalid_phone` / `contact_required` / `invalid_language` / `invalid_placement`, 409 `email_taken` /
+`phone_taken` / `contact_taken`). The worker is created like an Excel row: `importedAt`, an
+`accessToken`, no account yet, the chosen language or the company's `workerLanguage`. UI: "הוספת
+עובד" on the workers card of a site or department (`WorkerAddForm.tsx`, `.i18n.ts`), placed in that
+unit.
+
+**Worker actions** (admin, logged, `WorkerActions.tsx` in the workers table): `POST
+/:id/workers/:workerId/disable` sets `disabledAt` and bumps `tokenVersion`, `/enable` clears it;
+`PUT /:id/workers/:workerId` {name, email, phone} (empty removes, one contact must stay, 409
+`email_taken` / `phone_taken` / `login_taken` / `contact_taken`, a username equal to the old contact
+follows the new one); `GET /:id/workers/:workerId/export` is a JSON attachment of the employee
+(secrets stripped), reports, learning processes and knowledge records; `DELETE
+/:id/workers/:workerId` deletes their retest activities, games, stations and reports, SMS, knowledge
+records and learning processes, renames their other reports 'עובד שנמחק' without employee id, email
+or phone, then deletes the Employee (`workerRecords.ts`). `GET /:id/workers` returns `disabledAt`,
+and a disabled worker is a muted row with a "מושבת" pill. Bank documents and agent requests keep
+polling with an exponential backoff up to 60 seconds after an error (`pollBackoff.ts`), and the
+learning report shows Israel time and an alert when the Excel export fails. `PUT /api/admin/organizations/:id/activity-theme` {theme}
+(admin) sets `Organization.activityTheme`: '' clears it, otherwise a built-in key (`ocean`, `desert`,
+`office`, `ganei-yehoshua`) or an existing CustomTheme id, anything else is 400. It also writes
+`module.theme` on every Activity the company's WeeklyActivity rows point at, so weeks already built
+switch too. `saveDraftActivity` gives every AI-built activity of the company that theme, and
+`buildRetestActivity` copies the original test's `module.theme` to the retest. The admin picks it in
+the "עיצוב הפעילויות" card (`CompanyThemeCard`, right under the company details), which reuses the
+wizard's `ThemePickerModal` and design row (`ThemeRow*`, now exported from `ThemePickerModal.tsx`)
+in a portal, without creating or editing themes. The worker home's weekly card draws its background
+roadmap from the featured weekly activity's `map.theme` / `map.customTheme`; with no weekly
+activity yet it falls back to `companyMap` (`workerHomeFor` sends `mapDesignOf(activityTheme)`), so
+the map matches the company's design either way. `/api/admin/knowledge/documents` (GET `?bank=`, POST `/file` {bank, fileUrl,
 fileName, title?}, POST `/link`, POST `/text` (3 MB body), PATCH title/topics/tags, DELETE removes the
 chunks too). `/api/admin/ai-agent/requests` (GET list, `?bank=` for one company, GET `:id`, POST, PUT `:id/plan`, POST
 `:id/stations/:activity/:station/regenerate` {instruction}, POST `:id/save`). A regenerate with an
@@ -2055,6 +2309,28 @@ with in research, plus up to 3 passages a bank search on the instruction text fi
 instruction brings in is still written from, and shown beside, a real source. POST refuses with
 `empty_bank` when there is no ready document, internet is off and the request has no link. Saved
 activities take the request's organizationId, so they show up under that company.
+
+**Email and Excel language.** The company details card (`CompanyFields.tsx`, also in the new-company
+form) has "שפת המיילים" / "Email language", Hebrew or English, saved as `Organization.emailLanguage`
+through `POST` and `PUT /api/admin/organizations/:id` (`parseOrganizationBody`: missing or empty is
+`he`, anything but `he|en` is 400; PUT still replaces every field). Every email to the company's
+side follows `emailLanguageOf(org)` (`utils/organizationLanguage.ts`): the contact notice about a
+worker who did not pass (`contactMessage({language})`, `notifyContact`), the weekly build failure
+alert (`weeklyFailedMessage({language})`; `failureAlertGroups` sends the plan owner the company
+language and `ADMIN_EMAIL` a Hebrew copy) and the periodic worker report
+(`companyReportMessage`, `sendCompanyReport`) with its Excel attachment. Mail to `ADMIN_EMAIL` about
+system errors (`adminErrorMessage`) stays Hebrew; worker messages follow `Employee.language`.
+Excel files downloaded from the admin follow the admin's UI language: the client sends
+`X-Yooz-Lang` (`langHeader()`) on `downloadKnowledgeExcel` and `downloadLearningExcel`, and the
+routes pass `exportLanguageOf(req)` (`readLang`, else Hebrew) to `knowledgeWorkbook(name, days,
+data, language)` and `learningWorkbook(name, report, language)`. Sheet names, titles, headers,
+`STATUS_LABELS[lang]`, `ATTENTION_LABELS[lang]`, `periodLabel(days, lang)` and dates (he-IL /
+en-GB) are translated; Hebrew sheets are right to left, English ones left to right. Worker import
+reads Hebrew or English titles (Name, Phone, Email, Site, Department and synonyms); a file with no
+Hebrew letter in its names, sites or departments (`importLanguage`) opens its fallback site as
+"Main" instead of "ראשי", and either name is reused. The import preview's problems are client i18n.
+The activity analytics exports and the per-activity scheduled report (`scheduledReports.ts`,
+`analyticsExcelExport.ts`) are still Hebrew only.
 
 **Client.** The agent lives inside the "חברות" dashboard tab (`companies`, admin and super_admin
 only, building icon in `AdminDashboardPage.icons.tsx`), rendered by `pages/admin/AdminCompaniesTab`;
@@ -2065,18 +2341,134 @@ logo or initial, industry, activity / file / worker counts, learning pills), "ח
 inline form (name, industry, contact email, colour swatches, internet default; no modal), a dashed
 new-company tile, and a strip for the YOOZ general bank. `&company=<id>` is the company space: a
 breadcrumb, a cover in the company colour (logo, name, industry and created date, "קישור הזמנה" that
-copies the invitation link, "בניית פעילות עם AI") with tabs on its bottom edge, `&section=` one of
+copies the invitation link) with tabs on its bottom edge, `&section=` one of
 `activities` (the table from `/:id/activities`, search, "פעילות ריקה" opening
 `/admin/activities/new?organization=<id>`, which presets the company), `files`
-(`KnowledgeBankPanel` for that bank only), `workers` (`CompanyWorkers`), `agent` (the "איזו פעילות
-לבנות?" box, no example chips on purpose, for that bank, then its recent requests) and `settings`
-(`CompanySettings`: the same fields, logo, delete). `&company=general` is the general bank with only
-files and agent, on the YOOZ violet cover. Colours: `companyColors.ts`, eight dark tones tested for a
+(`KnowledgeBankPanel` for that bank only), `workers` (`CompanyWorkers`) and `settings`
+(`CompanySettings`: the same fields, logo, delete). The company space has no "בניית פעילות עם AI"
+button and no `agent` section since `2d8bee8c`; the server routes for a company bank's agent still
+work. `&company=general` is the general bank with only files and agent (the "איזו פעילות לבנות?"
+box, no example chips on purpose, then its recent requests), on the YOOZ violet cover. Colours: `companyColors.ts`, eight dark tones tested for a
 readable white title and 80% white subtitle; the grey is never handed out on its own.
 `&request=<id>` is one request, with a breadcrumb back to its company. The old route
 `/admin/ai-agent/:id` only redirects (`RequestRedirect`). URLs live in `AdminAiAgentTab/agentRoutes.ts`.
 In the activity form the company select (step 5, with remedial learning) now shows even when
 learning is off.
+
+**Sites and departments.** A company with sites opens a site with `&group=<site>` and a department
+with `&dept=<id>`. A site's "כללי" is the whole site, not the workers who have no department: its
+activities, workers and worker knowledge are the union of the site and all its departments
+(`audiencesWithin` on both sides, `workersOf`/`belongsTo` for `site:`), its sidebar count is every
+worker of the site, and a department's activity there carries the department's name. What a worker
+receives is unchanged (`audiencesOf`: their own unit only). The company cover has four buttons: "בנק
+הידע" (`&section=files`, the one company bank), "ידע העובדים" (`&section=knowledge`, the whole
+company), "קישור הזמנה" and "הגדרות החברה" (which holds the remedial learning card, "מה קורה עם מי
+שלא עובר", saved on every change and copied to every department). Each department sets its own in step 3
+of its schedule form (`LearningFields`, saved with the plan).
+
+**One company bank, topics per department** (the user's decision, 13.12, reversing per-site and
+per-department files). Files are uploaded once, to the company. `services/topicAssignment.ts` asks
+Gemini, per file, which of its topics each department needs (keys D1..Dn, JSON schema, `parsePicks`
+tested; a topic every worker needs, like safety or emergencies, goes to every department) and stores
+them as `departmentTopics` with `by: ai`. It runs, through one promise queue, after a file is ingested
+(`planTopicsOfDocument` waits for it before planning), after a structure save (so a new department gets
+the topics of every file already in the bank), and for every company at startup; it does nothing
+without `GEMINI_API_KEY`. **No new department is left without topics** (the user's request, 14.12): a
+run computes every file's picks first and writes them at the end; a department new to the bank (in no
+file's `assignedDepartments`) that the AI gave nothing gets a second Gemini call over every topic of
+the bank ("at least one, usually three to six"), and if that fails or is empty, the topics most
+departments share (`sharedTopics`, tested; every topic when no department has any). A department the
+admin emptied by hand is not refilled. Removing a department pulls its entries. A department's weekly material is
+only its topics (`bankFilterFor` + `topicsFor` in `weeklyRunner`), and the group summary counts a
+department's files as the ones with topics for it, a site's as the union, and a unit's `topics` (distinct
+topics of its ready files) - the number on its "בנק הידע" tab, so it matches the page head; until 16.12
+the tab showed the file count. Client: a unit's "בנק הידע"
+tab is `UnitTopics.tsx`, with a note while the AI is still assigning; when that ends it reloads the summary. In a department it is two lists
+of checkboxes with no file names: "שויכו אוטומטית" (entries `by: ai`) and "נוספו ידנית" (`by: manual`,
+added through the menu). Other topics of the same files are not shown (until 16.12 a single AI topic
+pulled in its whole file, unticked); they are in the menu. An unticked topic stays in its list until
+the page reloads. A tick saves the whole set at once (`PUT .../departments/:id/topics`, queued so
+the last tick wins); the head shows the count. "הוספת נושאים" opens a menu of the bank's other
+topics grouped by file (a file's checkbox ticks all of it); nothing is saved until "הוספת N נושאים",
+and only the ticked topics join the list, never their whole file. The site's tab is the union of its
+departments, read only, grouped by file. `filesFor` (client) narrows each file to the
+unit's topics; the schedule uses it too.
+
+"Still assigning" is the server's word, not a guess: `GET /api/admin/knowledge/documents` returns
+`assigning` (`isAssigningTopics`, true while a job for that bank is queued, running, waiting for its
+retry, or an uploaded file is being read or planned). Since 18.12 it is read from the DB (a
+`topics-hold:<org>:` lease per job or upload, see Deployment), so every instance answers the same,
+and only one instance assigns a company's topics at a time (`topics:<org>` lease). The note and the polling need both that flag and
+`assigningTopics` (a department missing from some ready file). Until 14.12 the client used only the
+second, so a failed run (a Gemini timeout at startup) showed "ה-AI משייך עכשיו נושאים" forever. A file
+whose Gemini call fails is skipped, the rest still get their topics, the rescue step waits until no
+file failed, and the job retries up to 3 times, a minute apart (`ATTEMPTS`, `RETRY_MS`). Since 17.12
+a run also does nothing while a file of the bank is still being read (`status: 'processing'`). Files
+finish at different times, and a run in between gave the departments that had nothing yet the topics
+of the first ready file: a medication procedure reached reception and the lab. The run after the last
+file does the work. `planTopicsOfDocument` queues it for a file that failed too, so a failed last
+upload does not strand the others. Deleting a file queues one as well, because a file deleted while it
+is read never reaches that step. The rescue answer has its own schema without `writtenFor`
+(`RESCUE_SCHEMA`), because through `parsePicks` an owner there got every topic of the bank.
+
+**The assignment model is gemini-3.8-flash** (`AGENT_MODEL`, the user's decision on 17.12). Both topic
+calls use it with a 4-minute timeout (`ASSIGN_TIMEOUT_MS`), and every file goes at once. It was
+measured on 50 files of 10 made-up companies in 10 industries (clinic, restaurant, logistics,
+software, bank, plant, hotel, retail, school, insurance). The answer key was the departments each file
+is really for.
+- gemini-2.5-flash-lite gave exactly the right departments for 71% of the files. It made the same
+  mistakes in every run: a food safety procedure went to waiters and dishwashers, a lift truck page to
+  pickers and drivers, a sales CRM guide to developers. A better prompt did not move it (70%).
+- 3.8-flash with that prompt: 86%.
+- The cost is time. 3.8-flash thinks: 18 seconds a file at the median, and up to two minutes on a hard
+  one (10,000-20,000 thinking tokens). A bank of 50 files took 117 seconds, and the "ה-AI משייך" note
+  stays up that long.
+- It costs about $0.015 a file, against $0.0002 on 2.5-flash-lite. Both are small next to a weekly
+  build (~$0.09).
+- The default 90-second timeout failed the same hard file in every run, hence the longer timeout.
+
+Files already assigned are not run again. Before 17.12 both calls used the site model
+(`GEMINI_MODEL`); 3.8-flash, one file at a time, had taken 11 minutes for the demo's 16 files. `PICK_SYSTEM` has two rules 2.5 needs: a
+department gets every topic of a document written for its own trade (since 15.12 done in code through
+`writtenFor`, below), and departments with the same
+name at different sites get the same topics. Without them it dropped plumbing topics from plumbing
+(always the second plumbing department). With them it scored 6 of 6 on a test bank with clearly
+trade-specific topics; 3.5-flash-lite gave crane topics to formwork in half its runs, and 3.8-flash
+took 12 to 22 seconds and slipped once.
+
+**Who a file is written for** (15.12). The title and topic names alone were not enough on a realistic
+bank (8 procedures of ~1,800 words, 3 sites, 9 departments): plumbing got 3 of its own file's 7
+topics, maintenance 4 of 7, and precast production none of the concrete file. Now the prompt also
+carries the file's opening (`OPENING_CHARS`, 1,500, from `KnowledgeDocument.text`, where a procedure
+states its purpose and who it applies to), and the answer has `writtenFor`: the departments whose own
+trade is the file's subject. **Since 15.12 only those departments get a file, all of its topics**
+(`parseOwners`, tested): a department's page shows only the files of its own work, as the user asked
+("only the topics related to the department I'm on"). The answer's per-department topic lists are
+no longer used by `pickTopics` (the rescue call still uses them through `parsePicks`), but they
+stay in the schema on purpose: asking for `writtenFor` alone, same rules, made the owners worse
+(Helm 41% foreign topics instead of 0%). A file no department's job is about (an emergency procedure
+on a construction site) is listed for every department it applies to. Since 17.12 the prompt says so
+outright. A file for every worker whatever their job is written for every department: general
+safety, emergencies, first aid, fire, manual handling, information security, privacy, ethics or
+workers' rights. The old line said such a department is not in `writtenFor`, but only `writtenFor`
+gets a file, so on 3.8-flash those files reached no one. Measured with
+`scratchpad/demo-e2e/16-strict-lab.ts` on 6 banks (Helm's handbooks, two construction banks, and
+made-up SaaS, Hebrew logistics and clinic banks with names like "Support", "תפעול" and "קבלה"), 5 runs:
+owners get 100% of their files and 2% of the other department-topic pairs are given (0% on Helm,
+both construction banks and the clinic). Before, with topics picked per department, it was 17%:
+every department got induction, incident reporting and the like from the Safety and Training
+handbooks. What is left: a file that says it applies to every worker of a site sometimes goes to
+every department there, and "anyone who supports a deal, from marketing" made Marketing an owner of
+the sales playbook. Rules that tried to fix those (a subject's own department takes the file alone;
+a stricter ownership prompt; one line on what each department does, from the company's other files)
+cost owners or added mistakes. Two more rules keep it from spreading: a file for one kind of site is not written for
+departments at another kind of site (until 17.12 it named plants, construction sites and offices),
+and visitors, drivers, suppliers or
+subcontractors in the opening are not departments. `writtenFor` comes first in `PICK_SCHEMA` on
+purpose: Gemini writes the fields in schema order, and deciding the topics before the owners gave
+29 of 165 unrelated departments a whole file. Measured over 10 runs of the 8 files: owners got 86%
+of their topics before and 100% now, departments with nothing to do with a file got 1.54 of its
+topics on average before and 0.38 now, and none of 330 such pairs got a whole file.
 
 The request screen is the "source trail" the user picked from a board of four (direction contract in
 `.impeccable/surfaces/`): a request strip (prompt, bank, new request / save), the editable activity
@@ -2145,7 +2537,7 @@ makes that the primary action. After saving: "נשמרה כטיוטה", play it,
   /organizations` is filtered to their companies with a short projection. Every other organization
   route is `adminOnly`, and so is the weekly schedule. Client side, `AdminCompaniesTab limited`
   hides the new company form and tile, the general strip and the invite link, and shows only
-  פעילויות, ידע, קבצים and בקשות לסוכן (`LIMITED_SECTIONS`). The series "לפרסם בלוז" button is
+  פעילויות, ידע and קבצים (`LIMITED_SECTIONS`; no agent requests tab). The series "לפרסם בלוז" button is
   hidden for them. Activities they save carry their email as `createdByEmail` (`saveRequest`'s
   ownerEmail). They open every activity of their companies, including ones YOOZ built, with
   its stats, stations and games (§7). `GET /organizations` returns the general bank counts as 0
@@ -2160,11 +2552,11 @@ adaptive learning" doc. Code: `server/src/services/learning/`.
 
 **Settings** live on the activity: `organizationId` (required, the employees and the knowledge bank
 belong to it) and `learning` (Mixed, `sanitizeLearningSettings`): enabled, passMark (60, % correct
-answers, not YOOZ points), retestQuestions (5, 3-8), daysUntilRetest (2), daysToComplete (3),
+answers, not YOOZ points), retestQuestions (5, 3-8), daysUntilRetest (2), hoursUntilRetest (0, 0-336; when above 0 it wins: the retest goes out that many hours after the lesson, ignoring the days and sendHour; `inWholeMinutes` keeps fractions, so 0.25 is 15 minutes and the lesson message says "בעוד 15 דקות"; the company card in the settings picks days, hours or minutes and any pass mark), daysToComplete (3),
 reminderHoursBefore (24, 0 = none), sendHour (9, Israel time), channel email|sms|both, lessonMaxWords
 (150, "up to a paragraph" as asked; the spec said 300), requireApproval, webSearch (off),
-contactEmail ('' = the activity's `managerEmail`, then the organization's `contactEmail`, then
-`ADMIN_EMAIL`), documentIds ([] = all ready documents of the organization). `learningBlockers`:
+contactEmail ('' = the activity's `managerEmail`, then the organization's `contactEmail`; with none
+the notice is skipped and logged in `contactSkippedAt`, never sent to `ADMIN_EMAIL`), documentIds ([] = all ready documents of the organization). `learningBlockers`:
 single-player only, the login must ask email or phone (not needed for a company activity, where the
 worker logs in with their account), an organization is chosen. Edited in step 5
 of the activity editor (`LearningSection`, admin and super_admin only; `PUT /api/admin/activities/:id`
@@ -2173,9 +2565,19 @@ A trivia question has an optional `topic` (admin form field; skipped by machine 
 
 **Models.**
 - `Employee` (`employees`, `models/Employee.ts`): organizationId, name, email?, phone?, language
-  he|en, `accessToken` (personal area link, unique), `linkSentAt` (last "send me the link" email).
+  he|en, `accessToken` (personal area link, unique), `accessTokenExpiresAt` (30 days after the last
+  learning message or link email; an expired token is replaced on the next send, and until a message
+  sets it an old token keeps working), `linkSentAt` (last "send me the link" email), `disabledAt`
+  (the worker left: no login, no learning, no weekly messages), `tokenVersion` (bumped to revoke
+  every token), the claim code fields `claimCodeHash`, `claimExpiresAt`, `claimAttempts`,
+  `claimSentAt`, and `newTestSmsWeek` (the Israel week of the last new-activity SMS, see "Worker SMS").
   Unique per organization + email, or
-  organization + phone. Created from the test's login, no import.
+  organization + phone. Created from the test's login, by sign-up through the company invite link,
+  or by Excel import (`POST /api/admin/organizations/:id/workers/import`). The import reads an
+  optional language column (שפה / language / lang; he, עברית, hebrew, en, אנגלית, english:
+  `languageFromCell`): a new worker without one, or with a language the system does not have, gets
+  the company `workerLanguage`; an existing worker keeps theirs unless the row names one. The
+  preview shows the language. Claiming an imported account keeps its language.
 - `LearningProcess` (`learning_processes`, `models/LearningProcess.ts`): organizationId, activityId,
   `reportId` (unique, so a finish that arrives twice opens one process), employeeId, `status`,
   analyzeAfter, `lockedUntil`, language, `settings` (snapshot at opening, so later edits do not touch
@@ -2183,7 +2585,20 @@ A trivia question has an optional `topic` (admin form field; skipped by machine 
   {title, text, keyPoints, sources}, lessonSentAt, lessonOpenedAt, retest {questions, activityId,
   activityCode, gameId, scheduledAt, sentAt, dueAt, reminderSentAt, reportId, evaluateAfter, score,
   topics, finishedAt}, approvedAt/By, contactNotifiedAt, adminNotifiedAt, cancelledAt/By, closedAt,
-  lastError, sendFailures, costUsd, log.
+  lastError, sendFailures, sendRetryAt (when a failed send may run again), costUsd, log, `aiFailures`
+  (failed AI steps in a row), `costCapWaivedAt`, `contactSkippedAt` (no contact to tell), and
+  `retest.startedAt`. Index {organizationId, updatedAt} for the cost cap. `packageId` is the shared
+  content package the current round came from (see "Shared content" below); an archived round keeps
+  it as `RoundRecord.packageId`.
+- `LearningPackage` (`learning_packages`, `models/LearningPackage.ts`): one written lesson + retest,
+  shared by every worker who failed the same test on the same topics. activityId (the test),
+  language, kind, round, `afterPackageId` (the package the workers had in the round before, null in
+  the first round), `settingsKey` (sha1 of the settings that shape the content), topics, `topicKeys`
+  (normalised and sorted, for matching), lesson, stations, documentIds, costUsd (what writing it
+  cost), uses. Removed with the test's learning data (`removeLearningData`).
+- `LearningTopicMap` (`learning_topic_maps`, `models/LearningTopicMap.ts`): the topic Gemini gave
+  each untagged question of a test, so all its workers get the same topic names. Unique per
+  activityId + language; `entries` [{key (gameId:questionIndex), text, topic}], first entry wins.
 - `Activity.learningRetestOf`: set on the personal retest activity (one per process, `status: live`,
   name login, one trivia game tagged `learning-retest`, and `customInstructions` from
   `retestInstructions` so the opening popup states the question count, topics, one attempt, the time
@@ -2192,12 +2607,26 @@ A trivia question has an optional `topic` (admin form field; skipped by machine 
 - **No leaderboard in a learning test.** `GET /api/activities/:code/module` treats an activity with
   `learning.enabled` or `learningRetestOf` as a learning test: it always sends `hideLeaderboardInHeader`
   (no trophy in the header, no leaderboard button on the finish screen, whatever the admin toggle
-  says), drops `leaderboardAutoOpen`, and sends `learningTest`, so the finish ribbon reads "you
+  says), drops `leaderboardAutoOpen`, strips every kind of help from the served items (`withoutHelp`
+  in `services/learning/testItems.ts`: station and game `hint`, the text station's `solutionHint`, each
+  question's `hint`, and `includeHelpers: false` so trivia shows no 1/2 or 3/4), and sends `learningTest`, so the finish ribbon reads "you
   finished the test" (`finishTestTitle`) instead of "you finished the activity". A test's finish
   screen shows a grade out of 100 instead of points, and "correct answers 4/5" instead of the points
-  card (`utils/testGrade.ts`: the first answer to each question, rounded down, so it always agrees
-  with the server's `passes`). `GameScore.answers` carries each game's tally, rebuilt from
+  card (`utils/testGrade.ts`: the first answer to each question; the percent is taken to one decimal
+  like the server stores it and then rounded down, and the worker home (`finalScore`) rounds down
+  the same way, so both show the same number and a fail never shows the pass mark). On a refresh the
+  answers are matched to score rows by game name (`talliesByScoreRow`), not by position, so a text
+  station no longer moves the grade. `GameScore.answers` carries each game's tally, rebuilt from
   `my-progress` `itemResults` on resume.
+- **Fail line on the finish screen** (21.12). The module response of a learning test carries
+  `learningFollowUp` {passMark, next} (`services/learning/failNote.ts`): on a test with learning on
+  (not a draft, no learning blockers) next is `lesson`; on a retest it is `new_lesson` while rounds
+  are left, `none` after the last, and `lesson` after a refresh quiz. When the grade is below the
+  pass mark (`failedNextStep` in `utils/testGrade.ts`, the server's integer check), the finish screen
+  shows "לא עברת הפעם. בקרוב יישלח אליך קטע לימוד קצר, ואחריו מבחן חוזר." (or "הסבר חדש, ואחריו
+  מבחן חוזר נוסף", or only "לא עברת הפעם.") under the grade, and drops the confetti. Not sent for a
+  retest with an order or riddle station (their points count on the server, not in the screen's
+  tally) or a retest that is no longer `retest_sent`. A pass shows nothing new.
 
 **Statuses.** pending -> analyzing -> passed_first (closed, not in the process) | awaiting_approval
 -> scheduled (content ready, lesson not delivered yet) -> lesson_sent (retest scheduled) ->
@@ -2216,28 +2645,80 @@ retest_sent -> passed | failed_again | no_response. Also error and cancelled.
    found by question index in the game's own list: `questions[i].topic` for trivia and ball,
    `statements[i].topic` for true/false, `items[i].topic` for the sort game; each of the four config
    forms has the optional topic input, and a sort item also feeds the lesson as "where does X go"). At or above the mark it closes as
-   passed_first. Otherwise questions without a topic are sorted by Gemini (`classifyTopics`), a topic
+   passed_first. Otherwise questions without a topic are sorted by Gemini (`classifyTopics`) once per
+   test and language and kept in `LearningTopicMap` (`nameTopicsOnce`); later workers reuse those
+   names and only a question not seen before (or whose text changed) goes to Gemini. A topic
    is weak below the mark (`gaps.ts`), material comes from the organization bank (whole when small,
    per-topic search otherwise), the internet if allowed, and always the test's own questions with
    their correct answers. Gemini writes the lesson (`writeLesson`, word limit and sources checked)
-   and the retest (`writeRetest`, the agent's trivia format: exact count, 4 answers, one correct, no
-   copy of an original question, a topic per question), each with up to 2 more attempts, then error
-   and an email to `ADMIN_EMAIL`. The AI never gets the employee's name, email or phone.
+   and the retest station by station (`writeRetestStation`, see "Retest stations" below), each with
+   up to 2 more attempts. A failed AI step (Gemini timeout, 429, a cut-off answer) sends the process
+   back to `pending` and tries again after 10, 30, 90 and 120 minutes (`aiFailures`,
+   `afterFailedAnalysis`, `aiRetryDelayMs`); the 5th failure, about 4 hours in, is error and an email
+   to `ADMIN_EMAIL`. `no_material` is error at once; `no_contact` and `no_answers` never email the
+   admin. An activity in `status: preview` (an admin trying a draft) never opens a process. The AI
+   never gets the employee's name, email or phone.
+   **Cost cap:** `LEARNING_COST_CAP_ILS` (default 500, 0 = off) per organization, counting `costUsd`
+   of its processes updated in the last 30 days, checked before topic classification and before
+   writing. Over it the process is error `cost_cap`, `ADMIN_EMAIL` gets at most one email per
+   organization a day, and "לנסות שוב" lets that process past the cap for 24 hours
+   (`costCapWaivedAt`).
+   **Shared content** (`services/learning/contentReuse.ts`, 21.12): before writing, `writeRoundContent`
+   looks for a `LearningPackage` of the same test, language, kind, round, previous package and
+   settings, written in the last 30 days, that covers all the worker's weak topics: the exact set
+   first, else one with one extra topic when the worker has at least 2 (`pickPackage`). A match gives
+   the worker its lesson and stations with no AI call (no cost, no cost-cap check, a log line says
+   so), each list-station's items in a new random order (`shuffledStations`; answers are already
+   shuffled by the games). No match writes as before and saves the result as a new package. Round 2
+   and on match by the package of the round before, so workers who shared a round share the next
+   one too; a round after a personal one (an older process, or a result sent through the API) is
+   written for that worker alone and not stored. Writes for the same key wait for each other inside
+   one server (`oneAtATime`), so workers who finish together trigger one write. Measured 21.12 on a
+   local copy of a 5-worker test: 2 packages written, 3 workers served from them, topic naming ran
+   once; two of them in round 2 shared one more package.
 3. With approval it waits (awaiting_approval); after approving in the report (lesson title and text
    editable), or directly without approval: the retest game and activity are built,
-   `retest.scheduledAt` = day + daysUntilRetest at sendHour, and the lesson goes out right away.
+   `retest.scheduledAt` = day + daysUntilRetest at sendHour (or the lesson time + hoursUntilRetest), and the lesson goes out right away.
 4. The hourly sweep (`runLearningSweep`, called after `runScheduledReports` in the same timer) does
    what is due: stuck analyses, lesson retries, sending the retest (`dueAt` = day + daysToComplete at
    sendHour), the reminder (only if not taken), expiry (no_response and the contact email), retest
    evaluation, contact email retries. Every step claims the process with `lockedUntil` through
-   `findOneAndUpdate`, because production runs two PM2 instances. A lesson or retest send that fails
-   5 times ends in error; a failed reminder is only logged and retried, and a reminder whose time is
-   before the retest was sent is skipped. Cancelling waits for a running step (409 `busy`).
+   `findOneAndUpdate`, so two processes can never run the same step (production ran two PM2
+   instances until 17.12). A lesson or retest send that fails waits before the next try
+   (`sendRetryAt`: 5, 10, 20, 40, 80 minutes, then every 2 hours, `sendRetryDelayMs`) and ends in
+   error after 10 failures, about 10 hours later, so an outage of a few minutes at the send hour
+   costs nothing. The sweeps skip a process whose `sendRetryAt` is still ahead. A process in error
+   goes back to the step that failed with the report's "לנסות שוב" (`POST
+   /processes/:id/retry`, `retryProcess`; `resumeStatusOf`: lesson sent -> lesson_sent, content
+   scheduled -> scheduled, else pending and a new analysis). At most 4 analyses run at once
+   (`parallelLimit`), so a whole department failing the same test does not hit Gemini together.
+   A failed reminder is only logged and retried, and a reminder whose time is
+   before the retest was sent is skipped. The reminder sweep takes only reminders that are due
+   (`$expr`), sorted by `retest.dueAt`, page after page until none are left. Cancelling waits for a
+   running step (409 `busy`).
+   **Quiet hours** (`schedule.ts`, 17.12): no lesson, retest, reminder or refresh goes out 21:00-08:00
+   Israel time or from Friday 14:00 to Sunday 08:00 (`isQuietTime`, `nextSendTime`); it moves to the
+   next allowed time (a lesson through `sendRetryAt`, a retest through `retest.scheduledAt`), and a
+   reminder that would land at or after the due time is skipped. `sendHour` is computed with
+   `israelTimeOn`, so 9:00 stays 9:00 across both clock changes. The retest time is computed from when
+   the lesson actually went out, and the one-minute clock sends due lessons as well as retests. So a
+   live demo after 21:00 or on Shabbat waits for the morning.
+   **Late finish:** starting a retest stores `retest.startedAt`; one started before `dueAt` may be
+   finished until `dueAt` + 2 hours (`RETEST_FINISH_GRACE_MS`, `retestClosesAt`), and expiry waits
+   for it.
+   **Disabled workers:** no process opens for them (the external API answers 422 `worker_disabled`),
+   and the runner cancels an open one at its next step (`lastError` `worker_disabled`); no refresh,
+   contact notice or personal link either.
+   **Settings changes:** a recomputed retest time (`liveRetestAt`) is never earlier than the sooner
+   of its current time and now + 1 hour, and skips quiet hours.
    The 30-second analysis and retest-evaluation timers live in memory, so `recoverLearningTimers`
    (index.ts, after the other recover steps) re-arms them at startup from `analyzeAfter` and
    `retest.evaluateAfter`. A restart no longer leaves a grade waiting for the hourly sweep.
-   Deleting the test activity removes its processes, retest activities and games; an organization
-   used by an activity or an employee cannot be deleted (`organization_in_use`).
+   Sending a due retest also runs on its own one-minute clock (`startRetestClock`, started in
+   index.ts after `recoverLearningTimers`, on the leader instance only), so a retest set 15 minutes after the lesson goes out
+   within a minute of its time instead of at the next top of the hour (14.12, for a live demo).
+   Deleting the test activity removes its processes, retest activities and games; deleting an
+   organization removes all of its activities, workers and learning data with it (Routes above).
 5. Finishing the retest activity marks `retest.reportId`, only when the report's email/phone is the
    employee's (`belongsToEmployee`); `POST /api/auth/login` refuses a retest activity
    (`personal_activity`), so it opens only from the personal area. 30 s later `evaluateRetest` scores it:
@@ -2245,12 +2726,15 @@ retest_sent -> passed | failed_again | no_response. Also error and cancelled.
    the lesson was opened, topics still weak).
 Messages (`messages.ts`) go in the employee's language (he/en) by email (`services/email.ts`, Resend
 with `html`, logs instead of sending when `RESEND_API_KEY` is empty) and/or SMS (`getSmsProvider`).
-Links use `APP_URL` (or `SITE_URL`).
+Links use `APP_URL` (or `SITE_URL`). SMS goes only when a test opens (`sendRetest`, the refresh quiz
+`sendQuiz`), one unit with a short date (`formatShortDate`, `TestSms.dated`, else `plain`); the lesson and
+the reminders are never texted (`learningChannelsOf(channel, worker, testOpens)`), they wait in the personal
+area, and with no other channel `deliver` counts them as delivered. Email and WhatsApp are unchanged.
 
 **Personal area** (`routes/learning.ts`, public, rate limited, `/api/learning`): `GET /:token`
 returns the worker home (`workerHome`, pure parts in `services/learning/workerHome.ts`): name,
-language, organization name, `current` (the one process behind the top card: the newest open one,
-else one closed in the last 14 days, else null) and `history` (passed tests other than current).
+language, organization name, `current` (the one process behind the top card: an open retest first, the one due
+soonest, so a newer lesson never hides it; else the newest open one; else one closed in the last 14 days, else null) and `history` (passed tests other than current).
 `current.stage` is what the worker sees, never an internal status: preparing (pending, analyzing,
 awaiting_approval, scheduled), lesson, retest, checking (retest taken, not scored yet), passed
 (passed, passed_first), not_passed (failed_again, no_response, or a retest past its due date);
@@ -2262,7 +2746,8 @@ weakest first; the retest's after a failed retest), lesson {minutes, opened}, re
 /:token/lessons/:processId` (marks `lessonOpenedAt`), `POST /:token/retests/:processId/start`
 (only while retest_sent and before `dueAt`; `createParticipantSession` on the retest activity with
 the employee's details, so there is no code or password). The link works while a process is open and
-30 days after the last one closed. `POST /link` {email} sends the link again: one email per employee
+30 days after the last one closed, and only until `accessTokenExpiresAt`: an expired link, or one of
+a disabled worker, is 410 `expired` on every token route, and the client shows the resend form. `POST /link` {email} sends the link again: one email per employee
 with that address whose area is open, at most once per 5 minutes each (`Employee.linkSentAt`,
 `LINK_RESEND_GAP_MS`), 5 requests a minute per address, and always `{ok: true}` so it does not tell
 whether the address exists. Client: `/learn` (the "send me the link" form, `LinkRequestPage`; the
@@ -2318,8 +2803,45 @@ user's reference: the real logo and the site's `LangDrawer` on top, an invitatio
 (personal invitation, verified, the organization, a torn edge, three features), the title in Rubik
 One, a green tick on a valid email, a four-step password strength meter (`passwordStrength`,
 `PasswordInput`) and an arrow on the button. `POST /register` {inviteToken, email, password,
-language}, `POST /login` {email, password} (10 a minute per address) return a worker JWT (`realm:
-'worker'`, rejected by the participant middleware). **Forgotten password:** `/my/forgot` -> `POST
+language}, `POST /login` {email, password} return a worker JWT (`realm:
+'worker'`, rejected by the participant middleware). The JWT carries `v` = `Employee.tokenVersion`;
+`authenticateWorker` and `workerForActivity` load the employee (`checkWorkerToken`) and refuse it when
+it is gone, has `disabledAt`, or the version differs. A password reset bumps `tokenVersion`. A
+disabled worker can't log in (`bad_credentials`), reset (410) or be claimed, and forgot is silent.
+Rate limits: the account endpoints 10 a minute per IP + login, 100 per IP, 30 per IP without a
+login; the whole router 60 a minute per signed-in worker, 120 per anonymous IP, 600 per IP, so a
+group signing in on one Wi-Fi is not locked out. Login with an unknown user still runs bcrypt on a
+dummy hash, so timing doesn't tell. **Claiming an imported worker:** when the registration contact
+matches an imported employee that has no account yet, `POST /register` doesn't claim it but sends a
+6-digit code to that phone or email (`workerClaimMessage.ts`; stored as an HMAC in `claimCodeHash`,
+10 minutes `claimExpiresAt`, at most 5 tries `claimAttempts`, one send a minute `claimSentAt`) and
+answers `{ verify: 'sent' }`; `POST /register/verify` {inviteToken, login, password, code, language,
+name?, place?} completes it (`invalid_code` 400, `code_expired` 410, `send_failed` 502;
+`ClaimCodeForm.tsx` on the join page). A brand-new worker registers at once as before.
+`PUT /language` {language: he|en} (worker JWT), and `PUT /api/learning/:token/language` for the
+link, save the worker language (`setWorkerLanguage`: `Employee.language`, the open learning
+processes' `language`, and the `lang` of the worker's unfinished reports), so every later SMS and
+email goes out in it. Inside an activity the language drawer also calls `PUT
+/api/activities/:code/language` (participant JWT): it sets the report's `lang` and, for a known
+worker, does the same. The home sends `languages` (the worker's language plus the languages of the
+enabled plans that reach them, `planLanguagesFor`); when there are two or more, a globe button
+beside the avatar (on `/my` and on the link) opens the shared `LangDrawer` sheet with all of them
+(`onChoose` saves through the area source and reloads the home; the avatar menu holds sign out
+only). Starting an activity from the home stores the home language as the game language too.
+Names are shown in the worker's language: `services/localNames.ts` (`namesIn`, `namesByLanguage`)
+translates the company name, activity names and topic names through the `ContentTranslation` cache
+(`translationsFor`, Hebrew sources only). The home, lesson and result views wait at most 1.5s
+(`PAGE_WAIT_MS`; a slower translation still fills the cache for the next load), and the publish,
+reminder, lesson, refresh and retest messages wait up to 25s (`SEND_WAIT_MS`), once per language per
+send. A lesson opened in another language than it was written in (the worker switched after it was
+sent) is translated on open, title, text and key points, waiting up to 20s (`READ_WAIT_MS`). Sign out clears the worker token and the game's session
+(`forgetWorkerSession`: `yooz_token` and its cookie, the per-game progress keys, `yooz_worker_session`),
+and `belongsToAnotherWorker` drops a stored game owned by another worker on load and on `/my/login`,
+so on a shared phone the next worker never continues the previous one's report. A 401 on a worker
+screen goes to `/my/login?next=<path>` (only `/my`, `/my/lesson/:id`, `/my/result/:id`), and a 401
+or 404 from home clears the token first. The home re-fetches every 5 seconds while the stage is
+`checking`. `nextWeekly.channel` is email|sms|null (`notifyChannel.ts`), so the map card says the
+right one, and `notify` is false when an SMS worker already got that week's SMS (`newTestSmsWeek`). **Forgotten password:** `/my/forgot` -> `POST
 /forgot` {email} (always ok, does not tell whether the email exists) emails a reset link
 `/my/reset/:token` (`passwordResetMessage`; the token is stored only as a sha256 hash in
 `resetTokenHash`, valid an hour, `resetExpiresAt`, at most one email per 5 minutes, `resetSentAt`);
@@ -2344,21 +2866,35 @@ page shows `WorkerActivityLogin` instead of the name/email form: a phone with a 
 straight in, anyone else signs in with the account's email and password (`POST /api/worker/login`),
 and the token goes out as `X-Worker-Token`. `POST /api/auth/login` refuses a company activity without
 a worker of that organization (401 `worker_login_required`) and takes the name, email and phone from
-the `Employee`, never from the request, so nobody can take a test under a coworker's email. The one
+the `Employee`, never from the request, so nobody can take a test under a coworker's email. The
+email is `employee.email`, else the username only if it is an email (`loginEmail`): a worker who
+signs up by phone has the phone as username, and it used to land in the report and then in
+`Employee.email`. `clearPhoneEmails` (startup, after `migrateManageLoginsToUsers`) removes any stored email
+without `@`. The one
 exception is a staff try-out: a browser with an admin session sends `X-Admin-Token`
 (`staffPreviewHeader`), `isStaffToken` accepts any admin role, and that report is not linked to a
-worker. `createParticipantSession` stores `Report.employeeId`, which `resolveEmployee` ->
+worker. A staff try-out of a draft (`status: 'preview'`) asks for nothing: the play page skips the
+login form (`StaffPreviewLogin`, unless the activity uses groups) and joins as "תצוגה מקדימה", and
+the server skips the name, email and phone checks. Leaving the activity (`useParticipantExit`, which
+the exit button and the finish countdown both use) marks it in sessionStorage
+(`rememberLeftActivity`), so the play page shows the regular login form instead of joining again;
+the next login clears the mark (`forgetLeftActivity` in `persistSession`). When a prepared weekly draft goes live,
+`wipePlays` (`services/activityReset.ts`) deletes its reports, groups and learning data first, so a
+try-out never counts as a player. `createParticipantSession` stores `Report.employeeId`, which `resolveEmployee` ->
 `accountEmployee` prefers. "First finish only" is checked by employeeId when there is one, a retest report belongs to
 the account by employeeId (`belongsToEmployee`), and a send with no channel counts as delivered for
 an account, because the lesson and retest wait in `/my`.
 
 **Report** (`routes/adminLearning.ts`, `/api/admin/learning`, admin, super_admin and customer with
 `customerOwnsDoc`): `GET /activities/:id` (settings, blockers, counters tested / failedFirst /
-passedAfter / needsAttention / inProgress, a row per employee), `GET /activities/:id/export` (Excel,
-exceljs, RTL), `GET /processes/:id` (topics, lesson, retest questions, log), `POST
-/processes/:id/approve` {title?, text?}, `POST /processes/:id/cancel` (stops every future send).
+passedAfter / needsAttention / inProgress, a row per employee, and `histogram.buckets`: each worker's
+first score in ten bands, `firstScoreHistogram` in report.ts, refresh quizzes left out), `GET /activities/:id/export` (Excel,
+exceljs, in the admin's UI language, §18 "Email and Excel language"), `GET /processes/:id` (topics, lesson, retest questions, log), `POST
+/processes/:id/approve` {title?, text?}, `POST /processes/:id/cancel` (stops every future send),
+`POST /processes/:id/retry` (a process in error, back to the step that failed).
 Client: a "למידה מתקנת" sub-tab in the activity statistics (`LearningReportSection`), shown when the
-setting is on or processes exist, never on the public share page.
+setting is on or processes exist, never on the public share page. Under its counters, "התפלגות הציונים
+במבחן הראשון" (`ScoreHistogram`, below) with the activity's pass mark.
 
 **Phases 2 and 3** (other game kinds, lesson media, rounds, the company knowledge view, WhatsApp, the per-employee knowledge profile, refresh quizzes and the API) are in §21.
 
@@ -2369,11 +2905,20 @@ schedule and it goes **straight to the workers, with no approval** (the user's c
 `services/weekly/` (`slots.ts`, `material.ts`, `messages.ts`, `weeklyRunner.ts`, tests in
 `weekly.test.ts`), `routes/weeklyActivities.ts`.
 
-**Plan.** `Organization.weeklyPlan` {enabled, dayOfWeek 0-6 (0 = Sunday), hour 0-23 (both Israel
-time), stationCount 3-12 (default 5), language he|en, notifyWorkers (default true), learning
-{enabled (default true), passMark 1-100 (default 60)}, ownerEmail (the admin who turned it on; the
+**Plan.** `Organization.weeklyPlan` {enabled, daysOfWeek (0-6, 0 = Sunday, one or more; an old plan
+with `dayOfWeek` reads as that one day, `publishDays`), hour 0-23 (both Israel time), weeks (1-26,
+default 12; there is no endless plan any more, and an old plan saved without weeks reads as 26
+from `enabledAt`), stationCount 1-12 (default 5), language he|en, notifyWorkers (default true), learning
+(the department's own; `planOf` falls back to `companyLearning` when the plan has none. The plan form sends it, `parseWeeklyLearning` checks it, and when it changes `PUT .../plan` applies it to that audience's published weekly activities and open processes, like the company card does for all), ownerEmail (the admin who turned it on; the
 request and activity are created as them), enabledAt}. Missing means off; `planOf` fills the
 defaults, including `learning` for a plan saved before it existed.
+Each chosen day is a slot of its own (`slotOn`), so a plan makes weeks x days activities, and the
+admin can pick every day of the week. Changing the days or the hour moves each planned slot to the
+nearest chosen day (`shiftSlot`, `reslotWeeks`). A publish that lands in quiet hours (Shabbat or
+night, `isQuietTime`) holds its worker notice in `notifyAt`, and the sweep sends it when they end
+(`sendHeldNotices`). The admin form (`CompanySchedule.tsx`) has day chips that toggle, weeks 1-26 with
+no "בלי סוף", 1-10 stations, and instead of the list of bank topics a line saying the topics come
+from the knowledge bank of that company, site or department.
 
 **Remedial learning on every weekly activity.** With `learning.enabled`, `buildWeekly` publishes the
 activity with `learning` = `weeklyLearning(plan, organization.contactEmail)` (the learning defaults
@@ -2385,17 +2930,22 @@ it already has; one without gets the plan's.
 before it goes out). Turning the plan on (or resuming it) and "תכנון נושאים לשבועות" open a
 proposal; nothing is saved until the admin approves it. `GET /:organizationId/topics`
 (`proposeTopics`) returns {weeks: [{slot, topic, source}]}: every free week of the next 26
-(`freeSlotsFor`) gets one topic from the files' `topics` (titles when a file has none), the files in
-turn, oldest file first, with the file it came from (`topicsToPlan`, pure), leaving out topics
+(`freeSlotsFor`) gets one topic from the files' `topics` (titles when a file has none), each file's
+topics spread evenly over the plan (topic i of a file with n sits at (i+0.5)/n; on a tie the file
+with more topics, then the older file, goes first), with the file it came from (`topicsToPlan`,
+pure). So a department's own file and the emergency file take the first weeks, and a file that gives
+it a single topic (first aid for electrocution, for plumbing) lands mid-plan instead of week 1, as
+it did when the files simply took turns (until 15.12). It leaves out topics
 already set on a coming week or used by a published week; 409 `no_topics` when nothing is left,
 `plan_off` while off. The admin edits a topic or removes a week in the proposal (`TopicProposal`),
 then `PUT /:organizationId/topics` {weeks: [{slot, topic}]} (`saveTopics`) saves the weeks that are
 still free and queues each for **preparation**; it returns {planned, ...schedule}.
 
-**Preparation** (`prepareWeek`, its own in-process queue, one at a time): a planned week with a topic
+**Preparation** (`prepareWeek`, in parallel, see below): a planned week with a topic
 gets `prepare` {status queued | building | ready | failed, error, startedAt}. The agent builds the
 activity as on the day (`startBuild` + `finishBuild`, shared with `buildWeekly`) but saves it as a
-preview, and the week gets `activityId`, `requestId`, source, topics and documents. If the week
+preview with the plan's `learning` already on it (so an admin's try-out is served like the real test,
+without hints or trivia helpers), and the week gets `activityId`, `requestId`, source, topics and documents. If the week
 changed meanwhile (topic edited, skipped, published), the new activity is deleted
 (`discardPrepared`). Setting or changing a week's topic through `PUT /weeks/:slot` queues a new
 preparation and deletes the old prepared activity; skipping or clearing deletes it too. `POST
@@ -2403,8 +2953,9 @@ preparation and deletes the old prepared activity; skipping or clearing deletes 
 clears `approvedAt` (409 `not_ready` before it is built). **Approval is optional** (the user's
 decision): on the day `buildWeekly` publishes whatever `activityId` the week holds (prepared or a
 series part) as is, approved or not; a week still waiting or failed is built on the day as before.
-`recoverInterruptedWeeklies` (boot and the hourly sweep) puts a preparation stuck in building for 45
-minutes back in the queue and queues every waiting one. In `scheduleFor` a coming week has
+`recoverInterruptedWeeklies` (the leader's one-minute recovery clock and the hourly sweep) puts a
+preparation whose lease ran out (`prepare.leaseUntil`, renewed every 30 s while it is built) back in
+the queue and queues every waiting one this process is not already holding. In `scheduleFor` a coming week has
 `activity` {id, name, code, stations} and `prep` {status, error, requestId, approved}; the card shows
 the state, "לצפייה בתחנות ובשאלות" (the agent request page, with every station and question),
 "אישור" / "ביטול האישור" and "לבנות מחדש". `scheduleFor` shows the coming weeks up to the last one
@@ -2414,20 +2965,49 @@ with a topic, a skip or a series part.
 publish time), extra (built on demand outside the plan), topic? (set by an admin for that week),
 status `planned | skipped | building | published | failed`, source `topic | new_files | gaps |
 bank | series`, documentIds, topics, materialUpTo (the newest file this week used), requestId, activityId,
-error (`no_material`, `no_valid_stations`, `interrupted`, an agent error code), notified (emails
-sent), startedAt, publishedAt. Rows exist only for weeks someone touched or that ran; the upcoming
+error (`no_material`, `no_valid_stations`, `interrupted`, `no_workers`, an agent error code),
+notified (emails sent), notifyAt (a publish notice held until quiet hours end), startedAt, publishedAt, `attempts` (default 0), `retryAt`, `alertedAt`. Rows exist only for weeks someone touched or that ran; the upcoming
 weeks are computed from the plan (`upcomingSlots`, four ahead, `israelTimeOn` keeps the wall hour
 across DST).
 
 **When.** The hourly sweep (`startScheduledReportsScheduler`, after the reports and the learning
 sweep) calls `runWeeklySweep`: for each enabled company, `dueSlot` is the plan's slot today or
 yesterday if it passed less than 12 hours ago and not before `enabledAt`; the row is upserted as
-planned and queued (`queueBuild`, one build at a time per process; `buildWeekly` claims the row
-atomically, so two instances never build the same week). A skipped week stays skipped. On boot
-`recoverInterruptedWeeklies` fails rows left in building. Changing the plan's day or hour moves
-future planned/skipped rows to the same week (`shiftSlot`).
+planned and queued (`queueBuild`; `buildWeekly` claims the row
+atomically, so two instances never build the same week). Builds and preparations share one in-process
+pool, `limitedRunner(BUILDS_AT_ONCE)` (`utils/limitedRunner.ts`, 30): up to 30 run at once and the
+rest start as slots free up. Until 14.12 each had a serial queue, so a 3-week schedule for 9
+departments (27 builds of 1.5 to 3.5 minutes) took over an hour; now it takes about as long as the
+slowest build. Inside a build the stations are written at once too (see the agent's step 5). A
+skipped week stays skipped. A build holds `leaseUntil` (renewed every 30 s), and
+`recoverInterruptedWeeklies` fails only a building row whose lease ran out (the instance building it
+stopped); it is retried right away. A live build on another instance is left alone. Changing
+the plan's day or hour re-slots the upcoming planned/skipped rows to the next free new slot
+(`reslotPlan`/`reslotWeeks`) and keeps their topic, draft and preparation; a row is deleted only when
+the plan's end leaves no slot for it.
+**Failed builds (17.12 QA):** `attempts` counts claims; a failed build is retried after 10 and then
+30 minutes, at most 3 attempts in all, only while the week is still due (12 hours) (`BUILD_ATTEMPTS`,
+`retryAtFor` in slots.ts). The last failure emails the plan owner and `ADMIN_EMAIL` once
+(`alertFailure`, `weeklyFailedMessage`, `alertedAt`), and the timeline shows "ננסה שוב ב-HH:MM" or
+the attempts and that an email went out. A manual retry resets `attempts`.
+**Who gets a week:** a worker's weekly audiences are `audiencesOf` = [dept, site, ''], so a worker with
+no department gets the site's schedule, and `weeklySessionFor` opens only a test of those audiences.
+A site's "כללי" unit has its own "לוז" tab; its material is the topics of the site's departments, or
+the whole bank when the site has none. Creating a company's first site moves the company-wide plan
+and its weeks to that site (`moveCompanyPlanToSite`, from `adoptCompanyWide`). A unit with no active
+(non-disabled) registered workers is not built: an existing planned row becomes `skipped` with
+`no_workers`, and the schedule shows `noWorkers`. A moved week is published only for an enabled
+plan. Deleting a knowledge file re-queues the drafts of future unpublished weeks that used it
+(`rebuildWeeksUsing`, from the delete route). A week's topic keeps up to 200 characters per topic,
+joined with " + " (`weekTopic`). Topic planning puts a unit's own files first (`own` and `reach` in
+`unitMaterialDoc`), so departments don't all start from the shared file. `GET
+/organizations/:id/groups` gives each unit `schedule: none|active|paused|ended` (`scheduleState`),
+which drives the pills instead of "עוד אין לוז". `POST /:org/series` takes `audience` and is 400
+`unit_required` in a company with sites (the request screen asks for the unit).
 
-**What it is built from** (`chooseMaterial`, pure): 1. the week's topic if an admin set one; 2. else
+**What it is built from** (`chooseMaterial`, pure): 1. the week's topic if an admin set one (one or
+two topics: the client's `WeekTopicPicker` joins two with ` + ` and `topicsOf` splits them back, so one
+activity covers both; the picker searches the unit's bank topics and also takes free text); 2. else
 new files: ready documents of the company bank created after the last published week's
 `materialUpTo`, oldest first, three a week (the rest wait for next week; on the first run every file
 counts as new); up to six topics, taken in turn from each of those files (`topicsInTurn`), so a long
@@ -2435,12 +3015,18 @@ document is not crowded out by a short one uploaded just before it; 3. else the 
 days, most frequent first, up to 3, leaving out topics of the last two published weeks), agent mode
 `gaps`; 4. else up to two topics from the files' `topics` (titles when a file has none) that never
 came up or came up longest ago. Nothing at all (or no ready file and internet off) fails with
-`no_material`.
+`no_material`. Since 17.12, branches 1 and 4 name the file a topic came from in the prompt, with
+its other topics, and say to build only from what the files teach (`withSources`, tested). Before
+that, the analyze step widened a topic into sub-topics from general knowledge that no passage
+covered: 6 of 64 weekly builds failed with `no_material`. A lab rebuild of those weeks failed 4 of
+10 times before the change and 0 of 10 after.
 
 **Build.** A normal `GenerationRequest` (mode, prompt from `PROMPTS`, activityCount 1, approvePlan
 false, the company's internet default), awaited with `runRequest` (the awaitable form of
 `startRequest`). Ready or stopped is enough: `withoutBlockingStations` drops stations with blocking
-problems, an activity needs at least two stations, then `saveRequest` saves it (with the company's
+problems, and, because nobody reviews a weekly test, also questions with no source or a source id
+that isn't in the evidence, text and riddle stations with no source, and any station left below its
+minimum items (`sourcedContent` in `stationFormats.ts`). An activity needs at least two stations, then `saveRequest` saves it (with the company's
 organizationId) and the activity is set to `live`. The request also shows in the company's agent
 requests. With notifyWorkers, every registered worker of the company (Employee with a username)
 gets an email (`newWeeklyMessage`, button to `/my`).
@@ -2466,14 +3052,22 @@ carry `activity {id, name}` for a series week, and the timeline shows the part n
 
 **Moving one week.** `PUT /:org/weeks/:slot/time` with `{day: 'YYYY-MM-DD', hour}` (Israel time) or
 `{reset: true}` sets or clears `WeeklyActivity.publishAt` for that week (`movePublication`;
-`publishTimeFor`: a future hour less than a week before or after the slot, else 400
-`invalid_time`; 409 `not_upcoming` once it was built). The sweep skips a slot whose row has a later
+`publishTimeFor`: any valid day and hour, a past one counts as now, else 400 `invalid_time`; 409
+`not_upcoming` once it was built). A time that is now or past queues the build at once, so the
+week publishes right away and the workers get the usual "new activity" message; `scheduleFor`
+then drops that slot from `upcoming` (only planned or skipped slots stay there), and the client
+polls while an upcoming week's `publishAt` has passed. The "פתיחה עכשיו" link sends
+the current Israel day and hour. The sweep skips a slot whose row has a later
 `publishAt` and publishes rows whose `publishAt` is due (`isDue`, the same 12-hour late limit), so
 publishing happens on the top of the hour that was chosen. `scheduleFor` sends `publishAt` on
 `upcoming`, keeps a week that moved past its own slot in `upcoming` until it publishes, and the
 timeline shows the new time with "במקום המועד הקבוע, ...". Changing the plan's day or hour clears
 `publishAt` on the rows it shifts, and a series reflow re-creates its rows without it. Client: the
-"מועד פרסום" link and `WeekTimeEditor` (date + hour, "חזרה למועד הקבוע").
+"שינוי מועד" link and `WeekTimeEditor` (date + hour); while it is open, the card foot shows "פתיחה עכשיו" (and "חזרה למועד הקבוע" for a moved week) where "שינוי מועד" was. The plan
+form has four steps (when, size, remedial learning, brief); step 3 is the department's own
+`LearningFields`, the same fields as the company settings card. A ready week's card shows the
+activity name as the link to its stations, "בנייה מחדש" and "החלפת נושא" on one side and "שינוי
+מועד" and "דילוג" on the other.
 
 **Admin client.** A "לוז" tab in the company space (`section=schedule`, calendar icon, right after
 פעילויות), `AdminCompaniesTab/CompanySchedule.tsx` (plan card) with `ScheduleTimeline.tsx`,
@@ -2483,7 +3077,7 @@ timeline shows the new time with "במקום המועד הקבוע, ...". Changi
 board.png`). Top: the plan card; off, it explains the feature and shows the form (day, hour,
 stations 3-10, language, email the workers, the four-step material order, "הפעלת הלוז"); on, one
 line ("כל יום ראשון ב-08:00, פעילות חדשה לעובדים", a green "פעיל", facts, a note while a build runs)
-with שינוי (the same form), השהיה, and "לפרסם פעילות עכשיו" (confirm, then `POST /build`); paused
+with שינוי (the same form), השהיה, and "פרסום פעילות עכשיו" (confirm, then `POST /build`); paused
 (`configured` in the response says a plan was ever saved), the same line with a grey "מושהה" and
 חידוש / שינוי, and the coming weeks hidden until it resumes (their topics and skips stay). Below, one
 vertical line (an `ol`): the last four past weeks oldest first ("עוד N שבועות קודמים" shows the rest),
@@ -2508,12 +3102,40 @@ undone week takes the hero ("פעילות חדשה מחכה לך", "להתחלת
 (`WeeklySection`, play badge or a check, "חדש" on the newest). A passed process keeps its hero, and
 then drops "אין משימות פתוחות" while a week is undone (`passedSaved`).
 
+**Deadline and reminder (18.12).** Settings `IWeeklyDeadline` {daysToComplete 0-14 (default 6, 0 =
+no deadline, the old behaviour), reminderHoursBefore 0-72 (default 24, 0 = none), reportMissed
+(default true)}: the company default `Organization.weeklyDeadline` (`PUT
+/api/admin/organizations/:id/weekly-deadline`, card "זמן לביצוע הפעילות השבועית" under the learning
+card in settings) and a unit's override `weeklyPlan.deadline` (plan step 1; the plan `PUT` takes
+`deadline`: an object, null = the company default, missing = keep). `services/weekly/deadline.ts`
+(pure, tested in `deadline.test.ts`) resolves them (`deadlineFor`). At publish `buildWeekly` stamps
+the week (`publishedDeadline`), so a change applies to later weeks only: `WeeklyActivity.dueAt`
+(publish time + the days, same Israel wall hour), `remindAt` (`reminderSendAt`: out of quiet hours,
+none without notifyWorkers or when it would fall at or after dueAt), `reportMissed`.
+`runWeeklyDeadlines` (`deadlineRunner.ts`, last in the hourly chain) claims every step with
+`findOneAndUpdate` on its marker, so two instances never send twice: the reminder (`reminderSentAt`,
+`reminded`; not in quiet hours) goes by email only (`sendReminderNotice`, never SMS) to the unit's active
+registered workers with no completed report, in their own language (`weeklyReminderMessage`); 2
+hours after dueAt (`WEEKLY_FINISH_GRACE_MS`, so a test started before dueAt can still be finished)
+it closes the week (`closedAt`, `missed`) and, with reportMissed, emails each site's contacts once
+in `emailLanguageOf(org)` the names and units of their workers who did not do it and how many did
+(`weeklyMissedMessage`, `reportedAt` once any site got it). After dueAt `weeklySessionFor` refuses a worker who had not
+started with `closed`, 410 from both start routes (`weeklyStartStatus`). Worker items carry `dueAt`
+and `missed`: the map card and the list show "עד <day>, <time>", and a missed week shows as missed
+instead of the start button. A finished week carries `score`, its grade out of 100
+(`weeklyGradeOf`: the floor of the share of correct answers, the same number the finish screen shows
+and the one the learning process grades by; absent when no question was answered). The map card shows
+"ציון <score>" and never the game points, which differ per game (10 a trivia or true/false answer,
+100 an ordering round), so their sum says nothing about how the worker did. In the timeline a published week shows its deadline, how many missed,
+and whether a reminder and a report went out (`past` adds dueAt, closed, missed, reminded, reported;
+the plan adds `deadline` and `companyDeadline`).
+
 ## 21. Adaptive learning, phases 2 and 3
 
 Built on §19 (same process, statuses and sweep). Spec: sections 3.6 and 4 of the combined "AI agent
 and adaptive learning" doc. New settings live in the same `activity.learning` object
 (`sanitizeLearningSettings` fills defaults, so phase 1 snapshots read as before): `retestFormat`
-trivia | trueFalse | mixed (default trivia), `rounds` 1-3 (default 1), `lessonMedia` (default on),
+trivia | trueFalse | mixed (default mixed, which means every station kind), `rounds` 1-3 (default 1), `lessonMedia` (default on),
 `topicMedia` [{topic, kind image|video, url http(s), caption}] up to 12, `refresh` {enabled, afterDays
 7-365 (60), questions 3-8 (5)}, and the channel `whatsapp`. Edited in `LearningExtras.tsx` under the
 existing `LearningSection` (styles moved to `LearningSection.styled.ts`).
@@ -2528,15 +3150,49 @@ organization). `reportId` is optional now, with a partial unique index; on boot
 recreates the indexes. Analysis claims the process for 45 minutes (`ANALYSIS_LOCK_MS`), other steps
 for 10. A test finish (YOOZ or external) for a worker who already has an open process on that test
 closes the new one as cancelled (`process_open`).
-`retest` gains `statements` [{text, isTrue, topic}] and `gameIds`; `lesson` gains `media`.
+`retest` gains `statements` [{text, isTrue, topic}] and `gameIds`; `lesson` gains `media`. Since the
+retest stations, `retest` holds `stations` and `stationIds` instead, and `questions` stays empty;
+older processes keep their `questions`/`statements`, read through `retestStationsOf`.
 
-**More game kinds.** `retestItemCounts(format, n)`: trivia n questions; trueFalse at least 4
-statements; mixed half and half with at least 3 questions and 2 statements. `writeStatements`
-(content.ts) writes the statements with the same checks as the trivia retest (`statementProblems`:
-exact count, topics, sources, both values, no duplicates, no copy of a question already seen).
-`buildRetestActivity` makes one game per kind (trivia, trueFalse, topics on every item) in one
-personal activity; `evaluateRetest` grades all `gameIds`, and like the first test it waits 2 more minutes (up to 10 after the finish)
-while a game's answers are missing. The reminder writes only `retest.reminderSentAt`, and expiry
+**Retest stations.** The retest is as long as the gap: `retestStationCount(original, weak, all)` =
+ceil(stations in the test x weak topics / all topics), at least 1 and at most the test's own station
+count, so a worker who missed everything gets a retest as long as the test. `retestKinds(format, n)`
+rotates trivia, trueFalse, ballGame, order, riddle for mixed, or repeats the one kind chosen. Each
+station has `retestQuestions` items ("questions per station"), clamped to its kind's range in
+`STATION_FORMATS` (`itemsPerStation`: trueFalse at least 4, order up to 3 rounds, riddle one). A
+refresh quiz is one station with `refresh.questions` items. `writeRetestStation` (content.ts) writes
+one station in the agent's format plus a title and a topic per item, checked by
+`retestStationProblems` (the format's own checks, exact count, known topics, no copy of an original
+question), and later stations avoid the texts and titles of earlier ones. Every listed item except an
+order round first writes `proof`, the sentence from the passages that makes it right; `proofProblems`
+retries an item whose proof is not in the passages or the lesson (`isQuotedFrom`, 30% of word
+trigrams, so a close rewording passes and an invented one does not), and the field is dropped before
+saving. Once a station passes those checks, `answerCheckProblems` (answerCheck.ts) gives its trivia,
+trueFalse and ballGame items, without the marked answers, to a reader who sees only the lesson (or the
+passages when there is none); an item the reader answers differently or cannot settle is sent back
+for a retry. The lesson and every station then pass through `proofreadLesson` / `proofreadStation`
+(proofread.ts): spelling and grammar only, and `isLightFix` keeps a fix only when its digits and
+negations are unchanged and it edits at most 15% of the text. Lessons, retest stations, the answer
+check and the proofreading run on `LEARNING_MODEL` (`GEMINI_LEARNING_MODEL`, default
+gemini-3.1-flash-lite, the user's decision on 22.12 after a 13-option comparison); topic grouping and
+web search stay on `AGENT_MODEL`. The prompts add `FAITHFUL_RULES` (conditions and exceptions kept, an example is not a rule,
+plain language), `LESSON_RULES` and per kind `UNDERSTANDING_RULES` (half the items are a moment at
+work; a true/false item is always a statement). `buildRetestActivity` makes a Game
+(trivia, trueFalse, ballGame, order) or a Station (riddle) per station, tagged `learning-retest`, with
+the topic kept on every item (`retestStationSettings`), in one personal activity. Topics are matched
+by `topicKey` (dashes, quotes and spaces normalised), so a topic name with an en dash no longer
+fails, and items are stored under the exact topic name. An order station is written only from the
+lesson and the original questions on the weak topics (`sequenceEvidence`, `weakTopicQuestions`);
+when the model answers `noSequence`, or after 3 failed attempts, a trivia station takes its place.
+Every station kind counts toward the retest score and topic scores: an order station's correct
+rounds come from its points (`floor(score / max * rounds)`), a riddle counts when solved. The first
+station is always trivia. `evaluateRetest` waits 2 more minutes (up to 10 after the finish)
+while one of the stations is missing (`retestDocsOf`, `scoredItemAnswers`). The report shows every station with its correct answers;
+the public API, the worker knowledge view and the report list leave `retest.stations` out. Weekly
+tests built before this stored the old default `trivia`, which nobody chose there, so
+`mixWeeklyRetests` (db/seed.ts) moves every weekly test still on `trivia` to `mixed` once (marker
+`mix-weekly-retests` in the `migrations` collection), so a manager who later picks trivia keeps it;
+admin activities keep what is stored. The reminder writes only `retest.reminderSentAt`, and expiry
 moves to no_response only if no finish arrived meanwhile, so a finish during either is not lost.
 
 **Images and videos in the lesson** (`lessonMedia.ts`): up to 4, only for the weak topics. First
@@ -2588,8 +3244,8 @@ account (`POST /:code/scores` calls `onReportCompleted` for every report with an
 organization activity) (`recordActivityKnowledge`: tagged answers only, except a weekly activity, whose untagged
 answers are classified into the week's topics). Deleting a test's learning data removes them.
 
-**Profile and forgetting** (`knowledge.ts`, pure): per topic `level` = a running blend where the
-latest result weighs 0.75; status strong 80+, ok 60-79, weak below; `forgetting` = the best earlier
+**Profile and forgetting** (`knowledge.ts`, pure): per topic `level` = the latest result (the user's
+rule, 14.12: a retake replaces the original score; it was a blend where the latest weighed 0.75); status strong 80+ (green), ok 60-79 (orange, it was grey until 14.12: `ORANGE` / `ORANGE_INK` in CompanyKnowledge.styled.ts), weak below (red); `forgetting` = the best earlier
 result was 80+ and the latest is below 80 and at least 25 points lower; `stale` = not seen for 90
 days; `trend` = latest minus previous. `companyTopics` counts strong, ok, weak, forgetting and
 stale per topic across workers, with the weak workers' names. `knowledgeStore.ts`:
@@ -2597,21 +3253,60 @@ stale per topic across workers, with the weak workers' names. `knowledgeStore.ts
 quizzes and weekly activities, each with its topic results through `recordGroups` /
 `withEventTopics`) and `companyKnowledge` (totals incl. distinct results, topics, a row per worker
 with weak, forgetting {topic, best, latest}, stale {topic, days}, the open process and attention
-reasons, and the tests with their counters).
+reasons, and the tests with their counters), plus `questions` (`questionStats`, pure, tested): every
+question the audience answered in the period, from completed reports of the organization's
+activities, only each worker's latest report per activity, {text, topic, correct, answered, percent},
+hardest first.
 
 **Admin "ידע" tab** (`routes/adminCompanyKnowledge.ts`, `GET /api/admin/company-knowledge/:organizationId`
 and `/:organizationId/workers/:workerId`, admin and super_admin, and a client manager for their own
 companies). `GET /:organizationId/export?days=` downloads the tab as an Excel file
-(`services/learning/knowledgeExport.ts`, exceljs, right to left): sheets נושאים, עובדים and
-מבחנים (with the activity code, since two tests can share a name). The head row has "ייצוא לאקסל"
+(`services/learning/knowledgeExport.ts`, exceljs, in the admin's UI language, §18 "Email and Excel
+language"): sheets נושאים, עובדים and מבחנים, or Topics, Workers and Tests (with the activity code,
+since two tests can share a name). The head row has "ייצוא לאקסל"
 and "בניית פעילות על הנושאים החלשים" next to the period select. In the company space after "לוז"
 (`section=knowledge`, bulb icon): `CompanyKnowledge.tsx` with `.styled.ts`, `.i18n.ts`,
-`knowledgeApi.ts`, `knowledgeFormat.ts`. The user picked board option B, "נושאים קודם"
-(`temp-imgs/companies/knowledge/board.png`): topics weakest first with a bar of weak / ok / strong /
-not tested workers and the weak workers' names, average, weak count, forgetting chip and tested
-x/y; one card per test (failed first, passed after learning, learning now, need attention); a
-workers table (average, weak topics, a forgotten topic with best -> latest, a stale topic with days,
-last checked). A row opens the profile on the same tab (`&worker=<id>`, `WorkerKnowledge.tsx`): a
+`knowledgeApi.ts`, `knowledgeFormat.ts`. The top is `KnowledgeSummary.tsx` (`.styled.ts`, and
+`.icons.tsx` for the gauge, `ScoreGauge` with optional pass-mark zones and one marker). Since 21.12
+the card opens with the audience name and three half-circle gauges 0-100 (0 on the right in
+Hebrew), each with a note under it: ממוצע ציונים (the mean of the workers' levels, zones and a tick
+at the company pass mark `learning.passMark`, default 60), אחוז השתתפות (the weekly readiness
+`totals.readiness` where there is a schedule, otherwise tested of all workers), and a third that
+depends on the scope: for a site or department "לעומת ממוצע החברה" (the difference from
+`totals.companyAverage`, the mean level of every worker of the company over the same period, with a
+black tick at the company average), and for the whole company "עברו במבחן החוזר" (`totals.retests`
+{taken, passed} from `retestTotals`: remedial processes that ended `passed` or `failed_again`,
+closed inside the period). Under the gauges: passed the pass mark, below it. Across the bottom of the same card (18.12, the spec wants it in every statistics screen)
+"התפלגות הציונים": `client/src/components/ScoreHistogram.tsx` (`.styled.ts`, `.i18n.ts`, pure
+layout in `scoreBands.ts`, tested), built from divs, not SVG: ten columns of workers per score band
+from the server's `histogram.buckets` (so it follows the unit and the period), 0 on the right in
+Hebrew like the gauge, a count on each non-empty band, a dashed line at the pass mark, a hover tip,
+an aria-label listing every band, "N עובדים עוד לא נבחנו" from `histogram.untested`, and an empty
+line when nobody has a score. Under it a card with three tabs: the hardest and the easiest questions (`hardAndEasy`, tested:
+questions answered by at least 5 workers, or all of them when none are, five each, never the same
+question in both) with "x מתוך y עובדים ענו נכון", and weak topics (`weakestTopics`, tested: by the
+share of weak workers, five) with the weak workers' names. It replaced a readiness + score
+histogram panel (the histogram came back inside the top card, above) and a table of every topic (the Excel export's topics sheet still has them all). The
+same average sits on the cards (the user asked for it left of the readiness, 14.12): "ממוצע ציונים"
+on each site card after "השתתפות" (the readiness number: of the weekly activities a worker was sent since joining, the share they finished, averaged over workers; it was labelled "מוכנות" until 14.12 and nobody understood it, then briefly "פעילויות שהושלמו") (`GroupSummary.knowledge`, `averageLevel` in `summarizeGroups`) and
+on each company card after "עובדים" (`knowledgeAverage`).
+Below, two lean tables (option A of the 14.12 board, `temp-imgs/worker-knowledge/tests-workers/`).
+"מבחנים": one row per test, newest first by the week it was published (`WeeklyActivity.publishedAt`,
+else the test's `createdAt`), the first 6 then "הצגת עוד N מבחנים"; in a site or department view only
+tests someone there took or has a process in. Columns: name with "department · site" (`placeOf`,
+hidden in a department view), date, "x מתוך y" passed the test's own pass mark, the average with a
+bar, and remedial learning as pills only when there is something (need attention, learning now,
+passed after learning), else "N נכשלו בפעם הראשונה" or "כולם עברו בפעם הראשונה". The numbers come
+from `CompanyTestRow.average / scored / passed / passMark / date / audience`, built by `testResults`
+(knowledge.ts, tested) from the knowledge records of the test (not retest or refresh): each worker
+once, by their latest attempt, as correct / total over its topics. "עובדים": one row per worker
+(average with a bar, readiness "x מתוך y", the first weak topic and "ועוד N", one status pill from
+`workerStatus` (tested): needs your approval, the retest round failed, no response, process error,
+retest sent, in remedial learning, or no results yet; nothing when all is well), last checked).
+Forgotten and stale topics left this table; they stay in the profile. The list renders 20 rows and
+adds 20 more as the user scrolls (an `IntersectionObserver` on the "טוען עוד עובדים" footer, 400px
+ahead); all workers already come in the one response, so this is render paging, not server paging.
+Coming back from a profile renders enough batches to reach that worker. A row opens the profile on the same tab (`&worker=<id>`, `WorkerKnowledge.tsx`): a
 header with six numbers, "רמת ידע לפי נושא" (level bar, status, the last two results with dates,
 last checked, flags improving / forgetting / not checked N days) and "ציר למידה" (date, kind, what
 happened with the topic results, result chip).
@@ -2636,6 +3331,8 @@ and correct answers feed the material). Webhooks (`services/integrations/webhook
 `learning.updated` {organizationId, change passed_first | passed | failed_again | no_response |
 round_started | refresh_started, process} POSTed to `webhookUrl` with `X-Yooz-Signature:
 sha256=<HMAC of the body with the secret>`, 5 s timeout, no retry (a failure is only logged).
+Redirects are never followed (`redirect_refused`), and in production a private or local host is
+refused when the URL is saved and again at send time after a DNS lookup (`isPublicAddress`).
 
 **Worker screens.** The home card shows a refresh quiz as "מבחן רענון קצר" with its own start
 button, the steps use "מבחן רענון" / "הסבר חדש" and the kicker adds "סבב N" from round 2; the result
@@ -2775,8 +3472,9 @@ admin routes.
 **Internal helpers**:
 - `validateActivityPayload(body, {isCreate?})` — name 2–100, ≥1 valid loginField, connectionType
   single|group, manager password required on create when managerEmail set.
-- `provisionActivityManager(email, pw)` → `provisionManagerCustomer` (creates/links a
-  `customer`-role User for the manager email).
+- `provisionActivityManager(req, email, pw)` → `provisionManagerCustomer` (creates/links a
+  `customer`-role User for the manager email). Only admin and super_admin: for a customer it does
+  nothing, since it would set the password of any existing account, another company's included.
 - `buildActivityData(body, existingPwHash?, existing?)` — the **big normalizer**: maps request
   → stored activity doc. Handles emailGoogle (only if email login), groups (selfService → clear
   groups + min/max/reward via `resolveGroupRewardForSave`; preset → `{name}[]`), opening
@@ -3069,6 +3767,17 @@ assistant LLM when no canned export fits.
 error?}`), `StubSmsProvider` (logs only, default), `getSmsProvider()`/`setSmsProvider()`.
 `textmeSmsProvider.ts`: `TextmeSmsProvider` → textme.co.il API (wired in `index.ts` when
 `TEXTME_*` env set).
+`smsUnits.ts`: `smsUnits(text)` (GSM-7 160/153, else Unicode 70/67, so Hebrew is 70) and
+`firstInOneUnit(candidates)`.
+
+**Worker SMS** (`services/weekly/weeklySms.ts`): a worker gets an SMS only when a test opens: a new weekly
+activity (`sendNewTestNotice`) or a retest / refresh quiz (above). Nothing else is texted: the weekly
+reminder is email only (`sendReminderNotice`). Email workers get every new-activity email. An SMS worker
+gets at most one new-activity SMS per Israel week (Sunday, `smsWeekOf`), claimed atomically on
+`Employee.newTestSmsWeek` (the week's Sunday as YYYY-MM-DD) and released when the send fails; with the
+default 6 days to complete, an activity that got no SMS is still open when the next week's SMS comes.
+Every test SMS is one unit in every language (`weeklySms.test.ts`): no activity name, the company name
+only when it still fits (`ShortSms.named`, else `plain`), and the `/my` link.
 
 ## B3. Server utils
 
@@ -3159,6 +3868,24 @@ error?}`), `StubSmsProvider` (logs only, default), `getSmsProvider()`/`setSmsPro
   keep their own partial list; two of them failed silently when they disagreed (a language with
   no voice made Azure return an empty clip, i.e. silence). `server/src/utils/languages.test.ts`
   now fails if a row is incomplete or the two sides list different codes.
+- **Message texts, one file per language** (`server/src/services/messageTexts/`, 21.12). Every SMS
+  and email the server sends to a worker or a company contact takes its wording from
+  `he.ts` / `en.ts`, typed by `MessageTexts` (`types.ts`): the lesson, retest, refresh and
+  reminder messages, the retest instructions, the personal link and password reset, the claim
+  code, the weekly publish, reminder, missed and failed-build messages, and the report to a
+  contact. The same file holds the date locale, the names of a retest, refresh quiz, round and
+  the "general" topic, the true/false words of a generated retest, and the words an Excel
+  language cell may use (`excelNames`). `MESSAGE_TEXTS` in `index.ts` is
+  `Record<Lang, MessageTexts>` and `textsFor(code)` falls back to Hebrew. The builders in
+  `learning/messages.ts`, `weekly/messages.ts`, `weekly/deadlineMessages.ts` and
+  `workerClaimMessage.ts` keep their signatures and only assemble lines (`outgoingMessage`).
+  `LearningLanguage`, `WorkerLanguage`, `EmailLanguage` and `WORKER_LANGUAGES` are now `Lang` /
+  `LANGUAGE_CODES`, and the old `=== 'en' ? 'en' : 'he'` checks use `isLanguage` (one is left: the
+  language of a late result in `recordActivityKnowledge` is still he/en), so a new row
+  in `utils/languages.ts` reaches the worker's language, the company default and the Excel
+  column. Adding a language on the server: the row, a `<code>.ts` beside `he.ts`, one line in
+  `index.ts`. Moved with no change of wording: 166 rendered messages compared before and after.
+  The internal alert to the YOOZ admin (`adminErrorMessage`, `ERROR_REASONS`) stays Hebrew.
 - **Three language preferences, not one** (`utils/currentLang.ts`). The activity, the staff
   panels and the marketing site are separate products sharing an origin, so each stores its own
   choice: `yooz_participant_lang` (`/play`, `/home`, `/story`, `/mission`, `/portal`),
@@ -3410,7 +4137,11 @@ rendered inline in `PlayingPhase.tsx`.)
   **`SmsConsent`**, **`Pagination`**, **`ErrorBoundary`**, **`FileUploadButton`** (opens a
   two-tab picker — upload from the computer, or pick an existing asset; **all 31 call sites got
   the picker for free**, the props and `onUploaded(url, file?)` contract are unchanged. Falls
-  back to the plain file dialog for non-admin roles), **`MediaBrowser`** (the grid itself:
+  back to the plain file dialog for non-admin roles. Files can be dropped on the upload area, and
+  `multiple` (since 15.12, the knowledge bank) takes several at once and calls `onUploaded` once per
+  file; a file outside `accept` is refused with a message. Its dark backdrop is `position: fixed`,
+  so a page wrapper that animates `transform` must use fill-mode `backwards`, not `both`, or the
+  transform it leaves behind traps the backdrop inside the wrapper), **`MediaBrowser`** (the grid itself:
   folder breadcrumb + subfolder chips, type filter, substring search, offset paging, and
   copy/pick/move/delete. `initialFolder?` opens it somewhere other than the root (the game design
   section opens `yooz/game-backgrounds`). **`allowManage`** (Media tab only) adds new-folder, delete-folder,

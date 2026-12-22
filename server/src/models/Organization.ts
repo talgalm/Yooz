@@ -1,4 +1,6 @@
 import { Schema, model, Types } from 'mongoose';
+import type { CompanyLearningExtras } from '../services/learning/types';
+import { LANGUAGE_CODES, type Lang } from '../utils/languages';
 
 export const WEB_SEARCH_LEVELS = ['off', 'gaps', 'allowed'] as const;
 export type WebSearchLevel = typeof WEB_SEARCH_LEVELS[number];
@@ -13,27 +15,42 @@ export interface IDepartment {
   name: string;
 }
 
+export interface ISiteContact {
+  name: string;
+  email: string;
+}
+
 export interface ISite {
   _id: Types.ObjectId;
   name: string;
   departments: IDepartment[];
+  contacts?: ISiteContact[];
 }
 
-export interface IWeeklyLearning {
+export interface IWeeklyLearning extends CompanyLearningExtras {
   enabled: boolean;
   passMark: number;
   daysUntilRetest: number;
+  hoursUntilRetest?: number;
+}
+
+export interface IWeeklyDeadline {
+  daysToComplete: number;
+  reminderHoursBefore: number;
+  reportMissed: boolean;
 }
 
 export interface IWeeklyPlan {
   enabled: boolean;
-  dayOfWeek: number;
+  daysOfWeek: number[];
+  dayOfWeek?: number;
   hour: number;
   stationCount: number;
   language: 'he' | 'en';
   languages?: string[];
   notifyWorkers: boolean;
   learning: IWeeklyLearning;
+  deadline?: IWeeklyDeadline | null;
   brief?: string;
   weeks?: number | null;
   ownerEmail?: string;
@@ -60,6 +77,9 @@ export interface IApiKey {
   lastUsedAt?: Date;
 }
 
+export const EMAIL_LANGUAGES = LANGUAGE_CODES;
+export type EmailLanguage = Lang;
+
 export interface IOrganization {
   _id: Types.ObjectId;
   name: string;
@@ -70,10 +90,15 @@ export interface IOrganization {
   logoUrl?: string;
   color?: string;
   industry?: string;
+  activityTheme?: string;
   weeklyPlan?: IWeeklyPlan;
   weeklyPlans?: (IWeeklyPlan & { audience: string })[];
+  learning?: IWeeklyLearning;
+  weeklyDeadline?: IWeeklyDeadline;
   sites: ISite[];
   workerLogin: WorkerLogin;
+  emailLanguage?: EmailLanguage;
+  workerLanguage?: EmailLanguage;
   workerReport?: ICompanyReport;
   apiKeys: IApiKey[];
   webhookUrl?: string;
@@ -83,19 +108,45 @@ export interface IOrganization {
   updatedAt: Date;
 }
 
+const learningFields = {
+  enabled: { type: Boolean, default: true },
+  passMark: { type: Number, min: 1, max: 100, default: 60 },
+  daysUntilRetest: { type: Number, min: 0, max: 14, default: 2 },
+  hoursUntilRetest: { type: Number, min: 0, max: 336, default: 0 },
+  channel: { type: String },
+  rounds: { type: Number },
+  requireApproval: { type: Boolean },
+  refresh: { type: Schema.Types.Mixed },
+  retestQuestions: { type: Number },
+  daysToComplete: { type: Number },
+  reminderHoursBefore: { type: Number },
+  sendHour: { type: Number },
+  lessonMaxWords: { type: Number },
+  webSearch: { type: Boolean },
+  retestFormat: { type: String },
+  lessonMedia: { type: Boolean },
+};
+
+const weeklyDeadlineSchema = new Schema<IWeeklyDeadline>(
+  {
+    daysToComplete: { type: Number, min: 0, max: 14, default: 6 },
+    reminderHoursBefore: { type: Number, min: 0, max: 72, default: 24 },
+    reportMissed: { type: Boolean, default: true },
+  },
+  { _id: false },
+);
+
 const weeklyPlanFields = {
   enabled: { type: Boolean, default: false },
-  dayOfWeek: { type: Number, min: 0, max: 6, default: 0 },
+  daysOfWeek: { type: [Number], default: undefined },
+  dayOfWeek: { type: Number, min: 0, max: 6 },
   hour: { type: Number, min: 0, max: 23, default: 8 },
-  stationCount: { type: Number, min: 3, max: 12, default: 3 },
+  stationCount: { type: Number, min: 1, max: 12, default: 3 },
   language: { type: String, enum: ['he', 'en'], default: 'he' as const },
   languages: { type: [String], default: undefined },
   notifyWorkers: { type: Boolean, default: true },
-  learning: {
-    enabled: { type: Boolean, default: true },
-    passMark: { type: Number, min: 1, max: 100, default: 60 },
-    daysUntilRetest: { type: Number, min: 0, max: 14, default: 2 },
-  },
+  learning: learningFields,
+  deadline: { type: weeklyDeadlineSchema, default: undefined },
   brief: { type: String, trim: true, default: '' },
   weeks: { type: Number, min: 1, max: 26, default: null },
   ownerEmail: { type: String, trim: true, lowercase: true },
@@ -112,16 +163,22 @@ const organizationSchema = new Schema<IOrganization>(
     logoUrl: { type: String, trim: true },
     color: { type: String, trim: true, lowercase: true },
     industry: { type: String, trim: true },
+    activityTheme: { type: String, trim: true },
     weeklyPlan: { type: new Schema<IWeeklyPlan>(weeklyPlanFields, { _id: false }), default: undefined },
     weeklyPlans: { type: [new Schema<IWeeklyPlan & { audience: string }>({ audience: { type: String, required: true }, ...weeklyPlanFields }, { _id: false })], default: [] },
+    learning: { type: new Schema<IWeeklyLearning>(learningFields, { _id: false }), default: undefined },
+    weeklyDeadline: { type: weeklyDeadlineSchema, default: undefined },
     sites: {
       type: [new Schema<ISite>({
         name: { type: String, required: true, trim: true },
         departments: { type: [new Schema<IDepartment>({ name: { type: String, required: true, trim: true } })], default: [] },
+        contacts: { type: [new Schema<ISiteContact>({ name: { type: String, trim: true, default: '' }, email: { type: String, required: true, trim: true, lowercase: true } }, { _id: false })], default: [] },
       })],
       default: [],
     },
     workerLogin: { type: String, enum: WORKER_LOGINS, default: 'email' },
+    emailLanguage: { type: String, enum: EMAIL_LANGUAGES },
+    workerLanguage: { type: String, enum: EMAIL_LANGUAGES },
     workerReport: {
       type: new Schema<ICompanyReport>(
         {

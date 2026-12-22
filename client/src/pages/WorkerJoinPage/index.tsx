@@ -7,12 +7,25 @@ import { languageOf } from '../../utils/languages';
 import { saveWorkerToken } from '../../utils/workerSession';
 import AccessForm, { type AccessErrors } from './AccessForm';
 import { orgMark, type LoginKind } from './accessRules';
-import { fetchInvite, registerWorker } from './workerAccountApi';
+import ClaimCodeForm from './ClaimCodeForm';
+import { fetchInvite, registerWorker, verifyWorkerClaim, type Registration } from './workerAccountApi';
 import { texts } from './WorkerJoinPage.i18n';
 import { ShieldIcon } from './WorkerJoinPage.icons';
 import { Alt, Body, Notice, OrgMark, Screen, Sub, Ticket, Title, Top } from './WorkerJoinPage.styled';
 
 type InviteState = { status: 'loading' } | { status: 'ready'; organization: string; logoUrl: string | null; login: LoginKind; place: string | null } | { status: 'invalid' } | { status: 'failed' };
+
+interface Details {
+  login: string;
+  password: string;
+  name: string;
+}
+
+interface Claim extends Details {
+  sentAt: number;
+  error: string | null;
+  notice: string | null;
+}
 
 export default function WorkerJoinPage() {
   const { inviteToken = '' } = useParams<{ inviteToken: string }>();
@@ -23,6 +36,7 @@ export default function WorkerJoinPage() {
   const [invite, setInvite] = useState<InviteState>({ status: 'loading' });
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<AccessErrors>({});
+  const [claim, setClaim] = useState<Claim | null>(null);
   const language = languageOf(lang);
 
   useEffect(() => {
@@ -31,25 +45,94 @@ export default function WorkerJoinPage() {
       .catch((err) => setInvite(err instanceof HttpError && err.status === 404 ? { status: 'invalid' } : { status: 'failed' }));
   }, [inviteToken, place]);
 
+  const registration = (details: Details): Registration => ({
+    inviteToken,
+    login: details.login,
+    password: details.password,
+    language: lang,
+    ...(details.name && { name: details.name }),
+    ...(place && { place }),
+  });
+
+  const enter = (token: string) => {
+    saveWorkerToken(token);
+    navigate('/my', { replace: true });
+  };
+
+  const showRegistrationError = (err: unknown) => {
+    const code = err instanceof HttpError ? err.message : '';
+    const status = err instanceof HttpError ? err.status : 0;
+    if (code === 'email_taken') setErrors({ login: t.emailTaken });
+    else if (code === 'phone_taken') setErrors({ login: t.phoneTaken });
+    else if (code === 'invalid_email') setErrors({ login: t.emailInvalid });
+    else if (code === 'invalid_phone') setErrors({ login: t.phoneInvalid });
+    else if (code === 'weak_password') setErrors({ password: t.passwordShort });
+    else if (code === 'send_failed') setErrors({ form: t.sendFailed });
+    else if (code === 'invalid_invite') setInvite({ status: 'invalid' });
+    else setErrors({ form: status === 429 ? t.tooMany : t.failed });
+  };
+
   const create = async (login: string, password: string, name: string) => {
     setBusy(true);
     setErrors({});
     try {
-      const { token } = await registerWorker({ inviteToken, login, password, language: lang, ...(name && { name }), ...(place && { place }) });
-      saveWorkerToken(token);
-      navigate('/my', { replace: true });
+      const result = await registerWorker(registration({ login, password, name }));
+      if ('token' in result) {
+        enter(result.token);
+        return;
+      }
+      setClaim({ login, password, name, sentAt: Date.now(), error: null, notice: null });
     } catch (err) {
-      const code = err instanceof HttpError ? err.message : '';
-      const status = err instanceof HttpError ? err.status : 0;
-      if (code === 'email_taken') setErrors({ login: t.emailTaken });
-      else if (code === 'phone_taken') setErrors({ login: t.phoneTaken });
-      else if (code === 'invalid_email') setErrors({ login: t.emailInvalid });
-      else if (code === 'invalid_phone') setErrors({ login: t.phoneInvalid });
-      else if (code === 'weak_password') setErrors({ password: t.passwordShort });
-      else if (code === 'invalid_invite') setInvite({ status: 'invalid' });
-      else setErrors({ form: status === 429 ? t.tooMany : t.failed });
-      setBusy(false);
+      showRegistrationError(err);
     }
+    setBusy(false);
+  };
+
+  const leaveClaim = (err: unknown) => {
+    setClaim(null);
+    showRegistrationError(err);
+  };
+
+  const verify = async (code: string) => {
+    if (!claim) return;
+    setBusy(true);
+    setClaim({ ...claim, error: null, notice: null });
+    try {
+      const { token } = await verifyWorkerClaim({ ...registration(claim), code });
+      enter(token);
+      return;
+    } catch (err) {
+      const reason = err instanceof HttpError ? err.message : '';
+      const status = err instanceof HttpError ? err.status : 0;
+      if (reason === 'invalid_code') setClaim({ ...claim, error: t.codeInvalid, notice: null });
+      else if (reason === 'code_expired') setClaim({ ...claim, error: t.codeExpired, notice: null });
+      else if (status === 429) setClaim({ ...claim, error: t.tooMany, notice: null });
+      else if (status >= 500 || status === 0) setClaim({ ...claim, error: t.failed, notice: null });
+      else leaveClaim(err);
+    }
+    setBusy(false);
+  };
+
+  const resend = async () => {
+    if (!claim) return;
+    setBusy(true);
+    setClaim({ ...claim, error: null, notice: null });
+    try {
+      const result = await registerWorker(registration(claim));
+      if ('token' in result) {
+        enter(result.token);
+        return;
+      }
+      setClaim({ ...claim, sentAt: Date.now(), error: null, notice: t.resent });
+    } catch (err) {
+      const reason = err instanceof HttpError ? err.message : '';
+      const status = err instanceof HttpError ? err.status : 0;
+      if (reason === 'send_failed') setClaim({ ...claim, error: t.sendFailed, notice: null });
+      else if (status === 429) setClaim({ ...claim, error: t.tooMany, notice: null });
+      else if (status >= 500 || status === 0) setClaim({ ...claim, error: t.failed, notice: null });
+      else leaveClaim(err);
+    }
+    setBusy(false);
   };
 
   return (
@@ -84,10 +167,27 @@ export default function WorkerJoinPage() {
         </Ticket>
       )}
       <Body>
-        <Title>{t.joinTitle}</Title>
+        <Title>{claim ? t.verifyTitle : t.joinTitle}</Title>
         {invite.status === 'invalid' && <Notice role="alert">{t.inviteInvalid}</Notice>}
         {invite.status === 'failed' && <Notice role="alert">{t.failed}</Notice>}
-        {invite.status === 'ready' && (
+        {invite.status === 'ready' && claim && (
+          <>
+            <Sub>{invite.login === 'phone' ? t.verifySubPhone(claim.login) : t.verifySubEmail(claim.login)}</Sub>
+            <ClaimCodeForm
+              t={t}
+              rtl={language.dir === 'rtl'}
+              busy={busy}
+              sentAt={claim.sentAt}
+              error={claim.error}
+              notice={claim.notice}
+              onVerify={verify}
+              onResend={resend}
+              onBack={() => setClaim(null)}
+              onInvalid={(error) => setClaim({ ...claim, error, notice: null })}
+            />
+          </>
+        )}
+        {invite.status === 'ready' && !claim && (
           <>
             <Sub>{invite.login === 'phone' ? t.joinSubPhone : t.joinSub}</Sub>
             <AccessForm

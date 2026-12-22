@@ -9,8 +9,22 @@ export interface InviteInfo {
 
 export const fetchInvite = (inviteToken: string, place: string) => workerFetch<InviteInfo>(`/api/worker/invite/${encodeURIComponent(inviteToken)}${place ? `?place=${encodeURIComponent(place)}` : ''}`);
 
-export const registerWorker = (body: { inviteToken: string; login: string; password: string; language: string; name?: string; place?: string }) =>
-  workerFetch<{ token: string }>('/api/worker/register', { method: 'POST', body: JSON.stringify(body) });
+export interface Registration {
+  inviteToken: string;
+  login: string;
+  password: string;
+  language: string;
+  name?: string;
+  place?: string;
+}
+
+export type RegistrationResult = { token: string } | { verify: 'sent' };
+
+export const registerWorker = (body: Registration) =>
+  workerFetch<RegistrationResult>('/api/worker/register', { method: 'POST', body: JSON.stringify(body) });
+
+export const verifyWorkerClaim = (body: Registration & { code: string }) =>
+  workerFetch<{ token: string }>('/api/worker/register/verify', { method: 'POST', body: JSON.stringify(body) });
 
 export const loginWorker = (body: { login: string; password: string }) =>
   workerFetch<{ token: string; language: 'he' | 'en' }>('/api/worker/login', { method: 'POST', body: JSON.stringify(body) });

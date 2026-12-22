@@ -9,6 +9,7 @@ import { CompanyIcon } from './AdminCompaniesTab.icons';
 import CompanyFields, { draftProblem, inputOf, type CompanyDraft } from './CompanyFields';
 import CompanyMark from './CompanyMark';
 import { companyColor, nextCompanyColor } from './companyColors';
+import { percent, scoreTone } from './knowledgeFormat';
 import {
   CompanyGrid,
   CompanyTile,
@@ -31,7 +32,7 @@ type Texts = typeof texts.he;
 
 
 function emptyDraft(companies: Organization[]): CompanyDraft {
-  return { name: '', industry: '', contactEmail: '', webSearchDefault: 'off', color: nextCompanyColor(companies), managers: '' };
+  return { name: '', industry: '', webSearchDefault: 'off', color: nextCompanyColor(companies), managers: '', emailLanguage: 'he', workerLanguage: 'he' };
 }
 
 function CompanyCard({ company, t, onOpen }: { company: Organization; t: Texts; onOpen: () => void }) {
@@ -42,7 +43,7 @@ function CompanyCard({ company, t, onOpen }: { company: Organization; t: Texts; 
       <TileBody>
         <MarkRing><CompanyMark name={company.name} logoUrl={company.logoUrl} color={color} size={56} /></MarkRing>
         <TileName>{company.name}</TileName>
-        <TileField>{company.industry || company.contactEmail || ''}</TileField>
+        <TileField>{company.industry || ''}</TileField>
         {(company.learningOpen > 0 || company.learningAttention > 0) && (
           <TileFoot>
             {company.learningOpen > 0 && <Pill $tone="violet">{t.learningOpen(company.learningOpen)}</Pill>}
@@ -53,6 +54,7 @@ function CompanyCard({ company, t, onOpen }: { company: Organization; t: Texts; 
           <span><b>{company.activityCount}</b>{t.factActivities}</span>
           <span><b>{company.documentCount}</b>{t.factFiles}</span>
           <span><b>{company.workerCount}</b>{t.factWorkers}</span>
+          <span><b className={company.knowledgeAverage === null ? 'none' : scoreTone(company.knowledgeAverage)}>{company.knowledgeAverage === null ? '-' : percent(company.knowledgeAverage)}</b>{t.factKnowledge}</span>
         </Facts>
       </TileBody>
     </CompanyTile>

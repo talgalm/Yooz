@@ -13,6 +13,7 @@ export interface IWeeklyPrepare {
   status: PrepareStatus;
   error?: string;
   startedAt?: Date;
+  leaseUntil?: Date;
 }
 
 export interface IWeeklyActivity {
@@ -32,9 +33,22 @@ export interface IWeeklyActivity {
   activityId?: Types.ObjectId;
   prepare?: IWeeklyPrepare;
   error?: string;
+  attempts: number;
+  retryAt?: Date;
+  alertedAt?: Date;
   notified: number;
+  notifyAt?: Date;
   startedAt?: Date;
+  leaseUntil?: Date;
   publishedAt?: Date;
+  dueAt?: Date;
+  remindAt?: Date;
+  reportMissed?: boolean;
+  reminderSentAt?: Date;
+  reminded?: number;
+  closedAt?: Date;
+  missed?: number;
+  reportedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -60,19 +74,34 @@ const weeklyActivitySchema = new Schema<IWeeklyActivity>(
           status: { type: String, enum: PREPARE_STATUSES, required: true },
           error: { type: String },
           startedAt: { type: Date },
+          leaseUntil: { type: Date },
         },
         { _id: false },
       ),
       default: undefined,
     },
     error: { type: String },
+    attempts: { type: Number, default: 0 },
+    retryAt: { type: Date },
+    alertedAt: { type: Date },
     notified: { type: Number, default: 0 },
+    notifyAt: { type: Date },
     startedAt: { type: Date },
+    leaseUntil: { type: Date },
     publishedAt: { type: Date },
+    dueAt: { type: Date },
+    remindAt: { type: Date },
+    reportMissed: { type: Boolean },
+    reminderSentAt: { type: Date },
+    reminded: { type: Number },
+    closedAt: { type: Date },
+    missed: { type: Number },
+    reportedAt: { type: Date },
   },
   { timestamps: true },
 );
 
 weeklyActivitySchema.index({ organizationId: 1, audience: 1, slot: 1 }, { unique: true });
+weeklyActivitySchema.index({ dueAt: 1 }, { partialFilterExpression: { dueAt: { $type: 'date' } } });
 
 export const WeeklyActivity = model<IWeeklyActivity>('WeeklyActivity', weeklyActivitySchema, 'weekly_activities');

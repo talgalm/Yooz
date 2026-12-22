@@ -11,8 +11,11 @@ import { CompanyIcon } from './AdminCompaniesTab.icons';
 import CompanyFields, { draftOf, draftProblem, inputOf, type CompanyDraft } from './CompanyFields';
 import CompanyMark from './CompanyMark';
 import CompanyIntegrations from './CompanyIntegrations';
+import CompanyLearningCard from './CompanyLearningCard';
 import { CompanyReportCard, WorkerLoginCard } from './CompanyPeopleSettings';
 import CompanyStructure from './CompanyStructure';
+import CompanyThemeCard from './CompanyThemeCard';
+import CompanyWeeklyDeadlineCard from './CompanyWeeklyDeadlineCard';
 import { InviteCard } from './CompanyWorkers';
 import { DangerCard, Divider, FieldBlock, FieldTitle, LogoRow } from './styled';
 
@@ -109,7 +112,13 @@ export default function CompanySettings({ company, onChanged }: { company: Organ
         </Row>
       </Card>
 
-      <CompanyStructure key={JSON.stringify(company.sites ?? [])} company={company} onChanged={onChanged} />
+      <CompanyThemeCard company={company} onChanged={onChanged} />
+
+      <CompanyLearningCard company={company} onChanged={onChanged} />
+
+      <CompanyWeeklyDeadlineCard key={`deadline-${company._id}`} company={company} onChanged={onChanged} />
+
+      <CompanyStructure key={company._id} company={company} onChanged={onChanged} />
 
       <InviteCard company={company} onChanged={onChanged} />
 

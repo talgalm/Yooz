@@ -1,3 +1,6 @@
+import { DEFAULT_LANG, languageOf } from '../../utils/languages';
+import { textsFor, type LessonOpening, type TestSms } from '../messageTexts';
+import { firstInOneUnit } from '../sms/smsUnits';
 import type { LearningLanguage } from './types';
 
 export interface OutgoingMessage {
@@ -28,7 +31,7 @@ export function emailHtml({ dir, lines, button }: Paragraphs): string {
 }
 
 export function formatDate(date: Date, language: LearningLanguage): string {
-  return new Intl.DateTimeFormat(language === 'he' ? 'he-IL' : 'en-GB', {
+  return new Intl.DateTimeFormat(textsFor(language).dateLocale, {
     timeZone: 'Asia/Jerusalem',
     weekday: 'long',
     day: 'numeric',
@@ -38,86 +41,71 @@ export function formatDate(date: Date, language: LearningLanguage): string {
   }).format(date);
 }
 
+function hoursPhrase(hours: number, language: LearningLanguage): string {
+  const t = textsFor(language);
+  const minutes = Math.round(hours * 60);
+  return minutes % 60 !== 0 ? t.inMinutes(minutes) : t.inHours(hours);
+}
+
 function daysPhrase(days: number, language: LearningLanguage): string {
-  if (language === 'en') return days === 1 ? 'tomorrow' : `in ${days} days`;
-  if (days === 1) return 'מחר';
-  if (days === 2) return 'בעוד יומיים';
-  return `בעוד ${days} ימים`;
+  const t = textsFor(language);
+  return days <= 0 ? t.rightAfterReading : t.inDays(days);
 }
 
-function topicList(topics: string[]): string {
-  return topics.join(', ');
-}
-
-function build(language: LearningLanguage, subject: string, lines: string[], sms: string, button: { label: string; url: string }): OutgoingMessage {
-  const dir = language === 'he' ? 'rtl' : 'ltr';
+export function outgoingMessage(language: LearningLanguage, subject: string, lines: string[], sms: string, button?: { label: string; url: string }): OutgoingMessage {
+  const dir = languageOf(language).dir;
   return {
     subject,
-    text: [...lines, `${button.label}: ${button.url}`].join('\n\n'),
+    text: (button ? [...lines, `${button.label}: ${button.url}`] : lines).join('\n\n'),
     sms,
     html: emailHtml({ dir, lines, button }),
     dir,
   };
 }
 
-export function lessonMessage(input: { language: LearningLanguage; name: string; testName: string; topics: string[]; daysUntilRetest: number; link: string; round?: number; afterRefresh?: boolean }): OutgoingMessage {
-  const { language, name, testName, topics, link } = input;
-  const when = daysPhrase(input.daysUntilRetest, language);
+export function lessonMessage(input: { language: LearningLanguage; name: string; testName: string; topics: string[]; daysUntilRetest: number; hoursUntilRetest?: number; link: string; round?: number; afterRefresh?: boolean }): OutgoingMessage {
+  const { language, name, testName, link } = input;
+  const t = textsFor(language);
+  const when = input.hoursUntilRetest ? hoursPhrase(input.hoursUntilRetest, language) : daysPhrase(input.daysUntilRetest, language);
   const again = (input.round ?? 1) > 1;
-  if (language === 'en') {
-    const opening = input.afterRefresh
-      ? `The refresh quiz showed that a few topics need another look: ${topicList(topics)}. We prepared a short piece on them.`
-      : again
-        ? `Another chance: we prepared a new explanation, from a different angle, on ${topicList(topics)}.`
-        : `Following your last game, we prepared a short piece to help you strengthen these topics: ${topicList(topics)}.`;
-    return build(language, again ? `A new explanation after "${testName}"` : `A short read after "${testName}"`, [
-      `Hi ${name},`,
-      opening,
-      `A short quiz will be sent to you ${when}.`,
-    ], `Hi ${name}, we prepared a short read for you after "${testName}": ${link}`, { label: 'Read it', url: link });
-  }
-  const opening = input.afterRefresh
-    ? `מבחן הרענון הראה שכדאי לחזור על כמה נושאים: ${topicList(topics)}. הכנו לך עליהם קטע קצר.`
-    : again
-      ? `עוד הזדמנות: הכנו לך הסבר חדש, מזווית אחרת, על ${topicList(topics)}.`
-      : `בעקבות המשחק האחרון הכנו לך קטע קצר שיעזור לחזק את הידע בנושאים: ${topicList(topics)}.`;
-  return build(language, again ? `הסבר חדש בעקבות "${testName}"` : `קטע לימוד קצר בעקבות "${testName}"`, [
-    `שלום ${name},`,
-    opening,
-    `${when} יישלח אליך מבחן קצר.`,
-  ], `שלום ${name}, הכנו לך קטע לימוד קצר בעקבות "${testName}": ${link}`, { label: 'לקטע הלמידה', url: link });
+  const opening: LessonOpening = input.afterRefresh ? 'refresh' : again ? 'again' : 'first';
+  return outgoingMessage(language, t.lesson.subject(testName, again), [
+    t.hello(name),
+    t.lesson.opening(opening, t.list(input.topics)),
+    t.lesson.quizComing(when),
+  ], t.lesson.sms(name, testName, link), { label: t.lesson.button, url: link });
+}
+
+export function formatShortDate(date: Date, language: LearningLanguage): string {
+  return new Intl.DateTimeFormat(textsFor(language).dateLocale, { timeZone: 'Asia/Jerusalem', weekday: 'short', day: 'numeric', month: 'numeric' }).format(date);
+}
+
+function testSms(sms: TestSms, reminder: boolean, dueAt: Date, link: string, language: LearningLanguage): string {
+  return firstInOneUnit([sms.dated(reminder, formatShortDate(dueAt, language), link), sms.plain(reminder, link)]);
 }
 
 export function refreshMessage(input: { language: LearningLanguage; name: string; testName: string; topics: string[]; questionCount: number; dueAt: Date; link: string; reminder: boolean }): OutgoingMessage {
-  const { language, name, testName, topics, link } = input;
+  const { language, name, testName, link, reminder } = input;
+  const t = textsFor(language);
   const due = formatDate(input.dueAt, language);
-  if (language === 'en') {
-    const subject = input.reminder ? 'Reminder: your refresh quiz is waiting' : `Time for a short refresh: ${testName}`;
-    return build(language, subject, [
-      `Hi ${name},`,
-      input.reminder ? `You have not taken the refresh quiz on ${topicList(topics)} yet.` : `Some time has passed since you passed "${testName}". A short quiz of ${input.questionCount} questions checks that ${topicList(topics)} are still fresh.`,
-      `You can take it until ${due}.`,
-    ], `Hi ${name}, ${input.reminder ? 'a reminder: ' : ''}a short refresh quiz is waiting until ${due}: ${link}`, { label: 'Start the quiz', url: link });
-  }
-  const subject = input.reminder ? 'תזכורת: מבחן הרענון מחכה לך' : `הגיע הזמן לרענון קצר: ${testName}`;
-  return build(language, subject, [
-    `שלום ${name},`,
-    input.reminder ? `עוד לא ביצעת את מבחן הרענון על ${topicList(topics)}.` : `עבר זמן מאז שעברת את "${testName}". מבחן קצר של ${input.questionCount} שאלות בודק שהנושאים ${topicList(topics)} עדיין טריים.`,
-    `אפשר לבצע אותו עד ${due}.`,
-  ], `שלום ${name}, ${input.reminder ? 'תזכורת: ' : ''}מבחן רענון קצר מחכה לך עד ${due}: ${link}`, { label: 'למבחן', url: link });
+  const topics = t.list(input.topics);
+  return outgoingMessage(language, t.refresh.subject(testName, reminder), [
+    t.hello(name),
+    reminder ? t.refresh.notYet(topics) : t.refresh.intro(testName, input.questionCount, topics),
+    t.takeUntil(due),
+  ], testSms(t.refresh.sms, reminder, input.dueAt, link, language), { label: t.refresh.button, url: link });
 }
 
 export function retestMessage(input: { language: LearningLanguage; name: string; topics: string[]; dueAt: Date; link: string; reminder: boolean; lessonRead?: boolean }): OutgoingMessage {
-  const { language, name, topics, link } = input;
+  const { language, name, link, reminder } = input;
+  const t = textsFor(language);
   const due = formatDate(input.dueAt, language);
-  if (language === 'en') {
-    const subject = input.reminder ? 'Reminder: your short quiz is waiting' : 'A short quiz is waiting for you';
-    const opening = input.reminder ? `You have not taken the short quiz on ${topicList(topics)} yet.` : `The short quiz on ${topicList(topics)} is waiting for you.`;
-    return build(language, subject, [`Hi ${name},`, opening, ...(input.lessonRead === false ? ['The quiz opens once you have read the short lesson, which is waiting in your area.'] : []), `You can take it until ${due}.`], `Hi ${name}, ${input.reminder ? 'a reminder: ' : ''}your short quiz is waiting until ${due}: ${link}`, { label: 'Start the quiz', url: link });
-  }
-  const subject = input.reminder ? 'תזכורת: המבחן הקצר מחכה לך' : 'מבחן קצר מחכה לך';
-  const opening = input.reminder ? `עוד לא ביצעת את המבחן הקצר על ${topicList(topics)}.` : `המבחן הקצר על ${topicList(topics)} מחכה לך.`;
-  return build(language, subject, [`שלום ${name},`, opening, ...(input.lessonRead === false ? ['המבחן נפתח אחרי שקוראים את השיעור הקצר שמחכה באזור האישי.'] : []), `אפשר לבצע אותו עד ${due}.`], `שלום ${name}, ${input.reminder ? 'תזכורת: ' : ''}המבחן הקצר מחכה לך עד ${due}: ${link}`, { label: 'למבחן', url: link });
+  return outgoingMessage(language, t.retest.subject(reminder), [
+    t.hello(name),
+    t.retest.opening(t.list(input.topics), reminder),
+    ...(input.lessonRead === false ? [t.retest.lessonFirst] : []),
+    t.takeUntil(due),
+  ], testSms(t.retest.sms, reminder, input.dueAt, link, language), { label: t.retest.button, url: link });
 }
 
 export interface RetestInstructions {
@@ -130,57 +118,28 @@ export interface RetestInstructions {
 }
 
 export function retestInstructions(input: { language: LearningLanguage; questionCount: number; topics: string[]; secondsPerQuestion?: number; passMark: number; refresh?: boolean }): RetestInstructions {
-  const { language, questionCount, topics, secondsPerQuestion, passMark } = input;
-  if (language === 'en') {
-    return {
-      title: input.refresh ? 'Refresh quiz' : 'Retest',
-      missionTitle: 'The quiz',
-      missionItems: [topics.length ? `${questionCount} questions on ${topicList(topics)}` : `${questionCount} questions`, 'You can take the quiz only once'],
-      guidelinesTitle: 'Before you start',
-      guidelineItems: [secondsPerQuestion ? `You have ${secondsPerQuestion} seconds for each question` : '', `You need at least ${passMark}% to pass`].filter(Boolean),
-      buttonText: 'Start the quiz',
-    };
-  }
+  const { questionCount, topics, secondsPerQuestion, passMark } = input;
+  const t = textsFor(input.language);
   return {
-    title: input.refresh ? 'מבחן רענון' : 'מבחן חוזר',
-    missionTitle: 'המבחן',
-    missionItems: [topics.length ? `${questionCount} שאלות על ${topicList(topics)}` : `${questionCount} שאלות`, 'אפשר לבצע את המבחן פעם אחת בלבד'],
-    guidelinesTitle: 'לפני שמתחילים',
-    guidelineItems: [secondsPerQuestion ? `לכל שאלה יש ${secondsPerQuestion} שניות` : '', `כדי לעבור צריך לפחות ${passMark}%`].filter(Boolean),
-    buttonText: 'להתחלת המבחן',
+    title: input.refresh ? t.names.refresh : t.names.retest,
+    missionTitle: t.instructions.missionTitle,
+    missionItems: [t.instructions.questions(questionCount, topics.length ? t.list(topics) : null), t.instructions.onlyOnce],
+    guidelinesTitle: t.instructions.guidelinesTitle,
+    guidelineItems: [secondsPerQuestion ? t.instructions.secondsEach(secondsPerQuestion) : '', t.instructions.passMark(passMark)].filter(Boolean),
+    buttonText: t.instructions.button,
   };
 }
 
 export function passwordResetMessage(input: { language: LearningLanguage; link: string }): OutgoingMessage {
   const { language, link } = input;
-  if (language === 'en') {
-    return build(language, 'Reset the password of your personal area', [
-      'Hi,',
-      'We got a request to reset the password of your personal area. The link below lets you choose a new one and is valid for an hour.',
-      'If you did not ask for it, you can ignore this message. Your password stays as it is.',
-    ], `Reset your personal area password: ${link}`, { label: 'Choose a new password', url: link });
-  }
-  return build(language, 'איפוס הסיסמה לאזור האישי', [
-    'שלום,',
-    'קיבלנו בקשה לאפס את הסיסמה לאזור האישי שלך. בקישור למטה בוחרים סיסמה חדשה. הוא תקף לשעה.',
-    'אם לא ביקשת, אפשר להתעלם מההודעה. הסיסמה נשארת כמו שהיא.',
-  ], `איפוס הסיסמה לאזור האישי: ${link}`, { label: 'לבחירת סיסמה חדשה', url: link });
+  const t = textsFor(language);
+  return outgoingMessage(language, t.passwordReset.subject, [t.helloAll, ...t.passwordReset.lines], t.passwordReset.sms(link), { label: t.passwordReset.button, url: link });
 }
 
 export function personalLinkMessage(input: { language: LearningLanguage; name: string; link: string }): OutgoingMessage {
   const { language, name, link } = input;
-  if (language === 'en') {
-    return build(language, 'The link to your personal area', [
-      `Hi ${name},`,
-      'You asked for the link to your personal area again. Your lessons, the quiz waiting for you and your results are there.',
-      'If you did not ask for it, you can ignore this message.',
-    ], `Hi ${name}, the link to your personal area: ${link}`, { label: 'To my area', url: link });
-  }
-  return build(language, 'הקישור לאזור האישי שלך', [
-    `שלום ${name},`,
-    'ביקשת לקבל שוב את הקישור לאזור האישי שלך. שם מחכים קטעי הלימוד, המבחן שמחכה לך והתוצאות.',
-    'אם לא ביקשת, אפשר להתעלם מההודעה.',
-  ], `שלום ${name}, הקישור לאזור האישי שלך: ${link}`, { label: 'לאזור האישי', url: link });
+  const t = textsFor(language);
+  return outgoingMessage(language, t.personalLink.subject, [t.hello(name), t.personalLink.why, t.ignoreIfNotAsked], t.personalLink.sms(name, link), { label: t.personalLink.button, url: link });
 }
 
 export interface ContactReport {
@@ -197,40 +156,38 @@ export interface ContactReport {
   reportLink: string;
   rounds?: number;
   refresh?: boolean;
+  language?: LearningLanguage;
 }
 
 export function contactMessage(report: ContactReport): OutgoingMessage {
-  const first = Math.round(report.firstScore);
-  const scores = report.retestDone && report.retestScore !== undefined
-    ? `מבחן ראשון ${first}%, מבחן חוזר ${Math.round(report.retestScore)}%, סף מעבר ${report.passMark}%`
-    : `מבחן ראשון ${first}%, המבחן החוזר לא בוצע, סף מעבר ${report.passMark}%`;
-  const done = report.retestDone
-    ? `נשלח קטע לימוד אישי (${report.lessonOpened ? 'נפתח' : 'לא נפתח'}), ונערך מבחן חוזר.`
-    : `נשלח קטע לימוד אישי (${report.lessonOpened ? 'נפתח' : 'לא נפתח'}), ונשלח מבחן חוזר שלא בוצע${report.dueAt ? ` עד ${formatDate(report.dueAt, 'he')}` : ''}.`;
+  const language = report.language ?? DEFAULT_LANG;
+  const t = textsFor(language).contactReport;
+  const retest = report.retestDone && report.retestScore !== undefined ? Math.round(report.retestScore) : null;
   const rounds = report.rounds ?? 1;
   const lines = [
-    `הלמידה המתקנת של ${report.employeeName} (${report.employeeContact}) לא הסתיימה בהצלחה.`,
-    `מבחן: ${report.testName}${report.refresh ? ' (התחיל ממבחן רענון)' : ''}`,
-    `ציונים: ${scores}`,
-    `מה נעשה: ${done}`,
-    rounds > 1 ? `מספר סבבים: ${rounds}. אפשר להפעיל סבב נוסף מהדוח.` : '',
-    report.weakTopics.length > 0 ? `נושאים שעדיין חלשים: ${report.weakTopics.join(', ')}` : '',
+    t.intro(report.employeeName, report.employeeContact),
+    t.test(report.testName, Boolean(report.refresh)),
+    t.scores(Math.round(report.firstScore), retest, report.passMark),
+    t.done(report.lessonOpened, report.retestDone, report.dueAt ? formatDate(report.dueAt, language) : null),
+    rounds > 1 ? t.rounds(rounds) : '',
+    report.weakTopics.length > 0 ? t.weakTopics(textsFor(language).list(report.weakTopics)) : '',
   ].filter(Boolean);
-  return build('he', `למידה מתקנת שלא הסתיימה בהצלחה - ${report.employeeName}`, lines, '',{ label: 'לדוח הלמידה המתקנת', url: report.reportLink });
+  return outgoingMessage(language, t.subject(report.employeeName), lines, '', { label: t.button, url: report.reportLink });
 }
 
 export const ERROR_REASONS: Record<string, string> = {
   no_contact: 'לעובד אין מייל או טלפון',
   no_answers: 'לא נשמרו תשובות שאפשר לבדוק',
   no_material: 'אין מספיק חומר לכתיבת התוכן',
-  ai_failed: 'ה-AI לא החזיר תוכן תקין גם אחרי שני ניסיונות נוספים',
+  ai_failed: 'ה-AI לא החזיר תוכן תקין, גם אחרי כמה ניסיונות חוזרים במשך כמה שעות',
   no_organization: 'הפעילות לא משויכת לארגון',
   send_failed: 'השליחה לעובד נכשלה כמה פעמים',
+  cost_cap: 'ההוצאה על AI בלמידה המתקנת של החברה הגיעה לתקרה של 30 יום, והתהליכים מושהים עד שלוחצים "לנסות שוב" בדוח הלמידה',
 };
 
 export function adminErrorMessage(input: { employeeName: string; testName: string; reason: string; reportLink: string }): OutgoingMessage {
   const reason = ERROR_REASONS[input.reason] ?? input.reason;
-  return build('he', `תקלה בלמידה מתקנת - ${input.testName}`, [
+  return outgoingMessage(DEFAULT_LANG, `תקלה בלמידה מתקנת - ${input.testName}`, [
     `התהליך של ${input.employeeName} במבחן "${input.testName}" נעצר.`,
     `הסיבה: ${reason}.`,
   ], '', { label: 'לדוח הלמידה המתקנת', url: input.reportLink });

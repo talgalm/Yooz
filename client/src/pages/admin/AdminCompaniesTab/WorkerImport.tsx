@@ -3,11 +3,12 @@ import { useTranslations } from '../../../context/LanguageContext';
 import type { Organization } from '../AdminAiAgentTab/aiAgentApi';
 import { Button, Card, CardTitle, Chip, ErrorBox, Hint, Row, Spacer, Table } from '../AdminAiAgentTab/styled';
 import { CompanyIcon } from './AdminCompaniesTab.icons';
-import { importWorkers, type ImportResult } from './companyApi';
+import { errorCodeOf, importWorkers, MAX_WORKER_FILE_MB, type ImportResult } from './companyApi';
 import { StatusNote } from './styled';
 import { texts } from './WorkerImport.i18n';
 
 const PREVIEW_ROWS = 8;
+const MAX_FILE_BYTES = MAX_WORKER_FILE_MB * 1024 * 1024;
 
 type Phase = 'idle' | 'reading' | 'preview' | 'importing';
 
@@ -21,11 +22,18 @@ export default function WorkerImport({ company, siteId, departmentId, onImported
   const [done, setDone] = useState<ImportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const failure = (err: unknown) => (errorCodeOf(err) === 'too_large' ? t.tooLarge(MAX_WORKER_FILE_MB) : t.unreadable);
+
   const read = async (chosen: File) => {
+    setDone(null);
+    if (chosen.size > MAX_FILE_BYTES) {
+      setError(t.tooLarge(MAX_WORKER_FILE_MB));
+      if (input.current) input.current.value = '';
+      return;
+    }
     setFile(chosen);
     setPhase('reading');
     setError(null);
-    setDone(null);
     try {
       const result = await importWorkers(company._id, chosen, { commit: false, siteId, departmentId });
       if (result.rows.length === 0) {
@@ -35,9 +43,10 @@ export default function WorkerImport({ company, siteId, departmentId, onImported
       }
       setPreview(result);
       setPhase('preview');
-    } catch {
-      setError(t.unreadable);
+    } catch (err) {
+      setError(failure(err));
       setPhase('idle');
+      if (input.current) input.current.value = '';
     }
   };
 
@@ -57,8 +66,8 @@ export default function WorkerImport({ company, siteId, departmentId, onImported
       await onImported();
       reset();
       setDone(result);
-    } catch {
-      setError(t.unreadable);
+    } catch (err) {
+      setError(failure(err));
       setPhase('preview');
     }
   };
@@ -104,6 +113,7 @@ export default function WorkerImport({ company, siteId, departmentId, onImported
                   <th>{t.colName}</th>
                   <th>{t.colContact}</th>
                   {!departmentId && <th>{siteId ? t.colPlace : t.colGroupPlace}</th>}
+                  <th>{t.colLanguage}</th>
                   <th>{t.colStatus}</th>
                 </tr>
               </thead>
@@ -114,6 +124,7 @@ export default function WorkerImport({ company, siteId, departmentId, onImported
                     <td style={{ fontWeight: 600 }}>{row.name || '-'}</td>
                     <td><bdi dir="ltr">{row.phone ?? row.email ?? '-'}</bdi></td>
                     {!departmentId && <td>{[row.site, row.department].filter(Boolean).join(' - ') || '-'}</td>}
+                    <td>{row.problem ? '-' : row.language ? t.languageNames[row.language] : t.languageKept}</td>
                     <td>
                       {row.problem
                         ? <Chip $tone="red">{t[`problem_${row.problem}`]}</Chip>

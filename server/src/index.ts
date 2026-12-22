@@ -19,9 +19,11 @@ import {
   requestOrigin,
 } from './utils/shareOgPage';
 import { servePrerenderedPages } from './utils/prerenderedPages';
-import { migrateActivities, migrateActivityGroups, seedSuperAdmin, seedBuiltInMission, migrateManageLoginsToUsers, seedInternalProject, dropManageProjectCodeIndex, relaxLearningReportIndex, addContentAudience } from './db/seed';
+import { jsonExcept, ROUTES_WITH_OWN_JSON_LIMIT, tooLargeBody } from './utils/jsonBodies';
+import { migrateActivities, migrateActivityGroups, seedSuperAdmin, seedBuiltInMission, migrateManageLoginsToUsers, seedInternalProject, dropManageProjectCodeIndex, relaxLearningReportIndex, addContentAudience, mixWeeklyRetests, moveContactToSites } from './db/seed';
 import { processExpiredRewardTimers } from './services/groupRewardService';
 import { CollageJob } from './models/CollageJob';
+import { clearPhoneEmails } from './db/seed';
 import { scheduleCollageEncode } from './services/collageProcessor';
 import { startMediaCleanupScheduler } from './services/mediaCleanup';
 import { isLocalMediaStore } from './services/mediaStore';
@@ -73,6 +75,8 @@ import manageSettingsRouter from './routes/manageSettings';
 import { startManageScheduler } from './services/manageScheduler';
 import { startDailyResetScheduler } from './services/activityReset';
 import { startScheduledReportsScheduler } from './services/scheduledReports';
+import { startRecoveryClock } from './services/interruptedWork';
+import { onlyLeader, startLeadership, whileLeased } from './services/leases';
 import organizationsRouter from './routes/organizations';
 import knowledgeBankRouter from './routes/knowledgeBank';
 import aiAgentRouter from './routes/aiAgent';
@@ -83,10 +87,7 @@ import adminLearningRouter from './routes/adminLearning';
 import adminCompanyKnowledgeRouter from './routes/adminCompanyKnowledge';
 import adminIntegrationsRouter from './routes/adminIntegrations';
 import publicApiRouter from './routes/publicApi';
-import { recoverInterruptedRequests } from './services/aiAgent/agentRunner';
-import { recoverInterruptedIngests } from './services/aiAgent/knowledgeBank';
-import { recoverInterruptedWeeklies } from './services/weekly/weeklyRunner';
-import { recoverLearningTimers } from './services/learning/processRunner';
+import { recoverLearningTimers, startRetestClock } from './services/learning/processRunner';
 import { ensureVectorIndex } from './services/aiAgent/vectorSearch';
 
 const app = express();
@@ -104,7 +105,7 @@ app.use(
   }),
 );
 app.use('/api/v1', express.json({ limit: '1mb' }));
-app.use(express.json());
+app.use(jsonExcept(ROUTES_WITH_OWN_JSON_LIMIT));
 
 app.get('/api/health', async (_req, res) => {
   const mongoose = (await import('mongoose')).default;
@@ -221,6 +222,7 @@ app.get('*', (req, res) => {
   }
 });
 
+app.use(tooLargeBody);
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error('Unhandled route error:', err.message);
   if (!res.headersSent) {
@@ -234,22 +236,27 @@ process.on('unhandledRejection', (reason) => {
 
 async function start() {
   await connectDB();
-  await migrateActivities();
-  await migrateActivityGroups();
-  await seedSuperAdmin();
-  await migrateManageLoginsToUsers();
-  await seedInternalProject();
-  await dropManageProjectCodeIndex();
-  await relaxLearningReportIndex();
-  await addContentAudience();
+  await whileLeased('boot-migrations', async () => {
+    await migrateActivities();
+    await migrateActivityGroups();
+    await seedSuperAdmin();
+    await migrateManageLoginsToUsers();
+    await clearPhoneEmails();
+    await seedInternalProject();
+    await dropManageProjectCodeIndex();
+    await relaxLearningReportIndex();
+    await addContentAudience();
+    await mixWeeklyRetests();
+    await moveContactToSites();
+    await seedBuiltInMission();
+  });
+  await startLeadership();
   startManageScheduler();
   startDailyResetScheduler();
   startScheduledReportsScheduler();
-  await seedBuiltInMission();
-  await recoverInterruptedRequests();
-  await recoverInterruptedIngests();
-  await recoverInterruptedWeeklies();
+  startRecoveryClock();
   await recoverLearningTimers();
+  startRetestClock();
   void ensureVectorIndex().then((ready) => console.log(`[aiAgent] knowledge vector index ${ready ? 'ready' : 'not ready, using in-server search'}`));
 
   if (TEXTME_API_TOKEN && TEXTME_USERNAME) {
@@ -260,18 +267,10 @@ async function start() {
   }
 
   const REWARD_TIMER_POLL_MS = 30_000;
-  setInterval(() => {
-    processExpiredRewardTimers().catch((err) => {
-      console.error('[groupReward] Timer poll failed:', err);
-    });
-  }, REWARD_TIMER_POLL_MS);
+  setInterval(onlyLeader(() => processExpiredRewardTimers().catch((err) => console.error('[groupReward] Timer poll failed:', err))), REWARD_TIMER_POLL_MS);
 
   const COLLAGE_SMS_POLL_MS = 15_000;
-  setInterval(() => {
-    processPendingCollageSms().catch((err) => {
-      console.error('[collage] SMS sweep failed:', err);
-    });
-  }, COLLAGE_SMS_POLL_MS);
+  setInterval(onlyLeader(() => processPendingCollageSms().catch((err) => console.error('[collage] SMS sweep failed:', err))), COLLAGE_SMS_POLL_MS);
 
   const isPrimaryWorker = !process.env.NODE_APP_INSTANCE || process.env.NODE_APP_INSTANCE === '0';
   if (isPrimaryWorker) startMediaCleanupScheduler();

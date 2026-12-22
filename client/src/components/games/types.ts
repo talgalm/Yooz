@@ -8,6 +8,7 @@ export interface QuestionAnswerRecord {
   questionIndex: number;
   questionText?: string;
   selectedAnswers: number[];
+  selectedInAuthoredOrder?: number[];
   correctAnswers: number[];
   isCorrect: boolean;
   pointsEarned: number;

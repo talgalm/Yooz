@@ -6,6 +6,7 @@ import { useTranslations, useLang } from '../../context/LanguageContext';
 import { texts } from './PlayPage.i18n';
 import ActivityLogin from '../../components/login/ActivityLogin';
 import WorkerActivityLogin from '../../components/login/WorkerActivityLogin';
+import StaffPreviewLogin from '../../components/login/StaffPreviewLogin';
 import { hasStaffSession } from '../../utils/adminApi';
 import { apiFetchWithRetry } from '../../utils/api';
 import { participantMissionPath, participantStoryPath, rememberActivityCode } from '../../utils/participantActivity';
@@ -613,11 +614,12 @@ export default function PlayPage() {
       }
     }
 
-    if (activity.workerLogin && !(activity.preview && hasStaffSession())) {
+    const staffPreview = activity.preview && hasStaffSession();
+    if (activity.workerLogin && !staffPreview) {
       return <WorkerActivityLogin activityCode={activity.code} onLogin={login} onSuccess={handleSuccess} />;
     }
 
-    return (
+    const loginForm = (
       <ActivityLogin
         activityCode={activity.code}
         loginFields={activity.loginFields}
@@ -628,6 +630,10 @@ export default function PlayPage() {
         onLogin={login}
       />
     );
+    if (staffPreview && activity.connectionType !== 'group') {
+      return <StaffPreviewLogin activityCode={activity.code} onLogin={login} onSuccess={handleSuccess} fallback={loginForm} />;
+    }
+    return loginForm;
   };
 
   const loginHeading = groupFlow === 'success'

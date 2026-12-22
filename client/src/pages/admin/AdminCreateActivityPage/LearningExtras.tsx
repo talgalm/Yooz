@@ -7,7 +7,7 @@ import { MAX_TOPIC_MEDIA, mediaKindOfUrl, type LearningSettings, type RefreshSet
 import { Check, Divider, Field, Grid, MediaList, MediaRow, MediaThumb, RemoveButton, SubTitle, Toggle } from './LearningSection.styled';
 import { texts } from './LearningExtras.i18n';
 
-const FORMATS: RetestFormat[] = ['trivia', 'trueFalse', 'mixed'];
+const FORMATS: RetestFormat[] = ['mixed', 'trivia', 'trueFalse'];
 const ROUND_OPTIONS = [1, 2, 3];
 
 interface LearningExtrasProps {
