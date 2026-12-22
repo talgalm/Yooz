@@ -1,5 +1,6 @@
 import { Schema, model, Types } from 'mongoose';
 import type { CompanyLearningExtras } from '../services/learning/types';
+import { LANGUAGE_CODES, type Lang } from '../utils/languages';
 
 export const WEB_SEARCH_LEVELS = ['off', 'gaps', 'allowed'] as const;
 export type WebSearchLevel = typeof WEB_SEARCH_LEVELS[number];
@@ -76,8 +77,8 @@ export interface IApiKey {
   lastUsedAt?: Date;
 }
 
-export const EMAIL_LANGUAGES = ['he', 'en'] as const;
-export type EmailLanguage = (typeof EMAIL_LANGUAGES)[number];
+export const EMAIL_LANGUAGES = LANGUAGE_CODES;
+export type EmailLanguage = Lang;
 
 export interface IOrganization {
   _id: Types.ObjectId;

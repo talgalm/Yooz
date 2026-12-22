@@ -2561,8 +2561,8 @@ A trivia question has an optional `topic` (admin form field; skipped by machine 
   learning message or link email; an expired token is replaced on the next send, and until a message
   sets it an old token keeps working), `linkSentAt` (last "send me the link" email), `disabledAt`
   (the worker left: no login, no learning, no weekly messages), `tokenVersion` (bumped to revoke
-  every token), and the claim code fields `claimCodeHash`, `claimExpiresAt`, `claimAttempts`,
-  `claimSentAt`.
+  every token), the claim code fields `claimCodeHash`, `claimExpiresAt`, `claimAttempts`,
+  `claimSentAt`, and `newTestSmsWeek` (the Israel week of the last new-activity SMS, see "Worker SMS").
   Unique per organization + email, or
   organization + phone. Created from the test's login, by sign-up through the company invite link,
   or by Excel import (`POST /api/admin/organizations/:id/workers/import`). The import reads an
@@ -2718,7 +2718,10 @@ retest_sent -> passed | failed_again | no_response. Also error and cancelled.
    the lesson was opened, topics still weak).
 Messages (`messages.ts`) go in the employee's language (he/en) by email (`services/email.ts`, Resend
 with `html`, logs instead of sending when `RESEND_API_KEY` is empty) and/or SMS (`getSmsProvider`).
-Links use `APP_URL` (or `SITE_URL`).
+Links use `APP_URL` (or `SITE_URL`). SMS goes only when a test opens (`sendRetest`, the refresh quiz
+`sendQuiz`), one unit with a short date (`formatShortDate`, `TestSms.dated`, else `plain`); the lesson and
+the reminders are never texted (`learningChannelsOf(channel, worker, testOpens)`), they wait in the personal
+area, and with no other channel `deliver` counts them as delivered. Email and WhatsApp are unchanged.
 
 **Personal area** (`routes/learning.ts`, public, rate limited, `/api/learning`): `GET /:token`
 returns the worker home (`workerHome`, pure parts in `services/learning/workerHome.ts`): name,
@@ -2830,7 +2833,7 @@ so on a shared phone the next worker never continues the previous one's report. 
 screen goes to `/my/login?next=<path>` (only `/my`, `/my/lesson/:id`, `/my/result/:id`), and a 401
 or 404 from home clears the token first. The home re-fetches every 5 seconds while the stage is
 `checking`. `nextWeekly.channel` is email|sms|null (`notifyChannel.ts`), so the map card says the
-right one. **Forgotten password:** `/my/forgot` -> `POST
+right one, and `notify` is false when an SMS worker already got that week's SMS (`newTestSmsWeek`). **Forgotten password:** `/my/forgot` -> `POST
 /forgot` {email} (always ok, does not tell whether the email exists) emails a reset link
 `/my/reset/:token` (`passwordResetMessage`; the token is stored only as a sha256 hash in
 `resetTokenHash`, valid an hour, `resetExpiresAt`, at most one email per 5 minutes, `resetSentAt`);
@@ -3103,7 +3106,7 @@ the week (`publishedDeadline`), so a change applies to later weeks only: `Weekly
 none without notifyWorkers or when it would fall at or after dueAt), `reportMissed`.
 `runWeeklyDeadlines` (`deadlineRunner.ts`, last in the hourly chain) claims every step with
 `findOneAndUpdate` on its marker, so two instances never send twice: the reminder (`reminderSentAt`,
-`reminded`; not in quiet hours) goes by email or SMS (`notifyChannelOf`) to the unit's active
+`reminded`; not in quiet hours) goes by email only (`sendReminderNotice`, never SMS) to the unit's active
 registered workers with no completed report, in their own language (`weeklyReminderMessage`); 2
 hours after dueAt (`WEEKLY_FINISH_GRACE_MS`, so a test started before dueAt can still be finished)
 it closes the week (`closedAt`, `missed`) and, with reportMissed, emails each site's contacts once
@@ -3152,7 +3155,21 @@ station has `retestQuestions` items ("questions per station"), clamped to its ki
 refresh quiz is one station with `refresh.questions` items. `writeRetestStation` (content.ts) writes
 one station in the agent's format plus a title and a topic per item, checked by
 `retestStationProblems` (the format's own checks, exact count, known topics, no copy of an original
-question), and later stations avoid the texts and titles of earlier ones. `buildRetestActivity` makes a Game
+question), and later stations avoid the texts and titles of earlier ones. Every listed item except an
+order round first writes `proof`, the sentence from the passages that makes it right; `proofProblems`
+retries an item whose proof is not in the passages or the lesson (`isQuotedFrom`, 30% of word
+trigrams, so a close rewording passes and an invented one does not), and the field is dropped before
+saving. Once a station passes those checks, `answerCheckProblems` (answerCheck.ts) gives its trivia,
+trueFalse and ballGame items, without the marked answers, to a reader who sees only the lesson (or the
+passages when there is none); an item the reader answers differently or cannot settle is sent back
+for a retry. The lesson and every station then pass through `proofreadLesson` / `proofreadStation`
+(proofread.ts): spelling and grammar only, and `isLightFix` keeps a fix only when its digits and
+negations are unchanged and it edits at most 15% of the text. Lessons, retest stations, the answer
+check and the proofreading run on `LEARNING_MODEL` (`GEMINI_LEARNING_MODEL`, default
+gemini-3.1-flash-lite, the user's decision on 22.12 after a 13-option comparison); topic grouping and
+web search stay on `AGENT_MODEL`. The prompts add `FAITHFUL_RULES` (conditions and exceptions kept, an example is not a rule,
+plain language), `LESSON_RULES` and per kind `UNDERSTANDING_RULES` (half the items are a moment at
+work; a true/false item is always a statement). `buildRetestActivity` makes a Game
 (trivia, trueFalse, ballGame, order) or a Station (riddle) per station, tagged `learning-retest`, with
 the topic kept on every item (`retestStationSettings`), in one personal activity. Topics are matched
 by `topicKey` (dashes, quotes and spaces normalised), so a topic name with an en dash no longer
@@ -3742,6 +3759,17 @@ assistant LLM when no canned export fits.
 error?}`), `StubSmsProvider` (logs only, default), `getSmsProvider()`/`setSmsProvider()`.
 `textmeSmsProvider.ts`: `TextmeSmsProvider` → textme.co.il API (wired in `index.ts` when
 `TEXTME_*` env set).
+`smsUnits.ts`: `smsUnits(text)` (GSM-7 160/153, else Unicode 70/67, so Hebrew is 70) and
+`firstInOneUnit(candidates)`.
+
+**Worker SMS** (`services/weekly/weeklySms.ts`): a worker gets an SMS only when a test opens: a new weekly
+activity (`sendNewTestNotice`) or a retest / refresh quiz (above). Nothing else is texted: the weekly
+reminder is email only (`sendReminderNotice`). Email workers get every new-activity email. An SMS worker
+gets at most one new-activity SMS per Israel week (Sunday, `smsWeekOf`), claimed atomically on
+`Employee.newTestSmsWeek` (the week's Sunday as YYYY-MM-DD) and released when the send fails; with the
+default 6 days to complete, an activity that got no SMS is still open when the next week's SMS comes.
+Every test SMS is one unit in every language (`weeklySms.test.ts`): no activity name, the company name
+only when it still fits (`ShortSms.named`, else `plain`), and the `/my` link.
 
 ## B3. Server utils
 
@@ -3832,6 +3860,24 @@ error?}`), `StubSmsProvider` (logs only, default), `getSmsProvider()`/`setSmsPro
   keep their own partial list; two of them failed silently when they disagreed (a language with
   no voice made Azure return an empty clip, i.e. silence). `server/src/utils/languages.test.ts`
   now fails if a row is incomplete or the two sides list different codes.
+- **Message texts, one file per language** (`server/src/services/messageTexts/`, 21.12). Every SMS
+  and email the server sends to a worker or a company contact takes its wording from
+  `he.ts` / `en.ts`, typed by `MessageTexts` (`types.ts`): the lesson, retest, refresh and
+  reminder messages, the retest instructions, the personal link and password reset, the claim
+  code, the weekly publish, reminder, missed and failed-build messages, and the report to a
+  contact. The same file holds the date locale, the names of a retest, refresh quiz, round and
+  the "general" topic, the true/false words of a generated retest, and the words an Excel
+  language cell may use (`excelNames`). `MESSAGE_TEXTS` in `index.ts` is
+  `Record<Lang, MessageTexts>` and `textsFor(code)` falls back to Hebrew. The builders in
+  `learning/messages.ts`, `weekly/messages.ts`, `weekly/deadlineMessages.ts` and
+  `workerClaimMessage.ts` keep their signatures and only assemble lines (`outgoingMessage`).
+  `LearningLanguage`, `WorkerLanguage`, `EmailLanguage` and `WORKER_LANGUAGES` are now `Lang` /
+  `LANGUAGE_CODES`, and the old `=== 'en' ? 'en' : 'he'` checks use `isLanguage` (one is left: the
+  language of a late result in `recordActivityKnowledge` is still he/en), so a new row
+  in `utils/languages.ts` reaches the worker's language, the company default and the Excel
+  column. Adding a language on the server: the row, a `<code>.ts` beside `he.ts`, one line in
+  `index.ts`. Moved with no change of wording: 166 rendered messages compared before and after.
+  The internal alert to the YOOZ admin (`adminErrorMessage`, `ERROR_REASONS`) stays Hebrew.
 - **Three language preferences, not one** (`utils/currentLang.ts`). The activity, the staff
   panels and the marketing site are separate products sharing an origin, so each stores its own
   choice: `yooz_participant_lang` (`/play`, `/home`, `/story`, `/mission`, `/portal`),

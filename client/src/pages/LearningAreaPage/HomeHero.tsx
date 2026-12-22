@@ -194,7 +194,7 @@ export default function HomeHero({ name, organization, current, basePath, locale
       <StepTrack items={steps(current, t, locale)} />
       {current.stage === 'preparing' && (
         <>
-          <Body>{t.preparingBody(current.channel)}</Body>
+          <Body>{t.preparingBody}</Body>
           <Wait><ClockIcon size={18} />{t.nothingNow}</Wait>
         </>
       )}

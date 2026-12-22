@@ -1,6 +1,7 @@
 import { GEMINI_API_KEY } from '../../config';
 
 export const AGENT_MODEL = process.env.GEMINI_AGENT_MODEL || 'gemini-3.8-flash';
+export const LEARNING_MODEL = process.env.GEMINI_LEARNING_MODEL || 'gemini-3.1-flash-lite';
 export const EMBEDDING_MODEL = process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-2';
 export const EMBEDDING_DIMENSIONS = 768;
 export const IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image';
@@ -22,6 +23,8 @@ interface ModelPrice {
 const MODEL_PRICES: Record<string, ModelPrice> = {
   'gemini-3.8-flash': { inputPerMillion: 0.75, outputPerMillion: 3.75 },
   'gemini-3.5-flash-lite': { inputPerMillion: 0.3, outputPerMillion: 2.5 },
+  'gemini-3.1-flash-lite': { inputPerMillion: 0.25, outputPerMillion: 1.5 },
+  'gemini-3-flash-preview': { inputPerMillion: 0.5, outputPerMillion: 3 },
   'gemini-2.5-flash-lite': { inputPerMillion: 0.1, outputPerMillion: 0.4 },
   'gemini-embedding-2': { inputPerMillion: 0.15, outputPerMillion: 0 },
   'gemini-embedding-001': { inputPerMillion: 0.15, outputPerMillion: 0 },

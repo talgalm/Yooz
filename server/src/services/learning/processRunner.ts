@@ -3,6 +3,8 @@ import { Types, type HydratedDocument } from 'mongoose';
 import { ADMIN_EMAIL } from '../../config';
 import { Activity, CustomTheme, Employee, Game, KnowledgeRecord, LearningProcess, Organization, Report, Station, bankKeyOf, type IActivity, type IEmployee, type ILearningPackage, type ILearningProcess, type IOrganization } from '../../models';
 import { createParticipantSession } from '../../utils/participantAuth';
+import { DEFAULT_LANG, isLanguage } from '../../utils/languages';
+import { MESSAGE_TEXTS, textsFor } from '../messageTexts';
 import { emailLanguageOf } from '../../utils/organizationLanguage';
 import { loginEmail, type WorkerLanguage } from '../workerAccounts';
 import { siteContactEmails } from '../siteContacts';
@@ -22,10 +24,11 @@ import { answerKey, collectAnswers, passes, scoredItemAnswers, scoreOf, topicSco
 import { nextRoundTopics, refreshDue, refreshTopics, topicProfiles } from './knowledge';
 import { pointsFor, recordActivityKnowledge, recordTopics } from './knowledgeStore';
 import { pickLessonMedia, questionMediaOf } from './lessonMedia';
+import { proofreadLesson, proofreadStation } from './proofread';
 import { adminErrorMessage, contactMessage, formatDate, lessonMessage, personalLinkMessage, refreshMessage, retestInstructions, retestMessage, type OutgoingMessage } from './messages';
 import { isQuietTime, nextSendTime, personalAreaOpen, reminderSendAt, RETEST_FINISH_GRACE_MS, retestClosesAt, retestDueAt, retestSendAt } from './schedule';
 import { itemsPerStation, retestDocsOf, retestItemCount, retestStationSettings, retestStationsOf, stationItemTexts } from './retestStations';
-import { channelsFor, learningBlockers, retestKinds, retestStationCount, sanitizeLearningSettings } from './settings';
+import { learningBlockers, learningChannelsOf, retestKinds, retestStationCount, sanitizeLearningSettings } from './settings';
 import { historyOf, lessonView, pickCurrent, processView, resultView, type WorkerHome, type WorkerTheme } from './workerHome';
 import { mapDesignOf, nextWeeklyFor, planLanguagesFor, weeklyForWorker, weeklySessionFor } from '../weekly/weeklyRunner';
 import {
@@ -76,10 +79,8 @@ const KNOWLEDGE_DELAY_MS = ANALYZE_DELAY_MS + 15_000;
 export const LINK_RESEND_GAP_MS = 5 * 60_000;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MEDIA_URL = /^https?:\/\/\S+$/i;
-const RETEST_NAME: Record<LearningLanguage, string> = { he: 'מבחן חוזר', en: 'Retest' };
-const REFRESH_NAME: Record<LearningLanguage, string> = { he: 'מבחן רענון', en: 'Refresh quiz' };
-const ROUND_NAME: Record<LearningLanguage, string> = { he: 'סבב', en: 'round' };
-const GENERAL_TOPIC: Record<LearningLanguage, string> = { he: 'כללי', en: 'General' };
+const GENERAL_TOPIC = Object.fromEntries(Object.entries(MESSAGE_TEXTS).map(([code, texts]) => [code, texts.names.general])) as Record<LearningLanguage, string>;
+const GENERAL_TOPICS = Object.values(GENERAL_TOPIC);
 
 export class LearningActionError extends Error {
   constructor(readonly code: 'not_found' | 'not_available' | 'expired' | 'done' | 'invalid' | 'busy' | 'lesson_first') {
@@ -100,7 +101,7 @@ export function learningReportLink(activityId: string): string {
 }
 
 function languageOf(lang: string | undefined): LearningLanguage {
-  return lang === 'en' ? 'en' : 'he';
+  return lang && isLanguage(lang) ? lang : DEFAULT_LANG;
 }
 
 function settingsOf(proc: Pick<ILearningProcess, 'settings'>): LearningSettings {
@@ -394,8 +395,7 @@ export function originalQuestionsOf(games: Map<string, GameForGrading>, language
       }
     } else if (game.type === 'trueFalse') {
       for (const s of list(game.settings.statements)) {
-        const yes = language === 'he' ? 'נכון' : 'True';
-        const no = language === 'he' ? 'לא נכון' : 'False';
+        const { true: yes, false: no } = textsFor(language).quiz;
         questions.push({ text: String(s.text ?? '').trim(), correctAnswer: s.isTrue === true ? yes : no });
       }
     } else if (game.type === 'trashSort') {
@@ -404,7 +404,7 @@ export function originalQuestionsOf(games: Map<string, GameForGrading>, language
         const label = String(item.label ?? '').trim();
         const bin = bins.get(String(item.correctBinId ?? '')) ?? '';
         if (!label || !bin) continue;
-        questions.push({ text: language === 'he' ? `לאן ממיינים את "${label}"?` : `Where does "${label}" go?`, correctAnswer: bin });
+        questions.push({ text: textsFor(language).quiz.whereGoes(label), correctAnswer: bin });
       }
     }
   }
@@ -764,7 +764,7 @@ async function writeNewContent(proc: ProcessDoc, activity: IActivity, organizati
   proc.documentIds = [...new Set(passages.map((p) => p.documentId).filter((id): id is string => Boolean(id)))];
   let lesson: Lesson | null = null;
   if (input.withLesson) {
-    lesson = await writeLesson({ topics: input.topics, passages, language: proc.language, maxWords: settings.lessonMaxWords, testName: activity.name, meter, ...(input.previousLesson && { previousLesson: input.previousLesson }) });
+    lesson = await proofreadLesson(await writeLesson({ topics: input.topics, passages, language: proc.language, maxWords: settings.lessonMaxWords, testName: activity.name, meter, ...(input.previousLesson && { previousLesson: input.previousLesson }) }), proc.language, meter);
     if (settings.lessonMedia) {
       const topicByKey = new Map((input.graded ?? []).filter((a) => a.topic).map((a) => [answerKey(a), a.topic as string]));
       const media = pickLessonMedia({ weakTopics: input.topics, topicMedia: settings.topicMedia, questionMedia: questionMediaOf(input.games, topicByKey) });
@@ -776,7 +776,8 @@ async function writeNewContent(proc: ProcessDoc, activity: IActivity, organizati
   for (const kind of retestKinds(settings.retestFormat, input.stations)) {
     const avoid = [...input.avoid, ...stations.flatMap(stationItemTexts)];
     const skipped = () => log(proc, 'content', 'לנושאים החלשים אין סדר שלבים אמיתי בחומר, ולכן במקום תחנת סידור נכתבה תחנת שאלות');
-    stations.push(await writeStation({ kind, count: 0, topics: input.topics, passages, lesson, evidence, originalQuestions: originals, avoid, takenTitles: stations.map((s) => s.title), language: proc.language, meter }, input.perStation, skipped));
+    const written = await writeStation({ kind, count: 0, topics: input.topics, passages, lesson, evidence, originalQuestions: originals, avoid, takenTitles: stations.map((s) => s.title), language: proc.language, meter }, input.perStation, skipped);
+    stations.push(await proofreadStation(written, proc.language, meter));
   }
   proc.lesson = lesson;
   proc.retest = { questions: [], stations };
@@ -788,8 +789,9 @@ async function writeNewContent(proc: ProcessDoc, activity: IActivity, organizati
 
 export async function buildRetestActivity(proc: ProcessDoc, test: Pick<IActivity, 'name' | 'createdByEmail' | 'organizationId'>): Promise<{ activityId: string; activityCode: string; gameId: string; gameIds: string[]; stationIds: string[] }> {
   const refresh = isRefreshQuiz(proc);
-  const label = refresh ? REFRESH_NAME[proc.language] : RETEST_NAME[proc.language];
-  const roundSuffix = !refresh && proc.round > 1 ? ` (${ROUND_NAME[proc.language]} ${proc.round})` : '';
+  const names = textsFor(proc.language).names;
+  const label = refresh ? names.refresh : names.retest;
+  const roundSuffix = !refresh && proc.round > 1 ? ` (${names.round} ${proc.round})` : '';
   const name = `${test.name} - ${label}${roundSuffix}`.slice(0, 100);
   const gameIds: string[] = [];
   const stationIds: string[] = [];
@@ -838,7 +840,7 @@ export async function buildRetestActivity(proc: ProcessDoc, test: Pick<IActivity
     organizationId: test.organizationId,
     learningRetestOf: proc._id,
     customInstructions,
-    ...(proc.language === 'en' && { languages: ['en'], defaultLanguage: 'en' }),
+    ...(proc.language !== DEFAULT_LANG && { languages: [proc.language], defaultLanguage: proc.language }),
   }).catch(async (err: unknown) => {
     await removeCreated();
     throw err;
@@ -857,9 +859,9 @@ async function scheduleContent(proc: ProcessDoc, test: Pick<IActivity, 'name' | 
   log(proc, 'schedule', proc.lesson ? `המבחן החוזר מתוזמן ל${proc.retest.scheduledAt ? formatDate(new Date(proc.retest.scheduledAt), 'he') : ''}` : 'מבחן הרענון מוכן לשליחה');
 }
 
-async function deliver(proc: ProcessDoc, employee: IEmployee, message: OutgoingMessage): Promise<{ delivered: boolean; errors: string[] }> {
-  const channels = channelsFor(proc.settings.channel, { email: employee.email, phone: employee.phone });
-  if (channels.length === 0 && employee.username) return { delivered: true, errors: [] };
+async function deliver(proc: ProcessDoc, employee: IEmployee, message: OutgoingMessage, testOpens: boolean): Promise<{ delivered: boolean; errors: string[] }> {
+  const channels = learningChannelsOf(proc.settings.channel, employee, testOpens);
+  if (channels.length === 0 && (employee.username || (!testOpens && employee.phone))) return { delivered: true, errors: [] };
   const errors: string[] = [];
   let delivered = false;
   for (const channel of channels) {
@@ -929,7 +931,7 @@ export async function sendLesson(processId: string, now = new Date()): Promise<v
     round: proc.round,
     afterRefresh: proc.kind === 'refresh' && proc.round === 1,
   });
-  const { delivered, errors } = await deliver(proc, context.employee, message);
+  const { delivered, errors } = await deliver(proc, context.employee, message, false);
   if (!delivered) return afterFailedSend(proc, errors, now);
   proc.lessonSentAt = now;
   proc.retest = { ...proc.retest, scheduledAt: retestSendAt(now, proc.settings) };
@@ -953,7 +955,7 @@ async function sendQuiz(proc: ProcessDoc, context: { employee: EmployeeDoc; acti
     link: await freshAreaLink(context.employee, now),
     reminder: false,
   });
-  const { delivered, errors } = await deliver(proc, context.employee, message);
+  const { delivered, errors } = await deliver(proc, context.employee, message, true);
   if (!delivered) return afterFailedSend(proc, errors, now);
   proc.retest = { ...proc.retest, sentAt: now, dueAt };
   proc.markModified('retest');
@@ -977,7 +979,7 @@ export async function sendRetest(processId: string, now = new Date()): Promise<v
   const dueAt = retestDueAt(now, proc.settings);
   const words = await localWords(proc, context.activity.name);
   const message = retestMessage({ language: proc.language, name: context.employee.name, topics: words.topics, dueAt, link: await freshAreaLink(context.employee, now), reminder: false, lessonRead: Boolean(proc.lessonReadAt) });
-  const { delivered, errors } = await deliver(proc, context.employee, message);
+  const { delivered, errors } = await deliver(proc, context.employee, message, true);
   if (!delivered) return afterFailedSend(proc, errors, now);
   proc.retest = { ...proc.retest, sentAt: now, dueAt };
   proc.markModified('retest');
@@ -1002,7 +1004,7 @@ export async function sendReminder(processId: string, now = new Date()): Promise
   const message = isRefreshQuiz(proc)
     ? refreshMessage({ language: proc.language, name: context.employee.name, testName: words.testName, topics: words.topics, questionCount: retestItems(proc.retest), dueAt, link, reminder: true })
     : retestMessage({ language: proc.language, name: context.employee.name, topics: words.topics, dueAt, link, reminder: true, lessonRead: Boolean(proc.lessonReadAt) });
-  const { delivered, errors } = await deliver(proc, context.employee, message);
+  const { delivered, errors } = await deliver(proc, context.employee, message, false);
   if (!delivered) {
     log(proc, 'reminder_failed', errors.join('; '));
     return release(proc);
@@ -1541,7 +1543,7 @@ export async function scheduleRefreshes(now = new Date()): Promise<number> {
       const employee = await Employee.findOne({ _id: row._id, organizationId: test.organizationId, disabledAt: null }, { language: 1, email: 1, phone: 1, username: 1 }).lean();
       if (!employee || (!employee.email && !employee.phone && !employee.username)) continue;
       const earlier = await LearningProcess.find({ activityId: test._id, employeeId: employee._id }, { topics: 1 }).lean();
-      const candidates = [...gameTopics, ...earlier.flatMap((p) => (p.topics ?? []).map((t) => t.topic))].filter((t) => t !== GENERAL_TOPIC.he && t !== GENERAL_TOPIC.en);
+      const candidates = [...gameTopics, ...earlier.flatMap((p) => (p.topics ?? []).map((t) => t.topic))].filter((t) => !GENERAL_TOPICS.includes(t));
       const topics = refreshTopics(candidates, topicProfiles(await pointsFor(test.organizationId, employee._id), now), MAX_REFRESH_TOPICS);
       if (topics.length === 0) continue;
       try {
@@ -1554,7 +1556,7 @@ export async function scheduleRefreshes(now = new Date()): Promise<number> {
           refreshOf: row.id,
           status: 'pending',
           analyzeAfter: now,
-          language: employee.language === 'en' ? 'en' : 'he',
+          language: employee.language && isLanguage(employee.language) ? employee.language : DEFAULT_LANG,
           settings,
           topics: topics.map((topic) => ({ topic, correct: 0, total: 0, percent: 0, weak: true })),
           log: [{ at: now, step: 'refresh', message: `מבחן רענון על ${topics.join(', ')}` }],

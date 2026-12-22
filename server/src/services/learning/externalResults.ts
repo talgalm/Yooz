@@ -3,6 +3,7 @@ import { Activity, Employee, LearningProcess } from '../../models';
 import { queueAnalysis, resolveEmployee } from './processRunner';
 import { sanitizeLearningSettings } from './settings';
 import { OPEN_STATUSES, type ExternalAnswer, type LearningLanguage } from './types';
+import { DEFAULT_LANG, isLanguage } from '../../utils/languages';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_ANSWERS = 200;
@@ -37,7 +38,7 @@ export function parseExternalResult(body: unknown, now = new Date()): { value?: 
   if (email && !EMAIL.test(email)) return { error: 'worker.email is not a valid email' };
   if (!email && !/^\+?\d{9,15}$/.test(phone)) return { error: 'worker.email or worker.phone is required' };
   const name = text(worker.name, 100) || (email ? email.split('@')[0] : phone);
-  const language: LearningLanguage = worker.language === 'en' ? 'en' : 'he';
+  const language: LearningLanguage = typeof worker.language === 'string' && isLanguage(worker.language) ? worker.language : DEFAULT_LANG;
   if (!Array.isArray(input.answers) || input.answers.length === 0) return { error: 'answers must be a non-empty array' };
   if (input.answers.length > MAX_ANSWERS) return { error: `answers can have up to ${MAX_ANSWERS} items` };
   const answers: ExternalAnswer[] = [];

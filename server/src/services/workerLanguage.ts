@@ -1,14 +1,11 @@
 import type { Types } from 'mongoose';
 import { Employee, LearningProcess, Report, type IOrganization } from '../models';
 import { OPEN_STATUSES } from './learning/types';
+import { DEFAULT_LANG, LANGUAGE_CODES } from '../utils/languages';
+import { MESSAGE_TEXTS } from './messageTexts';
 import type { WorkerLanguage } from './workerAccounts';
 
-export const WORKER_LANGUAGES: readonly WorkerLanguage[] = ['he', 'en'];
-
-const LANGUAGE_NAMES: Record<WorkerLanguage, string[]> = {
-  he: ['he', 'heb', 'hebrew', 'עברית', 'עב'],
-  en: ['en', 'eng', 'english', 'אנגלית', 'אנג'],
-};
+export const WORKER_LANGUAGES: readonly WorkerLanguage[] = LANGUAGE_CODES;
 
 export function isWorkerLanguage(value: unknown): value is WorkerLanguage {
   return WORKER_LANGUAGES.some((language) => language === value);
@@ -17,11 +14,11 @@ export function isWorkerLanguage(value: unknown): value is WorkerLanguage {
 export function languageFromCell(value: unknown): WorkerLanguage | null {
   const text = String(value ?? '').trim().toLowerCase();
   if (!text) return null;
-  return WORKER_LANGUAGES.find((language) => LANGUAGE_NAMES[language].includes(text)) ?? null;
+  return WORKER_LANGUAGES.find((language) => MESSAGE_TEXTS[language].excelNames.includes(text)) ?? null;
 }
 
 export function companyWorkerLanguage(organization: Pick<IOrganization, 'workerLanguage'> | null | undefined): WorkerLanguage {
-  return isWorkerLanguage(organization?.workerLanguage) ? organization.workerLanguage : 'he';
+  return isWorkerLanguage(organization?.workerLanguage) ? organization.workerLanguage : DEFAULT_LANG;
 }
 
 export async function setWorkerLanguage(employeeId: Types.ObjectId, language: WorkerLanguage): Promise<void> {

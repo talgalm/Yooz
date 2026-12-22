@@ -5,6 +5,7 @@ import { Types } from 'mongoose';
 import { JWT_SECRET } from '../config';
 import { Employee, Organization, type IEmployee } from '../models';
 import type { WorkerJwtPayload } from '../types';
+import { DEFAULT_LANG, isLanguage, type Lang } from '../utils/languages';
 import { normalizePhone } from '../utils/phone';
 import { requestAddress, type RateLimitedRequest } from '../utils/participantRateLimit';
 import { appBaseUrl, sendEmail } from './email';
@@ -29,7 +30,7 @@ export const CLAIM_GAP_MS = 60_000;
 export const CLAIM_MAX_ATTEMPTS = 5;
 const CLAIM_FIELDS = { claimCodeHash: 1, claimExpiresAt: 1, claimAttempts: 1, claimSentAt: 1 } as const;
 
-export type WorkerLanguage = 'he' | 'en';
+export type WorkerLanguage = Lang;
 
 export class WorkerAccountError extends Error {
   constructor(public readonly code: 'invalid_invite' | 'invalid_email' | 'invalid_phone' | 'email_taken' | 'phone_taken' | 'weak_password' | 'bad_credentials' | 'invalid_reset' | 'invalid_code' | 'code_expired' | 'send_failed') {
@@ -83,7 +84,7 @@ export function displayNameFor(email: string): string {
 }
 
 export function workerLanguage(value: unknown): WorkerLanguage {
-  return value === 'en' ? 'en' : 'he';
+  return typeof value === 'string' && isLanguage(value) ? value : DEFAULT_LANG;
 }
 
 export function accessAttemptKey(req: RateLimitedRequest): string | null {

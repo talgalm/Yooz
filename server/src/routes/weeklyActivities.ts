@@ -11,7 +11,7 @@ import { parsePlanDeadline } from '../services/weekly/deadline';
 import { applyLearning, parseWeeklyLearning, sameLearning } from '../services/learning/companyLearning';
 import { runLearningSweep } from '../services/learning/processRunner';
 import { logAdminAction } from './admin';
-import { LANGUAGE_CODES } from '../utils/languages';
+import { DEFAULT_LANG, isLanguage, LANGUAGE_CODES } from '../utils/languages';
 
 const router = Router();
 
@@ -53,7 +53,7 @@ function intIn(raw: unknown, min: number, max: number): number | null {
 
 function chosenLanguages(body: Record<string, unknown>): string[] {
   const picked = Array.isArray(body.languages) ? LANGUAGE_CODES.filter((code) => (body.languages as unknown[]).includes(code)) : [];
-  return picked.length > 0 ? picked : [body.language === 'en' ? 'en' : 'he'];
+  return picked.length > 0 ? picked : [typeof body.language === 'string' && isLanguage(body.language) ? body.language : DEFAULT_LANG];
 }
 
 function parsePlan(body: Record<string, unknown>): PlanInput | null {

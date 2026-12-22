@@ -26,6 +26,7 @@ export interface IEmployee {
   claimExpiresAt?: Date;
   claimAttempts?: number;
   claimSentAt?: Date;
+  newTestSmsWeek?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -56,6 +57,7 @@ const employeeSchema = new Schema<IEmployee>(
     claimExpiresAt: { type: Date },
     claimAttempts: { type: Number },
     claimSentAt: { type: Date },
+    newTestSmsWeek: { type: String },
   },
   { timestamps: true },
 );
