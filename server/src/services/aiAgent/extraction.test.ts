@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import JSZip from 'jszip';
-import { docxSections, ExtractionError, extractSections, kindFromFileName, linesFromItems, orderLine, pagesWithLittleText, slideText, tidySpacing, withReadPages, wordParagraphText } from './extraction';
+import { docxSections, ExtractionError, extractSections, kindFromFileName, linesFromItems, orderLine, pagesWithLittleText, slideText, tidySpacing, wordParagraphText } from './extraction';
 import { chunkSections, wordCount } from './chunking';
 import { straightenBrackets, withoutPageFurniture } from './extraction';
 import { sentencePieces } from './sectionChunks';
@@ -89,12 +89,10 @@ test('an Office file that unpacks past the limit is too large, and a broken one 
   await assert.rejects(() => extractSections(Buffer.from('not a zip'), 'pptx'), (err: unknown) => err instanceof ExtractionError && err.reason === 'unreadable');
 });
 
-test('PDF pages with almost no text are picked out to be read from the page image, and replaced by what was read', () => {
+test('PDF pages with almost no text are picked out, to be noted as unread', () => {
   const pages = [{ page: 1, heading: '', text: 'נוהל '.repeat(20) }, { page: 2, heading: '', text: '' }, { page: 3, heading: '', text: 'חותמת' }];
   assert.deepEqual(pagesWithLittleText(pages), [2, 3]);
   assert.deepEqual(pagesWithLittleText([{ page: null, heading: '', text: '' }]), []);
-  const read = withReadPages(pages, [{ page: 3, heading: '', text: 'חותמת ועוד טקסט סרוק' }]);
-  assert.deepEqual(read.map((p) => p.text), [pages[0].text, '', 'חותמת ועוד טקסט סרוק']);
 });
 
 test('file kinds come from the extension', () => {

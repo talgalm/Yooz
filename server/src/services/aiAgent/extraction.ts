@@ -268,11 +268,6 @@ export function pagesWithLittleText(sections: TextSection[]): number[] {
     .map((section) => section.page as number);
 }
 
-export function withReadPages(sections: TextSection[], read: TextSection[]): TextSection[] {
-  const byPage = new Map(read.map((section) => [section.page, section]));
-  return sections.map((section) => byPage.get(section.page) ?? section);
-}
-
 export async function extractSections(buffer: Buffer, kind: DocumentKind): Promise<TextSection[]> {
   let sections: TextSection[];
   try {
