@@ -25,6 +25,7 @@ import { onReportCompleted } from '../services/learning/processRunner';
 import { LATE_RESULT_WINDOW_MS } from '../services/learning/types';
 import { requiresWorkerLogin } from '../services/workerAccounts';
 import { withoutHelp } from '../services/learning/testItems';
+import { failFollowUp } from '../services/learning/failNote';
 import activityGroupsRouter from './activityGroups';
 import { comparePointsThenTime, rankGroupTotals, rankWith } from '../utils/ranking';
 import { gradesOnServer, isModuleGame, regradedAnswers } from '../utils/answerGrading';
@@ -277,6 +278,7 @@ router.get('/:code/module', async (req: Request<{ code: string }>, res: Response
     }
   });
   const learningTest = activity.learning?.enabled === true || Boolean(activity.learningRetestOf);
+  const learningFollowUp = learningTest ? await failFollowUp(activity) : null;
   const populatedItems = populated.flatMap((item, position) => (item ? [{ ...(learningTest ? withoutHelp(item) : item), stationIndex: servedOrder[position] }] : []));
   const servedIndices = servedOrder.filter((_, position) => populated[position]);
 
@@ -364,6 +366,7 @@ router.get('/:code/module', async (req: Request<{ code: string }>, res: Response
     ...(activity.leaderboardGroupTotalsOnly && { leaderboardGroupTotalsOnly: true }),
     ...(activity.leaderboardAutoOpen && !learningTest && { leaderboardAutoOpen: true }),
     ...(learningTest && { learningTest: true }),
+    ...(learningFollowUp && { learningFollowUp }),
     ...(activity.activityDurationMinutes && { activityDurationMinutes: activity.activityDurationMinutes }),
     ...(activity.roadmapTimerMinutes && { roadmapTimerMinutes: activity.roadmapTimerMinutes }),
     lockedFromIndex: typeof activity.lockedFromIndex === 'number' ? activity.lockedFromIndex : null,

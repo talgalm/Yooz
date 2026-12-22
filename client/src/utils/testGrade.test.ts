@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { talliesByScoreRow, tallyAnswers, testResultOf } from './testGrade';
+import { failedNextStep, talliesByScoreRow, tallyAnswers, testResultOf } from './testGrade';
 
 test('a game counts each question once, by its first answer', () => {
   assert.deepEqual(tallyAnswers([
@@ -43,4 +43,14 @@ test('two games with the same name keep their own answers', () => {
     { itemName: 'quiz', questionAnswers: [{ isCorrect: false }, { isCorrect: false }] },
   ];
   assert.deepEqual(talliesByScoreRow([{ gameName: 'quiz' }, { gameName: 'quiz' }], items), [{ correct: 1, answered: 1 }, { correct: 0, answered: 2 }]);
+});
+
+test('the finish screen says what comes next only below the pass mark, judged like the server', () => {
+  const followUp = { passMark: 80, next: 'lesson' as const };
+  assert.equal(failedNextStep({ correct: 7, answered: 10, grade: 70 }, followUp), 'lesson');
+  assert.equal(failedNextStep({ correct: 8, answered: 10, grade: 80 }, followUp), null);
+  assert.equal(failedNextStep({ correct: 4, answered: 6, grade: 66 }, { passMark: 67, next: 'none' }), 'none');
+  assert.equal(failedNextStep({ correct: 2, answered: 3, grade: 66 }, { passMark: 66, next: 'new_lesson' }), null);
+  assert.equal(failedNextStep({ correct: 1, answered: 10, grade: 10 }, undefined), null);
+  assert.equal(failedNextStep(null, followUp), null);
 });
