@@ -91,6 +91,7 @@ export const texts = {
     triviaTimeLimitSeconds:
       'Time per question (seconds) - each question; not the full game. 0 = no limit.',
     shuffleAnswers: 'Shuffle answer order',
+    stageTrivia: 'On Stage trivia',
     includeHelpers: 'Include helpers (one-time 1/2 or 3/4 per game)',
     multiChoice: 'Multi-choice (allow selecting multiple answers)',
     multiChoiceMax: 'Max answers per question (0 = unlimited)',
@@ -261,6 +262,7 @@ export const texts = {
     triviaTimeLimitSeconds:
       'זמן לכל שאלה (שניות) - לכל שאלה בנפרד, לא למשחק כולו. 0 = ללא מגבלה.',
     shuffleAnswers: 'ערבוב סדר התשובות',
+    stageTrivia: 'טריוויה על הבמה',
     includeHelpers: 'כלול עוזרים (חד-פעמי: 1/2 או 3/4 למשחק)',
     multiChoice: 'בחירה מרובה (אפשר לבחור כמה תשובות)',
     multiChoiceMax: 'מקסימום תשובות לשאלה (0 = ללא מגבלה)',

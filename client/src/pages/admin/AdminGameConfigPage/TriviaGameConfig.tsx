@@ -50,6 +50,7 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
       timeLimitSeconds: 10,
     });
     const [shuffleAnswers, setShuffleAnswers] = useState(true);
+    const [stageTrivia, setStageTrivia] = useState(false);
     const [includeHelpers, setIncludeHelpers] = useState(true);
     const [multiChoice, setMultiChoice] = useState(false);
 
@@ -88,6 +89,7 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
       if (typeof s.shuffleAnswers === 'boolean') {
         setShuffleAnswers(s.shuffleAnswers);
       }
+      setStageTrivia(s.triviaMode === 'stage');
       setIncludeHelpers(typeof s.includeHelpers === 'boolean' ? s.includeHelpers : true);
       if (typeof s.multiChoice === 'boolean') setMultiChoice(s.multiChoice);
     }, [initialSettings]);
@@ -124,6 +126,7 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
             timeLimitSeconds: triviaScoring.timeLimitSeconds || undefined,
           },
           shuffleAnswers,
+          triviaMode: stageTrivia ? 'stage' : 'classic',
           includeHelpers,
           multiChoice,
         };
@@ -177,6 +180,7 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
         ]);
         setTriviaScoring({ correctAnswerPoints: 10, wrongAnswerPenalty: 0, timeLimitSeconds: 10 });
         setShuffleAnswers(true);
+        setStageTrivia(false);
         setIncludeHelpers(true);
         setMultiChoice(false);
       },
@@ -245,6 +249,18 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
 
     return (
       <>
+        <ScoringRow>
+          <ScoringLabel>{t.stageTrivia}</ScoringLabel>
+          <ScoringToggleButton
+            type="button"
+            aria-label={t.stageTrivia}
+            aria-pressed={stageTrivia}
+            selected={stageTrivia}
+            onClick={() => setStageTrivia((v) => !v)}
+          >
+            {stageTrivia ? 'ON' : 'OFF'}
+          </ScoringToggleButton>
+        </ScoringRow>
         <div>
           <SectionSubHeaderRow>
             <SectionLabelNoMargin>{t.questions}</SectionLabelNoMargin>

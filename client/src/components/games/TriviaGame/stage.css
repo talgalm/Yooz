@@ -1,0 +1,290 @@
+.trivia-stage-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: #060649 url('/assets/games/trivia-stage/stage.webp') center / 100% 100% no-repeat;
+}
+@media (orientation: portrait) {
+  .trivia-stage-bg { background-image: url('/assets/games/trivia-stage/mobile.webp'); background-size: 121% 100%; }
+  .trivia-stage-bg.playing { background-color: #070430ad; background-blend-mode: multiply; }
+}
+.trivia-stage {
+  --pop: cubic-bezier(.25,1.55,.5,1);
+  color: var(--game-text, white);
+  font-family: Rubik, Arial, sans-serif;
+}
+.trivia-stage.welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  text-align: center;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 16px 40px;
+  box-sizing: border-box;
+}
+.trivia-stage.welcome > * { flex-shrink: 0; max-width: 100%; }
+.trivia-stage .mascot {
+  width: min(38svh, 66vw, 390px);
+  margin-top: auto;
+  filter: drop-shadow(0 16px 22px #05023fc9);
+  animation: stage-float 4.8s ease-in-out infinite;
+}
+.trivia-stage .headline { margin-bottom: 0; }
+.trivia-stage .facts {
+  display: grid;
+  gap: 8px;
+  margin: 28px 0;
+  font-size: clamp(1rem,2.45svh,1.45rem);
+  text-shadow: 0 2px 5px #050329;
+  overflow-wrap: anywhere;
+}
+.trivia-stage .facts p { white-space: pre-line; margin: 0; }
+.trivia-stage button { font-family: inherit; cursor: pointer; touch-action: manipulation; }
+.trivia-stage button:disabled { cursor: default; }
+.trivia-stage.welcome .gold { border-radius: 50px; margin-bottom: auto; min-width: min(244px,100%); }
+.trivia-stage .hud { position: relative; width: 100%; box-sizing: border-box; min-height: 56px; }
+.trivia-stage .score { display: flex; align-items: center; }
+.trivia-stage .quiz-scroll { gap: 18px; padding: 10px 8px 16px; }
+.trivia-stage .prompt > * { color: var(--game-text, white); overflow-wrap: anywhere; }
+.trivia-stage .prompt > :first-child { font-size: clamp(1.25rem,3.75svh,2.45rem); line-height: 1.22; }
+.trivia-stage .answers { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px 14px; }
+.trivia-stage .choice { align-items: center; }
+.trivia-stage .headline {
+  font-size: clamp(3.9rem,min(15.8svh,19vw),10rem);
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: -.045em;
+  position: relative;
+  transform: rotate(-3.5deg);
+  color: #fffdfa;
+  paint-order: stroke fill;
+  overflow-wrap: anywhere;
+  margin-top: -.52em;
+  -webkit-text-stroke: .085em #181260;
+  padding-inline: .09em;
+  text-shadow: 0 .031em #d7f3ff,0 .061em #8fb5fa,0 .089em #4657cf,0 .11em .024em #160853;
+  filter: drop-shadow(0 .045em #100345) drop-shadow(0 .055em .045em #07032ec4)
+}
+.trivia-stage .headline.long {
+  font-size: clamp(2rem,min(9svh,11vw),6rem);
+  text-wrap: balance;
+  margin-top: -.3em
+}
+.trivia-stage .gold {
+  background: linear-gradient(#fff599 0%,#ffdc4c 46%,#ffcc26 49%,#ffb41c 98%);
+  box-shadow: inset 0 2px 1px #ffffd6,inset 0 -3px 0 #f19708,0 5px 0 #c8600e,0 7px 0 #742b20,0 11px 20px #060129a3;
+  border: 2px solid #fff2a2;
+  border-radius: 22px;
+  min-height: 58px;
+  padding: .5em 1.4em;
+  position: relative;
+  font-weight: 850;
+  font-size: 1.36rem;
+  color: #281448;
+  text-shadow: 0 1px 1px #fff7af;
+  overflow: hidden
+}
+.trivia-stage .gold:disabled {
+  filter: saturate(.2);
+  opacity: .62
+}
+.trivia-stage .gold:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg,transparent 40%,#fff9 50%,transparent 60%);
+  transform: translateX(-110%)
+}
+.trivia-stage .gold:not(:disabled):after {
+  animation: stage-shine 4.2s infinite
+}
+.trivia-stage .hud {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+  align-items: center;
+  padding-inline: 1%;
+  font-size: 1.32rem;
+  text-shadow: 0 2px 5px #04014f
+}
+.trivia-stage .progress {
+  display: grid;
+  gap: 7px;
+  width: min(88%,200px)
+}
+.trivia-stage .progress strong,.trivia-stage .score strong {
+  font-weight: 750
+}
+.trivia-stage .trail {
+  display: flex;
+  gap: 4px;
+  height: 8px
+}
+.trivia-stage .trail i {
+  flex: 1;
+  border-radius: 10px;
+  background: #b4c5ff52
+}
+.trivia-stage .trail i.done,.trivia-stage .trail b {
+  background: #39e7ff;
+  box-shadow: 0 0 8px #169ffa;
+  border-radius: 10px
+}
+.trivia-stage .trail i.current {
+  background: #ffdc4c;
+  box-shadow: 0 0 8px #f7a32d66
+}
+.trivia-stage .score {
+  justify-self: end;
+  gap: .32em;
+  font-weight: 650;
+  position: relative
+}
+.trivia-stage .score strong {
+  font-size: 1.36em
+}
+.trivia-stage .dial {
+  --diameter: clamp(66px,9vh,92px);
+  --rim: 5px;
+  width: var(--diameter);
+  height: var(--diameter);
+  border-radius: 50%;
+  font-size: clamp(1.5rem,3.45svh,2.25rem);
+  --ring: #5defff;
+  background: conic-gradient(var(--ring) var(--remain,100%),#303574 0);
+  box-shadow: 0 0 0 2px #838fff61,0 0 17px #166ffc6b;
+  position: relative
+}
+.trivia-stage .dial strong {
+  position: absolute;
+  inset: var(--rim);
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(#202a80,#080942);
+  box-shadow: inset 0 3px 9px #040138;
+  border-radius: 50%;
+  font-variant-numeric: tabular-nums
+}
+.trivia-stage .dial.urgent {
+  --ring: #ff657a;
+  color: #ffdedf;
+  animation: stage-pulse 1s infinite
+}
+.trivia-stage .prompt {
+  border: 2px solid #75bbfa;
+  border-radius: 30px;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: .7rem;
+  background: radial-gradient(ellipse at top,#4256cd 0%,#202b88 53%,#15175e 100%);
+  position: relative;
+  box-shadow: inset 0 4px 1px #ffffff26,inset 0 -4px 1px #06054773,0 0 0 4px #13114b,0 7px 0 #09073e,0 14px 27px #0301265c,0 -2px 24px #094de652;
+  text-align: center;
+  min-height: clamp(123px,17svh,177px);
+  padding: 1.4rem 2.2rem;
+  margin-bottom: 4px
+}
+.trivia-stage .prompt:before {
+  position: absolute;
+  content: "";
+  height: 3px;
+  background: linear-gradient(90deg,transparent,#95f7ff,#fff,#95f7ff,transparent);
+  box-shadow: 0 -4px 15px 0 #81e5ff87;
+  top: -2px;
+  width: 62%;
+  border-radius: 50%
+}
+.trivia-stage .choice {
+  --size: clamp(38px,5.5svh,49px);
+  position: relative;
+  isolation: isolate;
+  line-height: 1.18;
+  border-radius: 23px;
+  border: 2px solid #fff;
+  background: linear-gradient(#fff,#e2edff);
+  color: #19194e;
+  font-weight: 750;
+  font-size: clamp(1.26rem,2.9svh,1.8rem);
+  display: grid;
+  grid-template-columns: var(--size) minmax(0,1fr);
+  text-align: center;
+  overflow-wrap: anywhere;
+  padding: .6em .62em;
+  gap: 5px;
+  min-height: clamp(72px,10svh,100px);
+  box-shadow: inset 0 -3px 1px #b6c8fc,0 5px 0 #6377c7,0 8px 0 #13135a,0 11px 18px #03022e80;
+  animation: stage-answer-in .32s backwards;
+  animation-delay: calc(var(--n, 0)*32ms)
+}
+.trivia-stage .disc {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  align-self: center;
+  border-radius: 50%;
+  background: linear-gradient(#5055d6,#262898);
+  box-shadow: inset 0 1px 2px #ffffff74,inset 0 -2px #15186f50,0 2px 3px #0508572b;
+  color: white;
+  font-size: .86em;
+  line-height: 1;
+  font-weight: 750
+}
+.trivia-stage .choice[aria-pressed=true] {
+  background: linear-gradient(#ffec87,#ffca34);
+  border-color: #fff7a1;
+  box-shadow: 0 5px #d98a23,0 9px 20px #0b042877
+}
+.trivia-stage .choice[aria-pressed=true] .disc {
+  background: #642e12
+}
+.trivia-stage .choice.right,.trivia-stage .choice.missed {
+  color: #063931;
+  background: linear-gradient(#affcbe,#45eba8);
+  border-color: #daffdb;
+  box-shadow: 0 4px #1e9b6d,0 0 20px #32ff9980;
+  animation: stage-pop .35s var(--pop)
+}
+.trivia-stage .choice.missed {
+  background: linear-gradient(#f4fff9,#cbf9e9);
+  border-color: #45eba8;
+  box-shadow: 0 4px #2bb889
+}
+.trivia-stage .choice:is(.right,.missed) .disc {
+  background: #058753
+}
+.trivia-stage .choice.wrong {
+  background: linear-gradient(#ffb5bb,#ff728e);
+  box-shadow: 0 4px #ad375a;
+  color: #5c0923;
+  border-color: #ffd1dd;
+  animation: stage-no .32s ease-in-out
+}
+.trivia-stage .wrong .disc {
+  background: #b5164b
+}
+.trivia-stage .choice.quiet {
+  opacity: .67;
+  animation: none
+}
+@keyframes stage-pulse{50%{box-shadow:0 0 22px #ff527f}}
+@keyframes stage-float{0%,100%{transform:translateY(-1%) rotate(-2deg)}50%{transform:translateY(2%) rotate(2deg)}}
+@keyframes stage-shine{55%{transform:translateX(-110%)}85%,100%{transform:translateX(110%)}}
+@keyframes stage-answer-in{from{opacity:0;transform:translateY(11px) scale(.95)}}
+@keyframes stage-no{25%,75%{transform:translateX(-5px) rotate(.4deg)}50%{transform:translateX(5px) rotate(-.4deg)}}
+@keyframes stage-pop{40%{transform:scale(1.055)}}
+@media (max-width: 640px) {
+  .trivia-stage .hud { font-size: .95rem; }
+  .trivia-stage .dial { --diameter: 54px; --rim: 4px; }
+  .trivia-stage .prompt { min-height: 96px; padding: 1rem; }
+  .trivia-stage .choice { --size: 28px; padding: 8px; font-size: 1.07rem; min-height: 60px; }
+  .trivia-stage .answers { grid-template-columns: 1fr; gap: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trivia-stage *, .trivia-stage *::after { animation: none !important; }
+}
