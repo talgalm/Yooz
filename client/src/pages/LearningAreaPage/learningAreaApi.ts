@@ -53,7 +53,7 @@ export interface WorkerWeekly {
   publishedAt: string;
   done: boolean;
   stations: number;
-  points: number;
+  score?: number;
   map: WorkerWeeklyMap;
   progress?: { done: number; total: number };
   dueAt?: string;
