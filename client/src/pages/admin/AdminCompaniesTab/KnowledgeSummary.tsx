@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import ScoreHistogram from '../../../components/ScoreHistogram';
 import { useLang, useTranslations } from '../../../context/LanguageContext';
 import { languageOf } from '../../../utils/languages';
@@ -7,8 +7,8 @@ import { texts } from './CompanyKnowledge.i18n';
 import { EmptyBox, Panel } from './CompanyKnowledge.styled';
 import type { CompanyKnowledgeData, QuestionStat, TopicSnapshot } from './knowledgeApi';
 import { hardAndEasy, percent, shortList, toneOf, weakestTopics, type LevelTone } from './knowledgeFormat';
-import { ScoreGauge } from './KnowledgeSummary.icons';
-import { DOTS, GaugeBox, Headline, Hero, HistogramStrip, Kicker, ListsHead, Measure, Note, Row, RowText, Stats, TONE_FILL, TONE_INK } from './KnowledgeSummary.styled';
+import { ScoreGauge, type GaugeMarker } from './KnowledgeSummary.icons';
+import { DOTS, GaugeBox, GaugeCell, GaugeNote, Gauges, Hero, HistogramStrip, ListsHead, Measure, Note, Row, RowText, Scope, StatsRow, TONE_FILL, TONE_INK } from './KnowledgeSummary.styled';
 
 type Texts = typeof texts.he;
 type Tab = 'hard' | 'easy' | 'topics';
@@ -18,32 +18,85 @@ const SHOWN = 5;
 const MIN_ANSWERS = 5;
 const NAMES_SHOWN = 3;
 
-function Overview({ data, scopeName, passMark, weekly, t }: { data: CompanyKnowledgeData; scopeName: string; passMark: number; weekly: boolean; t: Texts }) {
+function Gauge({ value, center, caption, note, color, zonesFrom, marker, centerColor }: { value: number | null; center: ReactNode; caption: string; note: string; color: string; zonesFrom?: number; marker?: GaugeMarker; centerColor?: string }) {
   const { lang } = useLang();
+  return (
+    <GaugeCell>
+      <GaugeBox>
+        <ScoreGauge value={value} color={color} rtl={languageOf(lang).dir === 'rtl'} zonesFrom={zonesFrom} marker={marker} />
+        <div className="center">{center !== null && <strong style={centerColor ? { color: centerColor } : undefined}>{center}</strong>}<small>{caption}</small></div>
+      </GaugeBox>
+      <GaugeNote>{note}</GaugeNote>
+    </GaugeCell>
+  );
+}
+
+function signed(value: number): string {
+  return value > 0 ? `+${value}` : String(value);
+}
+
+function Overview({ data, scopeName, passMark, weekly, t }: { data: CompanyKnowledgeData; scopeName: string; passMark: number; weekly: boolean; t: Texts }) {
   const levels = data.workers.flatMap((w) => (w.summary.level === null ? [] : [w.summary.level]));
   const average = levels.length ? levels.reduce((sum, level) => sum + level, 0) / levels.length : null;
   const passed = levels.filter((level) => level >= passMark).length;
   const tone: LevelTone = average === null ? 'ok' : average < passMark ? 'weak' : toneOf(average);
+  const workers = data.workers.length;
+  const weeklyShare = weekly ? data.totals.readiness : null;
+  const participation = weeklyShare ?? (workers > 0 ? Math.round((levels.length / workers) * 100) : null);
+  const scoped = data.histogram.scope !== '';
+  const company = data.totals.companyAverage ?? null;
+  const difference = company !== null && average !== null ? Math.round(average) - company : null;
+  const retests = data.totals.retests ?? { taken: 0, passed: 0 };
+  const retestRate = retests.taken > 0 ? Math.round((retests.passed / retests.taken) * 100) : null;
   return (
     <Hero>
-      <div>
-        <Kicker>{scopeName}</Kicker>
-        <Headline>
-          {average === null ? t.averageNone : <>{t.averageIs} <span className="value" style={{ color: TONE_INK[tone] }}>{percent(average)}</span></>}
-        </Headline>
-        <Stats>
-          <li><i style={{ background: DOTS.tested }} /><span><b>{levels.length}</b> {t.statTested(data.workers.length)}</span></li>
-          {levels.length > 0 && <li><i style={{ background: DOTS.passed }} /><span><b>{passed}</b> {t.statPassed(passMark)}</span></li>}
-          {levels.length > 0 && <li><i style={{ background: DOTS.below }} /><span><b>{levels.length - passed}</b> {t.statBelow}</span></li>}
-          {weekly && data.totals.readiness !== null && <li><i style={{ background: DOTS.readiness }} /><span><b>{percent(data.totals.readiness)}</b> {t.statReadiness}</span></li>}
-        </Stats>
-        <Note>{t.latestCounts}</Note>
-      </div>
-      {average !== null && (
-        <GaugeBox>
-          <ScoreGauge value={average} passMark={passMark} color={TONE_FILL[tone]} rtl={languageOf(lang).dir === 'rtl'} />
-          <div className="center"><strong>{percent(average)}</strong><small>{t.averageTitle}</small></div>
-        </GaugeBox>
+      <Scope>{scopeName}</Scope>
+      <Gauges aria-label={t.gaugesLabel}>
+        <Gauge
+          value={average}
+          center={average === null ? null : percent(average)}
+          caption={t.averageTitle}
+          note={average === null ? t.averageNone : `${levels.length} ${t.statTested(workers)}`}
+          color={TONE_FILL[tone]}
+          zonesFrom={passMark}
+          marker={{ value: passMark, label: String(passMark) }}
+        />
+        <Gauge
+          value={participation}
+          center={participation === null ? null : percent(participation)}
+          caption={t.participationTitle}
+          note={participation === null ? t.gaugeEmpty : weeklyShare !== null ? t.participationWeekly : t.participationTested(levels.length, workers)}
+          color={DOTS.readiness}
+        />
+        {scoped ? (
+          <Gauge
+            value={difference === null ? null : average}
+            center={difference === null ? null : <bdi dir="ltr">{signed(difference)}</bdi>}
+            caption={t.vsCompanyTitle}
+            note={difference === null || company === null || average === null ? t.gaugeEmpty : t.vsCompanyNote(percent(company), percent(average))}
+            color={TONE_FILL[tone]}
+            centerColor={difference === null ? undefined : difference >= 0 ? TONE_INK.strong : TONE_INK.weak}
+            zonesFrom={passMark}
+            marker={company === null ? undefined : { value: company, label: String(company) }}
+          />
+        ) : (
+          <Gauge
+            value={retestRate}
+            center={retestRate === null ? null : percent(retestRate)}
+            caption={t.retestTitle}
+            note={retestRate === null ? t.retestNone : t.retestNote(retests.passed, retests.taken)}
+            color={TONE_FILL[retestRate === null ? 'ok' : toneOf(retestRate)]}
+          />
+        )}
+      </Gauges>
+      {levels.length > 0 && (
+        <div style={{ flexBasis: '100%' }}>
+          <StatsRow>
+            <li><i style={{ background: DOTS.passed }} /><span><b>{passed}</b> {t.statPassed(passMark)}</span></li>
+            <li><i style={{ background: DOTS.below }} /><span><b>{levels.length - passed}</b> {t.statBelow}</span></li>
+          </StatsRow>
+          <Note>{t.latestCounts}</Note>
+        </div>
       )}
       <HistogramStrip>
         <ScoreHistogram bands={data.histogram.buckets} untested={data.histogram.untested} passMark={passMark} title={t.histogramTitle} caption={t.histogramSub} />

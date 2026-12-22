@@ -123,6 +123,15 @@ export interface MissedWorker {
   unit: string | null;
 }
 
+export function bySite<T extends { siteId?: unknown }>(workers: T[]): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const worker of workers) {
+    const key = worker.siteId ? String(worker.siteId) : '';
+    groups.set(key, [...(groups.get(key) ?? []), worker]);
+  }
+  return groups;
+}
+
 export function missedList<T extends { _id: unknown; name: string }>(workers: T[], doneIds: Set<string>, unitOf: (worker: T) => string | null): MissedWorker[] {
   return workers
     .filter((worker) => !doneIds.has(String(worker._id)))

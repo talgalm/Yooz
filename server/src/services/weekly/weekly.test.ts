@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { Types } from 'mongoose';
 import { israelDayOfWeek, israelHour } from '../../utils/israelTime';
 import { chooseMaterial, TOPIC_MAX, topicsInTurn, topicsOf, topicsToPlan, unitMaterialDoc, weekTopic, withBrief, type MaterialDoc } from './material';
-import { planOf, pointsOf, preparationLease, scheduleState, scheduleUrl, stationsDone, unitDepartments, weeklyLearning, writtenLanguage } from './weeklyRunner';
+import { DEFAULT_WEEKS, MAX_WEEKS, planOf, pointsOf, preparationLease, scheduleState, scheduleUrl, stationsDone, unitDepartments, weeklyLearning, writtenLanguage } from './weeklyRunner';
 import { leaseExpired } from '../leases';
 import { newWeeklyMessage, weeklyFailedMessage } from './messages';
-import { BUILD_ATTEMPTS, dueSlot, isDue, lastSlot, nextPublication, publishTimeFor, reslotWeeks, retryAtFor, shiftSlot, upcomingSlots } from './slots';
+import { BUILD_ATTEMPTS, dueSlot, isDue, lastSlot, nextPublication, publishDays, publishTimeFor, reslotWeeks, retryAtFor, shiftSlot, upcomingSlots } from './slots';
 
-const SUNDAY_8 = { dayOfWeek: 0, hour: 8 };
+const SUNDAY_8 = { daysOfWeek: [0], hour: 8 };
 
 function doc(id: string, createdAt: string, topics: string[] = []): MaterialDoc {
   return { _id: id, title: `file ${id}`, topics, createdAt: new Date(createdAt) };
@@ -42,7 +42,7 @@ test('a slot is due during its hour and for half a day after, never before the p
 
 test('moving the plan to another day keeps each planned week in the same week', () => {
   const slot = upcomingSlots(SUNDAY_8, new Date('2026-12-01T10:00:00Z'), 1)[0];
-  const moved = shiftSlot(slot, { dayOfWeek: 2, hour: 17 });
+  const moved = shiftSlot(slot, { daysOfWeek: [2], hour: 17 });
   assert.equal(israelDayOfWeek(moved), 2);
   assert.equal(israelHour(moved), 17);
   assert.ok(Math.abs(moved.getTime() - slot.getTime()) < 4 * 24 * 3600 * 1000);
@@ -255,7 +255,7 @@ test('a preparation is recovered by its own lease, not by how long it has been r
 test('moving the plan from Sunday to Thursday on a Friday keeps every coming week, each in the next free Thursday', () => {
   const now = new Date('2026-12-18T10:00:00Z');
   const sundays = upcomingSlots(SUNDAY_8, now, 2);
-  const thursday = { dayOfWeek: 4, hour: 8 };
+  const thursday = { daysOfWeek: [4], hour: 8 };
   const placed = reslotWeeks(sundays.map((slot, index) => ({ id: `w${index}`, slot })), thursday, now, []);
   const first = placed.get('w0');
   const second = placed.get('w1');
@@ -320,7 +320,7 @@ test('two topics of a week are each kept up to the limit, so the second one is n
 });
 
 test('a schedule is none, paused, active or ended, and the failure email links to the unit schedule', () => {
-  const plan = { enabled: true, dayOfWeek: 0, hour: 8, stationCount: 5, language: 'he', notifyWorkers: true };
+  const plan = { enabled: true, daysOfWeek: [0], hour: 8, stationCount: 5, language: 'he', notifyWorkers: true };
   const now = new Date('2026-12-18T10:00:00Z');
   const organization = { weeklyPlans: [{ ...plan, audience: 'dept:a' }, { ...plan, audience: 'dept:b', enabled: false }, { ...plan, audience: 'dept:c', weeks: 2, enabledAt: new Date('2026-11-01T10:00:00Z') }] } as never;
   assert.equal(scheduleState(organization, 'dept:a', now), 'active');
@@ -337,4 +337,47 @@ test('a schedule is none, paused, active or ended, and the failure email links t
   assert.match(message.text, /מספיק תחנות תקינות/);
   assert.match(message.text, /3 פעמים/);
   assert.doesNotMatch(message.text, /[–—־]/);
+});
+
+test('a plan can publish on several days a week, each day with its own activity at the same hour', () => {
+  const sundayAndWednesday = { daysOfWeek: [0, 3], hour: 8 };
+  const slots = upcomingSlots(sundayAndWednesday, new Date('2026-12-01T10:00:00Z'), 4);
+  assert.deepEqual(slots.map((s) => israelDayOfWeek(s)), [3, 0, 3, 0]);
+  assert.ok(slots.every((s) => israelHour(s) === 8));
+  const everyDay = upcomingSlots({ daysOfWeek: [0, 1, 2, 3, 4, 5, 6], hour: 8 }, new Date('2026-12-01T10:00:00Z'), 7);
+  assert.deepEqual([...everyDay.map((s) => israelDayOfWeek(s))].sort(), [0, 1, 2, 3, 4, 5, 6]);
+  assert.equal(dueSlot(sundayAndWednesday, new Date(slots[0].getTime() + 60_000))?.getTime(), slots[0].getTime());
+});
+
+test('the number of weeks counts weeks, not activities, when there are several days', () => {
+  const enabledAt = new Date('2026-10-14T09:00:00Z');
+  const plan = { daysOfWeek: [0, 3], hour: 8, weeks: 2, enabledAt };
+  const all = upcomingSlots({ daysOfWeek: [0, 3], hour: 8 }, enabledAt, 6);
+  assert.equal(lastSlot(plan)?.getTime(), all[3].getTime());
+  assert.equal(upcomingSlots(plan, enabledAt, 10).length, 4);
+  assert.ok(lastSlot(plan)!.getTime() - enabledAt.getTime() <= 14 * 24 * 3600 * 1000);
+});
+
+test('changing the days moves each planned activity to the nearest chosen day and keeps them all', () => {
+  const now = new Date('2026-12-18T10:00:00Z');
+  const sundays = upcomingSlots(SUNDAY_8, now, 4);
+  const placed = reslotWeeks(sundays.map((slot, index) => ({ id: `w${index}`, slot })), { daysOfWeek: [0, 4], hour: 8 }, now, []);
+  assert.ok([...placed.values()].every((slot) => slot !== null));
+  assert.deepEqual([...placed.values()].map((slot) => slot!.getTime()), sundays.map((s) => s.getTime()));
+  const sunday = sundays[1];
+  assert.equal(shiftSlot(sunday, { daysOfWeek: [0, 4], hour: 8 }).getTime(), sunday.getTime());
+  assert.equal(israelDayOfWeek(shiftSlot(sunday, { daysOfWeek: [1, 4], hour: 8 })), 1);
+});
+
+test('publish days are cleaned up, and an old plan with one day still reads as that day', () => {
+  assert.deepEqual(publishDays([3, 0, 3, 9, -1, 1.5]), [0, 3]);
+  assert.deepEqual(publishDays(undefined, 4), [4]);
+  assert.deepEqual(publishDays([], undefined), [0]);
+  assert.deepEqual(planOf({ weeklyPlan: { enabled: true, dayOfWeek: 2, hour: 8, stationCount: 5, language: 'he', notifyWorkers: true } as never }, '').daysOfWeek, [2]);
+});
+
+test('a plan always has an end: a new plan gets the default number of weeks, an old endless one the most weeks', () => {
+  assert.equal(planOf({}, '').weeks, DEFAULT_WEEKS);
+  assert.equal(planOf({ weeklyPlan: { enabled: true, dayOfWeek: 0, hour: 8, stationCount: 5, language: 'he', notifyWorkers: true, weeks: null } as never }, '').weeks, MAX_WEEKS);
+  assert.equal(planOf({ weeklyPlan: { enabled: true, daysOfWeek: [1], hour: 8, stationCount: 1, language: 'he', notifyWorkers: true, weeks: 5 } as never }, '').weeks, 5);
 });

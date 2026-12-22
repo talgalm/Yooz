@@ -20,7 +20,7 @@ import {
 } from './utils/shareOgPage';
 import { servePrerenderedPages } from './utils/prerenderedPages';
 import { jsonExcept, ROUTES_WITH_OWN_JSON_LIMIT, tooLargeBody } from './utils/jsonBodies';
-import { migrateActivities, migrateActivityGroups, seedSuperAdmin, seedBuiltInMission, migrateManageLoginsToUsers, seedInternalProject, dropManageProjectCodeIndex, relaxLearningReportIndex, addContentAudience, mixWeeklyRetests } from './db/seed';
+import { migrateActivities, migrateActivityGroups, seedSuperAdmin, seedBuiltInMission, migrateManageLoginsToUsers, seedInternalProject, dropManageProjectCodeIndex, relaxLearningReportIndex, addContentAudience, mixWeeklyRetests, moveContactToSites } from './db/seed';
 import { processExpiredRewardTimers } from './services/groupRewardService';
 import { CollageJob } from './models/CollageJob';
 import { clearPhoneEmails } from './db/seed';
@@ -247,6 +247,7 @@ async function start() {
     await relaxLearningReportIndex();
     await addContentAudience();
     await mixWeeklyRetests();
+    await moveContactToSites();
     await seedBuiltInMission();
   });
   await startLeadership();

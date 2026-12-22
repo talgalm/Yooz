@@ -1,8 +1,10 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { styled, keyframes } from '@mui/material/styles';
+import { useAuth } from '../../context/AuthContext';
 import { LANGS, useLang } from '../../context/LanguageContext';
-import { storeLang } from '../../utils/currentLang';
+import { langScope, storeLang } from '../../utils/currentLang';
+import { saveParticipantLanguage } from '../../utils/participantLanguage';
 import { IconButton, DarkHeaderActionIconButton, PuzzleDarkHeaderActionIconButton } from '../styled';
 import { GlobeIcon, CheckIcon } from './LangDrawer.icons';
 
@@ -10,6 +12,8 @@ interface LangDrawerProps {
   variant?: 'default' | 'darkHeader' | 'puzzleHeader' | 'fab';
   only?: string[];
   iconColor?: string;
+  onChoose?: (code: string) => Promise<void>;
+  renderTrigger?: (open: () => void) => ReactNode;
 }
 
 export function useLanguageChoices(only?: string[]) {
@@ -102,8 +106,9 @@ const Option = styled('button')<{ current?: boolean }>(({ current }) => ({
   '&:hover': { background: current ? '#efeaff' : '#f7f6fb' },
 }));
 
-export default function LangDrawer({ variant = 'default', only, iconColor }: LangDrawerProps) {
+export default function LangDrawer({ variant = 'default', only, iconColor, onChoose, renderTrigger }: LangDrawerProps) {
   const { lang } = useLang();
+  const { participant } = useAuth();
   const available = useLanguageChoices(only);
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -124,18 +129,24 @@ export default function LangDrawer({ variant = 'default', only, iconColor }: Lan
 
   if (available.length < 2) return null;
 
-  const choose = (code: string) => {
+  const choose = async (code: string) => {
     if (code === lang) {
       close();
       return;
     }
+    if (onChoose) {
+      close();
+      await onChoose(code);
+      return;
+    }
     storeLang(code);
+    if (participant?.activityCode && langScope(window.location.pathname) === 'participant') await saveParticipantLanguage(participant.activityCode, code);
     window.location.reload();
   };
 
   const openSheet = () => setOpen(true);
   const globe = <GlobeIcon size={variant === 'fab' ? 26 : 21} />;
-  const trigger = variant === 'darkHeader' || variant === 'puzzleHeader' ? (
+  const trigger = renderTrigger ? renderTrigger(openSheet) : variant === 'darkHeader' || variant === 'puzzleHeader' ? (
     variant === 'puzzleHeader' ? (
       <PuzzleDarkHeaderActionIconButton type="button" onClick={openSheet} aria-label="Language" title="Language" aria-haspopup="menu">
         {globe}
@@ -167,9 +178,9 @@ export default function LangDrawer({ variant = 'default', only, iconColor }: Lan
                 role="menuitemradio"
                 aria-checked={l.code === lang}
                 current={l.code === lang}
-                onClick={() => choose(l.code)}
+                onClick={() => void choose(l.code)}
               >
-                <span>{l.label}</span>
+                <span lang={l.code}>{l.label}</span>
                 {l.code === lang && <CheckIcon />}
               </Option>
             ))}

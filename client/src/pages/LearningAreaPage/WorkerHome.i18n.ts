@@ -22,6 +22,7 @@ function enLeft(hours: number): string {
 const he = {
   hi: (name: string) => `היי ${name}`,
   accountMenu: 'תפריט החשבון',
+  language: 'שפה',
   signOut: 'התנתקות',
   stepTest: 'מבחן',
   stepLesson: 'שיעור קצר',
@@ -104,6 +105,7 @@ export const texts: Texts<typeof he> = {
   en: {
     hi: (name: string) => `Hi ${name}`,
     accountMenu: 'Account menu',
+    language: 'Language',
     signOut: 'Sign out',
     stepTest: 'Test',
     stepLesson: 'Short lesson',

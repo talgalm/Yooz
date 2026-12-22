@@ -16,6 +16,8 @@ import { organizerContactsOf } from '../utils/organizerContacts';
 import { resolveCeiling, normalizeScore } from '../utils/scoreNormalization';
 import { startOfTodayIsrael } from '../utils/israelTime';
 import { readLang } from '../utils/requestLang';
+import { isLanguage } from '../utils/languages';
+import { isWorkerLanguage, setWorkerLanguage } from '../services/workerLanguage';
 import { translateContent, applyTranslations } from '../services/contentTranslation';
 import { participantPuzzleSettings } from '../utils/jigsawSettings';
 import { withActivityGameDesign } from '../utils/gameDesign';
@@ -623,6 +625,21 @@ router.get('/:code/order-survey/status', authenticateToken, async (req: Request<
 
   const live = await getOrderSurveyLiveState(activity);
   res.json(live);
+});
+
+router.put('/:code/language', authenticateToken, async (req: Request<{ code: string }>, res: Response) => {
+  if (req.params.code !== req.participant!.activityCode) {
+    res.status(403).json({ error: 'Forbidden' });
+    return;
+  }
+  const language = req.body?.language;
+  if (typeof language !== 'string' || !isLanguage(language)) {
+    res.status(400).json({ error: 'invalid_language' });
+    return;
+  }
+  const report = await Report.findOneAndUpdate(ownReportFilter(req.participant!), { $set: { lang: language } }, { projection: { employeeId: 1 } }).lean();
+  if (report?.employeeId && isWorkerLanguage(language)) await setWorkerLanguage(report.employeeId, language);
+  res.json({ language });
 });
 
 router.post('/:code/scores', authenticateToken, async (req: Request<{ code: string }>, res: Response) => {

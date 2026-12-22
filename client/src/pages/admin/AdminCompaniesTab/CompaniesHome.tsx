@@ -32,7 +32,7 @@ type Texts = typeof texts.he;
 
 
 function emptyDraft(companies: Organization[]): CompanyDraft {
-  return { name: '', industry: '', contactEmail: '', webSearchDefault: 'off', color: nextCompanyColor(companies), managers: '', emailLanguage: 'he' };
+  return { name: '', industry: '', webSearchDefault: 'off', color: nextCompanyColor(companies), managers: '', emailLanguage: 'he', workerLanguage: 'he' };
 }
 
 function CompanyCard({ company, t, onOpen }: { company: Organization; t: Texts; onOpen: () => void }) {
@@ -43,7 +43,7 @@ function CompanyCard({ company, t, onOpen }: { company: Organization; t: Texts; 
       <TileBody>
         <MarkRing><CompanyMark name={company.name} logoUrl={company.logoUrl} color={color} size={56} /></MarkRing>
         <TileName>{company.name}</TileName>
-        <TileField>{company.industry || company.contactEmail || ''}</TileField>
+        <TileField>{company.industry || ''}</TileField>
         {(company.learningOpen > 0 || company.learningAttention > 0) && (
           <TileFoot>
             {company.learningOpen > 0 && <Pill $tone="violet">{t.learningOpen(company.learningOpen)}</Pill>}

@@ -57,6 +57,15 @@ export function parentAudience(company: Pick<Organization, 'sites'>, audience: s
   return site ? `site:${site._id}` : null;
 }
 
+export function reportRecipients(company: Pick<Organization, 'sites' | 'contactEmail'>, audience: string): string[] | null {
+  if (audience === WHOLE_COMPANY) return null;
+  const [kind, id] = audience.split(':');
+  const site = (company.sites ?? []).find((s) => (kind === 'site' ? s._id === id : s.departments.some((d) => d._id === id)));
+  const own = (site?.contacts ?? []).map((contact) => contact.email);
+  if (own.length > 0) return own;
+  return company.contactEmail ? [company.contactEmail] : [];
+}
+
 export function audiencesWithin(company: Pick<Organization, 'sites'>, audience: string): string[] {
   const site = company.sites?.find((s) => `site:${s._id}` === audience);
   return site ? [audience, ...site.departments.map((d) => `dept:${d._id}`)] : [audience];

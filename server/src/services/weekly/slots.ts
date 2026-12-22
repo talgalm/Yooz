@@ -5,14 +5,20 @@ import { addDays } from '../learning/schedule';
 export const LATE_LIMIT_MS = 12 * 60 * 60 * 1000;
 export const UPCOMING_WEEKS = 4;
 
-type PlanTime = Pick<IWeeklyPlan, 'dayOfWeek' | 'hour'> & Partial<Pick<IWeeklyPlan, 'weeks' | 'enabledAt'>>;
+type PlanTime = Pick<IWeeklyPlan, 'daysOfWeek' | 'hour'> & Partial<Pick<IWeeklyPlan, 'weeks' | 'enabledAt'>>;
 
 function weekdayOf(day: string): number {
   return new Date(`${day}T12:00:00Z`).getUTCDay();
 }
 
+export function publishDays(days: unknown, legacyDay?: unknown): number[] {
+  const picked = Array.isArray(days) ? days.filter((day): day is number => Number.isInteger(day) && day >= 0 && day <= 6) : [];
+  if (picked.length > 0) return [...new Set(picked)].sort((a, b) => a - b);
+  return Number.isInteger(legacyDay) && (legacyDay as number) >= 0 && (legacyDay as number) <= 6 ? [legacyDay as number] : [0];
+}
+
 export function slotOn(day: string, plan: PlanTime): Date | null {
-  return weekdayOf(day) === plan.dayOfWeek ? israelTimeOn(day, plan.hour) : null;
+  return plan.daysOfWeek.includes(weekdayOf(day)) ? israelTimeOn(day, plan.hour) : null;
 }
 
 function slotsAfter(plan: PlanTime, from: Date, count: number): Date[] {
@@ -27,7 +33,7 @@ function slotsAfter(plan: PlanTime, from: Date, count: number): Date[] {
 
 export function lastSlot(plan: PlanTime): Date | null {
   if (!plan.weeks || !plan.enabledAt) return null;
-  return slotsAfter(plan, new Date(plan.enabledAt), plan.weeks).at(-1) ?? null;
+  return slotsAfter(plan, new Date(plan.enabledAt), plan.weeks * plan.daysOfWeek.length).at(-1) ?? null;
 }
 
 export function upcomingSlots(plan: PlanTime, now: Date, count = UPCOMING_WEEKS): Date[] {
@@ -71,9 +77,11 @@ export function isDue(at: Date, now: Date): boolean {
   return at <= now && now.getTime() - at.getTime() <= LATE_LIMIT_MS;
 }
 
+const NEAREST_FIRST = [0, -1, 1, -2, 2, -3, 3];
+
 export function shiftSlot(previous: Date, plan: PlanTime): Date {
   const day = israelDayString(previous);
-  for (let offset = -3; offset <= 3; offset++) {
+  for (const offset of NEAREST_FIRST) {
     const slot = slotOn(addDays(day, offset), plan);
     if (slot) return slot;
   }
@@ -85,7 +93,8 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 export function reslotWeeks(rows: { id: string; slot: Date }[], plan: PlanTime, now: Date, taken: Date[]): Map<string, Date | null> {
   const ordered = [...rows].sort((a, b) => a.slot.getTime() - b.slot.getTime());
   const furthest = Math.max(now.getTime(), ...ordered.map((row) => row.slot.getTime()));
-  const open = upcomingSlots(plan, now, Math.ceil((furthest - now.getTime()) / WEEK_MS) + rows.length + taken.length + 1);
+  const weeksAhead = Math.ceil((furthest - now.getTime()) / WEEK_MS) + 1;
+  const open = upcomingSlots(plan, now, weeksAhead * plan.daysOfWeek.length + rows.length + taken.length + 1);
   const used = new Set(taken.map((slot) => slot.getTime()));
   const placed = new Map<string, Date | null>();
   for (const row of ordered) {

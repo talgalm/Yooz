@@ -12,7 +12,13 @@ import { MAX_DAYS_TO_COMPLETE, MAX_REMINDER_HOURS, type WeeklyDeadline } from '.
 const DAY_OPTIONS = [0, 1, 2, 3, 4, 5, 6, 7, 10, 14];
 const HOUR_OPTIONS = [0, 2, 4, 8, 12, 24, 48, 72];
 
-export function WeeklyDeadlineFields({ value, contactEmail, onChange }: { value: WeeklyDeadline; contactEmail: string; onChange: (next: WeeklyDeadline) => void }) {
+function RecipientsNote({ recipients, t }: { recipients: string[] | null; t: typeof texts.he }) {
+  if (recipients === null) return <Hint>{t.sitesNote}</Hint>;
+  if (recipients.length === 0) return <Hint style={{ color: '#a93226', fontWeight: 600 }}>{t.noContact}</Hint>;
+  return <Hint><bdi>{t.contactNote(recipients.join(', '))}</bdi></Hint>;
+}
+
+export function WeeklyDeadlineFields({ value, recipients, onChange }: { value: WeeklyDeadline; recipients: string[] | null; onChange: (next: WeeklyDeadline) => void }) {
   const t = useTranslations(texts);
   const open = value.daysToComplete > 0;
   const change = (patch: Partial<WeeklyDeadline>) => onChange({ ...value, ...patch });
@@ -46,12 +52,12 @@ export function WeeklyDeadlineFields({ value, contactEmail, onChange }: { value:
       </Row>
       {open && <Switch checked={value.reportMissed} label={t.reportMissed} onChange={(reportMissed) => change({ reportMissed })} />}
       <Hint>{open ? t.closesNote(value.daysToComplete) : t.noDeadlineNote}</Hint>
-      {open && value.reportMissed && <Hint style={contactEmail ? undefined : { color: '#a93226', fontWeight: 600 }}>{contactEmail ? t.contactNote(contactEmail) : t.noContact}</Hint>}
+      {open && value.reportMissed && <RecipientsNote recipients={recipients} t={t} />}
     </div>
   );
 }
 
-export function PlanDeadline({ own, company, contactEmail, onChange }: { own: WeeklyDeadline | null; company: WeeklyDeadline; contactEmail: string; onChange: (next: WeeklyDeadline | null) => void }) {
+export function PlanDeadline({ own, company, recipients, onChange }: { own: WeeklyDeadline | null; company: WeeklyDeadline; recipients: string[] | null; onChange: (next: WeeklyDeadline | null) => void }) {
   const t = useTranslations(texts);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 16 }}>
@@ -65,7 +71,7 @@ export function PlanDeadline({ own, company, contactEmail, onChange }: { own: We
         )}
         <LinkButton type="button" onClick={() => onChange(own ? null : company)}>{own ? t.useCompany : t.customize}</LinkButton>
       </StepRow>
-      {own && <WeeklyDeadlineFields value={own} contactEmail={contactEmail} onChange={onChange} />}
+      {own && <WeeklyDeadlineFields value={own} recipients={recipients} onChange={onChange} />}
     </div>
   );
 }

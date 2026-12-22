@@ -113,6 +113,7 @@ export default function WorkerImport({ company, siteId, departmentId, onImported
                   <th>{t.colName}</th>
                   <th>{t.colContact}</th>
                   {!departmentId && <th>{siteId ? t.colPlace : t.colGroupPlace}</th>}
+                  <th>{t.colLanguage}</th>
                   <th>{t.colStatus}</th>
                 </tr>
               </thead>
@@ -123,6 +124,7 @@ export default function WorkerImport({ company, siteId, departmentId, onImported
                     <td style={{ fontWeight: 600 }}>{row.name || '-'}</td>
                     <td><bdi dir="ltr">{row.phone ?? row.email ?? '-'}</bdi></td>
                     {!departmentId && <td>{[row.site, row.department].filter(Boolean).join(' - ') || '-'}</td>}
+                    <td>{row.problem ? '-' : row.language ? t.languageNames[row.language] : t.languageKept}</td>
                     <td>
                       {row.problem
                         ? <Chip $tone="red">{t[`problem_${row.problem}`]}</Chip>

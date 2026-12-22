@@ -1,12 +1,14 @@
 import type { Types } from 'mongoose';
 import { Activity, Employee, Organization, Report, WeeklyActivity } from '../../models';
 import { emailLanguageOf } from '../../utils/organizationLanguage';
-import { audienceName, audienceOf, workersOf, WHOLE_COMPANY } from '../audience';
+import { audienceName, audienceOf, siteAudience, workersOf, WHOLE_COMPANY } from '../audience';
 import { appBaseUrl, sendEmail } from '../email';
 import { learningReportLink } from '../learning/processRunner';
 import { isQuietTime } from '../learning/schedule';
+import { namesByLanguage } from '../localNames';
 import { getSmsProvider } from '../sms/smsProvider';
-import { closingCutoff, missedList } from './deadline';
+import { contactsOfSite } from '../siteContacts';
+import { bySite, closingCutoff, missedList } from './deadline';
 import { weeklyMissedMessage, weeklyReminderMessage } from './deadlineMessages';
 import { workerEmailOf } from './notifyChannel';
 
@@ -37,10 +39,12 @@ export async function sendWeeklyReminder(weeklyId: string, now = new Date()): Pr
   const workers = await audienceWorkers(row.organizationId, row.audience ?? WHOLE_COMPANY);
   const done = await doneIdsOf(row.activityId, workers.map((worker) => worker._id));
   const url = `${appBaseUrl()}/my`;
+  const namesFor = namesByLanguage([organization.name, activity.name]);
   let sent = 0;
   for (const worker of workers) {
     if (done.has(String(worker._id))) continue;
-    const message = weeklyReminderMessage({ language: worker.language, workerName: worker.name, organization: organization.name, activityName: activity.name, dueAt: row.dueAt, url });
+    const nameOf = await namesFor(worker.language);
+    const message = weeklyReminderMessage({ language: worker.language, workerName: worker.name, organization: nameOf(organization.name), activityName: nameOf(activity.name), dueAt: row.dueAt, url });
     const email = workerEmailOf(worker);
     const result = email
       ? await sendEmail({ to: [email], subject: message.subject, text: message.text, html: message.html, fromName: 'YOOZ' })
@@ -71,21 +75,28 @@ export async function closeWeeklyWeek(weeklyId: string, now = new Date()): Promi
   const done = await doneIdsOf(activity._id, workers.map((worker) => worker._id));
   const missed = missedList(workers, done, (worker) => (organization ? audienceName(organization, audienceOf(worker)) : null));
   await WeeklyActivity.updateOne({ _id: row._id }, { $set: { missed: missed.length } });
-  if (!row.reportMissed || missed.length === 0 || !organization?.contactEmail) return true;
-  const message = weeklyMissedMessage({
-    language: emailLanguageOf(organization),
-    organization: organization.name,
-    unit: audienceName(organization, audience),
-    activityName: activity.name,
-    dueAt: row.dueAt,
-    done: workers.length - missed.length,
-    total: workers.length,
-    missed,
-    url: learningReportLink(String(activity._id)),
-  });
-  const result = await sendEmail({ to: [organization.contactEmail], subject: message.subject, text: message.text, html: message.html, fromName: 'YOOZ' });
-  if (result.success) await WeeklyActivity.updateOne({ _id: row._id }, { $set: { reportedAt: now } });
-  else console.error('[weekly] missed report not sent', weeklyId, result.error);
+  if (!row.reportMissed || missed.length === 0 || !organization) return true;
+  let reported = false;
+  for (const [siteId, siteWorkers] of bySite(workers)) {
+    const to = contactsOfSite(organization, siteId || null);
+    const siteMissed = missedList(siteWorkers, done, (worker) => audienceName(organization, audienceOf(worker)));
+    if (to.length === 0 || siteMissed.length === 0) continue;
+    const message = weeklyMissedMessage({
+      language: emailLanguageOf(organization),
+      organization: organization.name,
+      unit: audience === WHOLE_COMPANY && siteId ? audienceName(organization, siteAudience(siteId)) : audienceName(organization, audience),
+      activityName: activity.name,
+      dueAt: row.dueAt,
+      done: siteWorkers.length - siteMissed.length,
+      total: siteWorkers.length,
+      missed: siteMissed,
+      url: learningReportLink(String(activity._id)),
+    });
+    const result = await sendEmail({ to, subject: message.subject, text: message.text, html: message.html, fromName: 'YOOZ' });
+    if (result.success) reported = true;
+    else console.error('[weekly] missed report not sent', weeklyId, siteId, result.error);
+  }
+  if (reported) await WeeklyActivity.updateOne({ _id: row._id }, { $set: { reportedAt: now } });
   return true;
 }
 

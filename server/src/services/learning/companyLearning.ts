@@ -93,13 +93,13 @@ export const sameLearning = (a: IWeeklyLearning, b: IWeeklyLearning): boolean =>
   a.enabled === b.enabled && a.passMark === b.passMark && a.daysUntilRetest === b.daysUntilRetest && (a.hoursUntilRetest ?? 0) === (b.hoursUntilRetest ?? 0)
   && COMPANY_LEARNING_KEYS.every((key) => JSON.stringify(a[key] ?? null) === JSON.stringify(b[key] ?? null));
 
-export async function applyLearning(organizationId: Types.ObjectId, learning: IWeeklyLearning, contactEmail: string | undefined, now = new Date(), audience?: string): Promise<{ activities: number; processes: number }> {
+export async function applyLearning(organizationId: Types.ObjectId, learning: IWeeklyLearning, now = new Date(), audience?: string): Promise<{ activities: number; processes: number }> {
   const weekly = await WeeklyActivity.find({ organizationId, status: { $in: ['published', 'planned'] }, activityId: { $exists: true }, ...(audience !== undefined && { audience }) }, { activityId: 1 }).lean();
   const activityIds = weekly.flatMap((w) => (w.activityId ? [w.activityId] : []));
   const activities = await Activity.find({ _id: { $in: activityIds } }, { learning: 1 }).lean();
   for (const activity of activities) {
     const current = activity.learning ?? {};
-    const next = sanitizeLearningSettings({ ...current, ...learning, contactEmail: activity.learning?.contactEmail || contactEmail });
+    const next = sanitizeLearningSettings({ ...current, ...learning, contactEmail: activity.learning?.contactEmail ?? '' });
     await Activity.updateOne({ _id: activity._id }, { $set: { learning: next } });
   }
   const extras = companyExtras({ ...learning });

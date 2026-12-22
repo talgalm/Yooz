@@ -4,7 +4,8 @@ import { authenticateAdmin, requireRole } from '../middleware/adminAuth';
 import { createdByEmailForNewResource } from '../middleware/customerScope';
 import { Organization, type IOrganization } from '../models';
 import { validAudience } from '../services/audience';
-import { buildNow, movePublication, planOf, planWeek, proposeTopics, rebuildWeek, retryWeek, savePlan, saveTopics, scheduleFor, scheduleSeries, SERIES_LOOKAHEAD, WeeklyError, type PlanInput } from '../services/weekly/weeklyRunner';
+import { buildNow, DEFAULT_WEEKS, MAX_WEEKS, movePublication, planOf, planWeek, proposeTopics, rebuildWeek, retryWeek, savePlan, saveTopics, scheduleFor, scheduleSeries, SERIES_LOOKAHEAD, WeeklyError, type PlanInput } from '../services/weekly/weeklyRunner';
+import { publishDays } from '../services/weekly/slots';
 import { MAX_BRIEF } from '../services/weekly/material';
 import { parsePlanDeadline } from '../services/weekly/deadline';
 import { applyLearning, parseWeeklyLearning, sameLearning } from '../services/learning/companyLearning';
@@ -56,22 +57,22 @@ function chosenLanguages(body: Record<string, unknown>): string[] {
 }
 
 function parsePlan(body: Record<string, unknown>): PlanInput | null {
-  const dayOfWeek = intIn(body.dayOfWeek, 0, 6);
+  const hasDays = (Array.isArray(body.daysOfWeek) && body.daysOfWeek.length > 0) || intIn(body.dayOfWeek, 0, 6) !== null;
   const hour = intIn(body.hour, 0, 23);
-  const stationCount = intIn(body.stationCount, 3, 12);
+  const stationCount = intIn(body.stationCount, 1, 12);
   const learning = body.learning === undefined ? undefined : parseWeeklyLearning(body.learning);
   const deadline = parsePlanDeadline(body.deadline);
-  if (dayOfWeek === null || hour === null || stationCount === null || learning === null || deadline === null) return null;
+  if (!hasDays || hour === null || stationCount === null || learning === null || deadline === null) return null;
   return {
     ...deadline,
     enabled: body.enabled === true,
-    dayOfWeek,
+    daysOfWeek: publishDays(body.daysOfWeek, body.dayOfWeek),
     hour,
     stationCount,
     languages: chosenLanguages(body),
     notifyWorkers: body.notifyWorkers !== false,
     brief: typeof body.brief === 'string' ? body.brief.trim().slice(0, MAX_BRIEF) : '',
-    weeks: intIn(body.weeks, 1, SERIES_LOOKAHEAD),
+    weeks: intIn(body.weeks, 1, MAX_WEEKS) ?? DEFAULT_WEEKS,
     ...(learning && { learning }),
   };
 }
@@ -94,7 +95,7 @@ router.put('/:organizationId/plan', loadOrganization, async (req: WithOrganizati
     const before = planOf(req.organization!, req.audience!).learning;
     await savePlan(req.organization!, req.audience!, input, createdByEmailForNewResource(req));
     if (input.learning && !sameLearning(before, input.learning)) {
-      await applyLearning(req.organization!._id, input.learning, req.organization!.contactEmail, new Date(), req.audience!);
+      await applyLearning(req.organization!._id, input.learning, new Date(), req.audience!);
       void runLearningSweep().catch((err) => console.error('[learning] sweep after a settings change failed', err));
     }
     logAdminAction(req, input.enabled ? 'weekly_plan_saved' : 'weekly_plan_paused', 'organization', req.params.organizationId, req.organization!.name, { ...input });

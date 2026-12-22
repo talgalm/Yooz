@@ -21,6 +21,7 @@ import {
 import { createParticipantSession } from '../../utils/participantAuth';
 import { runRequest, saveRequest, withoutBlockingStations } from '../aiAgent/agentRunner';
 import { pretranslateActivity } from '../activityPretranslate';
+import { namesByLanguage } from '../localNames';
 import { wipePlays } from '../activityReset';
 import { audienceName, audiencesOf, parentAudience, siteAudience, workersOf, WHOLE_COMPANY } from '../audience';
 import { holdTopicAssignment, queueTopicAssignment } from '../topicAssignment';
@@ -34,16 +35,19 @@ import type { LearningSettings } from '../learning/types';
 import { chooseMaterial, topicsOf, topicsToPlan, unitMaterialDoc, weekTopic, withBrief, type Material, type PastWeek, type PlannedTopic, type WeakTopic } from './material';
 import { failureAlertGroups, newWeeklyMessage, weeklyFailedMessage } from './messages';
 import { emailLanguageOf } from '../../utils/organizationLanguage';
-import { BUILD_ATTEMPTS, dueSlot, isDue, lastSlot, LATE_LIMIT_MS, nextPublication, publishTimeFor, reslotWeeks, retryAtFor, upcomingSlots } from './slots';
+import { BUILD_ATTEMPTS, dueSlot, isDue, lastSlot, LATE_LIMIT_MS, nextPublication, publishDays, publishTimeFor, reslotWeeks, retryAtFor, upcomingSlots } from './slots';
+import { isQuietTime, nextSendTime } from '../learning/schedule';
 import { companyDeadline, deadlineFor, ownDeadline, publishedDeadline, weekDeadlineView, weeklyClosesAt, weeklyOpenFor } from './deadline';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEAK_TOPIC_DAYS = 60;
 const MIN_STATIONS = 2;
 const PAST_WEEKS_SHOWN = 20;
-const WORKER_WEEKS_SHOWN = 4;
+const WORKER_WEEKS_SHOWN = 7;
+export const MAX_WEEKS = 26;
+export const DEFAULT_WEEKS = 12;
 
-export const DEFAULT_PLAN: IWeeklyPlan = { enabled: false, dayOfWeek: 0, hour: 8, stationCount: 3, language: 'he', notifyWorkers: true, learning: { enabled: true, passMark: 60, daysUntilRetest: 2 } };
+export const DEFAULT_PLAN: IWeeklyPlan = { enabled: false, daysOfWeek: [0], hour: 8, stationCount: 3, language: 'he', notifyWorkers: true, weeks: DEFAULT_WEEKS, learning: { enabled: true, passMark: 60, daysUntilRetest: 2 } };
 
 export class WeeklyError extends Error {
   constructor(readonly code: string) {
@@ -60,11 +64,18 @@ export function companyLearning(organization: Pick<IOrganization, 'weeklyPlan' |
   return { ...DEFAULT_PLAN.learning, ...(organization.learning ?? earliest ?? {}) };
 }
 
+export function planLanguagesFor(organization: Pick<IOrganization, 'weeklyPlan' | 'weeklyPlans' | 'learning'>, employee: Pick<IEmployee, 'siteId' | 'departmentId'>): string[] {
+  const plans = audiencesOf(employee).map((audience) => planOf(organization, audience)).filter((plan) => plan.enabled);
+  return [...new Set(plans.flatMap((plan) => plan.languages ?? []))];
+}
+
 export function planOf(organization: Pick<IOrganization, 'weeklyPlan' | 'weeklyPlans' | 'learning'>, audience: string): IWeeklyPlan {
   const stored = audience === WHOLE_COMPANY ? organization.weeklyPlan : organization.weeklyPlans?.find((p) => p.audience === audience);
   const plan = { ...DEFAULT_PLAN, ...(stored ?? {}), learning: stored?.learning ? { ...DEFAULT_PLAN.learning, ...stored.learning } : companyLearning(organization) };
   const languages = plan.languages?.length ? plan.languages : [plan.language];
-  return { ...plan, languages, language: writtenLanguage(languages) };
+  const daysOfWeek = stored ? publishDays(stored.daysOfWeek, stored.dayOfWeek) : DEFAULT_PLAN.daysOfWeek;
+  const weeks = stored ? stored.weeks ?? MAX_WEEKS : DEFAULT_WEEKS;
+  return { ...plan, daysOfWeek, weeks, languages, language: writtenLanguage(languages) };
 }
 
 async function offerLanguages(activityId: Types.ObjectId, plan: IWeeklyPlan): Promise<void> {
@@ -149,9 +160,11 @@ export async function previewMaterial(organization: IOrganization, audience: str
 
 async function notifyWorkers(organization: IOrganization, activityName: string, audience: string): Promise<number> {
   const workers = await Employee.find({ ...registered(organization._id), ...workersOf(audience) }, { username: 1, email: 1, phone: 1, name: 1, language: 1 }).lean();
+  const namesFor = namesByLanguage([organization.name, activityName]);
   let sent = 0;
   for (const worker of workers) {
-    const message = newWeeklyMessage({ language: worker.language, workerName: worker.name, organization: organization.name, activityName, url: `${appBaseUrl()}/my` });
+    const nameOf = await namesFor(worker.language);
+    const message = newWeeklyMessage({ language: worker.language, workerName: worker.name, organization: nameOf(organization.name), activityName: nameOf(activityName), url: `${appBaseUrl()}/my` });
     const email = worker.email ?? (worker.username?.includes('@') ? worker.username : undefined);
     const result = email
       ? await sendEmail({ to: [email], subject: message.subject, text: message.text, html: message.html, fromName: 'YOOZ' })
@@ -162,6 +175,28 @@ async function notifyWorkers(organization: IOrganization, activityName: string, 
     else console.error('[weekly] email failed', String(worker._id), result.error);
   }
   return sent;
+}
+
+async function announce(weekly: { _id: Types.ObjectId; audience?: string | null }, organization: IOrganization, activityName: string, now = new Date()): Promise<void> {
+  if (isQuietTime(now)) {
+    await WeeklyActivity.updateOne({ _id: weekly._id }, { $set: { notifyAt: nextSendTime(now) } });
+    return;
+  }
+  const notified = await notifyWorkers(organization, activityName, weekly.audience ?? WHOLE_COMPANY);
+  await WeeklyActivity.updateOne({ _id: weekly._id }, { $set: { notified } });
+}
+
+async function sendHeldNotices(now: Date): Promise<number> {
+  let sent = 0;
+  for (;;) {
+    const row = await WeeklyActivity.findOneAndUpdate({ status: 'published', notifyAt: { $lte: now } }, { $unset: { notifyAt: 1 } }, { projection: { organizationId: 1, audience: 1, activityId: 1 } }).lean();
+    if (!row) return sent;
+    const [organization, activity] = await Promise.all([Organization.findById(row.organizationId).lean(), Activity.findOne({ _id: row.activityId, status: 'live' }, { name: 1 }).lean()]);
+    if (!organization || !activity || !planOf(organization, row.audience ?? WHOLE_COMPANY).notifyWorkers) continue;
+    const notified = await notifyWorkers(organization, activity.name, row.audience ?? WHOLE_COMPANY);
+    await WeeklyActivity.updateOne({ _id: row._id }, { $set: { notified } });
+    sent += 1;
+  }
 }
 
 async function startBuild(organization: IOrganization, plan: IWeeklyPlan, audience: string, topic: string | undefined, now: Date) {
@@ -190,11 +225,11 @@ async function startBuild(organization: IOrganization, plan: IWeeklyPlan, audien
   };
 }
 
-async function finishBuild(requestId: Types.ObjectId): Promise<Types.ObjectId> {
+async function finishBuild(requestId: Types.ObjectId, stationCount: number): Promise<Types.ObjectId> {
   await runRequest(String(requestId));
   const finished = await GenerationRequest.findById(requestId).lean();
   if (!finished || !['ready', 'stopped'].includes(finished.status)) throw new WeeklyError(finished?.error || 'ai_failed');
-  const drafts = withoutBlockingStations(finished.drafts, new Set(finished.evidence.map((e) => e.id))).filter((d) => d.stations.length >= MIN_STATIONS);
+  const drafts = withoutBlockingStations(finished.drafts, new Set(finished.evidence.map((e) => e.id))).filter((d) => d.stations.length >= Math.min(MIN_STATIONS, stationCount));
   if (drafts.length === 0) throw new WeeklyError('no_valid_stations');
   const [activityId] = await saveRequest(String(requestId), drafts.slice(0, 1));
   return activityId;
@@ -266,7 +301,7 @@ export async function buildWeekly(weeklyId: string, now = new Date()): Promise<v
     const organization = await Organization.findById(weekly.organizationId).lean();
     if (!organization) throw new WeeklyError('not_found');
     const plan = planOf(organization, weekly.audience ?? WHOLE_COMPANY);
-    const learning = weeklyLearning(plan, organization.contactEmail);
+    const learning = weeklyLearning(plan);
     if (weekly.activityId) {
       await wipePlays(weekly.activityId);
       const ready = await Activity.findOneAndUpdate({ _id: weekly.activityId, organizationId: organization._id }, { $set: { status: 'live', ...(weekly.audience && { audience: weekly.audience }) } }, { new: true, projection: { name: 1, learning: 1 } }).lean();
@@ -276,17 +311,14 @@ export async function buildWeekly(weeklyId: string, now = new Date()): Promise<v
       weekly.publishedAt = new Date();
       weekly.set(publishedDeadline(deadlineFor(organization, weekly.audience ?? WHOLE_COMPANY), weekly.publishedAt, plan.notifyWorkers));
       await weekly.save();
-      if (plan.notifyWorkers) {
-        weekly.notified = await notifyWorkers(organization, ready.name, weekly.audience ?? WHOLE_COMPANY);
-        await weekly.save();
-      }
+      if (plan.notifyWorkers) await announce(weekly, organization, ready.name);
       return;
     }
     const { found } = await startBuild(organization, plan, weekly.audience ?? WHOLE_COMPANY, weekly.topic, now);
     weekly.set(found);
     await weekly.save();
 
-    const activityId = await finishBuild(found.requestId);
+    const activityId = await finishBuild(found.requestId, plan.stationCount);
     await offerLanguages(activityId, plan);
     const activity = await Activity.findByIdAndUpdate(activityId, { $set: { status: 'live', ...(learning && { learning }), ...(weekly.audience && { audience: weekly.audience }) } }, { new: true, projection: { name: 1 } }).lean();
 
@@ -295,10 +327,7 @@ export async function buildWeekly(weeklyId: string, now = new Date()): Promise<v
     weekly.publishedAt = new Date();
     weekly.set(publishedDeadline(deadlineFor(organization, weekly.audience ?? WHOLE_COMPANY), weekly.publishedAt, plan.notifyWorkers));
     await weekly.save();
-    if (plan.notifyWorkers && activity) {
-      weekly.notified = await notifyWorkers(organization, activity.name, weekly.audience ?? WHOLE_COMPANY);
-      await weekly.save();
-    }
+    if (plan.notifyWorkers && activity) await announce(weekly, organization, activity.name);
   } catch (err) {
     if (!(err instanceof WeeklyError)) console.error('[weekly] build failed', weeklyId, err);
     await failBuild(weekly, err instanceof WeeklyError ? err.code : 'ai_failed', new Date());
@@ -323,9 +352,9 @@ export async function prepareWeek(weeklyId: string, now = new Date()): Promise<v
     const plan = planOf(organization, audience);
     const { found } = await startBuild(organization, plan, audience, weekly.topic, now);
     await WeeklyActivity.updateOne(stillThisWeek, { $set: { requestId: found.requestId } });
-    const activityId = await finishBuild(found.requestId);
+    const activityId = await finishBuild(found.requestId, plan.stationCount);
     await offerLanguages(activityId, plan);
-    const learning = weeklyLearning(plan, organization.contactEmail);
+    const learning = weeklyLearning(plan);
     if (audience || learning) await Activity.updateOne({ _id: activityId }, { $set: { ...(audience && { audience }), ...(learning && { learning }) } });
     const placed = await WeeklyActivity.updateOne(stillThisWeek, { $set: { ...found, activityId, prepare: { status: 'ready' } } });
     if (placed.modifiedCount === 0) await discardPrepared(activityId);
@@ -388,6 +417,7 @@ type DueRow = { _id: Types.ObjectId; audience?: string; activityId?: Types.Objec
 
 export async function runWeeklySweep(now = new Date()): Promise<number> {
   await recoverInterruptedWeeklies(now);
+  await sendHeldNotices(now).catch((err) => console.error('[weekly] sending held notices failed', err));
   const organizations = await Organization.find({ $or: [{ 'weeklyPlan.enabled': true }, { 'weeklyPlans.enabled': true }] }, { weeklyPlan: 1, weeklyPlans: 1, sites: 1 }).lean();
   let queued = 0;
   for (const organization of organizations) {
@@ -477,13 +507,13 @@ export async function recoverInterruptedWeeklies(now = new Date()): Promise<numb
 
 export interface PlanInput {
   enabled: boolean;
-  dayOfWeek: number;
+  daysOfWeek: number[];
   hour: number;
   stationCount: number;
   languages: string[];
   notifyWorkers: boolean;
   brief: string;
-  weeks: number | null;
+  weeks: number;
   learning?: IWeeklyLearning;
   deadline?: IWeeklyDeadline | null;
 }
@@ -504,7 +534,7 @@ export async function savePlan(organization: IOrganization, audience: string, in
     const stored = await Organization.updateOne({ _id: organization._id, 'weeklyPlans.audience': audience }, { $set: { 'weeklyPlans.$': { ...plan, audience } } });
     if (stored.matchedCount === 0) await Organization.updateOne({ _id: organization._id }, { $push: { weeklyPlans: { ...plan, audience } } });
   }
-  if (previous.dayOfWeek !== plan.dayOfWeek || previous.hour !== plan.hour) await reslotPlan(organization._id, audience, plan, now);
+  if (previous.daysOfWeek.join() !== plan.daysOfWeek.join() || previous.hour !== plan.hour) await reslotPlan(organization._id, audience, plan, now);
   return plan;
 }
 
@@ -738,7 +768,7 @@ export async function scheduleFor(organization: IOrganization, audience: string,
   const plan = planOf(organization, audience);
   const rows = await WeeklyActivity.find({ organizationId: organization._id, audience }).sort({ slot: -1 }).limit(PAST_WEEKS_SHOWN + SERIES_LOOKAHEAD + 4).lean();
   const bySlot = new Map(rows.map((row) => [row.slot.getTime(), row]));
-  const slots = plan.enabled ? upcomingSlots(plan, now, plan.weeks ? SERIES_LOOKAHEAD : undefined) : [];
+  const slots = plan.enabled ? upcomingSlots(plan, now, SERIES_LOOKAHEAD) : [];
   const readyRows = rows.filter((row) => row.status === 'planned' && row.activityId && row.slot > now);
   const readyActivities = await Activity.find({ _id: { $in: readyRows.map((row) => row.activityId).filter((id): id is Types.ObjectId => Boolean(id)) } }, { name: 1, code: 1, 'module.items': 1 }).lean();
   const readyById = new Map(readyActivities.map((a) => [String(a._id), a]));
@@ -776,7 +806,7 @@ export async function scheduleFor(organization: IOrganization, audience: string,
   const titleById = new Map(documents.map((d) => [String(d._id), d.title]));
   const doneById = new Map(done.map((d) => [String(d._id), d.workers]));
   return {
-    plan: { enabled: plan.enabled, dayOfWeek: plan.dayOfWeek, hour: plan.hour, stationCount: plan.stationCount, language: plan.language, languages: plan.languages, notifyWorkers: plan.notifyWorkers, learning: plan.learning, brief: plan.brief ?? '', weeks: plan.weeks ?? null, endsAt: lastSlot(plan), deadline: ownDeadline(organization, audience), companyDeadline: companyDeadline(organization) },
+    plan: { enabled: plan.enabled, daysOfWeek: plan.daysOfWeek, hour: plan.hour, stationCount: plan.stationCount, language: plan.language, languages: plan.languages, notifyWorkers: plan.notifyWorkers, learning: plan.learning, brief: plan.brief ?? '', weeks: plan.weeks ?? DEFAULT_WEEKS, endsAt: lastSlot(plan), deadline: ownDeadline(organization, audience), companyDeadline: companyDeadline(organization) },
     configured: Boolean(audience === WHOLE_COMPANY ? organization.weeklyPlan : organization.weeklyPlans?.some((p) => p.audience === audience)),
     workers,
     noWorkers: !staffed,

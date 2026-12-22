@@ -284,12 +284,22 @@ export interface CompanyTestRow {
 }
 
 export interface CompanyKnowledge {
-  totals: { workers: number; tested: number; needsAttention: number; topics: number; openProcesses: number; results: number; readiness: number | null };
+  totals: { workers: number; tested: number; needsAttention: number; topics: number; openProcesses: number; results: number; readiness: number | null; companyAverage: number | null; retests: RetestTotals };
   histogram: { scope: string; buckets: HistogramBucket[]; untested: number };
   topics: TopicSnapshot[];
   questions: QuestionStat[];
   workers: CompanyWorkerRow[];
   tests: CompanyTestRow[];
+}
+
+export interface RetestTotals {
+  taken: number;
+  passed: number;
+}
+
+export function retestTotals(processes: { status: LearningStatus; kind?: string | null; closedAt?: Date | null }[], since: Date | null): RetestTotals {
+  const finished = processes.filter((p) => p.kind !== 'refresh' && (p.status === 'passed' || p.status === 'failed_again') && (!since || (p.closedAt && new Date(p.closedAt) >= since)));
+  return { taken: finished.length, passed: finished.filter((p) => p.status === 'passed').length };
 }
 
 export function attentionOf(summary: ProfileSummary, statuses: LearningStatus[]): AttentionReason[] {
@@ -439,6 +449,8 @@ export async function companyKnowledge(organizationId: string, now = new Date(),
       openProcesses: processes.filter((p) => OPEN_STATUSES.includes(p.status) && inFocus(p.employeeId)).length,
       results: new Set(records.filter((r) => inFocus(r.employeeId)).map((r) => `${String(r.employeeId)}:${r.at.getTime()}:${r.source}`)).size,
       readiness: averageReadiness(workers.map((w) => w.readiness)),
+      companyAverage: scoped ? averageLevel([...pointsByWorker.values()].map((points) => summaryOf(topicProfiles(points, now)).level)) : null,
+      retests: retestTotals(processes.filter((p) => inFocus(p.employeeId)), days > 0 ? new Date(now.getTime() - days * DAY_MS) : null),
     },
     histogram: { scope: audience, buckets: scoreHistogram(levels), untested: levels.filter((l) => l.level === null).length },
     topics,

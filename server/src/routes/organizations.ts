@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Router, Request, Response, type NextFunction } from 'express';
 import multer from 'multer';
 import { Types } from 'mongoose';
@@ -11,6 +12,7 @@ import { bankAllowed, customerOrganizationIds } from '../services/aiAgent/access
 import { isMediaUrl } from '../services/mediaStore';
 import { audienceName, audiencesWithin, departmentAudience, parseStructure, placementFor, siteAudience } from '../services/audience';
 import { importWorkers } from '../services/workerImport';
+import { parseSiteContacts } from '../services/siteContacts';
 import { companyReportOf, parseCompanyReport, sendCompanyReport } from '../services/companyReports';
 import { adoptCompanyWide, groupSummaries, LISTED_WORKER } from '../services/companyGroups';
 import { removeLearningData, runLearningSweep } from '../services/learning/processRunner';
@@ -19,7 +21,8 @@ import { companyAverages } from '../services/learning/knowledgeStore';
 import { companyLearning } from '../services/weekly/weeklyRunner';
 import { companyDeadline, parseWeeklyDeadline } from '../services/weekly/deadline';
 import { departmentsOf, queueTopicAssignment, setDepartmentTopics } from '../services/topicAssignment';
-import { duplicateUnitName, organizationUpdate, parseOrganizationBody, retestDelayTooShort, workerContactChange, type OrganizationBody } from '../services/organizationInput';
+import { duplicateUnitName, newWorkerInput, organizationUpdate, parseOrganizationBody, retestDelayTooShort, workerContactChange, type OrganizationBody } from '../services/organizationInput';
+import { companyWorkerLanguage } from '../services/workerLanguage';
 import { changeDepartmentTopics, changedDocuments, parseTopicChanges, parseTopicChoices, setSiteDocumentUse } from '../services/topicEdits';
 import { deleteWorkerRecords, workerExport } from '../services/workerRecords';
 
@@ -122,7 +125,7 @@ router.post('/', adminOnly, async (req: Request<{}, {}, OrganizationBody>, res: 
     res.status(400).json({ error });
     return;
   }
-  const organization = await Organization.create({ ...value, createdByEmail: createdByEmailForNewResource(req) });
+  const organization = await Organization.create({ ...value, contactEmail: value.contactEmail ?? undefined, createdByEmail: createdByEmailForNewResource(req) });
   logAdminAction(req, 'create_organization', 'organization', String(organization._id), organization.name);
   res.status(201).json({ organization });
 });
@@ -266,7 +269,7 @@ router.put('/:id/learning', adminOnly, async (req: Request<{ id: string }, {}, R
   }
   await Organization.updateOne({ _id: organization._id, 'weeklyPlans.0': { $exists: true } }, { $set: { 'weeklyPlans.$[].learning': learning } });
   await Organization.updateOne({ _id: organization._id, weeklyPlan: { $type: 'object' } }, { $set: { 'weeklyPlan.learning': learning } });
-  const applied = await applyLearning(organization._id, learning, organization.contactEmail);
+  const applied = await applyLearning(organization._id, learning);
   void runLearningSweep().catch((err) => console.error('[learning] sweep after a settings change failed', err));
   logAdminAction(req, 'update_organization_learning', 'organization', String(organization._id), organization.name, { ...learning, ...applied });
   res.json({ learning, ...applied });
@@ -313,6 +316,23 @@ router.put('/:id/sites/:siteId/documents/:documentId', adminOnly, async (req: Re
   }
   logAdminAction(req, 'update_site_document_use', 'organization', organizationId, `${organization.name} - ${site.name}`, { documentId: req.params.documentId, inUse: req.body.inUse });
   res.json({ ok: true, documents: await changedDocuments(organizationId, [req.params.documentId]) });
+});
+
+router.put('/:id/sites/:siteId/contacts', adminOnly, async (req: Request<{ id: string; siteId: string }, {}, { contacts?: unknown }>, res: Response) => {
+  const organization = Types.ObjectId.isValid(req.params.id) ? await Organization.findById(req.params.id, { name: 1, sites: 1 }).lean() : null;
+  const site = organization?.sites?.find((s) => String(s._id) === req.params.siteId);
+  if (!organization || !site) {
+    res.status(404).json({ error: 'not_found' });
+    return;
+  }
+  const contacts = parseSiteContacts(req.body?.contacts);
+  if (!contacts) {
+    res.status(400).json({ error: 'invalid' });
+    return;
+  }
+  await Organization.updateOne({ _id: organization._id, 'sites._id': site._id }, { $set: { 'sites.$.contacts': contacts } });
+  logAdminAction(req, 'update_site_contacts', 'organization', String(organization._id), `${organization.name} - ${site.name}`, { contacts: contacts.length });
+  res.json({ contacts });
 });
 
 router.put('/:id/login', adminOnly, async (req: Request<{ id: string }, {}, { workerLogin?: unknown }>, res: Response) => {
@@ -453,8 +473,53 @@ router.delete('/:id/workers/:workerId', adminOnly, async (req: Request<{ id: str
   res.json({ ok: true, ...removed });
 });
 
+router.post('/:id/workers', adminOnly, async (req: Request<{ id: string }, {}, { name?: unknown; email?: unknown; phone?: unknown; siteId?: unknown; departmentId?: unknown; language?: unknown }>, res: Response) => {
+  const organization = Types.ObjectId.isValid(req.params.id) ? await Organization.findById(req.params.id, { name: 1, sites: 1, workerLanguage: 1 }).lean() : null;
+  if (!organization) {
+    res.status(404).json({ error: 'Organization not found' });
+    return;
+  }
+  const input = newWorkerInput(req.body ?? {});
+  if ('error' in input) {
+    res.status(400).json({ error: input.error });
+    return;
+  }
+  const placement = placementFor(organization, req.body?.siteId, req.body?.departmentId);
+  if (!placement) {
+    res.status(400).json({ error: 'invalid_placement' });
+    return;
+  }
+  const { name, email, phone } = input;
+  const clash = (email && (await Employee.exists({ organizationId: organization._id, email })) && 'email_taken')
+    || (phone && (await Employee.exists({ organizationId: organization._id, phone })) && 'phone_taken');
+  if (clash) {
+    res.status(409).json({ error: clash });
+    return;
+  }
+  const language = input.language ?? companyWorkerLanguage(organization);
+  let created;
+  try {
+    created = await Employee.create({
+      organizationId: organization._id,
+      name,
+      ...(email && { email }),
+      ...(phone && { phone }),
+      ...placement,
+      language,
+      importedAt: new Date(),
+      accessToken: crypto.randomBytes(24).toString('base64url'),
+    });
+  } catch (err) {
+    if (!isDuplicateKey(err)) throw err;
+    res.status(409).json({ error: 'contact_taken' });
+    return;
+  }
+  logAdminAction(req, 'add_worker', 'employee', String(created._id), `${organization.name} - ${name}`, { email: Boolean(email), phone: Boolean(phone) });
+  res.status(201).json({ worker: { _id: created._id, name, email, phone, siteId: placement.siteId ?? null, departmentId: placement.departmentId ?? null, language } });
+});
+
 router.post('/:id/workers/import', adminOnly, uploadWorkerFile, async (req: Request<{ id: string }>, res: Response) => {
-  const organization = Types.ObjectId.isValid(req.params.id) ? await Organization.findById(req.params.id, { name: 1, sites: 1 }).lean() : null;
+  const organization = Types.ObjectId.isValid(req.params.id) ? await Organization.findById(req.params.id, { name: 1, sites: 1, workerLanguage: 1 }).lean() : null;
   if (!organization) {
     res.status(404).json({ error: 'Organization not found' });
     return;

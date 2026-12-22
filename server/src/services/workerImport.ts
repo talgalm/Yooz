@@ -1,8 +1,9 @@
 import crypto from 'node:crypto';
 import { Types } from 'mongoose';
 import * as XLSX from 'xlsx';
-import { Employee, Organization, type IOrganization, type ISite } from '../models';
-import { loginEmail, loginPhone } from './workerAccounts';
+import { Employee, Organization, type IOrganization, type ISite, type ISiteContact } from '../models';
+import { loginEmail, loginPhone, type WorkerLanguage } from './workerAccounts';
+import { companyWorkerLanguage, languageFromCell } from './workerLanguage';
 import { OFFICE_ZIP_LIMITS, readZipTexts } from '../utils/zipArchive';
 
 export const MAX_IMPORT_ROWS = 2000;
@@ -12,7 +13,7 @@ export type ImportLanguage = keyof typeof DEFAULT_SITE_NAMES;
 const MAX_NAME = 80;
 const HEBREW_LETTER = /[\u05d0-\u05ea]/;
 
-type Column = 'name' | 'phone' | 'email' | 'site' | 'department';
+type Column = 'name' | 'phone' | 'email' | 'site' | 'department' | 'language';
 
 const HEADERS: Record<Column, string[]> = {
   name: ['שם', 'שם מלא', 'שם העובד', 'עובד', 'name', 'full name', 'employee', 'employee name', 'worker', 'worker name'],
@@ -20,6 +21,7 @@ const HEADERS: Record<Column, string[]> = {
   email: ['אימייל', 'מייל', 'דוא"ל', 'דואל', 'email', 'e-mail', 'mail', 'email address', 'e-mail address'],
   site: ['קבוצה', 'אתר', 'משרד', 'סניף', 'מפעל', 'group', 'site', 'office', 'branch', 'location', 'factory', 'plant'],
   department: ['מחלקה', 'צוות', 'תחום', 'department', 'team', 'dept'],
+  language: ['שפה', 'שפת העובד', 'language', 'lang'],
 };
 
 export type ImportProblem = 'no_name' | 'no_contact' | 'bad_phone' | 'bad_email' | 'duplicate';
@@ -31,6 +33,7 @@ export interface ImportRow {
   email?: string;
   site: string;
   department: string;
+  language?: WorkerLanguage;
   problem?: ImportProblem;
 }
 
@@ -77,7 +80,8 @@ export function parseWorkerRows(table: unknown[][]): ImportRow[] {
             : keys.some((key) => seen.has(key)) ? 'duplicate'
               : undefined;
     keys.forEach((key) => seen.add(key));
-    parsed.push({ row: index + 1, name, ...(phone && { phone }), ...(email && { email }), site: pick('site'), department: pick('department'), ...(problem && { problem }) });
+    const language = languageFromCell(pick('language'));
+    parsed.push({ row: index + 1, name, ...(phone && { phone }), ...(email && { email }), site: pick('site'), department: pick('department'), ...(language && { language }), ...(problem && { problem }) });
   }
   return parsed;
 }
@@ -100,10 +104,10 @@ export function importLanguage(rows: ImportRow[]): ImportLanguage {
   return rows.some((row) => HEBREW_LETTER.test(`${row.name} ${row.site} ${row.department}`)) ? 'he' : 'en';
 }
 
-type Structure = Pick<ISite, '_id' | 'name' | 'departments'>[];
+type Structure = (Pick<ISite, '_id' | 'name' | 'departments'> & { contacts?: ISiteContact[] })[];
 
 export function placeRows(sites: Structure, rows: ImportRow[], defaultSiteId?: string, departmentId?: string, language: ImportLanguage = 'he') {
-  const next: Structure = sites.map((site) => ({ _id: site._id, name: site.name, departments: site.departments.map((d) => ({ _id: d._id, name: d.name })) }));
+  const next: Structure = sites.map((site) => ({ _id: site._id, name: site.name, departments: site.departments.map((d) => ({ _id: d._id, name: d.name })), contacts: site.contacts ?? [] }));
   const createdSites: string[] = [];
   const createdDepartments: string[] = [];
   const chosenDepartment = departmentId
@@ -115,7 +119,7 @@ export function placeRows(sites: Structure, rows: ImportRow[], defaultSiteId?: s
     if (chosen) return chosen;
     const existing = next.find((site) => Object.values(DEFAULT_SITE_NAMES).some((name) => sameName(site.name, name)));
     if (existing) return existing;
-    const site = { _id: new Types.ObjectId(), name: DEFAULT_SITE_NAMES[language], departments: [] };
+    const site: Structure[number] = { _id: new Types.ObjectId(), name: DEFAULT_SITE_NAMES[language], departments: [], contacts: [] };
     next.push(site);
     createdSites.push(site.name);
     return site;
@@ -124,7 +128,7 @@ export function placeRows(sites: Structure, rows: ImportRow[], defaultSiteId?: s
     if (row.problem || (!row.site && !row.department)) return null;
     let site = row.site ? next.find((s) => sameName(s.name, row.site)) : fallback();
     if (!site) {
-      site = { _id: new Types.ObjectId(), name: row.site, departments: [] };
+      site = { _id: new Types.ObjectId(), name: row.site, departments: [], contacts: [] };
       next.push(site);
       createdSites.push(site.name);
     }
@@ -140,14 +144,15 @@ export function placeRows(sites: Structure, rows: ImportRow[], defaultSiteId?: s
   return { sites: next, placements, createdSites, createdDepartments };
 }
 
-export async function importWorkers(organization: Pick<IOrganization, '_id' | 'sites'>, buffer: Buffer, options: { commit: boolean; siteId?: string; departmentId?: string }) {
+export async function importWorkers(organization: Pick<IOrganization, '_id' | 'sites' | 'workerLanguage'>, buffer: Buffer, options: { commit: boolean; siteId?: string; departmentId?: string }) {
   const rows = readWorkerFile(buffer);
   const { sites, placements, createdSites, createdDepartments } = placeRows(organization.sites ?? [], rows, options.siteId, options.departmentId, importLanguage(rows));
   const phones = rows.flatMap((row) => (row.phone ? [row.phone] : []));
   const emails = rows.flatMap((row) => (row.email ? [row.email] : []));
   const existing = await Employee.find({ organizationId: organization._id, $or: [{ phone: { $in: phones } }, { email: { $in: emails } }] }, { phone: 1, email: 1 }).lean();
   const matchOf = (row: ImportRow) => existing.find((e) => (row.phone && e.phone === row.phone) || (row.email && e.email === row.email));
-  const preview = rows.map((row) => ({ ...row, status: row.problem ? 'problem' : matchOf(row) ? 'update' : 'new' }));
+  const fallbackLanguage = companyWorkerLanguage(organization);
+  const preview = rows.map((row) => ({ ...row, language: row.language ?? (matchOf(row) ? undefined : fallbackLanguage), status: row.problem ? 'problem' : matchOf(row) ? 'update' : 'new' }));
   const counts = { new: preview.filter((r) => r.status === 'new').length, update: preview.filter((r) => r.status === 'update').length, problem: preview.filter((r) => r.status === 'problem').length };
   let failed = 0;
   if (options.commit) {
@@ -158,8 +163,8 @@ export async function importWorkers(organization: Pick<IOrganization, '_id' | 's
       const match = matchOf(row);
       const contact = { ...(row.phone && { phone: row.phone }), ...(row.email && { email: row.email }) };
       try {
-        if (match) await Employee.updateOne({ _id: match._id }, { $set: { name: row.name, ...contact, ...placement } });
-        else await Employee.create({ organizationId: organization._id, name: row.name, ...contact, ...placement, importedAt: new Date(), accessToken: crypto.randomBytes(24).toString('base64url') });
+        if (match) await Employee.updateOne({ _id: match._id }, { $set: { name: row.name, ...contact, ...placement, ...(row.language && { language: row.language }) } });
+        else await Employee.create({ organizationId: organization._id, name: row.name, ...contact, ...placement, language: row.language ?? fallbackLanguage, importedAt: new Date(), accessToken: crypto.randomBytes(24).toString('base64url') });
       } catch (err) {
         console.error('[workers] import row failed', row.row, err instanceof Error ? err.message : err);
         failed += 1;

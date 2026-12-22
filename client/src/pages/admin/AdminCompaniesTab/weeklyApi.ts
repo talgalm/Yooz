@@ -7,7 +7,7 @@ export type WeeklyStatus = 'planned' | 'skipped' | 'building' | 'published' | 'f
 
 export interface WeeklyPlan {
   enabled: boolean;
-  dayOfWeek: number;
+  daysOfWeek: number[];
   hour: number;
   stationCount: number;
   language: 'he' | 'en';
@@ -17,7 +17,7 @@ export interface WeeklyPlan {
   deadline?: WeeklyDeadline | null;
   companyDeadline?: WeeklyDeadline;
   brief?: string;
-  weeks?: number | null;
+  weeks: number;
   endsAt?: string | null;
 }
 

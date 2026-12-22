@@ -1,19 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { WorkerProcess, WorkerStage } from './learningAreaApi';
 import type { texts } from './WorkerHome.i18n';
 import { CheckIcon, ChevronIcon, ClockIcon } from './WorkerHome.icons';
 import { dayLabel, hoursUntil, initials, timeLabel } from './workerFormat';
-import { AccountMenu, AccountWrap, Avatar, AvatarButton, Body, ErrorLine, Facts, GhostLink, Hero, HeroTop, Hi, Kicker, OrgLine, PieceButton, PieceLink, Pill, PlainHeader, StateCard, Step, Title, Track, Wait } from './WorkerHome.styled';
+import { AccountMenu, AccountWrap, Avatar, AvatarButton, Body, HeaderActions, ErrorLine, Facts, GhostLink, Hero, HeroTop, Hi, Kicker, OrgLine, PieceButton, PieceLink, Pill, PlainHeader, StateCard, Step, Title, Track, Wait } from './WorkerHome.styled';
 
 type Texts = typeof texts.he;
 
 export type OpenProcess = WorkerProcess & { stage: Exclude<WorkerStage, 'passed'> };
-
-export interface LanguageSwitch {
-  code: string;
-  label: string;
-  onSwitch: () => void;
-}
 
 export function isOpenProcess(process: WorkerProcess | null): process is OpenProcess {
   return process !== null && process.stage !== 'passed';
@@ -32,7 +26,7 @@ interface HeroProps {
   startError: string | null;
   onStart: () => void;
   onSignOut?: () => void;
-  languageSwitch?: LanguageSwitch;
+  languageControl?: ReactNode;
 }
 
 interface StepView {
@@ -91,7 +85,7 @@ function Deadline({ dueAt, locale, now, t }: { dueAt: string; locale: string; no
   );
 }
 
-export function Greeting({ name, organization, t, onSignOut, languageSwitch }: { name: string; organization: string | null; t: Texts; onSignOut?: () => void; languageSwitch?: LanguageSwitch }) {
+export function Greeting({ name, organization, t, onSignOut, languageControl }: { name: string; organization: string | null; t: Texts; onSignOut?: () => void; languageControl?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -120,30 +114,30 @@ export function Greeting({ name, organization, t, onSignOut, languageSwitch }: {
         <Hi>{t.hi(name)}</Hi>
         {organization && <OrgLine>{organization}</OrgLine>}
       </div>
-      {onSignOut ? (
-        <AccountWrap ref={wrapRef}>
-          <AvatarButton ref={buttonRef} type="button" aria-label={t.accountMenu} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-            <span className="initials">{initials(name)}</span>
-            <ChevronIcon flip={false} />
-          </AvatarButton>
-          {open && (
-            <AccountMenu role="menu">
-              {languageSwitch && (
-                <button type="button" role="menuitem" lang={languageSwitch.code} onClick={() => { setOpen(false); languageSwitch.onSwitch(); }}>{languageSwitch.label}</button>
-              )}
-              <button type="button" role="menuitem" onClick={onSignOut}>{t.signOut}</button>
-            </AccountMenu>
-          )}
-        </AccountWrap>
-      ) : (
-        <Avatar aria-hidden>{initials(name)}</Avatar>
-      )}
+      <HeaderActions>
+        {languageControl}
+        {onSignOut ? (
+          <AccountWrap ref={wrapRef}>
+            <AvatarButton ref={buttonRef} type="button" aria-label={t.accountMenu} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+              <span className="initials">{initials(name)}</span>
+              <ChevronIcon flip={false} />
+            </AvatarButton>
+            {open && (
+              <AccountMenu role="menu">
+                <button type="button" role="menuitem" onClick={onSignOut}>{t.signOut}</button>
+              </AccountMenu>
+            )}
+          </AccountWrap>
+        ) : (
+          <Avatar aria-hidden>{initials(name)}</Avatar>
+        )}
+      </HeaderActions>
     </HeroTop>
   );
 }
 
-export default function HomeHero({ name, organization, current, basePath, locale, now, t, starting, startError, onStart, onSignOut, languageSwitch }: HeroProps) {
-  const greeting = <Greeting name={name} organization={organization} t={t} onSignOut={onSignOut} languageSwitch={languageSwitch} />;
+export default function HomeHero({ name, organization, current, basePath, locale, now, t, starting, startError, onStart, onSignOut, languageControl }: HeroProps) {
+  const greeting = <Greeting name={name} organization={organization} t={t} onSignOut={onSignOut} languageControl={languageControl} />;
 
   if (current.stage === 'not_passed') {
     return (

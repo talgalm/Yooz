@@ -7,6 +7,7 @@ import { WorkerAccountError, accessAttemptKey, loginWorker, organizationForInvit
 import { createRateLimiter } from '../utils/participantRateLimit';
 import { readLang } from '../utils/requestLang';
 import { audienceName } from '../services/audience';
+import { isWorkerLanguage, setWorkerLanguage } from '../services/workerLanguage';
 
 const router = Router();
 
@@ -182,13 +183,13 @@ router.post('/weekly/:weeklyId/start', authenticateWorker, async (req: Request<{
 
 router.put('/language', authenticateWorker, async (req: Request, res: Response) => {
   const language = req.body?.language;
-  if (language !== 'he' && language !== 'en') {
+  if (!isWorkerLanguage(language)) {
     res.status(400).json({ error: 'invalid_language' });
     return;
   }
   try {
     const employee = await employeeForWorker(req.worker!.employeeId, req.worker!.organizationId);
-    await employee.updateOne({ $set: { language } });
+    await setWorkerLanguage(employee._id, language);
     res.json({ language });
   } catch (err) {
     handle(res, err);

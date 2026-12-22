@@ -19,6 +19,7 @@ import CompanyKnowledge from './CompanyKnowledge';
 import CompanyMark from './CompanyMark';
 import CompanySchedule from './CompanySchedule';
 import CompanySettings from './CompanySettings';
+import SiteSettings from './SiteContacts';
 import CompanyWorkers, { inviteLinkOf } from './CompanyWorkers';
 import UnitTopics from './UnitTopics';
 import { companyColor, YOOZ_COVER } from './companyColors';
@@ -29,7 +30,7 @@ import { Cover, CoverActions, CoverText, CoverTop, EmptyNote, SectionBody, Tab, 
 import type { Companies } from './useCompanies';
 
 const DEPARTMENT_SECTIONS: CompanySection[] = ['activities', 'schedule', 'knowledge', 'files', 'workers'];
-const SITE_SECTIONS: CompanySection[] = ['activities', 'schedule', 'knowledge', 'files', 'workers'];
+const SITE_SECTIONS: CompanySection[] = ['activities', 'schedule', 'knowledge', 'files', 'workers', 'settings'];
 const GENERAL_SECTIONS: CompanySection[] = ['agent', 'files'];
 const LIMITED_SECTIONS: CompanySection[] = ['activities', 'knowledge', 'files'];
 const YOOZ_LOGO = '/images/logo-purple.png';
@@ -57,6 +58,7 @@ function GroupContent({ section, company, site, departmentId, onChanged, go }: {
   if (section === 'workers') return <CompanyWorkers company={company} siteId={site._id} departmentId={departmentId} onChanged={onChanged} />;
   if (section === 'knowledge') return <CompanyKnowledge company={company} audience={audience} />;
   if (section === 'schedule') return <CompanySchedule company={company} audience={audience} onOpenFiles={() => go('files')} onChanged={onChanged} />;
+  if (section === 'settings') return <SiteSettings company={company} site={site} onChanged={onChanged} />;
   const unitName = site.departments.find((d) => d._id === departmentId)?.name ?? null;
   const departmentNames = departmentId ? undefined : Object.fromEntries(site.departments.map((d) => [`dept:${d._id}`, d.name]));
   return <CompanyActivities companyId={company._id} audience={audience} unitName={unitName} departmentNames={departmentNames} />;
@@ -176,7 +178,7 @@ export default function CompanySpace({ bank, section, group = null, department =
   const departmentId = site?.departments.find((d) => d._id === department)?._id;
   const link = inviteLinkOf(company, departmentId ?? site?._id);
   const companyMark = <CompanyMark name={company.name} logoUrl={company.logoUrl} color="rgba(255,255,255,0.14)" size={76} />;
-  const companySub = [company.industry, t.created(new Date(company.createdAt).toLocaleDateString(locale)), company.contactEmail && t.contact(company.contactEmail)].filter(Boolean).join(' · ');
+  const companySub = [company.industry, t.created(new Date(company.createdAt).toLocaleDateString(locale))].filter(Boolean).join(' · ');
 
   const shareInvite = async () => {
     if (!link) {
