@@ -365,9 +365,10 @@ interface AdminStationsTabProps {
   defaultType?: string;
   hideCreateButton?: boolean;
   typeFilter?: string;
+  title?: string;
 }
 
-export default function AdminStationsTab({ stations, folders, onRefresh, defaultType, hideCreateButton, typeFilter = 'all' }: AdminStationsTabProps) {
+export default function AdminStationsTab({ stations, folders, onRefresh, defaultType, hideCreateButton, typeFilter = 'all', title }: AdminStationsTabProps) {
   const navigate = useNavigate();
   const t = useTranslations(texts);
 
@@ -817,7 +818,7 @@ export default function AdminStationsTab({ stations, folders, onRefresh, default
   return (
     <>
       <SectionHeaderRow>
-        <PageTitleNoMargin>{t.title}</PageTitleNoMargin>
+        <PageTitleNoMargin>{title ?? t.title}</PageTitleNoMargin>
         <HeaderButtons>
           {canEdit && (
             <SmallActionButton onClick={() => setFolderModal({ mode: 'create' })}>

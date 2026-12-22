@@ -17,6 +17,7 @@ import {
 import { Input } from '../../../components/styled';
 
 const EXCLUDE_TYPES_FROM_ACTIVITY_PICKER = new Set(['trashSort', 'environmentGame']);
+const STATION_TYPES_LISTED_AS_GAMES = new Set<string>(['investigation', 'case47']);
 
 interface MissionOption {
   _id: string;
@@ -408,6 +409,7 @@ export default function ModuleItemsSection({
   const [filterText, setFilterText] = useState('');
   const [allGames, setAllGames] = useState<GameOption[]>([]);
   const [allStations, setAllStations] = useState<StationOption[]>([]);
+  const [gameLikeStations, setGameLikeStations] = useState<StationOption[]>([]);
   const [allMissions, setAllMissions] = useState<MissionOption[]>([]);
   const [loadingItems, setLoadingItems] = useState(true);
   const [previewItem, setPreviewItem] = useState<ModuleItem | null>(null);
@@ -433,7 +435,9 @@ export default function ModuleItemsSection({
             .filter((g) => !EXCLUDE_TYPES_FROM_ACTIVITY_PICKER.has(g.type))
             .sort((a, b) => hebrewFirstCompare(a.name, b.name)),
         );
-        setAllStations([...sData.stations].sort((a, b) => hebrewFirstCompare(a.name, b.name)));
+        const sortedStations = [...sData.stations].sort((a, b) => hebrewFirstCompare(a.name, b.name));
+        setAllStations(sortedStations.filter((s) => !STATION_TYPES_LISTED_AS_GAMES.has(s.type)));
+        setGameLikeStations(sortedStations.filter((s) => STATION_TYPES_LISTED_AS_GAMES.has(s.type)));
         setAllMissions([...mData.missions].sort((a, b) => hebrewFirstCompare(a.name, b.name)));
       })
       .catch(() => { })
@@ -458,6 +462,10 @@ export default function ModuleItemsSection({
   const filteredGames = allGames
     .filter((g) => selectedGameTypes.size === 0 || selectedGameTypes.has(g.type))
     .filter((g) => matchesFilter(g.name, g.description, g.customer, g.theme));
+  const filteredGameLikeStations = gameLikeStations
+    .filter((s) => selectedGameTypes.size === 0 || selectedGameTypes.has(s.type))
+    .filter((s) => matchesFilter(s.name, s.description, s.customer, s.theme));
+  const gamesTabCount = filteredGames.length + filteredGameLikeStations.length;
   const filteredStations = allStations
     .filter((s) => selectedStationTypes.size === 0 || selectedStationTypes.has(s.type))
     .filter((s) => matchesFilter(s.name, s.description, s.customer, s.theme));
@@ -466,6 +474,7 @@ export default function ModuleItemsSection({
   const gameTypeCounts = (() => {
     const m = new Map<string, number>();
     for (const g of allGames) m.set(g.type, (m.get(g.type) ?? 0) + 1);
+    for (const s of gameLikeStations) m.set(s.type, (m.get(s.type) ?? 0) + 1);
     return m;
   })();
   const stationTypeCounts = (() => {
@@ -497,6 +506,24 @@ export default function ModuleItemsSection({
       settings: item.settings,
     });
   };
+
+  const renderStationCard = (station: StationOption) => (
+    <Card
+      key={station._id}
+      selected={isSelected('station', station._id)}
+      onClick={() => handleCardClick('station', station)}
+    >
+      <CardName>{station.name}</CardName>
+      <CardMeta>
+        <ItemTypeBadge itemType="station" style={{ fontSize: 11, padding: '1px 6px' }}>
+          {station.type}
+        </ItemTypeBadge>
+      </CardMeta>
+      {station.customer && <CardMeta>{t.customer}: {station.customer}</CardMeta>}
+      {station.theme && <CardMeta>{t.itemTheme}: {station.theme}</CardMeta>}
+      {station.description && <CardDescription>{station.description}</CardDescription>}
+    </Card>
+  );
 
   const handleMissionClick = (mission: MissionOption) => {
     if (isSelected('mission', mission._id)) {
@@ -633,7 +660,7 @@ export default function ModuleItemsSection({
 
         <TabsRow>
           <Tab type="button" active={activeTab === 'games'} onClick={() => setActiveTab('games')}>
-            {t.tabGames || t.filterGames} ({filteredGames.length})
+            {t.tabGames || t.filterGames} ({gamesTabCount})
           </Tab>
           <Tab type="button" active={activeTab === 'stations'} onClick={() => setActiveTab('stations')}>
             {t.tabStations || t.filterStations} ({filteredStations.length})
@@ -706,55 +733,39 @@ export default function ModuleItemsSection({
         ) : (
           <Grid>
             {activeTab === 'games' && (
-              filteredGames.length === 0 ? (
+              gamesTabCount === 0 ? (
                 <EmptyState>{t.noItemsAvailable || t.noResults}</EmptyState>
               ) : (
-                filteredGames.map((game) => {
-                  const sel = isSelected('game', game._id);
-                  return (
-                    <Card
-                      key={game._id}
-                      selected={sel}
-                      onClick={() => handleCardClick('game', game)}
-                    >
-                      <CardName>{game.name}</CardName>
-                      <CardMeta>
-                        <ItemTypeBadge itemType="game" style={{ fontSize: 11, padding: '1px 6px' }}>
-                          {game.type}
-                        </ItemTypeBadge>
-                      </CardMeta>
-                      {game.customer && <CardMeta>{t.customer}: {game.customer}</CardMeta>}
-                      {game.theme && <CardMeta>{t.itemTheme}: {game.theme}</CardMeta>}
-                      {game.description && <CardDescription>{game.description}</CardDescription>}
-                    </Card>
-                  );
-                })
+                <>
+                  {filteredGames.map((game) => {
+                    const sel = isSelected('game', game._id);
+                    return (
+                      <Card
+                        key={game._id}
+                        selected={sel}
+                        onClick={() => handleCardClick('game', game)}
+                      >
+                        <CardName>{game.name}</CardName>
+                        <CardMeta>
+                          <ItemTypeBadge itemType="game" style={{ fontSize: 11, padding: '1px 6px' }}>
+                            {game.type}
+                          </ItemTypeBadge>
+                        </CardMeta>
+                        {game.customer && <CardMeta>{t.customer}: {game.customer}</CardMeta>}
+                        {game.theme && <CardMeta>{t.itemTheme}: {game.theme}</CardMeta>}
+                        {game.description && <CardDescription>{game.description}</CardDescription>}
+                      </Card>
+                    );
+                  })}
+                  {filteredGameLikeStations.map(renderStationCard)}
+                </>
               )
             )}
             {activeTab === 'stations' && (
               filteredStations.length === 0 ? (
                 <EmptyState>{t.noItemsAvailable || t.noResults}</EmptyState>
               ) : (
-                filteredStations.map((station) => {
-                  const sel = isSelected('station', station._id);
-                  return (
-                    <Card
-                      key={station._id}
-                      selected={sel}
-                      onClick={() => handleCardClick('station', station)}
-                    >
-                      <CardName>{station.name}</CardName>
-                      <CardMeta>
-                        <ItemTypeBadge itemType="station" style={{ fontSize: 11, padding: '1px 6px' }}>
-                          {station.type}
-                        </ItemTypeBadge>
-                      </CardMeta>
-                      {station.customer && <CardMeta>{t.customer}: {station.customer}</CardMeta>}
-                      {station.theme && <CardMeta>{t.itemTheme}: {station.theme}</CardMeta>}
-                      {station.description && <CardDescription>{station.description}</CardDescription>}
-                    </Card>
-                  );
-                })
+                filteredStations.map(renderStationCard)
               )
             )}
             {activeTab === 'missions' && (

@@ -148,6 +148,10 @@ function refreshCover(layout, image) {
 window.addEventListener("message", event => {
   if (window.parent === window || event.source !== window.parent || event.origin !== location.origin) return;
   if (event.data?.type === "yooz:jigsaw:toggle" && config) setAudio(!sound.isEnabled());
+  if (event.data?.type === "yooz:jigsaw:inset" && Number.isFinite(event.data.top)) {
+    document.documentElement.style.setProperty("--host-top", Math.max(0, event.data.top) + "px");
+    return;
+  }
   if (event.data?.type !== "yooz:jigsaw:configure") return;
   const { lang, dir, copy, settings } = event.data;
   if (config && document.documentElement.lang === lang) return;

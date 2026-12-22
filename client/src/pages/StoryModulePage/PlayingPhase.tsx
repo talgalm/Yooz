@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { useMediaPreload } from '../../hooks/useMediaPreload';
 import { resolveVideoSource } from '../../utils/videoSource';
 import { linkifyText } from '../../utils/linkifyText';
@@ -68,6 +68,7 @@ import {
   useActivityGameHeaderFallbackWhenNeeded,
   useRegisterActivityGameHeader,
 } from '../../context/activityPlayingHeaderContext';
+import { StageTopInsetProvider } from '../../context/stageTopInsetContext';
 import { useHelpChat } from '../../components/HelpChat/HelpChatContext';
 import type { GameResult } from '../../components/games/types';
 import type { ModuleItemData, GameItemData, StationItemData, MissionItemData, GameData, CustomThemeData } from './types';
@@ -108,6 +109,30 @@ const AnimatedStage = styled('div')({
 const AnimatedHeader = styled('div')({
   animation: `${headerFadeIn} 520ms cubic-bezier(0.22, 1, 0.36, 1) both`,
 });
+
+const OverlayHeader = styled(AnimatedHeader)({
+  position: 'absolute',
+  top: 0,
+  left: 0,
+  right: 0,
+  zIndex: 30,
+  '& > *': {
+    borderBottom: 'none !important',
+    backdropFilter: 'none !important',
+  },
+});
+
+function useMeasuredHeight() {
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    if (!node) return;
+    const observer = new ResizeObserver(() => setHeight(Math.round(node.getBoundingClientRect().height)));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [node]);
+  return [setNode, height] as const;
+}
 
 const AnimatedContent = styled('div')({
   position: 'relative',
@@ -443,6 +468,7 @@ export default function PlayingPhase({
   smsForCollage,
 }: PlayingPhaseProps) {
   const activityHeaderSlot = useActivityPlayingHeaderSlot();
+  const [measureOverlayHeader, overlayHeaderHeight] = useMeasuredHeight();
   const { toggle: toggleHelpChat } = useHelpChat();
   const isGameStep = currentItem.type === 'game';
   const isPuzzleGame = isGameStep && (currentItem as GameItemData).gameType === 'puzzle';
@@ -913,6 +939,25 @@ export default function PlayingPhase({
     );
   }
 
+  if (isJigsaw || isInvestigation) {
+    return (
+      <ThemedBackground theme={theme} customTheme={customTheme}>
+        <AnimatedStage>
+          <OverlayHeader ref={measureOverlayHeader}>
+            {headerBar}
+          </OverlayHeader>
+          <AnimatedContent>
+            <StageTopInsetProvider value={overlayHeaderHeight}>
+              {renderContent()}
+            </StageTopInsetProvider>
+            {stationClueButton}
+          </AnimatedContent>
+        </AnimatedStage>
+        {hintModals}
+      </ThemedBackground>
+    );
+  }
+
   return (
     <ThemedBackground theme={theme} customTheme={customTheme}>
       <AnimatedStage>
@@ -920,13 +965,11 @@ export default function PlayingPhase({
           {headerBar}
         </AnimatedHeader>
         <AnimatedContent>
-          {isJigsaw || isInvestigation ? renderContent() : (
-            <PlayingContent>
-              <StationStage>
-                {renderContent()}
-              </StationStage>
-            </PlayingContent>
-          )}
+          <PlayingContent>
+            <StationStage>
+              {renderContent()}
+            </StationStage>
+          </PlayingContent>
           {stationClueButton}
         </AnimatedContent>
       </AnimatedStage>
