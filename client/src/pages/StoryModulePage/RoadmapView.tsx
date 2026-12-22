@@ -772,7 +772,7 @@ export default function RoadmapView({
     return () => ro.disconnect();
   }, []);
 
-  const contentHeight = getContentHeight(items.length) + (isCase47 ? 112 : 0);
+  const contentHeight = getContentHeight(items.length);
   // Use spare height beneath the lamp without adding scrolling to short routes.
   const topInset = isCase47 ? Math.min(88, Math.max(0, scrollAreaH - contentHeight)) : 0;
   const totalHeight   = Math.max(contentHeight, scrollAreaH);
@@ -1414,7 +1414,6 @@ export default function RoadmapView({
           height={totalHeight - topInset}
           style={{ ['--roadmap-w' as string]: `${W}px`, ...(topInset && { marginTop: topInset, minHeight: 0 }) }}
         >
-          {isCase47 && <div className="case47-evidence" aria-hidden="true" />}
           {!isCase47 && !customTheme?.roadmapImage && <SceneBackground width={W} height={totalHeight} kit={kit} />}
           {!customTheme?.roadmapImage && <WorldDecorations W={W} numRows={numRows} totalH={totalHeight} />}
 

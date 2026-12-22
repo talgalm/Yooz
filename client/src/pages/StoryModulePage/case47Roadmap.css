@@ -9,18 +9,6 @@
   pointer-events: none;
 }
 
-.case47-evidence {
-  position: absolute;
-  bottom: 32px;
-  left: 50%;
-  width: min(78%, 298px);
-  height: 122px;
-  transform: translateX(-50%);
-  background: url('/assets/games/investigation/art/evidence.webp') left bottom / 38% auto no-repeat,
-    url('/assets/games/investigation/art/dossier.webp') right bottom / 63% auto no-repeat;
-  filter: drop-shadow(0 9px 5px #100801b3);
-  pointer-events: none;
-}
 
 .case47-roadmap [data-case47-node] {
   --face: var(--node-locked-bg);
