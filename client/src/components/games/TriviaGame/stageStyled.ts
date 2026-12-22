@@ -241,7 +241,7 @@ export const StageQuestion = styled(QuestionBox)`
     width: 62%;
     border-radius: 50%;
   }
-  & > * {
+  && > * {
     color: #fff;
     overflow-wrap: anywhere;
   }
