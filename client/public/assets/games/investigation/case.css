@@ -26,6 +26,7 @@
     18% 94%, 6% 82%, 38% 50%, 6% 18%);
   --metal-rim: linear-gradient(155deg, #ffdfa0 0%, #9c5d26 21%, #eabb75 46%, #723a16 68%, #e7aa62 87%, #49270f 100%);
   --rivet: radial-gradient(circle at 34% 27%, #ffe5ad 5%, #a36932 44%, #593314 69%, #221208 86%, transparent 92%);
+  --host-top: 0px;
 }
 * { box-sizing: border-box; }
 body {
@@ -168,11 +169,11 @@ button:focus-visible { outline: 3px solid #ffe4a2; outline-offset: 3px; }
 }
 .briefing {
   --meter-width: clamp(37px, 11.5cqw, 61px);
-  --briefing-min-height: clamp(122px, 33cqw, 171px);
   --briefing-gap: clamp(7px, 2.15cqw, 13px);
+  --briefing-top: max(calc(var(--host-top) + 10px), 4.6%, calc(env(safe-area-inset-top) + 13px));
   position: absolute;
   z-index: 3;
-  top: max(4.6%, calc(env(safe-area-inset-top) + 13px));
+  top: var(--briefing-top);
   inset-inline: 4%;
   direction: ltr;
   display: grid;
@@ -180,17 +181,8 @@ button:focus-visible { outline: 3px solid #ffe4a2; outline-offset: 3px; }
   align-items: stretch;
   gap: var(--briefing-gap);
 }
-#game:is([data-phase="question"], [data-phase="moving"], [data-phase="feedback"], [data-phase="resetting"], [data-phase="lifting"]) .briefing {
-  --briefing-scale: .7;
-  grid-template-columns: minmax(0, 1fr);
-  min-height: var(--briefing-min-height);
-  transform: scale(var(--briefing-scale));
-  transform-origin: top center;
-}
 #game:is([data-phase="question"], [data-phase="moving"], [data-phase="feedback"], [data-phase="resetting"]) .sign {
-  width: calc(100% - var(--meter-width) - var(--briefing-gap));
-  max-height: 47cqh;
-  justify-self: center;
+  max-height: calc(39cqh - var(--briefing-top));
   border-color: transparent;
   color: #302013;
   background:
@@ -204,30 +196,42 @@ button:focus-visible { outline: 3px solid #ffe4a2; outline-offset: 3px; }
     inset 0 0 16px #8a592730,
     0 5px 10px #160c08a1;
 }
+#game:is([data-phase="feedback"], [data-phase="resetting"]) .sign {
+  max-height: calc(70cqh - var(--briefing-top));
+}
 #game:is([data-phase="question"], [data-phase="moving"], [data-phase="feedback"], [data-phase="resetting"]) .sign .floor-label {
   border-bottom-color: transparent;
   color: #4a321e;
 }
-#game:is([data-phase="question"], [data-phase="moving"], [data-phase="feedback"], [data-phase="resetting"], [data-phase="lifting"]) .progress {
-  position: absolute;
-  inset-block-start: 0;
-  /* Counter the centered scale so the meter aligns with the outer game gutter. */
-  left: calc(50% - 50% / var(--briefing-scale));
-  width: var(--meter-width);
-}
 #game:is([data-phase="question"], [data-phase="moving"]) .sign h1 {
-  font-size: clamp(calc(1rem / .7), 5.05cqw, 1.82rem);
+  font-size: clamp(1.05rem, 5.2cqw, 1.9rem);
+  line-height: 1.2;
+}
+#game:is([data-phase="question"], [data-phase="moving"]) .sign h1[data-length="medium"] {
+  font-size: clamp(1rem, 4.7cqw, 1.7rem);
+}
+#game:is([data-phase="question"], [data-phase="moving"]) .sign h1[data-length="long"] {
+  font-size: clamp(.95rem, 4.2cqw, 1.5rem);
 }
 #game:is([data-phase="question"], [data-phase="moving"], [data-phase="feedback"], [data-phase="resetting"]) .floor-label {
-  font-size: max(calc(.75rem / .7), 3.25cqw);
+  font-size: clamp(.8rem, 3.6cqw, 1.12rem);
 }
-#game[data-phase="feedback"] #detail {
-  font-size: max(calc(1rem / .7), 3.47cqw);
+#game:is([data-phase="feedback"], [data-phase="resetting"]) #detail {
+  font-size: clamp(.95rem, 4.3cqw, 1.38rem);
+  line-height: 1.32;
 }
 #game[data-phase="start"] .briefing {
   grid-template-columns: minmax(0, 1fr);
-  top: max(9%, calc(env(safe-area-inset-top) + 23px));
+  top: max(calc(var(--host-top) + 3.2%), 9%, calc(env(safe-area-inset-top) + 23px));
 }
+#game[data-phase="start"] .sign {
+  max-height: calc(40cqh - max(calc(var(--host-top) + 3.2%), 9%));
+  gap: clamp(6px, 2cqw, 12px);
+  padding: clamp(14px, 5cqw, 28px) clamp(14px, 5.2cqw, 30px);
+}
+#game[data-phase="start"] .floor-label { font-size: clamp(.82rem, 3.7cqw, 1.15rem); }
+#game[data-phase="start"] h1 { font-size: clamp(1.8rem, 10cqw, 3.7rem); line-height: 1.05; }
+#game[data-phase="start"] #detail { font-size: clamp(.9rem, 3.9cqw, 1.3rem); line-height: 1.3; }
 .progress {
   --progress: 0%;
   position: relative;
@@ -331,6 +335,7 @@ button:focus-visible { outline: 3px solid #ffe4a2; outline-offset: 3px; }
   position: relative;
   max-height: 40cqh;
   overflow-y: auto;
+  scrollbar-width: none;
   overflow-wrap: anywhere;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -372,29 +377,40 @@ h1:focus { outline: none; }
   font-weight: 500;
   color: #382818;
 }
-#game:is([data-phase="start"],[data-phase="results"]) .sign {
-  padding-block: 4.4cqw;
+#detail { display: grid; gap: .45em; }
+.solution {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3em .45em;
+  font-weight: 650;
+  color: #4a321e;
 }
-#game:is([data-phase="start"],[data-phase="results"]) h1 {
-  font-size: clamp(1.7rem, 9.4cqw, 3.6rem);
+.solution b {
+  padding: .12em .62em .16em;
+  border-radius: .5em;
+  color: #fff6dc;
+  font-weight: 820;
+  background: linear-gradient(170deg, #5a3e26, #3a2616);
+  box-shadow: inset 0 0 0 1px #c9945a66, 0 1px 2px #2a180c80;
 }
 #game {
   --verdict-color: #235339;
   --verdict-edge: #9ebd87;
   --verdict-mark: var(--check);
 }
-#game[data-phase="feedback"][data-correct="false"] {
+#game:is([data-phase="feedback"], [data-phase="resetting"])[data-correct="false"] {
   --verdict-color: #82271d;
   --verdict-edge: #dd977d;
   --verdict-mark: var(--cross);
 }
-#game:is([data-phase="feedback"], [data-phase="results"]) h1 {
+#game:is([data-phase="feedback"], [data-phase="resetting"], [data-phase="results"]) h1 {
   display: flex;
   align-items: center;
   gap: .38em;
   color: var(--verdict-color);
 }
-#game:is([data-phase="feedback"], [data-phase="results"]) h1::before {
+#game:is([data-phase="feedback"], [data-phase="resetting"], [data-phase="results"]) h1::before {
   content: "";
   flex: 0 0 auto;
   width: .91em;
@@ -402,8 +418,30 @@ h1:focus { outline: none; }
   background: currentColor;
   clip-path: var(--verdict-mark);
 }
-#game[data-phase="feedback"] h1 { font-size: clamp(1.28rem, 6cqw, 2.2rem); }
-#game[data-phase="results"] h1 { font-size: clamp(1.4rem, 6.8cqw, 2.8rem); }
+#game:is([data-phase="feedback"], [data-phase="resetting"]) h1 { font-size: clamp(1.35rem, 7.2cqw, 2.4rem); }
+#game[data-phase="results"] .briefing { grid-template-columns: minmax(0, 1fr); }
+#game[data-phase="results"] .sign {
+  justify-items: center;
+  text-align: center;
+  gap: clamp(8px, 2.6cqw, 15px);
+  padding: clamp(18px, 6cqw, 32px) clamp(16px, 6cqw, 34px);
+}
+#game[data-phase="results"] .floor-label { justify-self: center; font-size: clamp(.9rem, 4cqw, 1.25rem); }
+#game[data-phase="results"] h1 {
+  flex-direction: column;
+  gap: .28em;
+  font-size: clamp(1.55rem, 8cqw, 3rem);
+  line-height: 1.1;
+  text-wrap: balance;
+}
+#game[data-phase="results"] h1::before {
+  width: 1.25em;
+  height: 1.25em;
+  clip-path: none;
+  background: url('./art/solved.svg') center / contain no-repeat;
+  filter: drop-shadow(0 2px 3px #4a2f1966);
+}
+#game[data-phase="results"] #detail { font-size: clamp(1rem, 4.6cqw, 1.45rem); line-height: 1.35; }
 .outcome-note {
   justify-self: start;
   font-size: clamp(.85rem, 3.8cqw, 1.2rem);
@@ -412,10 +450,6 @@ h1:focus { outline: none; }
   color: var(--verdict-color);
 }
 #game[data-phase="lifting"] .sign { visibility: hidden; }
-#game[data-phase="results"] .progress {
-  transform: scale(.7);
-  transform-origin: top left;
-}
 .controls {
   position: absolute;
   z-index: 3;
@@ -539,7 +573,13 @@ h1:focus { outline: none; }
   mask-composite: intersect;
 }
 .answers .answer-label.long { font-size: clamp(.78rem, 3.4cqw, 1.15rem); }
-.answers .answer-label span { max-height: 12cqh; overflow: auto; }
+.answers .answer-label span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
 .primary-label { overflow-wrap: anywhere; }
 .push::after, .answers .answer-label, .primary-label {
   transition: transform 145ms cubic-bezier(.22, .8, .27, 1), filter 145ms ease-out;
@@ -605,7 +645,7 @@ h1:focus { outline: none; }
   pointer-events: none;
   position: absolute;
   z-index: 2;
-  inset: 27% 5% 14%;
+  inset: 44% 4% 13%;
   display: grid;
   align-items: center;
   justify-items: center;

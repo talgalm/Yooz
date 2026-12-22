@@ -2,7 +2,7 @@ export const texts = {
   he: {
     sample: 'טעינת דוגמת תיק 47', replace: 'להחליף את התוכן הנוכחי בשאלות ובתמונות של תיק 47?',
     points: 'נקודות על השלמת התחנה', introLabel: 'כותרת משנה', title: 'כותרת הפתיחה', instructions: 'הוראות פתיחה',
-    startLabel: 'כפתור התחלה', finishTitle: 'כותרת הסיום', finishText: 'טקסט הסיום', continueLabel: 'כפתור המשך',
+    startLabel: 'כפתור התחלה', finishTitle: 'כותרת הסיום', finishText: 'טקסט הסיום', continueLabel: 'כפתור הסיום',
     packageUrl: 'תמונה על המסוע', finishImageUrl: 'תמונה בסיום', imageUrl: 'רקע אישי לקומה',
     mediaHelp: 'תמונה שהעליתם תחליף את ברירת המחדל. אפשר להסיר אותה כדי לחזור לעיצוב הכללי.',
     floor: 'קומה', location: 'שם הקומה', scene: 'רקע', question: 'שאלה', answer: 'תשובה', correct: 'סימון כתשובה הנכונה',
@@ -14,7 +14,7 @@ export const texts = {
   en: {
     sample: 'Load Case 47 sample (Hebrew)', replace: 'Replace the current content with the Case 47 questions and images?',
     points: 'Points for completing the station', introLabel: 'Subtitle', title: 'Opening title', instructions: 'Instructions',
-    startLabel: 'Start button', finishTitle: 'Closing title', finishText: 'Closing text', continueLabel: 'Continue button',
+    startLabel: 'Start button', finishTitle: 'Closing title', finishText: 'Closing text', continueLabel: 'Finish button',
     packageUrl: 'Conveyor image', finishImageUrl: 'Completion image', imageUrl: 'Custom floor background',
     mediaHelp: 'An uploaded image replaces the default. Remove it to restore the general design.',
     floor: 'Floor', location: 'Floor name', scene: 'Background', question: 'Question', answer: 'Answer', correct: 'Mark as correct',

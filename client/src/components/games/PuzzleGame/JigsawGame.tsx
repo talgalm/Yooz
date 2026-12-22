@@ -4,6 +4,7 @@ import { useLang, useTranslations } from '../../../context/LanguageContext';
 import {
   useActivityPlayingHeaderHostActive, useRegisterActivityGameHeader, type ActivityGameHeaderPhase, type ActivityGameProgress,
 } from '../../../context/activityPlayingHeaderContext';
+import { useFrameTopInset } from '../../../context/stageTopInsetContext';
 import type { GameProps } from '../types';
 import { jigsawConfig, jigsawResult, jigsawRoot } from './jigsaw';
 import { puzzleRules, puzzleMaxScore } from './puzzleScoring';
@@ -40,6 +41,7 @@ export default function JigsawGame({ game, onComplete }: GameProps) {
   }, []);
   const configure = useCallback(() => send('configure', { lang, dir, copy, settings }), [lang, dir, copy, settings, send]);
   useEffect(configure, [configure]);
+  const sendTopInset = useFrameTopInset(frame, 'yooz:jigsaw:inset');
   useRegisterActivityGameHeader(useActivityPlayingHeaderHostActive(), phase, muted, () => send('toggle'), progress);
 
   useEffect(() => {
@@ -95,7 +97,7 @@ export default function JigsawGame({ game, onComplete }: GameProps) {
       ref={frame}
       title={game.name || copy.puzzle}
       src={jigsawRoot + '/index.html'}
-      onLoad={configure}
+      onLoad={() => { configure(); sendTopInset(); }}
     />
   );
 }

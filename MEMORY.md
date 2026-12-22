@@ -884,6 +884,11 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   The preview and participant views use `components/games/PuzzleGame/JigsawGame.tsx` and the local
   player in `client/public/assets/games/jigsaw/`. On Continue the host computes the score with
   `puzzleScoring.ts` and submits duration and answer history through the standard game completion flow.
+  The question folder keeps its picture's proportions instead of stretching to the screen: `file.webp`
+  (landscape), `file-square.webp` (up to 5:4) and `file-tall.webp` (narrow portrait). The two extra pictures
+  are `file.webp` with only the plain middle paper extended, so the clip, holes and tab stay undistorted.
+  On a phone the folder wraps its content (a `border-image` slice of `file-tall.webp`: the top and bottom
+  stay whole, only the plain paper between them shortens), and the progress bar and folder sit centred.
 - **True/False**: `statements:{text, isTrue, media?, instruction?}[]`, `scoring:{correctPoints, wrongPenalty,
   timeLimitSeconds}` - `timeLimitSeconds: 0` means no time limit (no timer, no timeout), like trivia. The play
   screen stacks a small timer badge at the top, the statement with its optional `instruction` under it in the
@@ -982,6 +987,16 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   retry the same floor. Completion awards the configured points once and records attempts and elapsed time.
   The sample button loads editable Case 47 content. Existing `case47` stations open with that sample and
   retain their custom copy and points. Saving them in the editor writes the new type.
+  There is no retry setting: a wrong answer shows the right one and the same floor repeats until answered,
+  and the points don't drop for wrong attempts. After a right answer the card stays for 1.1s, or longer
+  when there is an explanation (60ms a character, at most 8s). The last right answer goes straight to the
+  finish card (centred, no floor meter). The finish button defaults to "סיום התחנה" (`continueLabel` overrides).
+  Although it is a station, the admin lists and offers it under Games (משחקים): the create menu, the
+  dashboard's Games leaf and the activity builder's Games tab. It still saves through `/admin/stations`.
+- **Full-bleed iframe games**: the jigsaw and the investigation draw under the activity bar. `PlayingPhase`
+  overlays the bar (no divider, no blur), measures its height and hands it down with `StageTopInsetProvider`
+  (`context/stageTopInsetContext.tsx`); `useFrameTopInset` posts it to the iframe (`yooz:jigsaw:inset`, `yooz:investigation:inset`), which pads its
+  own layout with the `--host-top` CSS variable.
 - **text** — title + description (`descPosition:'before'|'after'`).
 - **video** — `settings.mediaUrl`; HTML5 `<video>` (autoplay+controls) or YouTube/Vimeo
   `iframe` (via `utils/videoSource.resolveVideoSource`). Replay overlay on end. **Continue is

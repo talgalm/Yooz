@@ -794,6 +794,12 @@ const TypeTileEmoji = styled('span')({
 type MainTab = 'activities' | 'statistics' | 'companies' | 'aiAgent' | 'stations' | 'library' | 'media' | 'users' | 'portals' | 'tutorials' | 'publicity' | 'settings';
 type StationsSection = 'stations' | 'games' | 'missions';
 
+const INVESTIGATION_LEAF = 'investigation';
+
+function isInvestigationStation(station: Station) {
+  return station.type === 'investigation' || station.type === 'case47';
+}
+
 function tabFromUrl(tab: string | null): MainTab | null {
   return tab ? (tab as MainTab) : null;
 }
@@ -888,11 +894,14 @@ export default function AdminDashboardPage() {
 
   const role = admin?.role || 'viewer';
 
+  const regularStations = useMemo(() => stations.filter((station) => !isInvestigationStation(station)), [stations]);
+  const investigationStations = useMemo(() => stations.filter(isInvestigationStation), [stations]);
+
   const stationTypes = useMemo(() => {
     const set = new Set<string>();
-    stations.forEach((station) => { if (station.type) set.add(station.type); });
+    regularStations.forEach((station) => { if (station.type) set.add(station.type); });
     return [...set].sort();
-  }, [stations]);
+  }, [regularStations]);
 
   const visibleTabs = useMemo(() => {
     const tabs: { key: MainTab; label: string; group: 'main' | 'other' }[] = [
@@ -1077,6 +1086,13 @@ export default function AdminDashboardPage() {
               {(t as Record<string, string>)[`subTab${type.charAt(0).toUpperCase()}${type.slice(1)}`]}
             </SubNavItem>
           ))}
+          <SubNavItem
+            leaf
+            active={gameTypeFilter === INVESTIGATION_LEAF}
+            onClick={() => pickLeaf(setGameTypeFilter, INVESTIGATION_LEAF)}
+          >
+            {stationTypeLabel(stationT, INVESTIGATION_LEAF)}
+          </SubNavItem>
         </SubNav>
       )}
 
@@ -1194,7 +1210,7 @@ export default function AdminDashboardPage() {
 
               {stationsSection === 'stations' && (
                 <AdminStationsTab
-                  stations={stations}
+                  stations={regularStations}
                   folders={stationFolders}
                   onRefresh={refreshStations}
                   typeFilter={stationTypeFilter}
@@ -1202,7 +1218,17 @@ export default function AdminDashboardPage() {
                 />
               )}
 
-              {stationsSection === 'games' && (
+              {stationsSection === 'games' && gameTypeFilter === INVESTIGATION_LEAF && (
+                <AdminStationsTab
+                  stations={investigationStations}
+                  folders={stationFolders}
+                  onRefresh={refreshStations}
+                  title={t.sectionGames}
+                  hideCreateButton
+                />
+              )}
+
+              {stationsSection === 'games' && gameTypeFilter !== INVESTIGATION_LEAF && (
                 <AdminGamesTab
                   games={games}
                   folders={gameFolders}
@@ -1295,10 +1321,11 @@ export default function AdminDashboardPage() {
                   { type: 'puzzle', emoji: '🧩', label: t.createTypePuzzle },
                   { type: 'trueFalse', emoji: '✅', label: t.createTypeTrueFalse },
                   { type: 'ballGame', emoji: '🏀', label: t.createTypeBallGame },
-                ].map(({ type, emoji, label }) => (
+                  { type: INVESTIGATION_LEAF, emoji: '🗃️', label: t.createTypeInvestigation, path: `/admin/stations/new?type=${INVESTIGATION_LEAF}` },
+                ].map(({ type, emoji, label, path = `/admin/games/new?type=${type}` }) => (
                   <TypeTile
                     key={type}
-                    onClick={() => { setCreateModalOpen(false); navigate(`/admin/games/new?type=${type}`); }}
+                    onClick={() => { setCreateModalOpen(false); navigate(path); }}
                   >
                     <TypeTileEmoji>{emoji}</TypeTileEmoji>
                     {label}
@@ -1320,7 +1347,6 @@ export default function AdminDashboardPage() {
                   { type: 'scan', emoji: '📷', label: t.createTypeScan },
                   { type: 'ar', emoji: '🪙', label: t.createTypeAr },
                   { type: 'world', emoji: '🏚️', label: t.createTypeWorld },
-                  { type: 'investigation', emoji: '🗃️', label: t.createTypeInvestigation },
                 ].map(({ type, emoji, label }) => (
                   <TypeTile
                     key={type}
