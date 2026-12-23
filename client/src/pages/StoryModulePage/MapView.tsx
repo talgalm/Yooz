@@ -13,7 +13,7 @@ import {
   type LatLng,
 } from '../../utils/geo';
 import ActivitySessionHeader, { SessionHeaderTrophyIcon } from './ActivitySessionHeader';
-import { getHeaderIconColor, getThemeKit } from './roadmapThemes';
+import { getHeaderIconColor, getThemeKit } from '../../utils/roadmapThemes';
 import { lookFor, mapOptionsFor, routeLineOptions, type MapDesign } from '../../utils/mapDesign';
 import { attachMeArrow, attachPulse, attachUprightPin, stationPinStyle, type MeArrow, type UprightPin } from '../../utils/mapPins';
 import MapLookOverlay from '../../components/MapLookOverlay';

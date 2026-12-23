@@ -1,5 +1,5 @@
 import { styled } from '@mui/material/styles';
-import { getThemeKit } from '../../StoryModulePage/roadmapThemes';
+import { CASE47_MAP, getThemeKit } from '../../../utils/roadmapThemes';
 import type { CustomTheme } from './ThemeFormModal';
 
 export interface ThemeOption {
@@ -12,7 +12,7 @@ export interface ThemeOption {
   custom?: CustomTheme;
 }
 
-export function builtInThemeOptions(t: Record<string, string>): ThemeOption[] {
+export function builtInThemeOptions(t: Record<string, string>, moduleType?: string): ThemeOption[] {
   const paint = (id: string) => {
     const kit = getThemeKit(id);
     return { scene: kit.sceneBgMid, road: kit.roadSurface, node: kit.nodeActiveBg };
@@ -21,6 +21,9 @@ export function builtInThemeOptions(t: Record<string, string>): ThemeOption[] {
     { id: '', name: t.themeDefault, ...paint('') },
     { id: 'ocean', name: t.themeOcean, ...paint('ocean') },
     { id: 'desert', name: t.themeDesert, ...paint('desert') },
+    ...(moduleType === 'story'
+      ? [{ id: 'case47', name: t.themeCase47, ...paint('case47'), image: CASE47_MAP }]
+      : []),
     { id: 'office', name: t.themeOffice, ...paint('office') },
     { id: 'ganei-yehoshua', name: t.themeGaneiYehoshua, ...paint('ganei-yehoshua') },
   ];

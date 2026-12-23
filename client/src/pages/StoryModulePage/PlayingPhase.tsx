@@ -72,7 +72,7 @@ import { StageTopInsetProvider } from '../../context/stageTopInsetContext';
 import { useHelpChat } from '../../components/HelpChat/HelpChatContext';
 import type { GameResult } from '../../components/games/types';
 import type { ModuleItemData, GameItemData, StationItemData, MissionItemData, GameData, CustomThemeData } from './types';
-import { getHeaderIconColor } from './roadmapThemes';
+import { getHeaderIconColor } from '../../utils/roadmapThemes';
 import { themedTitleInk } from '../../utils/themeInk';
 
 const pageFadeIn = keyframes`
@@ -492,6 +492,7 @@ export default function PlayingPhase({
   const isEnteringTextStation = currentItem.type === 'station' && (currentItem as StationItemData).stationType === 'enteringText';
   const isRiddleStation = currentItem.type === 'station' && (currentItem as StationItemData).stationType === 'riddle';
 
+  const stationTextColor = customTheme?.textColor ?? (theme === 'case47' ? '#f2dfbb' : undefined);
   const renderContent = () => {
     if (currentItem.type === 'mission') {
       const missionItem = currentItem as MissionItemData;
@@ -515,7 +516,7 @@ export default function PlayingPhase({
             <StationHeaderBlock
               title={station.name}
               description={station.description}
-              textColor={customTheme?.textColor}
+              textColor={stationTextColor}
             />
             <CenteredWindowArea>
               <StationWindow>
@@ -540,7 +541,7 @@ export default function PlayingPhase({
             station={station}
             onContinue={onStationContinue}
             t={t}
-            textColor={customTheme?.textColor}
+            textColor={stationTextColor}
           />
         );
         if (!videoUrl || source?.kind === 'iframe') {
@@ -559,7 +560,7 @@ export default function PlayingPhase({
             station={station}
             onContinue={onStationContinue}
             t={t}
-            textColor={customTheme?.textColor}
+            textColor={stationTextColor}
           />
         );
       }
@@ -593,7 +594,7 @@ export default function PlayingPhase({
           <FeedbackStation
             station={station}
             onContinue={onFeedbackContinue}
-            textColor={customTheme?.textColor}
+            textColor={stationTextColor}
           />
         );
       }
@@ -606,7 +607,7 @@ export default function PlayingPhase({
               station={station}
               code={code}
               onComplete={onGameComplete}
-              textColor={customTheme?.textColor}
+              textColor={stationTextColor}
               stationHintText={stationHintText}
               stationHintImageUrl={stationHintImageUrl}
               stationHintUsed={stationHintUsed}
@@ -625,7 +626,7 @@ export default function PlayingPhase({
               station={station}
               onContinue={onStationContinue}
               continueLabel={t.continueButton}
-              textColor={customTheme?.textColor}
+              textColor={stationTextColor}
               sessionStorageKey={code ? `yooz_avatar_chat_${code}_${station._id}` : undefined}
             />
           </MediaGateWrapper>
@@ -646,7 +647,7 @@ export default function PlayingPhase({
             <AvatarQuizStation
               station={station}
               onComplete={onGameComplete}
-              textColor={customTheme?.textColor}
+              textColor={stationTextColor}
               sessionStorageKey={code ? `yooz_avatar_quiz_${code}_${station._id}` : undefined}
             />
           </MediaGateWrapper>
@@ -673,7 +674,7 @@ export default function PlayingPhase({
             retryTitle={t.enteringTextRetryTitle}
             retryMessage={t.enteringTextRetryMessage}
             retryButtonLabel={t.enteringTextRetryButton}
-            textColor={customTheme?.textColor}
+            textColor={stationTextColor}
           />
         );
       }
@@ -684,7 +685,7 @@ export default function PlayingPhase({
             station={station}
             onContinue={onStationContinue}
             code={code}
-            textColor={customTheme?.textColor}
+            textColor={stationTextColor}
           />
         );
       }
@@ -695,7 +696,7 @@ export default function PlayingPhase({
             station={station}
             onComplete={onGameComplete}
             code={code}
-            textColor={customTheme?.textColor}
+            textColor={stationTextColor}
           />
         );
       }
@@ -706,7 +707,7 @@ export default function PlayingPhase({
             station={station}
             onComplete={onGameComplete}
             code={code}
-            textColor={customTheme?.textColor}
+            textColor={stationTextColor}
           />
         );
       }

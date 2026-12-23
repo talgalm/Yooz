@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { CASE47_MAP } from '../utils/roadmapThemes';
 import NatureBackground from './NatureBackground';
 import OceanBackground from './OceanBackground';
 import DesertBackground from './DesertBackground';
@@ -18,6 +19,8 @@ export default function ThemedBackground({ theme, customTheme, children }: Theme
   }
 
   switch (theme) {
+    case 'case47':
+      return <CustomThemeBackground stationsImage={CASE47_MAP}>{children}</CustomThemeBackground>;
     case 'ocean':
       return <OceanBackground>{children}</OceanBackground>;
     case 'desert':
@@ -58,6 +61,7 @@ function CustomThemeBackground({ stationsImage, children }: { stationsImage: str
 
 export function getThemeShellColor(theme?: string): string {
   switch (theme) {
+    case 'case47': return '#1d1510';
     case 'ocean':  return '#428bad';
     case 'desert': return '#D4A84B';
     case 'office': return '#8a7c6a';
@@ -67,6 +71,7 @@ export function getThemeShellColor(theme?: string): string {
 
 export function getThemeSkyColor(theme?: string): string {
   switch (theme) {
+    case 'case47': return '#1d1510';
     case 'ocean':  return '#5ABED6';
     case 'desert': return '#F0C860';
     case 'office': return '#ECE4D2';
@@ -76,6 +81,7 @@ export function getThemeSkyColor(theme?: string): string {
 
 export function getThemeGroundColor(theme?: string): string {
   switch (theme) {
+    case 'case47': return '#1d1510';
     case 'ocean':  return '#0e3a58';
     case 'desert': return '#C89838';
     case 'office': return '#E4DBC6';
@@ -85,6 +91,8 @@ export function getThemeGroundColor(theme?: string): string {
 
 export function getThemeTransitionBackground(theme?: string): string {
   switch (theme) {
+    case 'case47':
+      return 'radial-gradient(ellipse at 50% 38%, #59402a, #1d1510 70%)';
     case 'ocean':
       return `
         radial-gradient(circle at center, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0.05) 26%, rgba(66,139,173,0.25) 56%, rgba(26,82,118,0.45) 100%),
