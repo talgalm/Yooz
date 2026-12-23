@@ -871,7 +871,7 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   Games without this flag retain the classic player and editor. The mission puzzle is separate.
   In `AdminGameConfigPage/PuzzleGameConfig.tsx`, choose any piece count from 1 to 16.
   Use the explicit `pieceCount` for unequal row lengths. Older grids fall back to columns × rows.
-  The general theme is the default. Set `jigsawTheme` to `case47` for the themed desk and seal.
+  New jigsaws follow the activity design by default. Set `jigsawTheme` to `case47` for the themed desk and seal.
   Set `showCaption` to false to hide the cover text. The activity bar owns mute, live points and time.
   Timed activities retain their activity clock. Question images open in a dialog and the deadline still runs.
   Use `mode: 'puzzle'` for immediate assembly or `mode: 'trivia'` to earn a piece per correct answer.
@@ -906,8 +906,18 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   with no copying into games. Games are templates shared across activities, so a following game looks
   different per activity. The wizard's item preview (`ItemPreviewModal`) applies the same rule with the
   client `withActivityGameDesign`. Games shown inside missions are not covered.
-- **Game screen design** (`settings.design?: GameDesign`, any game type; only the types in
-  `DESIGNABLE_GAME_TYPES` read it — `trueFalse`, `order`, `trivia`). `background?: {kind:'default'} |
+- **Jigsaw and investigation design** uses the same `GameDesignSection` with a live player preview.
+  New games use `jigsawTheme` or `investigationTheme` set to `activity`. They inherit the activity design
+  and fall back to the general style. Choosing `neutral` or `case47` keeps the selected preset and stores
+  an empty design. Choosing `custom` stores the selected background, text and button colours in `settings.design`.
+  Existing investigations without a theme retain Archive 47. The activity endpoint and item preview pass
+  the activity design only to investigations set to inherit. A floor image takes precedence over the shared
+  background. The players receive CSS variables through their same-origin configure messages.
+  The editor shows the player preview for every option, and a text edit reloads it only after a
+  short pause (`useDebouncedValue`). A light text colour turns the cards dark navy so it stays readable.
+  Classic puzzle settings and other station types are unchanged.
+- **Game screen design** (`settings.design?: GameDesign`) for the React games listed in
+  `DESIGNABLE_GAME_TYPES` applies to `trueFalse`, `order` and `trivia`. `background?: {kind:'default'} |
   {kind:'color', color} | {kind:'image', url, overlay?}` (`overlay` -0.8..0.8: below 0 darkens, above 0
   lightens), `textColor?` (titles/prompts/countdown on the background), `cardColor?` (one colour for the white
   cards' text **and** border, plus the timer badge). Every field optional; a game with no `design` looks

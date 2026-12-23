@@ -7,6 +7,9 @@ import {
   investigationPoints, investigationScenes, newRound, sampleInvestigation,
   type InvestigationSettings, type InvestigationRound,
 } from '../../../utils/investigationStation';
+import GameDesignSection from '../AdminGameConfigPage/GameDesignSection';
+import InvestigationStation from '../../../components/stations/InvestigationStation';
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { texts } from './InvestigationForm.i18n';
 
 const Fields = styled('div')({
@@ -31,10 +34,13 @@ function ImageField({ label, url, change }: { label: string; url: string; change
 interface Props {
   value: InvestigationSettings;
   onChange: (value: InvestigationSettings) => void;
+  stationName: string;
 }
 
-export default function InvestigationForm({ value, onChange }: Props) {
+export default function InvestigationForm({ value, onChange, stationName }: Props) {
   const t = useTranslations(texts);
+  const previewKey = useDebouncedValue(JSON.stringify([stationName, value.title, value.introLabel, value.instructions,
+    value.startLabel, value.packageUrl, value.rounds[0]?.imageUrl, value.rounds[0]?.options.length]), 500);
   const update = (patch: Partial<InvestigationSettings>) => onChange({ ...value, ...patch });
   const edit = (index: number, patch: Partial<InvestigationRound>) =>
     update({ rounds: value.rounds.map((round, i) => i === index ? { ...round, ...patch } : round) });
@@ -63,6 +69,13 @@ export default function InvestigationForm({ value, onChange }: Props) {
         }}>{t.sample}</SmallOutlineButton>
       </ItemPanelHeader>
       <Fields>{field('title')}{field('introLabel')}{field('instructions')}{field('startLabel')}</Fields>
+      <GameDesignSection value={value.design} onChange={design => update({ design })} gameType="investigation"
+        embedded={{
+          theme: value.investigationTheme,
+          select: investigationTheme => update({ investigationTheme }),
+          preview: <InvestigationStation key={previewKey} name={stationName} onComplete={() => {}}
+            settings={{ ...value, design: value.investigationTheme === 'custom' ? value.design : {}, rounds: [{ ...value.rounds[0], question: t.question, options: value.rounds[0]?.options.length === 3 ? ['1', '2', '3'] : ['1', '2'], correct: 0 }] }} />,
+        }} />
       <SectionDescription>{t.mediaHelp}</SectionDescription>
       <Fields>
         <ImageField label={t.packageUrl} url={value.packageUrl} change={packageUrl => update({ packageUrl })} />
@@ -83,10 +96,10 @@ export default function InvestigationForm({ value, onChange }: Props) {
             </ItemPanelHeader>
             <Fields>
               <Input placeholder={t.location} aria-label={t.location} value={row.location} onChange={e => edit(index, { location: e.target.value })} />
-              <Select aria-label={t.scene} disabled={!!row.imageUrl} value={row.scene}
+              {value.investigationTheme === 'case47' && <Select aria-label={t.scene} disabled={!!row.imageUrl} value={row.scene}
                 onChange={e => edit(index, { scene: e.target.value as InvestigationRound['scene'] })}>
                 {investigationScenes.map(scene => <option key={scene} value={scene}>{t[scene]}</option>)}
-              </Select>
+              </Select>}
               <ImageField label={t.imageUrl} url={row.imageUrl} change={imageUrl => edit(index, { imageUrl })} />
             </Fields>
             <Input placeholder={t.question} aria-label={t.question} value={row.question} onChange={e => edit(index, { question: e.target.value })} />

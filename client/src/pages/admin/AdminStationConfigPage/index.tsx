@@ -17,7 +17,7 @@ import ArStationForm from './ArStationForm';
 import WorldStationForm from './WorldStationForm';
 import { arSettingsFrom, arSettingsToSave, emptyArSettings, type ArStationSettings } from '../../../utils/arStation';
 import { emptyWorldSettings, worldSettingsFrom, worldSettingsToSave, type WorldStationSettings } from '../../../utils/worldStation';
-import { investigationSettings, sampleInvestigation, validInvestigationRound } from '../../../utils/investigationStation';
+import { investigationSettings, investigationToSave, sampleInvestigation, validInvestigationRound } from '../../../utils/investigationStation';
 import InvestigationForm from './InvestigationForm';
 import { emptyScanSettings, newScanCode, scanSettingsFrom, scanSettingsToSave, type ScanStationSettings } from '../../../utils/scanCode';
 import { customVideoProblem, type CollageTemplateId, type CustomCollageVideo } from '../../../utils/collageVideo';
@@ -851,7 +851,7 @@ export default function AdminStationConfigPage() {
           setLoading(false);
           return;
         }
-        Object.assign(settings, investigationSettings(investigation));
+        Object.assign(settings, investigationToSave(investigation));
       }
 
       const payload = {
@@ -2566,7 +2566,7 @@ export default function AdminStationConfigPage() {
               )}
               {stationType === 'ar' && <ArStationForm value={arSettings} onChange={setArSettings} />}
               {stationType === 'world' && <WorldStationForm value={worldSettings} onChange={setWorldSettings} />}
-              {stationType === 'investigation' && <InvestigationForm value={investigation} onChange={setInvestigation} />}
+              {stationType === 'investigation' && <InvestigationForm value={investigation} onChange={setInvestigation} stationName={name} />}
             </FormSectionCardWide>
 
             <FormSectionCardWide>

@@ -1,3 +1,4 @@
+import { applyDesign } from "../embeddedDesign.mjs";
 import { answerQuestion, advanceQuestion, createGame, placePiece, baseAt, scoreGame } from "./game.mjs";
 import { acceptsDrop, createJigsaw, displayRatio, fittedAt, hitPiece, imageHeight, imageWidth, makePiece, mismatchEdge, renderBoardArt, renderCover, targetAt } from "./jigsaw.mjs";
 import { setupSounds } from "./sounds.mjs";
@@ -154,6 +155,7 @@ window.addEventListener("message", event => {
   }
   if (event.data?.type !== "yooz:jigsaw:configure") return;
   const { lang, dir, copy, settings } = event.data;
+  applyDesign(settings.designVars);
   if (config && document.documentElement.lang === lang) return;
   document.documentElement.lang = lang;
   document.documentElement.dir = dir;

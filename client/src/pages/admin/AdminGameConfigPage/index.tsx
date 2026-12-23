@@ -203,7 +203,7 @@ export default function AdminGameConfigPage() {
         endButtonText: endButtonText.trim() || undefined,
         ...hintConfig,
         ...gameTypeSettings,
-        design: isDesignableGameType(type) ? gameDesignToSave(designSource, design) : undefined,
+        ...(isDesignableGameType(type) && { design: gameDesignToSave(designSource, design) }),
       };
 
       const payload = {
@@ -489,7 +489,8 @@ export default function AdminGameConfigPage() {
                       </SelectionButton>
                     </SelectionGroup>
                   </div>
-                  <PuzzleGameConfig ref={puzzleRef} t={t} initialSettings={initialSettings} jigsaw={jigsaw} />
+                  <PuzzleGameConfig ref={puzzleRef} t={t} initialSettings={initialSettings} jigsaw={jigsaw}
+                    preview={{ name, instructions, startButtonText }} />
                 </>
               )}
               {type === 'trueFalse' && (

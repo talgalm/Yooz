@@ -978,3 +978,56 @@ html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-
 }
 
 html[dir="ltr"] :is(.seconds, .gained) { direction: ltr; }
+
+/* Archive 47 keeps the original artwork and animation rules above. */
+.general-theme {
+  --paper: var(--game-paper, #fff);
+  --print: var(--game-text, #16324b);
+  --brand: var(--game-accent-fill, #146e79);
+  --rim: var(--game-accent-border, #094856);
+  --panel: var(--paper);
+  --ink: var(--print);
+  --accent: var(--print);
+}
+.general-theme .desk {
+  background: var(--game-backdrop, radial-gradient(ellipse at 45% 32%, #369c99, #105360 68%, #083944));
+}
+.general-theme :is(.plate, .evidence)::after,
+.general-theme .desk::before { display: none; }
+.general-theme :is(.case-file, .docket, .win, .board-frame, .tray-panel) {
+  background: var(--paper);
+  border-radius: 20px;
+  box-shadow: inset 0 0 0 3px var(--brand), 0 6px 0 var(--rim), 0 14px 28px #001c3840;
+  filter: none;
+}
+.general-theme .docket { border-image: none; padding: 7cqh 8%; }
+@media (max-width: 600px) and (orientation: portrait) {
+  .general-theme .docket { padding: clamp(18px, 3dvh, 28px) clamp(14px, 4.5vw, 22px); }
+}
+.general-theme :is(.case-caption, #read-intro, #question-text, .win, #final-score, .seconds) { color: var(--print); }
+.general-theme :is(.plate, .tray-caption, .answer b) {
+  background: var(--brand);
+  color: var(--game-button-text, white);
+  text-shadow: none;
+}
+.general-theme .plate {
+  border-radius: 16px;
+  box-shadow: inset 0 2px #ffffff45, 0 5px var(--rim), 0 9px 18px #001c3838;
+  filter: none;
+}
+.general-theme .plate:disabled { opacity: .65; }
+.general-theme .answer:not(.correct, .incorrect) {
+  background: var(--paper);
+  border-color: var(--brand);
+  color: var(--print);
+  box-shadow: 0 3px var(--rim);
+}
+.general-theme :is(.board, .tray) {
+  border-radius: 12px;
+  background: linear-gradient(155deg, #24475b, #112c40);
+  box-shadow: inset 0 3px 10px #001c3850;
+  outline-color: #fff4;
+}
+.general-theme .tray::before { border-color: #fff5; }
+.general-theme .quiz-progress { color: white; }
+.general-theme .urgent .seconds { color: #e14f38; }

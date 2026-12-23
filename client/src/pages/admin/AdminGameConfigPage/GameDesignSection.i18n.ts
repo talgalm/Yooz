@@ -1,5 +1,11 @@
 export const texts = {
   he: {
+    case47: 'תיק 47', general: 'כללי', inherit: 'לפי הפעילות',
+    inheritHint: 'אם לא הוגדר עיצוב בפעילות יופיע העיצוב הכללי.',
+    embeddedText: 'צבע הכותרות והטקסט',
+    embeddedTextHint: 'צבע בהיר הופך את הכרטיסים לכהים, כדי שהטקסט ייקרא.',
+    embeddedCard: 'צבע הכפתורים ומסגרות הכרטיסים',
+    floorHint: 'תמונה אישית לקומה מחליפה את הרקע הכללי באותה קומה בלבד.',
     sectionTitle: 'עיצוב מסכי המשחק',
     activitySectionTitle: 'עיצוב כל המשחקים בפעילות',
     activitySectionHint: 'חל על כל המשחקים בפעילות שנשארו על ברירת המחדל, גם על משחקים שיתווספו אחר כך. משחק שעוצב מחדש שומר על העיצוב שלו.',
@@ -36,6 +42,12 @@ export const texts = {
     previewPrompt: { trueFalse: 'נכון או לא נכון?', order: 'כותרת הסבב', trivia: 'טקסט על הרקע', all: 'טקסט על הרקע' },
   },
   en: {
+    case47: 'Case 47', general: 'General', inherit: 'Use activity design',
+    inheritHint: 'Uses the general style when the activity has no design.',
+    embeddedText: 'Title and text colour',
+    embeddedTextHint: 'A light colour turns the cards dark so the text stays readable.',
+    embeddedCard: 'Button and card border colour',
+    floorHint: 'A custom floor image overrides the shared background for that floor only.',
     sectionTitle: 'Game screen design',
     activitySectionTitle: 'Design for all the games in this activity',
     activitySectionHint: 'Applies to every game in the activity that is left on the default, including games added later. A game with its own design keeps it.',
