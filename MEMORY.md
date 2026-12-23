@@ -864,6 +864,9 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   name (it was always "טריוויה"), like the order game; the card under it shows `instructions`, or a
   default line when there are none ("בוחרים את התשובה הנכונה לכל שאלה...", with a time-limit
   variant when `timeLimitSeconds` is set). `components/games/TriviaGame/`.
+  The editor saves `triviaMode?: 'classic' | 'stage'` (default `classic`). In stage mode a single
+  choice submits on tap. Both modes show "בחרו עד N" for multiple choice and require confirmation.
+  A design background replaces the stage backdrop. Art lives in `/assets/games/trivia-stage/`.
 - **Ball Game** (`BallGameSettings`): Phaser physics quiz — `questions:{text,answers[4] one
   correct}[]`, `scoring:{timeLimitSeconds}`. `components/games/BallGame/` (Phaser assets in
   `client/public/assets/games/ballgame/`).

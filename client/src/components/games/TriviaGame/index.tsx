@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useGameDesign } from '../../../hooks/useGameDesign';
+import { StageBackdrop, StageContainer, StageScroll, StageQuestion, StageAnswers, Choice, GoldButton } from './stageStyled';
+import { StageHud, StageWelcome } from './Stage';
 import GameBackdrop from '../GameBackdrop';
 import { useTranslations } from '../../../context/LanguageContext';
 import { texts } from './TriviaGame.i18n';
@@ -99,6 +101,7 @@ interface TriviaSettings {
   questions: TriviaQuestion[];
   scoring: TriviaScoring;
   shuffleAnswers?: boolean;
+  triviaMode?: 'classic' | 'stage';
   includeHelpers?: boolean;
   multiChoice?: boolean;
   multiChoiceMax?: number;
@@ -208,8 +211,9 @@ function pickWrongIndicesToEliminate(
   return shuffled.slice(0, needRemove);
 }
 
-function sceneBackdrop(designBackdrop: string | null, intro: boolean) {
+function sceneBackdrop(designBackdrop: string | null, intro: boolean, stage: boolean) {
   if (designBackdrop) return <GameBackdrop background={designBackdrop} />;
+  if (stage) return <StageBackdrop aria-hidden data-playing={!intro} />;
   return intro ? <TriviaIntroFullScreenSceneBackdrop aria-hidden /> : <TriviaPlayFullScreenSceneBackdrop aria-hidden />;
 }
 
@@ -287,6 +291,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
 
   const activityHeaderAudio = useActivityPlayingHeaderHostActive();
   const setThemedSceneOverlay = useThemedSceneOverlaySetter();
+  const stage = settings.triviaMode === 'stage';
   const design = useGameDesign(game.settings);
   const activityHeaderPhase: ActivityGameHeaderPhase = gameComplete
     ? 'finish'
@@ -302,9 +307,9 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
 
   useEffect(() => {
     if (!setThemedSceneOverlay) return;
-    setThemedSceneOverlay(sceneBackdrop(design.backdrop, showInstructions));
+    setThemedSceneOverlay(sceneBackdrop(design.backdrop, showInstructions, stage));
     return () => setThemedSceneOverlay(null);
-  }, [setThemedSceneOverlay, showInstructions, design.backdrop]);
+  }, [setThemedSceneOverlay, showInstructions, design.backdrop, stage]);
 
   const initQuestion = useCallback((_qi: number) => {
     setSelectedAnswers(new Set());
@@ -425,6 +430,13 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
     if (checked) return;
     if (eliminatedIndices.has(index)) return;
     if (!isMultiChoice) {
+      if (stage) {
+        if (timeLeft === 0) return;
+        const selection = new Set([index]);
+        setSelectedAnswers(selection);
+        handleCheck(selection);
+        return;
+      }
       setSelectedAnswers((prev) => {
         if (prev.has(index)) return new Set<number>();
         return new Set<number>([index]);
@@ -435,7 +447,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
     setSelectedAnswers((prev) => toggleCapped(prev, index, cap));
   };
 
-  const handleCheck = () => {
+  const handleCheck = (selection = selectedAnswers) => {
     if (checked) return;
     const question = processedQuestions[currentQuestion];
     if (!question) return;
@@ -445,7 +457,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
     let selectedWrongCount = 0;
 
     question.answers.forEach((answer, i) => {
-      const isSelected = selectedAnswers.has(i);
+      const isSelected = selection.has(i);
       if (isSelected && answer.isCorrect) {
         points += scoring.correctAnswerPoints;
         selectedCorrectCount++;
@@ -467,8 +479,8 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
     setQuestionAnswers((prev) => [...prev, {
       questionIndex: currentQuestion,
       questionText: question.text,
-      selectedAnswers: Array.from(selectedAnswers),
-      selectedInAuthoredOrder: Array.from(selectedAnswers, (i) => questions[currentQuestion]?.answers.indexOf(question.answers[i]) ?? -1),
+      selectedAnswers: Array.from(selection),
+      selectedInAuthoredOrder: Array.from(selection, (i) => questions[currentQuestion]?.answers.indexOf(question.answers[i]) ?? -1),
       correctAnswers: correctAnswerIndices,
       isCorrect: selectedCorrectCount === totalCorrectInQuestion && selectedWrongCount === 0,
       pointsEarned: points,
@@ -556,9 +568,27 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
   };
 
   if (showInstructions) {
+    const instructions = settings.instructions?.trim() || ((scoring.timeLimitSeconds ?? 0) > 0 ? t.defaultInstructionsTimed : t.defaultInstructions);
+    const start = () => {
+      setShowInstructions(false);
+      sounds.startBgMusic();
+      const saved = savedProgress.current;
+      if (saved && saved.nextIndex < questions.length) {
+        setCurrentQuestion(saved.nextIndex);
+        setTotalScore(saved.totalScore);
+        setQuestionAnswers(saved.questionAnswers);
+        setHelperHalfUsed(saved.helperHalfUsed);
+        setHelperThreeQuartersUsed(saved.helperThreeQuartersUsed);
+        gameStartTime.current = saved.gameStartTime;
+        if (saved.hintUsed) gameHint.forceHintUsed();
+        savedProgress.current = null;
+      }
+    };
+    const label = isResuming ? t.continue : ((game.settings as Record<string, unknown>).startButtonText as string)?.trim() || t.start;
+    const title = game.name?.trim() || t.triviaTitle;
     return (
       <>
-        {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, true)}
+        {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, true, stage)}
         <IntroContainer style={design.style}>
           {!activityHeaderAudio && (
             <div style={{ position: 'relative', zIndex: 1 }}>
@@ -569,37 +599,28 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
               </GameIntroHeaderBar>
             </div>
           )}
-          <IntroContent>
-            <IntroTitle dir="auto">{game.name?.trim() || t.triviaTitle}</IntroTitle>
+          {stage ? (
+            <StageWelcome title={title} label={label} onClick={start}>
+              <strong>{questions.length} {t.questionsLabel} {(scoring.timeLimitSeconds ?? 0) > 0 && <> · ⏱ {t.secondsPerQuestion(scoring.timeLimitSeconds ?? 0)}</>}</strong>
+              <p dir="auto">{instructions}</p>
+            </StageWelcome>
+          ) : (
+            <IntroContent>
+              <IntroTitle dir="auto">{title}</IntroTitle>
 
-            <IntroWelcomeMidSpacer aria-hidden />
+              <IntroWelcomeMidSpacer aria-hidden />
 
-            <IntroDescStack>
-              <IntroDescCard>
-                <IntroDescText>
-                  {settings.instructions?.trim() || ((scoring.timeLimitSeconds ?? 0) > 0 ? t.defaultInstructionsTimed : t.defaultInstructions)}
-                </IntroDescText>
-              </IntroDescCard>
-              <IntroStartButton onClick={() => {
-                setShowInstructions(false);
-                sounds.startBgMusic();
-                const saved = savedProgress.current;
-                if (saved && saved.nextIndex < questions.length) {
-                  setCurrentQuestion(saved.nextIndex);
-                  setTotalScore(saved.totalScore);
-                  setQuestionAnswers(saved.questionAnswers);
-                  setHelperHalfUsed(saved.helperHalfUsed);
-                  setHelperThreeQuartersUsed(saved.helperThreeQuartersUsed);
-                  gameStartTime.current = saved.gameStartTime;
-                  if (saved.hintUsed) gameHint.forceHintUsed();
-                  savedProgress.current = null;
-                }
-              }}>
-                {isResuming ? t.continue : ((game.settings as Record<string, unknown>).startButtonText as string)?.trim() || t.start}
-              </IntroStartButton>
-            </IntroDescStack>
+              <IntroDescStack>
+                <IntroDescCard>
+                  <IntroDescText>
+                    {instructions}
+                  </IntroDescText>
+                </IntroDescCard>
+                <IntroStartButton onClick={start}>{label}</IntroStartButton>
+              </IntroDescStack>
 
-          </IntroContent>
+            </IntroContent>
+          )}
         </IntroContainer>
       </>
     );
@@ -607,9 +628,13 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
 
   if (gameComplete) {
     if (noContent) return null;
+    const score = gameHint.applyHintPenalty(totalScore);
+    const title = ((game.settings as Record<string, unknown>).endTitle as string)?.trim() || t.gameComplete;
+    const label = ((game.settings as Record<string, unknown>).endButtonText as string)?.trim() || t.continue;
+    const proceed = endPopups.pending ? endPopups.showNow : handleFinish;
     return (
       <FinishContainer style={design.style}>
-        {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, false)}
+        {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, false, stage)}
         {!activityHeaderAudio && (
           <GameIntroHeaderBar>
             <GameHeaderMuteButton onClick={sounds.toggleMute} aria-label={sounds.isMuted ? 'Unmute' : 'Mute'}>
@@ -617,22 +642,23 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
             </GameHeaderMuteButton>
           </GameIntroHeaderBar>
         )}
-        <FinishContent>
-          <FinishTitleBanner>
-            {((game.settings as Record<string, unknown>).endTitle as string)?.trim() || t.gameComplete}
-          </FinishTitleBanner>
-
-          <FinishStumpStage aria-hidden>
-            <FinishStump>
-              <FinishScoreNumber>{gameHint.applyHintPenalty(totalScore)}</FinishScoreNumber>
-              <FinishScoreLabel>{t.pointsFull}</FinishScoreLabel>
-            </FinishStump>
-          </FinishStumpStage>
-
-          <FinishContinueButton onClick={endPopups.pending ? endPopups.showNow : handleFinish}>
-            {((game.settings as Record<string, unknown>).endButtonText as string)?.trim() || t.continue}
-          </FinishContinueButton>
-        </FinishContent>
+        {stage ? (
+          <StageWelcome title={title} finished label={label} onClick={proceed}>
+            <strong>⭐ {score} {t.pointsFull}</strong>
+            <span>{t.correctAnswers} <bdi dir="ltr">{questionAnswers.filter(a => a.isCorrect).length}/{questions.length}</bdi></span>
+          </StageWelcome>
+        ) : (
+          <FinishContent>
+            <FinishTitleBanner>{title}</FinishTitleBanner>
+            <FinishStumpStage aria-hidden>
+              <FinishStump>
+                <FinishScoreNumber>{score}</FinishScoreNumber>
+                <FinishScoreLabel>{t.pointsFull}</FinishScoreLabel>
+              </FinishStump>
+            </FinishStumpStage>
+            <FinishContinueButton onClick={proceed}>{label}</FinishContinueButton>
+          </FinishContent>
+        )}
         {endPopups.popup && <SuccessPopup popup={endPopups.popup} continueLabel={t.continue} onClose={endPopups.close} />}
       </FinishContainer>
     );
@@ -655,34 +681,54 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
     }
   }
 
-  return (
-    <TriviaContainer style={design.style}>
-      {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, false)}
+  const Container = stage ? StageContainer : TriviaContainer;
+  const Scroll = stage ? StageScroll : TriviaMainScroll;
+  const Prompt = stage ? StageQuestion : QuestionBox;
+  const Answers = stage ? StageAnswers : AnswerGrid;
+  const Submit = stage ? GoldButton : ActionButton;
+  const visibleAnswers = question.answers.map((answer, index) => ({ answer, index }))
+    .filter(({ index }) => checked || !eliminatedIndices.has(index));
 
-      <TopBar>
-        <TopBarItem>{totalScore} {t.points}</TopBarItem>
-        {timeLeft !== null && (
-          <TopBarTimer critical={timeLeft <= GAME_CONSTANTS.TIMER_WARNING_SECONDS}>
-            {timeLeft}s
-          </TopBarTimer>
-        )}
-        <TopBarItem>{t.questionLabel} {currentQuestion + 1}/{questions.length}</TopBarItem>
-        {!activityHeaderAudio && (
-          <GameHeaderMuteButton onClick={sounds.toggleMute} aria-label={sounds.isMuted ? 'Unmute' : 'Mute'}>
-            {sounds.isMuted ? '🔇' : '🔊'}
-          </GameHeaderMuteButton>
-        )}
-      </TopBar>
+  return (
+    <Container style={design.style}>
+      {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, false, stage)}
+
+      {stage ? (
+        <StageHud index={currentQuestion} count={questions.length} seconds={timeLeft}
+          limit={scoring.timeLimitSeconds ?? 0} score={totalScore}>
+          {!activityHeaderAudio && (
+            <GameHeaderMuteButton onClick={sounds.toggleMute} aria-label={sounds.isMuted ? 'Unmute' : 'Mute'}>
+              {sounds.isMuted ? '🔇' : '🔊'}
+            </GameHeaderMuteButton>
+          )}
+        </StageHud>
+      ) : (
+        <TopBar>
+          <TopBarItem>{totalScore} {t.points}</TopBarItem>
+          {timeLeft !== null && (
+            <TopBarTimer critical={timeLeft <= GAME_CONSTANTS.TIMER_WARNING_SECONDS}>
+              {timeLeft}s
+            </TopBarTimer>
+          )}
+          <TopBarItem>{t.questionLabel} {currentQuestion + 1}/{questions.length}</TopBarItem>
+          {!activityHeaderAudio && (
+            <GameHeaderMuteButton onClick={sounds.toggleMute} aria-label={sounds.isMuted ? 'Unmute' : 'Mute'}>
+              {sounds.isMuted ? '🔇' : '🔊'}
+            </GameHeaderMuteButton>
+          )}
+        </TopBar>
+      )}
 
       <TriviaScrollArea>
-      <TriviaMainScroll ref={mainScrollRef} fadeBottom={canScrollDown}>
-      <QuestionBox key={currentQuestion}>
+      <Scroll ref={mainScrollRef} fadeBottom={canScrollDown}>
+      <Prompt key={currentQuestion}>
         <QuestionContent>{question.text}</QuestionContent>
         {question.hint && (
-          <QuestionHintText style={{ color: 'black' }}>{question.hint}</QuestionHintText>
+          <QuestionHintText style={stage ? undefined : { color: 'black' }}>{question.hint}</QuestionHintText>
         )}
    
-      </QuestionBox>
+        {isMultiChoice && <span>{t.selectUpTo} {correctAnswerCount(question.answers)}</span>}
+      </Prompt>
 
       {question.media && (
         <NatureMediaContainer
@@ -695,7 +741,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
           <MediaZoomBadge aria-hidden>⤢</MediaZoomBadge>
         </NatureMediaContainer>
       )}
-      {!question.media && <NatureMediaSpacer aria-hidden />}
+      {!stage && !question.media && <NatureMediaSpacer aria-hidden />}
 
       {settings.hint?.enabled && (settings.hint.text || settings.hint.imageUrl) && (
         checked ? (
@@ -710,9 +756,19 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
         )
       )}
 
-      <AnswerGrid answerCount={question.answers.length}>
-        {question.answers.map((answer, index) => {
-          if (!checked && eliminatedIndices.has(index)) return null;
+      <Answers answerCount={question.answers.length}>
+        {visibleAnswers.map(({ answer, index }, position) => {
+          if (stage) {
+            const selected = selectedAnswers.has(index);
+            const result = !checked ? '' : answer.isCorrect ? (selected ? 'right' : 'missed') : selected ? 'wrong' : 'quiet';
+            return (
+              <Choice type="button" key={index} className={result}
+                disabled={checked} aria-pressed={selected} onClick={() => toggleAnswer(index)}>
+                <span aria-hidden>{position + 1}</span>
+                <span dir="auto">{answer.text}</span>
+              </Choice>
+            );
+          }
           return (
             <AnswerButton
               key={index}
@@ -728,7 +784,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
             </AnswerButton>
           );
         })}
-      </AnswerGrid>
+      </Answers>
 
       {checked &&
         question.answers.some(
@@ -773,7 +829,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
         )
       )}
 
-      </TriviaMainScroll>
+      </Scroll>
       {canScrollDown && (
         <ScrollMoreHint aria-hidden>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
@@ -783,9 +839,9 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
       )}
       </TriviaScrollArea>
 
-      <TriviaBottomBar>
-        <ActionButton
-          onClick={!checked ? handleCheck : handleNext}
+      <TriviaBottomBar style={stage && !isMultiChoice && !checked ? { visibility: 'hidden' } : undefined}>
+        <Submit
+          onClick={!checked ? () => handleCheck() : handleNext}
           disabled={!checked && (selectedAnswers.size === 0 || timeLeft === 0)}
         >
           {!checked
@@ -793,7 +849,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
             : currentQuestion < questions.length - 1
             ? t.nextQuestion
             : t.continue}
-        </ActionButton>
+        </Submit>
       </TriviaBottomBar>
 
       {toastVisible && feedbackType && createPortal(
@@ -849,6 +905,6 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
         onDismissText={gameHint.dismissHintText}
         t={t}
       />
-    </TriviaContainer>
+    </Container>
   );
 }

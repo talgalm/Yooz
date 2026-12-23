@@ -225,7 +225,7 @@ export const TriviaContainer = styled('div')({
   },
 });
 
-export const TriviaMainScroll = styled('div')<{ fadeBottom?: boolean }>(({ fadeBottom }) => {
+export const TriviaMainScroll = styled('div', { shouldForwardProp: (prop) => prop !== 'fadeBottom' })<{ fadeBottom?: boolean }>(({ fadeBottom }) => {
   const fade = 'linear-gradient(to bottom, #000 calc(100% - 34px), transparent 100%)';
   return {
     flex: 1,
@@ -513,7 +513,7 @@ export function answerGridColumns(answerCount?: number): 1 | 2 | 3 {
   return answerCount > 6 ? 3 : 2;
 }
 
-export const AnswerGrid = styled('div')<{ answerCount?: number }>(({ answerCount }) => ({
+export const AnswerGrid = styled('div', { shouldForwardProp: (prop) => prop !== 'answerCount' })<{ answerCount?: number }>(({ answerCount }) => ({
   display: 'grid',
   gridTemplateColumns: `repeat(${answerGridColumns(answerCount)}, minmax(0, 1fr))`,
   alignItems: 'stretch',
@@ -631,13 +631,14 @@ export const ActionButton = styled('button')<{ disabled?: boolean }>(({ disabled
 
 export const FeedbackOverlayRoot = styled('div')({
   position: 'fixed',
-  inset: 0,
+  top: 'calc(env(safe-area-inset-top, 0px) + 64px)',
+  insetInline: 0,
   zIndex: 200,
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
   pointerEvents: 'none',
-  padding: 24,
+  padding: 4,
   boxSizing: 'border-box',
 });
 
@@ -650,11 +651,11 @@ export const FeedbackOverlayCard = styled('div')<{ variant: 'correct' | 'partial
   return {
     background: WHITE,
     color: accentColor,
-    padding: 'clamp(18px, 4.5vw, 28px) clamp(36px, 10vw, 64px)',
+    padding: '8px 18px',
     borderRadius: 22,
     border: `5px solid ${accentColor}`,
     fontFamily: 'inherit',
-    fontSize: 'clamp(22px, 5.5vw, 32px)',
+    fontSize: 'clamp(16px, 4vw, 22px)',
     fontWeight: 800,
     textAlign: 'center',
     boxShadow: '0 8px 32px rgba(0,0,0,0.25)',

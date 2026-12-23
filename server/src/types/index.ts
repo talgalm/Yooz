@@ -212,6 +212,7 @@ export interface TriviaGameSettings {
   questions: TriviaQuestion[];
   scoring: TriviaScoringConfig;
   shuffleAnswers?: boolean;
+  triviaMode?: 'classic' | 'stage';
   includeHelpers?: boolean;
 }
 
