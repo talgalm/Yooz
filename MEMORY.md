@@ -864,9 +864,15 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   name (it was always "טריוויה"), like the order game; the card under it shows `instructions`, or a
   default line when there are none ("בוחרים את התשובה הנכונה לכל שאלה...", with a time-limit
   variant when `timeLimitSeconds` is set). `components/games/TriviaGame/`.
-  The editor saves `triviaMode?: 'classic' | 'stage'` (default `classic`). In stage mode a single
+  The editor saves `triviaMode?: 'classic' | 'stage'` (Archive 47 uses `stage`). In stage mode a single
   choice submits on tap. Both modes show "בחרו עד N" for multiple choice and require confirmation.
   A design background replaces the stage backdrop. Art lives in `/assets/games/trivia-stage/`.
+- **Archive 47 games** remain separate `order`, `trivia` and `trueFalse` games. New editors enable
+  `archiveMode` for ordering and On Stage trivia, and `machineMode` for true/false. Saved games
+  without the flags keep their previous presentation. Custom or inherited backgrounds override
+  the archive rooms. Ordering supports an untimed retry by moving a card or pressing Try again
+  when retries are enabled. The true/false player owns scoring, timers and reporting. Its embedded
+  investigation frame uses `?mode=trueFalse` and signals advancement after the lift arrives.
 - **Ball Game** (`BallGameSettings`): Phaser physics quiz — `questions:{text,answers[4] one
   correct}[]`, `scoring:{timeLimitSeconds}`. `components/games/BallGame/` (Phaser assets in
   `client/public/assets/games/ballgame/`).

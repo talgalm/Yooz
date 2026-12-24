@@ -50,12 +50,14 @@ export default forwardRef<GameConfigHandle, TrueFalseGameConfigProps>(
       wrongPenalty: 0,
       timeLimitSeconds: 10,
     });
+    const [machineMode, setMachineMode] = useState(!initialSettings);
     const [showCountdown, setShowCountdown] = useState(true);
     const [feedbackDurationMs, setFeedbackDurationMs] = useState(1500);
 
     useEffect(() => {
       if (!initialSettings) return;
       const s = initialSettings;
+      setMachineMode(s.machineMode === true);
       if (Array.isArray(s.statements)) {
         setTfStatements(
           (s.statements as { text: string; topic?: string; instruction?: string; media?: string; isTrue: boolean }[]).map((st) => ({
@@ -105,6 +107,7 @@ export default forwardRef<GameConfigHandle, TrueFalseGameConfigProps>(
             wrongPenalty: tfScoring.wrongPenalty,
             timeLimitSeconds: tfScoring.timeLimitSeconds,
           },
+          machineMode,
           showCountdown,
           feedbackDurationMs,
         };
@@ -143,6 +146,18 @@ export default forwardRef<GameConfigHandle, TrueFalseGameConfigProps>(
     return (
       <>
         <div>
+          <ScoringRow>
+            <ScoringLabel>{t.machineMode}</ScoringLabel>
+            <ScoringToggleButton
+              type="button"
+              selected={machineMode}
+              aria-label={t.machineMode}
+              aria-pressed={machineMode}
+              onClick={() => setMachineMode((active) => !active)}
+            >
+              {machineMode ? 'ON' : 'OFF'}
+            </ScoringToggleButton>
+          </ScoringRow>
           <SectionSubHeaderRow>
             <SectionLabelNoMargin>{t.statements}</SectionLabelNoMargin>
             <SmallOutlineButton type="button" onClick={addTfStatement}>

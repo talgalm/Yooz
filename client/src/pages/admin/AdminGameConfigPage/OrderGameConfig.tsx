@@ -39,9 +39,10 @@ export default forwardRef<GameConfigHandle, OrderGameConfigProps>(
   function OrderGameConfig({ t, initialSettings }, ref) {
     const [mode, setMode] = useState<OrderMode>('quiz');
     const [rounds, setRounds] = useState<OrderRound[]>([{ title: '', cards: ['', ''] }]);
+    const [archiveMode, setArchiveMode] = useState(!initialSettings);
     const [orderScoring, setOrderScoring] = useState<OrderScoring>({
       firstAttemptPoints: 100,
-      allowRetry: false,
+      allowRetry: !initialSettings,
       retryPoints: 50,
       speedBonus: false,
       timeLimitSeconds: 0,
@@ -51,6 +52,7 @@ export default forwardRef<GameConfigHandle, OrderGameConfigProps>(
     useEffect(() => {
       if (!initialSettings) return;
       const s = initialSettings;
+      setArchiveMode(s.archiveMode === true);
       if (s.mode === 'survey') setMode('survey');
       else setMode('quiz');
       if (Array.isArray(s.rounds)) {
@@ -103,6 +105,7 @@ export default forwardRef<GameConfigHandle, OrderGameConfigProps>(
           }));
 
         const base = {
+          archiveMode,
           mode,
           rounds: mode === 'survey' ? filteredRounds.slice(0, 1) : filteredRounds,
         };
@@ -209,6 +212,13 @@ export default forwardRef<GameConfigHandle, OrderGameConfigProps>(
         </div>
 
         <div>
+          <ScoringRow>
+            <ScoringLabel>{t.archiveMode}</ScoringLabel>
+            <ScoringToggleButton type="button" selected={archiveMode} aria-pressed={archiveMode}
+              aria-label={t.archiveMode} onClick={() => setArchiveMode((active) => !active)}>
+              {archiveMode ? 'ON' : 'OFF'}
+            </ScoringToggleButton>
+          </ScoringRow>
           <SectionSubHeaderRow>
             <SectionLabelNoMargin>{t.rounds}</SectionLabelNoMargin>
             {mode === 'quiz' && (
