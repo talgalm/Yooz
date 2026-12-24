@@ -126,6 +126,8 @@ interface TrueFalseSettings {
   feedbackDurationMs?: number;
 }
 
+const defaultScoring = { correctPoints: 10, wrongPenalty: 0, timeLimitSeconds: 10 };
+const emptyStatements: TrueFalseStatement[] = [];
 const FEEDBACK_POPUP_MS = 3000;
 
 const PROGRESS_KEY_PREFIX = 'yooz_game_progress_';
@@ -170,16 +172,17 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
   const t = useTranslations(texts);
   const gameHint = useGameHint(settings.hint);
   const sounds = useGameSounds();
+  const { playCorrect, playWrong, playGameOver } = sounds;
   const design = useGameDesign(game.settings);
 
   const gameStartTime = useRef(Date.now());
   const questionStartTime = useRef(Date.now());
 
-  const scoring = settings.scoring || { correctPoints: 10, wrongPenalty: 0, timeLimitSeconds: 10 };
+  const scoring = settings.scoring || defaultScoring;
   const timed = scoring.timeLimitSeconds > 0;
   const feedbackDuration = settings.feedbackDurationMs || GAME_CONSTANTS.FEEDBACK_DURATION_MS;
 
-  const statements = settings.statements || [];
+  const statements = settings.statements || emptyStatements;
 
   const savedProgress = useRef(loadGameProgress(game._id));
   const isResuming = savedProgress.current !== null && savedProgress.current.nextIndex < statements.length;
@@ -260,18 +263,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
       setNoContent(true);
       setGameComplete(true);
     }
-  }, []);
-
-  useEffect(() => {
-    if (countdown === null) return;
-    if (countdown <= 0) {
-      setCountdown(null);
-      startQuestion();
-      return;
-    }
-    const timer = setTimeout(() => setCountdown(countdown - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [countdown]);
+  }, [statements.length]);
 
   const startQuestion = useCallback(() => {
     if (feedbackHideTimerRef.current) {
@@ -288,8 +280,20 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
   }, [scoring.timeLimitSeconds]);
 
   useEffect(() => {
+    if (countdown === null) return;
+    if (countdown <= 0) {
+      setCountdown(null);
+      startQuestion();
+      return;
+    }
+    const timer = setTimeout(() => setCountdown(countdown - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [countdown, startQuestion]);
+
+  const timerExpired = timeLeft <= 0;
+  useEffect(() => {
     if (!timed || countdown !== null || showInstructions || gameComplete || answered) return;
-    if (timeLeft <= 0) return;
+    if (timerExpired) return;
 
     timerRef.current = setInterval(() => {
       setTimeLeft((prev) => {
@@ -304,13 +308,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [countdown, showInstructions, gameComplete, answered, timeLeft <= 0]);
-
-  useEffect(() => {
-    if (timed && timeLeft === 0 && !answered && countdown === null && !showInstructions && !gameComplete) {
-      handleAnswer(null);
-    }
-  }, [timeLeft, answered, countdown, showInstructions, gameComplete]);
+  }, [countdown, showInstructions, gameComplete, answered, timed, timerExpired]);
 
   const advanceQuestion = useCallback(() => {
     const nextIndex = currentIndexRef.current + 1;
@@ -359,10 +357,10 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
     }]);
 
     if (answer !== null) {
-      if (correct) sounds.playCorrect();
-      else sounds.playWrong();
+      if (correct) playCorrect();
+      else playWrong();
     } else {
-      sounds.playWrong();
+      playWrong();
     }
 
     if (settings.machineMode) return;
@@ -374,13 +372,19 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
 
     const advanceAfterMs = Math.max(feedbackDuration, FEEDBACK_POPUP_MS);
     feedbackTimerRef.current = setTimeout(advanceQuestion, advanceAfterMs);
-  }, [statements, scoring, feedbackDuration, advanceQuestion, settings.machineMode, sounds]);
+  }, [statements, scoring, feedbackDuration, advanceQuestion, settings.machineMode, playCorrect, playWrong]);
+
+  useEffect(() => {
+    if (timed && timeLeft === 0 && !answered && countdown === null && !showInstructions && !gameComplete) {
+      handleAnswer(null);
+    }
+  }, [timeLeft, answered, countdown, showInstructions, gameComplete, timed, handleAnswer]);
 
   useEffect(() => {
     if (gameComplete && !noContent) {
-      sounds.playGameOver();
+      playGameOver();
     }
-  }, [gameComplete, noContent]);
+  }, [gameComplete, noContent, playGameOver]);
 
   useEffect(() => {
     return () => {
@@ -399,11 +403,11 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
       hintUsed: gameHint.hintUsed,
       gameStartTime: gameStartTime.current,
     });
-  }, [questionAnswers, totalScore, gameComplete]);
+  }, [questionAnswers, totalScore, gameComplete, game._id, gameHint.hintUsed]);
 
   useEffect(() => {
     if (gameComplete) clearGameProgress(game._id);
-  }, [gameComplete]);
+  }, [gameComplete, game._id]);
 
   const handleFinish = () => {
     const maxPossible = statements.length * scoring.correctPoints;
