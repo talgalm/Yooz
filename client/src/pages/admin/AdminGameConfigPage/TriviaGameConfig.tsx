@@ -50,6 +50,7 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
       timeLimitSeconds: 10,
     });
     const [shuffleAnswers, setShuffleAnswers] = useState(true);
+    const [archiveMode, setArchiveMode] = useState(!initialSettings);
     const [stageTrivia, setStageTrivia] = useState(false);
     const [includeHelpers, setIncludeHelpers] = useState(true);
     const [multiChoice, setMultiChoice] = useState(false);
@@ -57,6 +58,7 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
     useEffect(() => {
       if (!initialSettings) return;
       const s = initialSettings;
+      setArchiveMode(s.archiveMode === true);
       if (Array.isArray(s.questions)) {
         setQuestions(
           (s.questions as { text: string; topic?: string; hint?: string; media?: string; successPopup?: unknown; answers: { text: string; isCorrect: boolean; explanation?: string }[] }[]).map((q) => ({
@@ -126,7 +128,8 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
             timeLimitSeconds: triviaScoring.timeLimitSeconds || undefined,
           },
           shuffleAnswers,
-          triviaMode: stageTrivia ? 'stage' : 'classic',
+          archiveMode,
+          triviaMode: archiveMode || stageTrivia ? 'stage' : 'classic',
           includeHelpers,
           multiChoice,
         };
@@ -250,6 +253,13 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
     return (
       <>
         <div>
+          <ScoringRow>
+            <ScoringLabel>{t.archiveMode}</ScoringLabel>
+            <ScoringToggleButton type="button" selected={archiveMode} aria-pressed={archiveMode}
+              aria-label={t.archiveMode} onClick={() => setArchiveMode((active) => !active)}>
+              {archiveMode ? 'ON' : 'OFF'}
+            </ScoringToggleButton>
+          </ScoringRow>
           <SectionSubHeaderRow>
             <SectionLabelNoMargin>{t.questions}</SectionLabelNoMargin>
             <SmallOutlineButton type="button" onClick={addQuestion}>
@@ -392,11 +402,12 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
               <ScoringToggleButton
                 type="button"
                 aria-label={t.stageTrivia}
-                aria-pressed={stageTrivia}
-                selected={stageTrivia}
+                aria-pressed={archiveMode || stageTrivia}
+                disabled={archiveMode}
+                selected={archiveMode || stageTrivia}
                 onClick={() => setStageTrivia((v) => !v)}
               >
-                {stageTrivia ? 'ON' : 'OFF'}
+                {archiveMode || stageTrivia ? 'ON' : 'OFF'}
               </ScoringToggleButton>
             </ScoringRow>
             <ScoringRow>

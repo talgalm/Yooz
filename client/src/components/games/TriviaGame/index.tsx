@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { useGameDesign } from '../../../hooks/useGameDesign';
+import { useActivityGameDesign } from '../../../hooks/useActivityGameDesign';
 import { StageBackdrop, StageContainer, StageScroll, StageQuestion, StageAnswers, Choice, GoldButton } from './stageStyled';
 import { StageHud, StageWelcome } from './Stage';
 import GameBackdrop from '../GameBackdrop';
@@ -291,8 +291,8 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
 
   const activityHeaderAudio = useActivityPlayingHeaderHostActive();
   const setThemedSceneOverlay = useThemedSceneOverlaySetter();
-  const stage = settings.triviaMode === 'stage';
-  const design = useGameDesign(game.settings);
+  const design = useActivityGameDesign(game.settings);
+  const stage = design.isArchive || settings.triviaMode === 'stage';
   const activityHeaderPhase: ActivityGameHeaderPhase = gameComplete
     ? 'finish'
     : showInstructions
@@ -589,7 +589,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
     return (
       <>
         {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, true, stage)}
-        <IntroContainer style={design.style}>
+        <IntroContainer className={design.className} style={design.style}>
           {!activityHeaderAudio && (
             <div style={{ position: 'relative', zIndex: 1 }}>
               <GameIntroHeaderBar>
@@ -600,7 +600,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
             </div>
           )}
           {stage ? (
-            <StageWelcome title={title} label={label} onClick={start}>
+            <StageWelcome archive={design.isArchive} title={title} label={label} onClick={start}>
               <strong>{questions.length} {t.questionsLabel} {(scoring.timeLimitSeconds ?? 0) > 0 && <> · ⏱ {t.secondsPerQuestion(scoring.timeLimitSeconds ?? 0)}</>}</strong>
               <p dir="auto">{instructions}</p>
             </StageWelcome>
@@ -633,7 +633,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
     const label = ((game.settings as Record<string, unknown>).endButtonText as string)?.trim() || t.continue;
     const proceed = endPopups.pending ? endPopups.showNow : handleFinish;
     return (
-      <FinishContainer style={design.style}>
+      <FinishContainer className={design.className} style={design.style}>
         {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, false, stage)}
         {!activityHeaderAudio && (
           <GameIntroHeaderBar>
@@ -643,7 +643,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
           </GameIntroHeaderBar>
         )}
         {stage ? (
-          <StageWelcome title={title} finished label={label} onClick={proceed}>
+          <StageWelcome archive={design.isArchive} title={title} finished label={label} onClick={proceed}>
             <strong>⭐ {score} {t.pointsFull}</strong>
             <span>{t.correctAnswers} <bdi dir="ltr">{questionAnswers.filter(a => a.isCorrect).length}/{questions.length}</bdi></span>
           </StageWelcome>
@@ -690,7 +690,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
     .filter(({ index }) => checked || !eliminatedIndices.has(index));
 
   return (
-    <Container style={design.style}>
+    <Container className={design.className} style={design.style}>
       {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, false, stage)}
 
       {stage ? (
@@ -721,12 +721,12 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
 
       <TriviaScrollArea>
       <Scroll ref={mainScrollRef} fadeBottom={canScrollDown}>
-      <Prompt key={currentQuestion}>
+      <Prompt className="archive-paper archive-question" key={currentQuestion}>
         <QuestionContent>{question.text}</QuestionContent>
         {question.hint && (
           <QuestionHintText style={stage ? undefined : { color: 'black' }}>{question.hint}</QuestionHintText>
         )}
-   
+
         {isMultiChoice && <span>{t.selectUpTo} {correctAnswerCount(question.answers)}</span>}
       </Prompt>
 
@@ -762,7 +762,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
             const selected = selectedAnswers.has(index);
             const result = !checked ? '' : answer.isCorrect ? (selected ? 'right' : 'missed') : selected ? 'wrong' : 'quiet';
             return (
-              <Choice type="button" key={index} className={result}
+              <Choice type="button" key={index} className={`archive-choice ${result}`}
                 disabled={checked} aria-pressed={selected} onClick={() => toggleAnswer(index)}>
                 <span aria-hidden>{position + 1}</span>
                 <span dir="auto">{answer.text}</span>
@@ -793,7 +793,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
           <TriviaExplanationList ref={explanationsRef}>
             {question.answers.map((answer, index) =>
               answer.explanation && (selectedAnswers.has(index) || answer.isCorrect) ? (
-                <TriviaExplanation key={`exp-${index}`}>
+                <TriviaExplanation className="archive-paper" key={`exp-${index}`}>
                   {answer.explanation}
                 </TriviaExplanation>
               ) : null
@@ -808,6 +808,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
           <>
             <HelperLifelineRow>
               <HelperLifelineButton
+                className="archive-helper"
                 type="button"
                 kind="threeQuarters"
                 disabled={helperThreeQuartersUsed || !canApplyLifeline(question.answers, eliminatedIndices, 3)}
@@ -816,6 +817,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
                 {t.helperThreeQuarters}
               </HelperLifelineButton>
               <HelperLifelineButton
+                className="archive-helper"
                 type="button"
                 kind="half"
                 disabled={helperHalfUsed || !canApplyLifeline(question.answers, eliminatedIndices, 2)}
@@ -824,7 +826,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
                 {t.helperHalf}
               </HelperLifelineButton>
             </HelperLifelineRow>
-            <HelperLifelineCaption>{t.helperCaption}</HelperLifelineCaption>
+            <HelperLifelineCaption className="archive-caption">{t.helperCaption}</HelperLifelineCaption>
           </>
         )
       )}
@@ -841,6 +843,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
 
       <TriviaBottomBar style={stage && !isMultiChoice && !checked ? { visibility: 'hidden' } : undefined}>
         <Submit
+          className="archive-action"
           onClick={!checked ? () => handleCheck() : handleNext}
           disabled={!checked && (selectedAnswers.size === 0 || timeLeft === 0)}
         >
@@ -853,8 +856,8 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
       </TriviaBottomBar>
 
       {toastVisible && feedbackType && createPortal(
-        <FeedbackOverlayRoot aria-live="polite">
-          <FeedbackOverlayCard variant={feedbackType}>
+        <FeedbackOverlayRoot className={design.className} aria-live="polite">
+          <FeedbackOverlayCard className="archive-feedback" variant={feedbackType}>
             {feedbackType === 'correct'
               ? `${t.correct} +${questionScore} ${t.pointsFull}`
               : feedbackType === 'partial'

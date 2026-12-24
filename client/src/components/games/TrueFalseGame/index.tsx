@@ -1,6 +1,8 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useLayoutEffect, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { useTranslations } from '../../../context/LanguageContext';
+import { useFrameTopInset } from '../../../context/stageTopInsetContext';
+import { texts as machineTexts } from '../../stations/InvestigationStation.i18n';
+import { useLang, useTranslations } from '../../../context/LanguageContext';
 import { texts } from './TrueFalseGame.i18n';
 import { useGameHint } from '../../../hooks/useGameHint';
 import HintModals from '../HintModals';
@@ -112,6 +114,10 @@ interface TrueFalseScoring {
 }
 
 interface TrueFalseSettings {
+  machineMode?: boolean;
+  startButtonText?: string;
+  endTitle?: string;
+  endButtonText?: string;
   instructions?: string;
   hint?: HintConfig;
   statements: TrueFalseStatement[];
@@ -272,6 +278,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
       clearTimeout(feedbackHideTimerRef.current);
       feedbackHideTimerRef.current = null;
     }
+    answeredRef.current = false;
     setAnswered(false);
     setUserAnswer(null);
     setIsCorrect(false);
@@ -305,8 +312,19 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
     }
   }, [timeLeft, answered, countdown, showInstructions, gameComplete]);
 
+  const advanceQuestion = useCallback(() => {
+    const nextIndex = currentIndexRef.current + 1;
+    if (nextIndex >= statements.length) {
+      setGameComplete(true);
+    } else {
+      setCurrentIndex(nextIndex);
+      startQuestion();
+    }
+  }, [statements.length, startQuestion]);
+
   const handleAnswer = useCallback((answer: boolean | null) => {
     if (answeredRef.current) return;
+    answeredRef.current = true;
     setAnswered(true);
     setUserAnswer(answer);
     if (timerRef.current) clearInterval(timerRef.current);
@@ -347,6 +365,8 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
       sounds.playWrong();
     }
 
+    // The machine advances after the doors close and the lift arrives.
+    if (settings.machineMode) return;
     if (feedbackHideTimerRef.current) clearTimeout(feedbackHideTimerRef.current);
     feedbackHideTimerRef.current = setTimeout(() => {
       setShowFeedback(false);
@@ -354,16 +374,8 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
     }, FEEDBACK_POPUP_MS);
 
     const advanceAfterMs = Math.max(feedbackDuration, FEEDBACK_POPUP_MS);
-    feedbackTimerRef.current = setTimeout(() => {
-      const nextIndex = currentIndexRef.current + 1;
-      if (nextIndex >= statements.length) {
-        setGameComplete(true);
-      } else {
-        setCurrentIndex(nextIndex);
-        startQuestion();
-      }
-    }, advanceAfterMs);
-  }, [statements, scoring, feedbackDuration, startQuestion]);
+    feedbackTimerRef.current = setTimeout(advanceQuestion, advanceAfterMs);
+  }, [statements, scoring, feedbackDuration, advanceQuestion, settings.machineMode]);
 
   useEffect(() => {
     if (gameComplete && !noContent) {
@@ -427,6 +439,87 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
       startQuestion();
     }
   };
+
+  const hintModals = (
+    <HintModals
+      hintText={settings.hint?.text}
+      hintImageUrl={settings.hint?.imageUrl}
+      showHintWarning={gameHint.showHintWarning}
+      showHintText={gameHint.showHintText}
+      onConfirm={gameHint.confirmHint}
+      onDismissWarning={gameHint.dismissHintWarning}
+      onDismissText={gameHint.dismissHintText}
+      t={t}
+    />
+  );
+
+  const frame = useRef<HTMLIFrameElement>(null);
+  const sendInset = useFrameTopInset(frame, 'yooz:investigation:inset');
+  const labels = useTranslations(machineTexts);
+  const { lang, dir } = useLang();
+  const stage = showInstructions ? 'intro' : gameComplete ? 'results'
+    : countdown !== null ? 'countdown' : answered ? 'feedback' : 'question';
+
+  function syncMachine() {
+    const statement = statements[currentIndex];
+    frame.current?.contentWindow?.postMessage({
+      type: 'yooz:tf:state', stage, count: statements.length, index: currentIndex,
+      name: game.name || t.gameTitle, labels, lang, dir, backdrop: design.backdrop,
+      instructions: settings.instructions || (timed ? t.defaultInstructionLines : t.defaultInstructionLinesUntimed).join(' '),
+      start: isResuming ? t.continue : settings.startButtonText || t.start,
+      finish: settings.endButtonText || t.continue,
+      endTitle: settings.endTitle || t.gameComplete,
+      countdown, ready: t.getReady,
+      score: (gameComplete ? gameHint.applyHintPenalty(shownScore) : shownScore) + ' ' + t.pointsFull,
+      seconds: timed ? timeLeft : null,
+      yes: t.true, no: t.false,
+      question: statement?.text, instruction: statement?.instruction, media: statement?.media,
+      userAnswer, isCorrect, feedbackDuration,
+      feedback: userAnswer === null ? t.timeUp : isCorrect ? t.correct : t.missed,
+      solution: answered ? `${t.solution} · ${statement.isTrue ? t.true : t.false}` : undefined,
+    }, window.location.origin);
+  }
+
+  useLayoutEffect(() => {
+    if (!settings.machineMode || !frame.current) return;
+    function receive(event: MessageEvent) {
+      if (event.origin !== window.location.origin || event.source !== frame.current?.contentWindow ||
+          event.data?.type !== 'yooz:tf:action') return;
+      const { action, index, answer } = event.data;
+      if (action === 'ready') syncMachine();
+      if (action === 'start' && stage === 'intro') beginGame();
+      if (index !== currentIndex) return;
+      if (action === 'answer' && stage === 'question' && typeof answer === 'boolean') handleAnswer(answer);
+      if (action === 'advance' && stage === 'feedback') advanceQuestion();
+      if (action === 'finish' && stage === 'results') handleFinish();
+    }
+    window.addEventListener('message', receive);
+    syncMachine();
+    return () => window.removeEventListener('message', receive);
+  });
+
+  if (settings.machineMode && statements.length) {
+    return (
+      <div style={{ ...design.style, position: 'relative', display: 'flex', flexDirection: 'column', height: '100%', width: '100%', minHeight: 0 }}>
+        <iframe ref={frame} title={t.gameTitle} src="/assets/games/investigation/index.html?mode=trueFalse"
+          onLoad={() => { syncMachine(); sendInset(); }} style={{ border: 0, flex: 1, width: '100%', minHeight: 0 }} />
+        {!activityHeaderAudio && (
+          <div style={{ position: 'absolute', top: 8, right: 8 }}>
+            <GameHeaderMuteButton onClick={sounds.toggleMute} aria-label={sounds.isMuted ? 'Unmute' : 'Mute'}>
+              {sounds.isMuted ? '🔇' : '🔊'}
+            </GameHeaderMuteButton>
+          </div>
+        )}
+        {settings.hint?.enabled && (settings.hint.text || settings.hint.imageUrl) && (stage === 'question' || stage === 'feedback') && (
+          <div style={{ textAlign: 'center', visibility: answered ? 'hidden' : 'visible' }}>
+            <HintButton hintUsed={gameHint.hintUsed} useHintLabel={t.useHint}
+              showHintLabel={t.showHint} onClick={gameHint.handleHintClick} />
+          </div>
+        )}
+        {hintModals}
+      </div>
+    );
+  }
 
   if (showInstructions) {
     return (
@@ -685,16 +778,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
         </CorrectButton>
       </NatureButtonRow>
 
-      <HintModals
-        hintText={settings.hint?.text}
-        hintImageUrl={settings.hint?.imageUrl}
-        showHintWarning={gameHint.showHintWarning}
-        showHintText={gameHint.showHintText}
-        onConfirm={gameHint.confirmHint}
-        onDismissWarning={gameHint.dismissHintWarning}
-        onDismissText={gameHint.dismissHintText}
-        t={t}
-      />
+      {hintModals}
       </NatureContainer>
     </PlayPhaseRoot>
   );
