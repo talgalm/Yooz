@@ -1,3 +1,6 @@
+import { css, Global } from '@emotion/react';
+
+const archiveStyles = css`
 .case47-game {
   --rim: linear-gradient(155deg, #ffdfa0, #9c5d26 21%, #eabb75 46%, #723a16 68%, #e7aa62 87%, #49270f);
   --paper: radial-gradient(ellipse at 14% 16%, #fff4d578, transparent 62%),
@@ -168,3 +171,8 @@
   max-width: min(100%, 480px);
 }
 .case47-game .archive-action::after { display: none; }
+`;
+
+export function ArchiveStyles() {
+  return <Global styles={archiveStyles} />;
+}

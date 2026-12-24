@@ -284,6 +284,7 @@ export default function OrderSurveyGame({
   if (showInstructions) {
     return (
       <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} className={design.className} style={design.style}>
+        {design.styles}
         <IntroContainer>
           <IntroContent>
             <IntroTitle className="archive-sign">{game.name}</IntroTitle>
@@ -310,6 +311,7 @@ export default function OrderSurveyGame({
 
   return (
     <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} className={design.className} style={design.style}>
+      {design.styles}
       <OrderContainer>
         {round.title && (
           <OrderRoundBanner>

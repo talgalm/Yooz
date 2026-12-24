@@ -590,6 +590,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
       <>
         {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, true, stage)}
         <IntroContainer className={design.className} style={design.style}>
+          {design.styles}
           {!activityHeaderAudio && (
             <div style={{ position: 'relative', zIndex: 1 }}>
               <GameIntroHeaderBar>
@@ -634,6 +635,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
     const proceed = endPopups.pending ? endPopups.showNow : handleFinish;
     return (
       <FinishContainer className={design.className} style={design.style}>
+        {design.styles}
         {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, false, stage)}
         {!activityHeaderAudio && (
           <GameIntroHeaderBar>
@@ -691,6 +693,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
 
   return (
     <Container className={design.className} style={design.style}>
+      {design.styles}
       {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, false, stage)}
 
       {stage ? (

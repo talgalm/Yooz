@@ -384,6 +384,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
   if (showInstructions) {
     return (
       <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} className={design.className} style={design.style}>
+        {design.styles}
         {!activityHeaderAudio && (
           <div style={{ position: 'relative', zIndex: 1 }}>
             <GameIntroHeaderBar>
@@ -435,6 +436,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
     const finalScore = scoreAfterHint + golfBonus;
     return (
       <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} className={design.className} style={design.style}>
+        {design.styles}
         <FinishContainer>
           {!activityHeaderAudio && (
             <GameIntroHeaderBar>
@@ -467,6 +469,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
   if (gameComplete && golfEnabled && !golfDone) {
     return (
       <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} className={design.className} style={design.style}>
+        {design.styles}
       <OrderContainer style={{ justifyContent: 'center' }}>
         <InstructionsCard className="archive-paper" style={{ textAlign: 'center' }}>
           <div style={{ fontSize: 40, marginBottom: 8 }}>⛳</div>
@@ -564,6 +567,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
 
   return (
     <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} className={design.className} style={design.style}>
+      {design.styles}
     <OrderContainer>
 
       <OrderTopBar className="archive-meter">

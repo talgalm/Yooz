@@ -365,7 +365,6 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
       sounds.playWrong();
     }
 
-    // The machine advances after the doors close and the lift arrives.
     if (settings.machineMode) return;
     if (feedbackHideTimerRef.current) clearTimeout(feedbackHideTimerRef.current);
     feedbackHideTimerRef.current = setTimeout(() => {
@@ -375,7 +374,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
 
     const advanceAfterMs = Math.max(feedbackDuration, FEEDBACK_POPUP_MS);
     feedbackTimerRef.current = setTimeout(advanceQuestion, advanceAfterMs);
-  }, [statements, scoring, feedbackDuration, advanceQuestion, settings.machineMode]);
+  }, [statements, scoring, feedbackDuration, advanceQuestion, settings.machineMode, sounds]);
 
   useEffect(() => {
     if (gameComplete && !noContent) {
