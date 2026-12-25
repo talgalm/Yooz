@@ -26,6 +26,8 @@ import {
 } from '../styled';
 import { SelectionButton } from '../../../components/styled';
 import type { OrderRound, OrderScoring, GameConfigHandle } from './types';
+import GameStyleField from './GameStyleField';
+import { gameStyleOf, type GameStyle } from '../../../utils/gameStyle';
 import SuccessPopupFields, { patchSuccessPopup, successPopupDraftFrom, successPopupToSave, type SuccessPopupDraft } from './SuccessPopupFields';
 
 type OrderMode = 'quiz' | 'survey';
@@ -39,9 +41,10 @@ export default forwardRef<GameConfigHandle, OrderGameConfigProps>(
   function OrderGameConfig({ t, initialSettings }, ref) {
     const [mode, setMode] = useState<OrderMode>('quiz');
     const [rounds, setRounds] = useState<OrderRound[]>([{ title: '', cards: ['', ''] }]);
+    const [gameStyle, setGameStyle] = useState<GameStyle>(initialSettings ? 'classic' : 'case47');
     const [orderScoring, setOrderScoring] = useState<OrderScoring>({
       firstAttemptPoints: 100,
-      allowRetry: false,
+      allowRetry: !initialSettings,
       retryPoints: 50,
       speedBonus: false,
       timeLimitSeconds: 0,
@@ -51,6 +54,7 @@ export default forwardRef<GameConfigHandle, OrderGameConfigProps>(
     useEffect(() => {
       if (!initialSettings) return;
       const s = initialSettings;
+      setGameStyle(gameStyleOf(s));
       if (s.mode === 'survey') setMode('survey');
       else setMode('quiz');
       if (Array.isArray(s.rounds)) {
@@ -103,6 +107,7 @@ export default forwardRef<GameConfigHandle, OrderGameConfigProps>(
           }));
 
         const base = {
+          gameStyle,
           mode,
           rounds: mode === 'survey' ? filteredRounds.slice(0, 1) : filteredRounds,
         };
@@ -209,6 +214,7 @@ export default forwardRef<GameConfigHandle, OrderGameConfigProps>(
         </div>
 
         <div>
+          <GameStyleField value={gameStyle} onChange={setGameStyle} />
           <SectionSubHeaderRow>
             <SectionLabelNoMargin>{t.rounds}</SectionLabelNoMargin>
             {mode === 'quiz' && (

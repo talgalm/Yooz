@@ -30,7 +30,8 @@ export const GAME_DESIGN_DEFAULTS = {
 
 const DEFAULT_PREVIEW_BACKDROPS: Record<string, string> = {
   trueFalse: GAME_DESIGN_DEFAULTS.previewBackdrop,
-  order: '#5e7f4a',
+  order: "#5e7f4a url('/images/order-bg.webp') center center / cover no-repeat",
+  puzzle: "#1f7a46 url('/images/puzzle-rest-bg.png') center center / cover no-repeat",
   trivia: "#a8c76a url('/images/true-false-play-bg.png') center center / cover no-repeat",
 };
 

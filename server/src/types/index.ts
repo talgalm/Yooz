@@ -154,7 +154,10 @@ export interface OrderGameScoringConfig {
   timeLimitSeconds?: number;
 }
 
+export type GameStyle = 'classic' | 'neutral' | 'case47';
+
 export interface OrderGameSettings {
+  gameStyle?: GameStyle;
   mode?: 'quiz' | 'survey';
   instructions?: string;
   rounds: OrderGameRound[];
@@ -213,6 +216,7 @@ export interface TriviaGameSettings {
   scoring: TriviaScoringConfig;
   shuffleAnswers?: boolean;
   triviaMode?: 'classic' | 'stage';
+  gameStyle?: GameStyle;
   includeHelpers?: boolean;
 }
 

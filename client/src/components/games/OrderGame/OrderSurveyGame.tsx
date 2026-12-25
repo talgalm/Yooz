@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslations } from '../../../context/LanguageContext';
 import { useRegisterActivityGameHeader, type ActivityGameHeaderPhase } from '../../../context/activityPlayingHeaderContext';
 import { useThemedSceneOverlaySetter } from '../../../context/themedSceneOverlayContext';
-import { useGameDesign } from '../../../hooks/useGameDesign';
+import { useActivityGameDesign } from '../../../hooks/useActivityGameDesign';
 import GameBackdrop from '../GameBackdrop';
 import { texts } from './OrderGame.i18n';
 import { shuffleArray } from '../../../utils/shuffleArray';
@@ -31,6 +31,7 @@ import {
   IntroStartButton,
   OrderWoodBlocksImage,
   ORDER_WOOD_BLOCKS_URL,
+  ORDER_ARCHIVE_DOSSIER_URL,
 } from './styled';
 
 interface OrderRound {
@@ -98,7 +99,7 @@ export default function OrderSurveyGame({
   useRegisterActivityGameHeader(false, activityHeaderPhase, false, () => {});
 
   const setThemedSceneOverlay = useThemedSceneOverlaySetter();
-  const design = useGameDesign(game.settings);
+  const design = useActivityGameDesign(game.settings, 'order');
   useEffect(() => {
     if (!setThemedSceneOverlay) return;
     setThemedSceneOverlay(
@@ -283,18 +284,19 @@ export default function OrderSurveyGame({
 
   if (showInstructions) {
     return (
-      <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} style={design.style}>
+      <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} className={design.className} style={design.style}>
+        {design.styles}
         <IntroContainer>
           <IntroContent>
-            <IntroTitle>{game.name}</IntroTitle>
+            <IntroTitle className="archive-sign">{game.name}</IntroTitle>
             <IntroWelcomeMidSpacer aria-hidden>
-              <OrderWoodBlocksImage src={ORDER_WOOD_BLOCKS_URL} alt="" />
+              <OrderWoodBlocksImage className="archive-blocks" src={design.isArchive ? ORDER_ARCHIVE_DOSSIER_URL : ORDER_WOOD_BLOCKS_URL} alt="" />
             </IntroWelcomeMidSpacer>
             <IntroDescStack>
-              <IntroDescCard>
+              <IntroDescCard className="archive-paper">
                 <IntroDescText>{settings.instructions?.trim() || t.surveyInstructions}</IntroDescText>
               </IntroDescCard>
-              <IntroStartButton onClick={() => setShowInstructions(false)}>
+              <IntroStartButton className="archive-action" onClick={() => setShowInstructions(false)}>
                 {((game.settings as Record<string, unknown>).startButtonText as string)?.trim() || t.continue}
               </IntroStartButton>
             </IntroDescStack>
@@ -309,16 +311,17 @@ export default function OrderSurveyGame({
   const displayCards = submitted ? submittedRanking : cards;
 
   return (
-    <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} style={design.style}>
+    <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} className={design.className} style={design.style}>
+      {design.styles}
       <OrderContainer>
         {round.title && (
           <OrderRoundBanner>
-            <OrderRoundBannerText>{round.title}</OrderRoundBannerText>
+            <OrderRoundBannerText className="archive-sign">{round.title}</OrderRoundBannerText>
           </OrderRoundBanner>
         )}
 
         {submitted && (
-          <IntroDescCard style={{ marginBottom: 12, textAlign: 'center' }}>
+          <IntroDescCard className="archive-paper" style={{ marginBottom: 12, textAlign: 'center' }}>
             <IntroDescText style={{ fontWeight: 600 }}>{t.surveySuccess}</IntroDescText>
             {!resultsRevealed && (
               <IntroDescText style={{ marginTop: 8, opacity: 0.75 }}>{t.waitingForResults}</IntroDescText>
@@ -327,7 +330,7 @@ export default function OrderSurveyGame({
         )}
 
         {submitted && (
-          <IntroDescText style={{ textAlign: 'center', marginBottom: 8, fontWeight: 700 }}>
+          <IntroDescText className="archive-paper" style={{ textAlign: 'center', marginBottom: 8, fontWeight: 700 }}>
             {t.yourRanking}
           </IntroDescText>
         )}
@@ -347,6 +350,8 @@ export default function OrderSurveyGame({
 
             return (
               <NatureCard
+                className="archive-row"
+                data-state={isTapped ? 'selected' : 'neutral'}
                 key={`survey-${index}-${card}`}
                 borderColor={borderColor}
                 bgColor={bgColor}
@@ -367,11 +372,11 @@ export default function OrderSurveyGame({
 
         <OrderActionBar>
           {!submitted ? (
-            <NatureCheckButton onClick={() => void handleSubmit()} disabled={submitting}>
+            <NatureCheckButton className="archive-action" onClick={() => void handleSubmit()} disabled={submitting}>
               {t.submitRanking}
             </NatureCheckButton>
           ) : resultsRevealed ? (
-            <NatureCheckButton onClick={handleContinue}>{((game.settings as Record<string, unknown>).endButtonText as string)?.trim() || t.continueAfterResults}</NatureCheckButton>
+            <NatureCheckButton className="archive-action" onClick={handleContinue}>{((game.settings as Record<string, unknown>).endButtonText as string)?.trim() || t.continueAfterResults}</NatureCheckButton>
           ) : null}
         </OrderActionBar>
       </OrderContainer>

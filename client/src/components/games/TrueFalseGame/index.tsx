@@ -1,6 +1,8 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useLayoutEffect, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { useTranslations } from '../../../context/LanguageContext';
+import { useFrameTopInset } from '../../../context/stageTopInsetContext';
+import { texts as machineTexts } from '../../stations/InvestigationStation.i18n';
+import { useLang, useTranslations } from '../../../context/LanguageContext';
 import { texts } from './TrueFalseGame.i18n';
 import { useGameHint } from '../../../hooks/useGameHint';
 import HintModals from '../HintModals';
@@ -8,6 +10,10 @@ import HintButton from '../HintButton';
 import { GameProps, QuestionAnswerRecord, HintConfig, GAME_CONSTANTS } from '../types';
 import { useGameSounds } from '../../../hooks/useGameSounds';
 import { useGameDesign } from '../../../hooks/useGameDesign';
+import { gameStyleOf } from '../../../utils/gameStyle';
+import { embeddedDesignVars } from '../../../utils/embeddedGameDesign';
+import { rayColorOf, RAYS_PLAY_SCENE, TRUE_FALSE_INTRO_SCENE, withBackdrop } from '../../../utils/sceneRays';
+import { useRayBackdrop } from '../../../hooks/useRayBackdrop';
 import GameBackdrop from '../GameBackdrop';
 import { decodeJwtPayload } from '../../../utils/jwt';
 import {
@@ -112,6 +118,9 @@ interface TrueFalseScoring {
 }
 
 interface TrueFalseSettings {
+  startButtonText?: string;
+  endTitle?: string;
+  endButtonText?: string;
   instructions?: string;
   hint?: HintConfig;
   statements: TrueFalseStatement[];
@@ -120,6 +129,8 @@ interface TrueFalseSettings {
   feedbackDurationMs?: number;
 }
 
+const defaultScoring = { correctPoints: 10, wrongPenalty: 0, timeLimitSeconds: 10 };
+const emptyStatements: TrueFalseStatement[] = [];
 const FEEDBACK_POPUP_MS = 3000;
 
 const PROGRESS_KEY_PREFIX = 'yooz_game_progress_';
@@ -164,16 +175,24 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
   const t = useTranslations(texts);
   const gameHint = useGameHint(settings.hint);
   const sounds = useGameSounds();
+  const { playCorrect, playWrong, playGameOver } = sounds;
   const design = useGameDesign(game.settings);
+  const gameStyle = gameStyleOf(game.settings);
+  const machine = gameStyle !== 'classic';
+  const rayColor = machine ? null : rayColorOf(game.settings.design);
+  const introBackdrop = useRayBackdrop(TRUE_FALSE_INTRO_SCENE, rayColor) ?? design.backdrop;
+  const playBackdrop = useRayBackdrop(RAYS_PLAY_SCENE, rayColor) ?? design.backdrop;
+  const introStyle = withBackdrop(design.style, introBackdrop);
+  const playStyle = withBackdrop(design.style, playBackdrop);
 
   const gameStartTime = useRef(Date.now());
   const questionStartTime = useRef(Date.now());
 
-  const scoring = settings.scoring || { correctPoints: 10, wrongPenalty: 0, timeLimitSeconds: 10 };
+  const scoring = settings.scoring || defaultScoring;
   const timed = scoring.timeLimitSeconds > 0;
   const feedbackDuration = settings.feedbackDurationMs || GAME_CONSTANTS.FEEDBACK_DURATION_MS;
 
-  const statements = settings.statements || [];
+  const statements = settings.statements || emptyStatements;
 
   const savedProgress = useRef(loadGameProgress(game._id));
   const isResuming = savedProgress.current !== null && savedProgress.current.nextIndex < statements.length;
@@ -236,16 +255,17 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
   const setThemedSceneOverlay = useThemedSceneOverlaySetter();
 
   useEffect(() => {
-    if (!setThemedSceneOverlay) return;
-    if (design.backdrop) {
-      setThemedSceneOverlay(<GameBackdrop background={design.backdrop} />);
+    if (!setThemedSceneOverlay || machine) return;
+    const backdrop = showInstructions ? introBackdrop : playBackdrop;
+    if (backdrop) {
+      setThemedSceneOverlay(<GameBackdrop background={backdrop} />);
     } else if (showInstructions) {
       setThemedSceneOverlay(<IntroFullScreenSceneBackdrop aria-hidden />);
     } else {
       setThemedSceneOverlay(<PlayFullScreenSceneBackdrop aria-hidden />);
     }
     return () => setThemedSceneOverlay(null);
-  }, [showInstructions, setThemedSceneOverlay, design.backdrop]);
+  }, [showInstructions, setThemedSceneOverlay, introBackdrop, playBackdrop, machine]);
 
   const playPhaseInlineBackdrop = !setThemedSceneOverlay;
 
@@ -254,7 +274,21 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
       setNoContent(true);
       setGameComplete(true);
     }
-  }, []);
+  }, [statements.length]);
+
+  const startQuestion = useCallback(() => {
+    if (feedbackHideTimerRef.current) {
+      clearTimeout(feedbackHideTimerRef.current);
+      feedbackHideTimerRef.current = null;
+    }
+    answeredRef.current = false;
+    setAnswered(false);
+    setUserAnswer(null);
+    setIsCorrect(false);
+    setShowFeedback(false);
+    setTimeLeft(scoring.timeLimitSeconds);
+    questionStartTime.current = Date.now();
+  }, [scoring.timeLimitSeconds]);
 
   useEffect(() => {
     if (countdown === null) return;
@@ -265,24 +299,12 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
     }
     const timer = setTimeout(() => setCountdown(countdown - 1), 1000);
     return () => clearTimeout(timer);
-  }, [countdown]);
+  }, [countdown, startQuestion]);
 
-  const startQuestion = useCallback(() => {
-    if (feedbackHideTimerRef.current) {
-      clearTimeout(feedbackHideTimerRef.current);
-      feedbackHideTimerRef.current = null;
-    }
-    setAnswered(false);
-    setUserAnswer(null);
-    setIsCorrect(false);
-    setShowFeedback(false);
-    setTimeLeft(scoring.timeLimitSeconds);
-    questionStartTime.current = Date.now();
-  }, [scoring.timeLimitSeconds]);
-
+  const timerExpired = timeLeft <= 0;
   useEffect(() => {
     if (!timed || countdown !== null || showInstructions || gameComplete || answered) return;
-    if (timeLeft <= 0) return;
+    if (timerExpired) return;
 
     timerRef.current = setInterval(() => {
       setTimeLeft((prev) => {
@@ -297,16 +319,21 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [countdown, showInstructions, gameComplete, answered, timeLeft <= 0]);
+  }, [countdown, showInstructions, gameComplete, answered, timed, timerExpired]);
 
-  useEffect(() => {
-    if (timed && timeLeft === 0 && !answered && countdown === null && !showInstructions && !gameComplete) {
-      handleAnswer(null);
+  const advanceQuestion = useCallback(() => {
+    const nextIndex = currentIndexRef.current + 1;
+    if (nextIndex >= statements.length) {
+      setGameComplete(true);
+    } else {
+      setCurrentIndex(nextIndex);
+      startQuestion();
     }
-  }, [timeLeft, answered, countdown, showInstructions, gameComplete]);
+  }, [statements.length, startQuestion]);
 
   const handleAnswer = useCallback((answer: boolean | null) => {
     if (answeredRef.current) return;
+    answeredRef.current = true;
     setAnswered(true);
     setUserAnswer(answer);
     if (timerRef.current) clearInterval(timerRef.current);
@@ -341,12 +368,13 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
     }]);
 
     if (answer !== null) {
-      if (correct) sounds.playCorrect();
-      else sounds.playWrong();
+      if (correct) playCorrect();
+      else playWrong();
     } else {
-      sounds.playWrong();
+      playWrong();
     }
 
+    if (machine) return;
     if (feedbackHideTimerRef.current) clearTimeout(feedbackHideTimerRef.current);
     feedbackHideTimerRef.current = setTimeout(() => {
       setShowFeedback(false);
@@ -354,22 +382,20 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
     }, FEEDBACK_POPUP_MS);
 
     const advanceAfterMs = Math.max(feedbackDuration, FEEDBACK_POPUP_MS);
-    feedbackTimerRef.current = setTimeout(() => {
-      const nextIndex = currentIndexRef.current + 1;
-      if (nextIndex >= statements.length) {
-        setGameComplete(true);
-      } else {
-        setCurrentIndex(nextIndex);
-        startQuestion();
-      }
-    }, advanceAfterMs);
-  }, [statements, scoring, feedbackDuration, startQuestion]);
+    feedbackTimerRef.current = setTimeout(advanceQuestion, advanceAfterMs);
+  }, [statements, scoring, feedbackDuration, advanceQuestion, machine, playCorrect, playWrong]);
+
+  useEffect(() => {
+    if (timed && timeLeft === 0 && !answered && countdown === null && !showInstructions && !gameComplete) {
+      handleAnswer(null);
+    }
+  }, [timeLeft, answered, countdown, showInstructions, gameComplete, timed, handleAnswer]);
 
   useEffect(() => {
     if (gameComplete && !noContent) {
-      sounds.playGameOver();
+      playGameOver();
     }
-  }, [gameComplete, noContent]);
+  }, [gameComplete, noContent, playGameOver]);
 
   useEffect(() => {
     return () => {
@@ -388,11 +414,11 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
       hintUsed: gameHint.hintUsed,
       gameStartTime: gameStartTime.current,
     });
-  }, [questionAnswers, totalScore, gameComplete]);
+  }, [questionAnswers, totalScore, gameComplete, game._id, gameHint.hintUsed]);
 
   useEffect(() => {
     if (gameComplete) clearGameProgress(game._id);
-  }, [gameComplete]);
+  }, [gameComplete, game._id]);
 
   const handleFinish = () => {
     const maxPossible = statements.length * scoring.correctPoints;
@@ -428,9 +454,92 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
     }
   };
 
+  const hintModals = (
+    <HintModals
+      hintText={settings.hint?.text}
+      hintImageUrl={settings.hint?.imageUrl}
+      showHintWarning={gameHint.showHintWarning}
+      showHintText={gameHint.showHintText}
+      onConfirm={gameHint.confirmHint}
+      onDismissWarning={gameHint.dismissHintWarning}
+      onDismissText={gameHint.dismissHintText}
+      t={t}
+    />
+  );
+
+  const frame = useRef<HTMLIFrameElement>(null);
+  const sendInset = useFrameTopInset(frame, 'yooz:investigation:inset');
+  const labels = useTranslations(machineTexts);
+  const { lang, dir } = useLang();
+  const stage = showInstructions ? 'intro' : gameComplete ? 'results'
+    : countdown !== null ? 'countdown' : answered ? 'feedback' : 'question';
+
+  function syncMachine() {
+    const statement = statements[currentIndex];
+    frame.current?.contentWindow?.postMessage({
+      type: 'yooz:tf:state', stage, count: statements.length, index: currentIndex,
+      name: game.name || t.gameTitle, labels, lang, dir, backdrop: design.backdrop,
+      theme: gameStyle === 'case47' ? 'case47' : 'neutral',
+      designVars: gameStyle === 'case47' ? null : embeddedDesignVars('custom', game.settings.design),
+      instructions: settings.instructions || (timed ? t.defaultInstructionLines : t.defaultInstructionLinesUntimed).join(' '),
+      start: isResuming ? t.continue : settings.startButtonText || t.start,
+      finish: settings.endButtonText || t.continue,
+      endTitle: settings.endTitle || t.gameComplete,
+      countdown, ready: t.getReady,
+      score: (gameComplete ? gameHint.applyHintPenalty(shownScore) : shownScore) + ' ' + t.pointsFull,
+      seconds: timed ? timeLeft : null,
+      yes: t.true, no: t.false,
+      question: statement?.text, instruction: statement?.instruction, media: statement?.media,
+      userAnswer, isCorrect, feedbackDuration,
+      feedback: userAnswer === null ? t.timeUp : isCorrect ? t.correct : t.missed,
+      solution: answered ? `${t.solution} · ${statement.isTrue ? t.true : t.false}` : undefined,
+    }, window.location.origin);
+  }
+
+  useLayoutEffect(() => {
+    if (!machine || !frame.current) return;
+    function receive(event: MessageEvent) {
+      if (event.origin !== window.location.origin || event.source !== frame.current?.contentWindow ||
+          event.data?.type !== 'yooz:tf:action') return;
+      const { action, index, answer } = event.data;
+      if (action === 'ready') syncMachine();
+      if (action === 'start' && stage === 'intro') beginGame();
+      if (index !== currentIndex) return;
+      if (action === 'answer' && stage === 'question' && typeof answer === 'boolean') handleAnswer(answer);
+      if (action === 'advance' && stage === 'feedback') advanceQuestion();
+      if (action === 'finish' && stage === 'results') handleFinish();
+    }
+    window.addEventListener('message', receive);
+    syncMachine();
+    return () => window.removeEventListener('message', receive);
+  });
+
+  if (machine && statements.length) {
+    return (
+      <div style={{ ...design.style, position: 'relative', display: 'flex', flexDirection: 'column', height: '100%', width: '100%', minHeight: 0 }}>
+        <iframe ref={frame} title={t.gameTitle} src="/assets/games/investigation/index.html?mode=trueFalse"
+          onLoad={() => { syncMachine(); sendInset(); }} style={{ border: 0, flex: 1, width: '100%', minHeight: 0 }} />
+        {!activityHeaderAudio && (
+          <div style={{ position: 'absolute', top: 8, right: 8 }}>
+            <GameHeaderMuteButton onClick={sounds.toggleMute} aria-label={sounds.isMuted ? 'Unmute' : 'Mute'}>
+              {sounds.isMuted ? '🔇' : '🔊'}
+            </GameHeaderMuteButton>
+          </div>
+        )}
+        {settings.hint?.enabled && (settings.hint.text || settings.hint.imageUrl) && (stage === 'question' || stage === 'feedback') && (
+          <div style={{ textAlign: 'center', visibility: answered ? 'hidden' : 'visible' }}>
+            <HintButton hintUsed={gameHint.hintUsed} useHintLabel={t.useHint}
+              showHintLabel={t.showHint} onClick={gameHint.handleHintClick} />
+          </div>
+        )}
+        {hintModals}
+      </div>
+    );
+  }
+
   if (showInstructions) {
     return (
-      <IntroContainer $externalBackdrop={Boolean(setThemedSceneOverlay)} style={design.style}>
+      <IntroContainer $externalBackdrop={Boolean(setThemedSceneOverlay)} style={introStyle}>
         {!activityHeaderAudio && (
           <GameIntroHeaderBar>
             <GameHeaderMuteButton onClick={sounds.toggleMute} aria-label={sounds.isMuted ? 'Unmute' : 'Mute'}>
@@ -476,7 +585,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
 
   if (countdown !== null) {
     return (
-      <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop} style={design.style}>
+      <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop} style={playStyle}>
         <NatureCountdown>
           {!activityHeaderAudio && (
             <GameIntroHeaderBar>
@@ -497,7 +606,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
   if (gameComplete) {
     if (noContent) return null;
     return (
-      <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop} style={design.style}>
+      <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop} style={playStyle}>
         <FinishContainer>
           {!activityHeaderAudio && (
             <GameIntroHeaderBar>
@@ -533,7 +642,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
   const timerCritical = timeLeft <= GAME_CONSTANTS.TIMER_CRITICAL_SECONDS;
 
   return (
-    <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop} style={design.style}>
+    <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop} style={playStyle}>
       <NatureContainer>
       <TFHeader>
         <TFHeaderLeft>
@@ -685,16 +794,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
         </CorrectButton>
       </NatureButtonRow>
 
-      <HintModals
-        hintText={settings.hint?.text}
-        hintImageUrl={settings.hint?.imageUrl}
-        showHintWarning={gameHint.showHintWarning}
-        showHintText={gameHint.showHintText}
-        onConfirm={gameHint.confirmHint}
-        onDismissWarning={gameHint.dismissHintWarning}
-        onDismissText={gameHint.dismissHintText}
-        t={t}
-      />
+      {hintModals}
       </NatureContainer>
     </PlayPhaseRoot>
   );

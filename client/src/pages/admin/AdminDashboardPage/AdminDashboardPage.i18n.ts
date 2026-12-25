@@ -168,7 +168,7 @@ export const texts = {
     createTypeOrder: 'סדר',
     createTypeTrivia: 'טריוויה',
     createTypePuzzle: 'פאזל',
-    createTypeTrueFalse: 'נכון / לא',
+    createTypeTrueFalse: 'נכון / לא נכון',
     createTypeBallGame: 'כדור לסל',
     createTypeText: 'טקסט',
     createTypeVideo: 'וידאו',

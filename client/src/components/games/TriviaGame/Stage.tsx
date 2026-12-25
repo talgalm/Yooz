@@ -4,7 +4,8 @@ import { texts } from './TriviaGame.i18n';
 import { GAME_CONSTANTS } from '../types';
 import { GoldButton, Hud, Welcome } from './stageStyled';
 
-export function StageWelcome({ title, finished = false, children, onClick, label }: {
+export function StageWelcome({ archive, title, finished = false, children, onClick, label }: {
+  archive: boolean;
   title: string;
   finished?: boolean;
   children: ReactNode;
@@ -13,10 +14,10 @@ export function StageWelcome({ title, finished = false, children, onClick, label
 }) {
   return (
     <Welcome>
-      <img src={`/assets/games/trivia-stage/${finished ? 'cup' : 'cube'}.webp`} alt="" />
-      <h1 dir="auto">{title}</h1>
-      <div>{children}</div>
-      <GoldButton type="button" onClick={onClick}>{label}</GoldButton>
+      <img src={archive ? '/assets/games/investigation/art/evidence.webp' : `/assets/games/trivia-stage/${finished ? 'cup' : 'cube'}.webp`} alt="" />
+      <h1 className="archive-sign" dir="auto">{title}</h1>
+      <div className="archive-paper">{children}</div>
+      <GoldButton className="archive-action" type="button" onClick={onClick}>{label}</GoldButton>
     </Welcome>
   );
 }
@@ -31,7 +32,7 @@ export function StageHud({ index, count, seconds, limit, score, children }: {
 }) {
   const t = useTranslations(texts);
   return (
-    <Hud>
+    <Hud className="archive-hud">
       <div className="progress">
         <strong>{t.questionLabel} <bdi dir="ltr">{index + 1}/{count}</bdi></strong>
         <div className="trail" aria-hidden>
@@ -43,7 +44,7 @@ export function StageHud({ index, count, seconds, limit, score, children }: {
       </div>
       {seconds !== null && limit > 0 ? (
         <div role="timer" className={seconds <= GAME_CONSTANTS.TIMER_WARNING_SECONDS ? 'dial urgent' : 'dial'}
-          style={{ background: `conic-gradient(var(--ring) ${seconds / limit * 100}%, #303574 0)` }}>
+          style={{ background: `conic-gradient(var(--ring) ${seconds / limit * 100}%, var(--track, #303574) 0)` }}>
           <strong>{seconds}</strong>
         </div>
       ) : <span />}

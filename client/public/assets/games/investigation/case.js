@@ -1,5 +1,6 @@
 import { applyDesign } from '../embeddedDesign.mjs';
 
+const machineMode = new URLSearchParams(location.search).get('mode') === 'trueFalse';
 let rounds = [];
 let labels;
 let muted = false;
@@ -228,6 +229,7 @@ async function closeRevealedHatches(delay = 0) {
 }
 
 function audioReady() {
+  if (machineMode) return; // The parent game manages sound and mute.
   const Audio = window.AudioContext || window.webkitAudioContext;
   if (!Audio) return;
   try {
@@ -531,14 +533,8 @@ async function resolveDoor(selected, correct) {
   evidence.classList.remove('falling');
 }
 
-async function choose(chosen) {
+async function animateChoice(chosen, correct) {
   const selected = routes.lanes[chosen];
-  if (phase !== 'question' || !selected) return;
-  audioReady();
-  const round = rounds[index];
-  const answer = sides(round).indexOf(chosen);
-  attempts.push({ index, answer, timeSpentMs: Math.round(performance.now() - questionStarted) });
-  const correct = answer === round.correct;
   choiceButtons[chosen].classList.add('selected');
   for (const button of Object.values(choiceButtons)) button.disabled = true;
   setPhase('moving');
@@ -548,6 +544,22 @@ async function choose(chosen) {
   await moveEvidence(selected, laneTilt[chosen]);
   await primeLatches();
   await resolveDoor(selected, correct);
+}
+
+async function choose(chosen) {
+  const selected = routes.lanes[chosen];
+  if (phase !== 'question' || !selected) return;
+  if (machineMode) {
+    setPhase('moving');
+    sendAction('answer', index, chosen === 'left');
+    return;
+  }
+  audioReady();
+  const round = rounds[index];
+  const answer = sides(round).indexOf(chosen);
+  attempts.push({ index, answer, timeSpentMs: Math.round(performance.now() - questionStarted) });
+  const correct = answer === round.correct;
+  await animateChoice(chosen, correct);
   if (correct) setProgress(index + 1);
 
   announcement.textContent = '';
@@ -747,7 +759,7 @@ async function ascend() {
   vibrate(26);
   await settleSorter(destinationSorter, destinationRoutes.intake);
   index = upper;
-  showRound(false);
+  if (!machineMode) showRound(false);
 }
 
 let stationCopy;
@@ -774,7 +786,7 @@ window.addEventListener('message', event => {
     document.documentElement.style.setProperty('--host-top', Math.max(0, event.data.top) + 'px');
     return;
   }
-  if (event.data?.type !== 'yooz:investigation:configure') return;
+  if (machineMode || event.data?.type !== 'yooz:investigation:configure') return;
   const { config, labels: copy, lang, dir, name } = event.data;
   applyDesign(event.data.designVars);
   muted = event.data.muted;
@@ -822,6 +834,11 @@ for (const [image, fallback] of [[evidenceImage, 'ar-suitcase'], [dossierImage, 
 }
 
 function begin() {
+  if (machineMode) {
+    start.disabled = true;
+    sendAction('start', index);
+    return;
+  }
   startedAt = performance.now();
   notify('phase', { phase: 'playing' });
   index = 0;
@@ -863,6 +880,10 @@ start.addEventListener('click', () => pressPrimary(start, begin));
 replay.addEventListener('click', () => {
   if (phase !== 'results' || replay.disabled) return;
   replay.disabled = true;
+  if (machineMode) {
+    sendAction('finish', index);
+    return;
+  }
   notify('complete', { durationMs: Math.round(finishedAt - startedAt), attempts });
 });
 for (const [side, button] of Object.entries(choiceButtons)) {
@@ -877,3 +898,131 @@ document.addEventListener('keydown', event => {
   event.preventDefault();
   choose(side);
 });
+
+// The host owns questions, scoring and timers. The machine owns animation timing.
+function sendAction(action, index, answer) {
+  window.parent.postMessage({ type: 'yooz:tf:action', action, index, answer }, location.origin);
+}
+
+async function playAnswer(state) {
+  if (state.userAnswer !== null) {
+    const side = state.userAnswer ? 'left' : 'right';
+    rounds[index].correct = state.userAnswer ? 0 : 1;
+    await animateChoice(side, state.isCorrect);
+  } else {
+    evidence.hidden = true;
+  }
+  announcement.textContent = '';
+  setProgress(index + 1);
+  game.dataset.correct = String(state.isCorrect);
+  delete title.dataset.length;
+  title.textContent = state.feedback;
+  detail.textContent = state.solution;
+  byId('sign').scrollTop = 0;
+  detail.hidden = state.isCorrect;
+  floorLabel.textContent = state.score;
+  setPhase('feedback');
+  retry.hidden = true;
+  title.focus({ preventScroll: true });
+  await hold(state.feedbackDuration);
+  setPhase('resetting');
+  celebration.replaceChildren();
+  if (index + 1 < rounds.length) await ascend();
+  else await closeRevealedHatches();
+  sendAction('advance', state.index);
+}
+
+if (machineMode) {
+  game.hidden = true;
+  const photo = document.createElement('img');
+  photo.className = 'statement-photo';
+  photo.hidden = true;
+  photo.alt = '';
+  detail.after(photo);
+  const zoom = document.createElement('dialog');
+  zoom.className = 'photo-zoom';
+  document.body.append(zoom);
+  photo.tabIndex = 0;
+  photo.setAttribute('role', 'button');
+  photo.setAttribute('aria-label', 'הגדלת תמונה');
+  photo.onclick = () => {
+    zoom.replaceChildren(photo.cloneNode());
+    zoom.showModal();
+  };
+  photo.onkeydown = e => {
+    if (e.key === 'Enter' || e.key === ' ') photo.click();
+  };
+  zoom.onclick = () => zoom.close();
+
+  let lastStage;
+  window.addEventListener('message', event => {
+    const state = event.data;
+    if (event.origin !== location.origin || event.source !== window.parent ||
+        state?.type !== 'yooz:tf:state') return;
+    if (!rounds.length) {
+      labels = state.labels;
+      document.documentElement.lang = state.lang;
+      document.documentElement.dir = state.dir;
+      stationCopy = state.theme === 'neutral'
+        ? { investigationTheme: 'neutral' }
+        : { investigationTheme: 'case47', finishImageUrl: './art/dossier.webp' };
+      evidenceImage.src = state.theme === 'neutral' ? '/images/ar-suitcase.svg' : './art/evidence.webp';
+      const rooms = ['dock', 'maps', 'cells', 'archive'];
+      rounds = Array.from({ length: state.count }, (_, i) => ({
+        scene: rooms[i % rooms.length], options: [state.yes, state.no], correct: 0,
+      }));
+      scenes = rounds.map(createScene);
+      levelStops = rounds.map(createStop);
+      floors.style.setProperty('--tower-top', -floorSpacing * (rounds.length - 1) + '%');
+      progress.setAttribute('aria-valuemax', String(rounds.length));
+      progress.setAttribute('aria-label', labels.progress);
+      game.setAttribute('aria-label', state.name);
+      game.classList.add('true-false');
+      game.hidden = false;
+      document.title = state.name;
+    }
+    applyDesign(state.theme === 'neutral' ? state.designVars || {} : null);
+    game.classList.toggle('custom-room', Boolean(state.backdrop));
+    game.style.setProperty('--game-backdrop', state.backdrop || '');
+    const stageKey = state.stage + state.index;
+    const changed = lastStage !== stageKey;
+    lastStage = stageKey;
+    if (state.stage === 'intro' || state.stage === 'countdown') {
+      floorLabel.textContent = state.countdown !== null ? state.ready : state.theme === 'neutral' ? '' : 'ארכיון 47';
+      floorLabel.hidden = !floorLabel.textContent;
+      title.textContent = state.countdown ?? state.name;
+      detail.textContent = state.instructions;
+      start.querySelector('.primary-label').textContent = state.start;
+      start.hidden = state.stage === 'countdown';
+      start.disabled = start.hidden;
+    } else if (state.stage === 'question') {
+      if (changed) {
+        index = state.index;
+        stopAtFloor(index);
+        setProgress(index);
+        rounds[index].question = state.question;
+        showRound();
+        detail.hidden = !state.instruction;
+        detail.textContent = state.instruction || '';
+        photo.hidden = !state.media;
+        if (state.media) photo.src = state.media;
+        byId('sign').scrollTop = 0;
+      }
+      floorLabel.textContent = state.score + (state.seconds === null ? '' : '  ·  ⏱ ' + state.seconds);
+      floorLabel.hidden = false;
+    } else if (state.stage === 'feedback' && changed) {
+      zoom.close();
+      photo.hidden = true;
+      index = state.index;
+      playAnswer(state);
+    } else if (state.stage === 'results' && changed) {
+      stationCopy = { finishTitle: state.endTitle, finishText: state.score };
+      results();
+      floorLabel.textContent = state.name;
+      floorLabel.hidden = false;
+      outcomeNote.hidden = true;
+      replay.querySelector('.primary-label').textContent = state.finish;
+    }
+  });
+  sendAction('ready', index);
+}

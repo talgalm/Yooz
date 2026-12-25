@@ -167,11 +167,11 @@ function ColorField({ value, fallback, onChange, resetLabel }: ColorFieldProps) 
 
 type BackgroundMode = 'color' | 'image';
 
-type PerGameText = { trueFalse: string; order: string; trivia: string; all: string };
+type PerGameText = { trueFalse: string; order: string; trivia: string; puzzle: string; all: string };
 
 function textFor(byType: PerGameText, gameType: string | undefined): string {
   if (!gameType) return byType.all;
-  return gameType === 'order' || gameType === 'trivia' ? byType[gameType] : byType.trueFalse;
+  return gameType === 'order' || gameType === 'trivia' || gameType === 'puzzle' ? byType[gameType] : byType.trueFalse;
 }
 
 interface GameDesignSectionProps {

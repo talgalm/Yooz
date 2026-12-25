@@ -868,3 +868,23 @@ h1:focus { outline: none; }
   border-color: var(--brand);
   box-shadow: 0 2px var(--rim);
 }
+
+#game.true-false.custom-room .lift-floor { background: var(--game-backdrop); }
+#game.true-false.custom-room .lift-room { display: none; }
+#game.true-false .sign {
+  align-content: safe center;
+  max-height: 40cqh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+#game.true-false:is([data-phase="start"], [data-phase="results"]) .sign { max-height: 30cqh; }
+.statement-photo {
+  justify-self: center;
+  max-width: 100%;
+  max-height: 15cqh;
+  cursor: zoom-in;
+}
+.photo-zoom { padding: 0; border: none; }
+.photo-zoom::backdrop { background: #000c; }
+.photo-zoom img { display: block; max-width: 94vw; max-height: 90dvh; cursor: zoom-out; }

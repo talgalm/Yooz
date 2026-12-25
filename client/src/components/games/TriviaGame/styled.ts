@@ -167,6 +167,7 @@ export const IntroDescText = styled('div')({
   color: INTRO_CARD_INK,
   letterSpacing: '0.01em',
   whiteSpace: 'pre-wrap',
+  textWrap: 'balance',
 });
 
 export const IntroStartButton = styled('button')({

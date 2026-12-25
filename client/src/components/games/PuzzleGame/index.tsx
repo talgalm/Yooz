@@ -9,6 +9,10 @@ import HintModals from '../HintModals';
 import HintButton from '../HintButton';
 import { GameProps, HintConfig, GAME_CONSTANTS } from '../types';
 import { useGameSounds } from '../../../hooks/useGameSounds';
+import { useGameDesign } from '../../../hooks/useGameDesign';
+import { useRayBackdrop } from '../../../hooks/useRayBackdrop';
+import { PUZZLE_INTRO_SCENE, PUZZLE_PLAY_SCENE, rayColorOf, withBackdrop } from '../../../utils/sceneRays';
+import GameBackdrop from '../GameBackdrop';
 import {
   useActivityPlayingHeaderHostActive,
   useRegisterActivityGameHeader,
@@ -237,16 +241,25 @@ function ClassicPuzzleGame({ game, onComplete }: GameProps) {
   useRegisterActivityGameHeader(activityHeaderAudio, activityHeaderPhase, isMuted, toggleMute);
 
   const setThemedSceneOverlay = useThemedSceneOverlaySetter();
+  const design = useGameDesign(game.settings);
+  const rayColor = rayColorOf(game.settings.design);
+  const introBackdrop = useRayBackdrop(PUZZLE_INTRO_SCENE, rayColor) ?? design.backdrop;
+  const playBackdrop = useRayBackdrop(PUZZLE_PLAY_SCENE, rayColor) ?? design.backdrop;
+  const introStyle = withBackdrop(design.style, introBackdrop);
+  const playStyle = withBackdrop(design.style, playBackdrop);
 
   useEffect(() => {
     if (!setThemedSceneOverlay) return;
-    if (!gameStarted) {
+    const backdrop = gameStarted ? playBackdrop : introBackdrop;
+    if (backdrop) {
+      setThemedSceneOverlay(<GameBackdrop background={backdrop} />);
+    } else if (!gameStarted) {
       setThemedSceneOverlay(<IntroFullScreenSceneBackdrop aria-hidden />);
     } else {
       setThemedSceneOverlay(<PlayFullScreenSceneBackdrop aria-hidden />);
     }
     return () => setThemedSceneOverlay(null);
-  }, [gameStarted, setThemedSceneOverlay]);
+  }, [gameStarted, setThemedSceneOverlay, introBackdrop, playBackdrop]);
 
   const playPhaseInlineBackdrop = !setThemedSceneOverlay;
 
@@ -627,7 +640,7 @@ function ClassicPuzzleGame({ game, onComplete }: GameProps) {
 
   if (!gameStarted) {
     return (
-      <IntroContainer $externalBackdrop={Boolean(setThemedSceneOverlay)}>
+      <IntroContainer $externalBackdrop={Boolean(setThemedSceneOverlay)} style={introStyle}>
         {!activityHeaderAudio && (
           <PuzzleGameIntroHeaderBar>
             <PuzzleGameMuteButton onClick={toggleMute} aria-label={isMuted ? 'Unmute' : 'Mute'}>
@@ -667,7 +680,7 @@ function ClassicPuzzleGame({ game, onComplete }: GameProps) {
   if (gameComplete) {
     if (noContent) return null;
     return (
-      <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop}>
+      <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop} style={playStyle}>
         <FinishContainer>
           <FinishContent>
             <IntroTitle dir="auto">
@@ -696,7 +709,7 @@ function ClassicPuzzleGame({ game, onComplete }: GameProps) {
     const rows = settings.gridRows;
 
     return (
-      <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop}>
+      <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop} style={playStyle}>
         <PuzzleContainer>
           <PuzzleGameTopBar>
             <TopBarLeftCluster>
@@ -801,7 +814,7 @@ function ClassicPuzzleGame({ game, onComplete }: GameProps) {
   if (!question) return null;
 
   return (
-    <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop}>
+    <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop} style={playStyle}>
     <PuzzleContainer>
       <PuzzleGameTopBar>
         <TopBarLeftCluster>

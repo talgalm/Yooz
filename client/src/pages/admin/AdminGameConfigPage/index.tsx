@@ -97,6 +97,7 @@ export default function AdminGameConfigPage() {
 
   const [jigsawChoice, setJigsawChoice] = useState<boolean>();
   const jigsaw = type === 'puzzle' && (jigsawChoice ?? (!initialSettings || initialSettings.puzzleVariant === 'jigsaw'));
+  const designable = isDesignableGameType(type) || (type === 'puzzle' && !jigsaw);
 
   const orderRef = useRef<GameConfigHandle>(null);
   const triviaRef = useRef<GameConfigHandle>(null);
@@ -203,7 +204,7 @@ export default function AdminGameConfigPage() {
         endButtonText: endButtonText.trim() || undefined,
         ...hintConfig,
         ...gameTypeSettings,
-        ...(isDesignableGameType(type) && { design: gameDesignToSave(designSource, design) }),
+        ...(designable && { design: gameDesignToSave(designSource, design) }),
       };
 
       const payload = {
@@ -456,7 +457,7 @@ export default function AdminGameConfigPage() {
               </FormSectionCard>
             </DesktopFormGrid>
 
-            {isDesignableGameType(type) && (
+            {designable && (
               <FormSectionCardWide>
                 <GameDesignSection
                   value={design}

@@ -82,7 +82,7 @@
     "client/src/pages/StoryModulePage/PlayingPhase.tsx": 4,
     "client/src/pages/StoryModulePage/roadmapThemes.ts": 14,
     "client/src/pages/StoryModulePage/roadmapTrees.ts": 14,
-    "client/src/pages/StoryModulePage/RoadmapView.tsx": 5,
+    "client/src/pages/StoryModulePage/RoadmapView.tsx": 4,
     "client/src/pages/StoryModulePage/SpidersView.tsx": 3
   },
   "comments": {},
@@ -94,7 +94,6 @@
     "client/src/components/games/PuzzleGame/index.tsx": 7,
     "client/src/components/games/TrashSortGame/index.tsx": 4,
     "client/src/components/games/TriviaGame/index.tsx": 10,
-    "client/src/components/games/TrueFalseGame/index.tsx": 9,
     "client/src/components/stations/AvatarQuizStation.tsx": 2,
     "client/src/components/stations/CollageStation.tsx": 7,
     "client/src/components/stations/EnteringTextStation.tsx": 1,

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useGameSounds } from '../../../hooks/useGameSounds';
-import { useGameDesign } from '../../../hooks/useGameDesign';
+import { useActivityGameDesign } from '../../../hooks/useActivityGameDesign';
 import GameBackdrop from '../GameBackdrop';
 import {
   useActivityPlayingHeaderHostActive,
@@ -74,6 +74,7 @@ import {
   FinishStump,
   OrderWoodBlocksImage,
   ORDER_WOOD_BLOCKS_URL,
+  ORDER_ARCHIVE_DOSSIER_URL,
   FinishScoreNumber,
   FinishScoreLabel,
 } from './styled';
@@ -189,7 +190,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
   );
 
   const setThemedSceneOverlay = useThemedSceneOverlaySetter();
-  const design = useGameDesign(game.settings);
+  const design = useActivityGameDesign(game.settings, 'order');
 
   useEffect(() => {
     if (!setThemedSceneOverlay) return;
@@ -337,6 +338,8 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
     const placed = placedCorrectly(cards, round.cards);
     setCardStatuses(placed.map((ok) => (ok ? 'correct' : 'incorrect')));
     setChecked(true);
+    setTapIndex(null);
+    setDragInfo(null);
     if (timerRef.current) clearInterval(timerRef.current);
 
     const allCorrect = placed.every(Boolean);
@@ -350,10 +353,11 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
 
     const canRetry = !allCorrect && !isRetry && scoring.allowRetry === true && timeLeft !== 0;
     if (canRetry) {
+      if (design.isRedesigned) setTimeLeft(null);
       setFirstTry(placed);
       setRoundScore(points);
       setAwaitingRetry(true);
-      hideFeedbackTimer.current = setTimeout(startRetry, RETRY_FEEDBACK_MS);
+      if (!design.isRedesigned) hideFeedbackTimer.current = setTimeout(startRetry, RETRY_FEEDBACK_MS);
       return;
     }
     finishRound(points, GAME_CONSTANTS.FEEDBACK_DURATION_MS, popupFor(round, allCorrect));
@@ -361,6 +365,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
 
   const startRetry = () => {
     setAwaitingRetry(false);
+    setTapIndex(null);
     setShowFeedback(null);
     setCardStatuses((prev) => prev.map((s) => (s === 'correct' ? 'correct' : 'neutral')));
     setChecked(false);
@@ -379,7 +384,8 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
 
   if (showInstructions) {
     return (
-      <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} style={design.style}>
+      <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} className={design.className} style={design.style}>
+        {design.styles}
         {!activityHeaderAudio && (
           <div style={{ position: 'relative', zIndex: 1 }}>
             <GameIntroHeaderBar>
@@ -391,25 +397,18 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
         )}
         <IntroContainer>
           <IntroContent>
-            <IntroTitle>{game.name}</IntroTitle>
+            <IntroTitle className="archive-sign">{game.name}</IntroTitle>
 
             <IntroWelcomeMidSpacer aria-hidden>
-              <OrderWoodBlocksImage src={ORDER_WOOD_BLOCKS_URL} alt="" />
+              <OrderWoodBlocksImage className="archive-blocks" src={design.isArchive ? ORDER_ARCHIVE_DOSSIER_URL : ORDER_WOOD_BLOCKS_URL} alt="" />
             </IntroWelcomeMidSpacer>
 
             <IntroDescStack>
-              <IntroDescCard>
+              <IntroDescCard className="archive-paper">
                 <IntroDescText>{settings.instructions?.trim() || t.instructions}</IntroDescText>
               </IntroDescCard>
-              <IntroStartButton
+              <IntroStartButton className="archive-action"
                 onClick={() => { setShowInstructions(false); sounds.startBgMusic(); }}
-                style={{
-                  background: 'linear-gradient(180deg, #5cb85c 0%, #28a745 48%, #1e7e34 100%)',
-                  border: '5px solid #155724',
-                  boxShadow: '0 6px 0 #0f3d18, 0 12px 24px rgba(0,0,0,0.28)',
-                  color: '#fff',
-                  textShadow: '0 1px 0 rgba(0,0,0,0.2)',
-                }}
               >
                 {((game.settings as Record<string, unknown>).startButtonText as string)?.trim() || t.continue}
               </IntroStartButton>
@@ -437,7 +436,8 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
     }
     const finalScore = scoreAfterHint + golfBonus;
     return (
-      <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} style={design.style}>
+      <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} className={design.className} style={design.style}>
+        {design.styles}
         <FinishContainer>
           {!activityHeaderAudio && (
             <GameIntroHeaderBar>
@@ -447,17 +447,17 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
             </GameIntroHeaderBar>
           )}
           <FinishContent style={{ justifyContent: 'space-between' }}>
-            <IntroTitle style={{ marginBottom: 0 }}>{((game.settings as Record<string, unknown>).endTitle as string)?.trim() || t.gameComplete}</IntroTitle>
+            <IntroTitle className="archive-sign" style={{ marginBottom: 0 }}>{((game.settings as Record<string, unknown>).endTitle as string)?.trim() || t.gameComplete}</IntroTitle>
 
             <FinishStumpStage aria-hidden>
-              <FinishStump>
+              <FinishStump className="archive-score">
                 <StumpRingsSvg />
                 <FinishScoreNumber>{finalScore}</FinishScoreNumber>
                 <FinishScoreLabel>{t.points}</FinishScoreLabel>
               </FinishStump>
             </FinishStumpStage>
 
-            <IntroStartButton style={{ marginTop: 'auto', marginBottom: 'clamp(8px, 2vh, 20px)' }} onClick={endPopups.pending ? endPopups.showNow : handleFinish}>
+            <IntroStartButton className="archive-action" style={{ marginTop: 'auto', marginBottom: 'clamp(8px, 2vh, 20px)' }} onClick={endPopups.pending ? endPopups.showNow : handleFinish}>
               {((game.settings as Record<string, unknown>).endButtonText as string)?.trim() || t.continue}
             </IntroStartButton>
           </FinishContent>
@@ -469,13 +469,14 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
 
   if (gameComplete && golfEnabled && !golfDone) {
     return (
-      <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} style={design.style}>
+      <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} className={design.className} style={design.style}>
+        {design.styles}
       <OrderContainer style={{ justifyContent: 'center' }}>
-        <InstructionsCard style={{ textAlign: 'center' }}>
+        <InstructionsCard className="archive-paper" style={{ textAlign: 'center' }}>
           <div style={{ fontSize: 40, marginBottom: 8 }}>⛳</div>
           <InstructionsTitle>{golfT.title}</InstructionsTitle>
           <InstructionsText>{golfT.disclaimer}</InstructionsText>
-          <NatureCheckButton onClick={() => setShowGolf(true)} style={{ marginTop: 20 }}>
+          <NatureCheckButton className="archive-action" onClick={() => setShowGolf(true)} style={{ marginTop: 20 }}>
             {golfT.continueBtn}
           </NatureCheckButton>
         </InstructionsCard>
@@ -487,10 +488,11 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
   const round = rounds[currentRound];
   if (!round) return null;
 
+  const retryAvailable = design.isRedesigned && awaitingRetry;
   const lockedSlots = cards.map((_, i) => firstTry?.[i] === true);
 
   const handlePointerDown = (index: number, e: React.PointerEvent) => {
-    if (checked || lockedSlots[index]) return;
+    if ((checked && !retryAvailable) || lockedSlots[index]) return;
     const listEl = listRef.current;
     if (!listEl) return;
     const firstCard = listEl.children[0] as HTMLElement | undefined;
@@ -517,8 +519,9 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
 
     if (didDragRef.current && fromIdx !== toIdx) {
       const newCards = moveSkippingLocked(cards, lockedSlots, fromIdx, toIdx);
+      if (retryAvailable) startRetry();
       setCards(newCards);
-      setCardStatuses(newCards.map((card, i) => (card === cards[i] ? cardStatuses[i] : 'neutral')));
+      setCardStatuses(newCards.map((_, i) => lockedSlots[i] ? 'correct' : 'neutral'));
       setShowFeedback(null);
       setTapIndex(null);
     }
@@ -526,7 +529,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
   };
 
   const handleCardTap = (index: number) => {
-    if (checked || didDragRef.current || lockedSlots[index]) return;
+    if ((checked && !retryAvailable) || didDragRef.current || lockedSlots[index]) return;
     if (tapIndex === null) {
       setTapIndex(index);
     } else if (tapIndex === index) {
@@ -534,8 +537,9 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
     } else {
       const newCards = [...cards];
       [newCards[tapIndex], newCards[index]] = [newCards[index], newCards[tapIndex]];
+      if (retryAvailable) startRetry();
       setCards(newCards);
-      setCardStatuses(newCards.map((card, i) => (card === cards[i] ? cardStatuses[i] : 'neutral')));
+      setCardStatuses(newCards.map((_, i) => lockedSlots[i] ? 'correct' : 'neutral'));
       setTapIndex(null);
       setShowFeedback(null);
     }
@@ -563,10 +567,11 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
   };
 
   return (
-    <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} style={design.style}>
+    <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} className={design.className} style={design.style}>
+      {design.styles}
     <OrderContainer>
 
-      <OrderTopBar>
+      <OrderTopBar className="archive-meter">
         <OrderTopBarItem>
           {t.roundOf} {currentRound + 1} {t.of} {rounds.length}
         </OrderTopBarItem>
@@ -582,7 +587,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
 
       {round.title && (
         <OrderRoundBanner>
-          <OrderRoundBannerText>{round.title}</OrderRoundBannerText>
+          <OrderRoundBannerText className="archive-sign">{round.title}</OrderRoundBannerText>
         </OrderRoundBanner>
       )}
 
@@ -627,11 +632,13 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
 
           return (
             <NatureCard
+              className="archive-row"
+              data-state={isTapped && (status === 'neutral' || retryAvailable) ? 'selected' : status}
               key={`${currentRound}-${index}`}
               borderColor={borderColor}
               bgColor={bgColor}
               isDragging={isDragging}
-              roundComplete={checked || lockedSlots[index]}
+              roundComplete={(checked && !retryAvailable) || lockedSlots[index]}
               $designInk={status === 'neutral' && !isTapped}
               onPointerDown={(e) => handlePointerDown(index, e)}
               onClick={() => handleCardTap(index)}
@@ -640,8 +647,10 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
               <NatureCardNumber status={status}>
                 {index + 1}
               </NatureCardNumber>
-              <NatureCardText>{card}</NatureCardText>
-              {!checked && (lockedSlots[index] ? (
+              <NatureCardText className="archive-card-text">{card}</NatureCardText>
+              {design.isRedesigned && status !== 'neutral' ? (
+                <strong aria-label={status === 'correct' ? t.correct : t.incorrect}>{status === 'correct' ? '✓' : '✕'}</strong>
+              ) : !checked && (lockedSlots[index] ? (
                 <NatureLockMark aria-label={t.lockedInPlace} title={t.lockedInPlace}><LockIcon /></NatureLockMark>
               ) : (
                 <NatureDragHandle>&#x2807;</NatureDragHandle>
@@ -652,14 +661,15 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
       </NatureCardsList>
 
       <OrderActionBar>
-        <NatureCheckButton onClick={!checked ? handleCheck : undefined} disabled={checked || timeLeft === 0}>
-          {firstTry !== null ? t.lastCheck : t.checkAnswer}
+        <NatureCheckButton className="archive-action" onClick={retryAvailable ? startRetry : handleCheck}
+          disabled={(checked && !retryAvailable) || timeLeft === 0}>
+          {design.isRedesigned ? (awaitingRetry ? t.retryAction : t.checkOrder) : firstTry !== null ? t.lastCheck : t.checkAnswer}
         </NatureCheckButton>
       </OrderActionBar>
 
-      {showFeedback && (
+      {showFeedback && !retryAvailable && (
         <OrderFeedbackFloater>
-          <OrderFeedbackContainer variant={showFeedback === 'correct' ? 'correct' : awaitingRetry ? 'retry' : 'incorrect'}>
+          <OrderFeedbackContainer className="archive-feedback" variant={showFeedback === 'correct' ? 'correct' : awaitingRetry ? 'retry' : 'incorrect'}>
             {showFeedback === 'correct' ? (
               <OrderCorrectText>{t.correct}</OrderCorrectText>
             ) : (

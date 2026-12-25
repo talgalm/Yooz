@@ -31,6 +31,7 @@ export const texts = {
       trueFalse: 'הכותרת, "נכון או לא נכון?", "כל הכבוד!" והספירה לאחור',
       order: 'כותרת המשחק, כותרת הסבב וכותרת מסך הסיום',
       trivia: 'כותרת המשחק וכותרת מסך הסיום',
+      puzzle: 'כותרת המשחק, השאלות וכותרת מסך הסיום',
       all: 'כותרות וטקסטים שמופיעים ישירות על הרקע',
     },
     cardColor: 'צבע הכרטיסים',
@@ -39,7 +40,7 @@ export const texts = {
     preview: 'תצוגה מקדימה',
     previewTitle: 'כותרת המשחק',
     previewCard: 'כך ייראה כרטיס שאלה',
-    previewPrompt: { trueFalse: 'נכון או לא נכון?', order: 'כותרת הסבב', trivia: 'טקסט על הרקע', all: 'טקסט על הרקע' },
+    previewPrompt: { trueFalse: 'נכון או לא נכון?', order: 'כותרת הסבב', trivia: 'טקסט על הרקע', puzzle: 'השאלה', all: 'טקסט על הרקע' },
   },
   en: {
     case47: 'Case 47', general: 'General', inherit: 'Use activity design',
@@ -73,6 +74,7 @@ export const texts = {
       trueFalse: 'The title, "True or false?", "Well done!" and the countdown',
       order: 'The game title, the round title and the end-screen title',
       trivia: 'The game title and the end-screen title',
+      puzzle: 'The game title, the questions and the end-screen title',
       all: 'Titles and text shown directly on the background',
     },
     cardColor: 'Card colour',
@@ -81,6 +83,6 @@ export const texts = {
     preview: 'Preview',
     previewTitle: 'Game title',
     previewCard: 'This is how a question card looks',
-    previewPrompt: { trueFalse: 'True or false?', order: 'Round title', trivia: 'Text on the background', all: 'Text on the background' },
+    previewPrompt: { trueFalse: 'True or false?', order: 'Round title', trivia: 'Text on the background', puzzle: 'The question', all: 'Text on the background' },
   },
 };
