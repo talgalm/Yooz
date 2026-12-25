@@ -5,9 +5,8 @@ import LangDrawer from '../../components/LangDrawer';
 import { styled, keyframes } from '@mui/material/styles';
 import { HeaderBar, HeaderActions, AccentText } from '../../components/styled';
 import type { LeaderboardEntry, GroupLeaderboardEntry } from './types';
+import { paletteVariables, type ActivityPalette } from '../../utils/activityPalette';
 
-const C_BG_TOP = '#5c1a9e';
-const C_BG_BOT = '#1e0050';
 const C_GOLD_HEX = '#f5b731';
 const C_GOLD_HEX_DARK = '#c88a10';
 const C_WHITE_HEX = '#ffffff';
@@ -29,7 +28,7 @@ const PageRoot = styled('div')({
   display: 'flex',
   flexDirection: 'column',
   overflow: 'hidden',
-  background: `linear-gradient(180deg, ${C_BG_TOP} 0%, ${C_BG_BOT} 100%)`,
+  background: 'linear-gradient(180deg, var(--palette-page-top) 0%, var(--palette-page-bottom) 100%)',
 });
 
 function SparklesBg() {
@@ -263,6 +262,7 @@ interface LeaderboardViewProps {
   groupTotalsOnly?: boolean;
   onBack: () => void;
   onLogout: () => void;
+  palette: ActivityPalette;
   t: Record<string, string>;
 }
 
@@ -280,6 +280,7 @@ export default function LeaderboardView({
   groupTotalsOnly = false,
   onBack,
   onLogout,
+  palette,
   t,
 }: LeaderboardViewProps) {
   const isGroupActivity = groupLeaderboard.length > 0;
@@ -305,7 +306,7 @@ export default function LeaderboardView({
         })();
 
   return (
-    <PageRoot>
+    <PageRoot style={paletteVariables(palette) as React.CSSProperties}>
       <SparklesBg />
 
       <HeaderBar
