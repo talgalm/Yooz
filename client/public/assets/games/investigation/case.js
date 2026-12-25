@@ -963,8 +963,10 @@ if (machineMode) {
       labels = state.labels;
       document.documentElement.lang = state.lang;
       document.documentElement.dir = state.dir;
-      stationCopy = { investigationTheme: 'case47', finishImageUrl: './art/dossier.webp' };
-      evidenceImage.src = './art/evidence.webp';
+      stationCopy = state.theme === 'neutral'
+        ? { investigationTheme: 'neutral' }
+        : { investigationTheme: 'case47', finishImageUrl: './art/dossier.webp' };
+      evidenceImage.src = state.theme === 'neutral' ? '/images/ar-suitcase.svg' : './art/evidence.webp';
       const rooms = ['dock', 'maps', 'cells', 'archive'];
       rounds = Array.from({ length: state.count }, (_, i) => ({
         scene: rooms[i % rooms.length], options: [state.yes, state.no], correct: 0,
@@ -979,13 +981,15 @@ if (machineMode) {
       game.hidden = false;
       document.title = state.name;
     }
+    applyDesign(state.theme === 'neutral' ? state.designVars || {} : null);
     game.classList.toggle('custom-room', Boolean(state.backdrop));
     game.style.setProperty('--game-backdrop', state.backdrop || '');
     const stageKey = state.stage + state.index;
     const changed = lastStage !== stageKey;
     lastStage = stageKey;
     if (state.stage === 'intro' || state.stage === 'countdown') {
-      floorLabel.textContent = state.countdown === null ? 'ארכיון 47' : state.ready;
+      floorLabel.textContent = state.countdown !== null ? state.ready : state.theme === 'neutral' ? '' : 'ארכיון 47';
+      floorLabel.hidden = !floorLabel.textContent;
       title.textContent = state.countdown ?? state.name;
       detail.textContent = state.instructions;
       start.querySelector('.primary-label').textContent = state.start;
@@ -1005,6 +1009,7 @@ if (machineMode) {
         byId('sign').scrollTop = 0;
       }
       floorLabel.textContent = state.score + (state.seconds === null ? '' : '  ·  ⏱ ' + state.seconds);
+      floorLabel.hidden = false;
     } else if (state.stage === 'feedback' && changed) {
       zoom.close();
       photo.hidden = true;
@@ -1014,6 +1019,7 @@ if (machineMode) {
       stationCopy = { finishTitle: state.endTitle, finishText: state.score };
       results();
       floorLabel.textContent = state.name;
+      floorLabel.hidden = false;
       outcomeNote.hidden = true;
       replay.querySelector('.primary-label').textContent = state.finish;
     }

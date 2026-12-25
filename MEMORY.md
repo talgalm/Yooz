@@ -864,15 +864,28 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   name (it was always "טריוויה"), like the order game; the card under it shows `instructions`, or a
   default line when there are none ("בוחרים את התשובה הנכונה לכל שאלה...", with a time-limit
   variant when `timeLimitSeconds` is set). `components/games/TriviaGame/`.
-  The editor saves `triviaMode?: 'classic' | 'stage'` (Archive 47 uses `stage`). In stage mode a single
+  The editor saves `triviaMode?: 'classic' | 'stage'` from the design version. In stage mode a single
   choice submits on tap. Both modes show "בחרו עד N" for multiple choice and require confirmation.
   A design background replaces the stage backdrop. Art lives in `/assets/games/trivia-stage/`.
-- **Archive 47 games** remain separate `order`, `trivia` and `trueFalse` games. New editors enable
-  `archiveMode` for ordering and On Stage trivia, and `machineMode` for true/false. Saved games
-  without the flags keep their previous presentation. Custom or inherited backgrounds override
-  the archive rooms. Ordering supports an untimed retry by moving a card or pressing Try again
-  when retries are enabled. The true/false player owns scoring, timers and reporting. Its embedded
-  investigation frame uses `?mode=trueFalse` and signals advancement after the lift arrives.
+- **Design version** (`settings.gameStyle: 'classic' | 'neutral' | 'case47'`) for `order`, `trivia` and
+  `trueFalse`, chosen in each editor by the shared `GameStyleField` ("גרסת עיצוב": ישן / חדש / ארכיון 47).
+  New games start on `case47`. `utils/gameStyle.ts` `gameStyleOf(settings)` reads it and falls back to
+  the earlier flags, so games saved before it keep their look: `archiveMode` or `machineMode` = `case47`,
+  `triviaMode: 'stage'` = `neutral`, anything else `classic`. Trivia still saves `triviaMode`
+  (`triviaModeFor`), so both new versions play On Stage. `neutral` and `case47` behave the same and
+  differ only in look:
+  - Order: `useActivityGameDesign(settings, 'order')` adds `case47-game` + `ArchiveStyles`
+    (`components/games/case47.tsx`) or `neutral-game` + `NeutralStyles` (`neutralGame.tsx`, the teal
+    general look of the jigsaw and investigation: white paper, `#146e79` buttons, `NEUTRAL_ROOM`).
+    Both new versions allow an untimed retry by moving a card or pressing Try again when retries are on.
+    The intro shows the wooden blocks, except in `case47`, where the investigation's open binder
+    (`ORDER_ARCHIVE_DOSSIER_URL`, `art/dossier.webp`) takes their place.
+  - True/false: both new versions run the investigation conveyor (`?mode=trueFalse`). The state message
+    carries `theme` (`neutral` or `case47`) and, for `neutral`, `designVars` from the game's colours.
+    `PlayingPhase` gives the machine the full-screen layout of the jigsaw and investigation
+    (`isTrueFalseMachine`), and the game sets no scene overlay of its own. The true/false player owns
+    scoring, timers and reporting, and the frame signals advancement after the lift arrives.
+  - Custom or inherited backgrounds override both rooms.
 - **Ball Game** (`BallGameSettings`): Phaser physics quiz — `questions:{text,answers[4] one
   correct}[]`, `scoring:{timeLimitSeconds}`. `components/games/BallGame/` (Phaser assets in
   `client/public/assets/games/ballgame/`).
@@ -924,9 +937,11 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   background. The players receive CSS variables through their same-origin configure messages.
   The editor shows the player preview for every option, and a text edit reloads it only after a
   short pause (`useDebouncedValue`). A light text colour turns the cards dark navy so it stays readable.
-  Classic puzzle settings and other station types are unchanged.
+  Other station types are unchanged; the classic puzzle has the regular game screen design below.
 - **Game screen design** (`settings.design?: GameDesign`) for the React games listed in
-  `DESIGNABLE_GAME_TYPES` applies to `trueFalse`, `order` and `trivia`. `background?: {kind:'default'} |
+  `DESIGNABLE_GAME_TYPES` applies to `trueFalse`, `order` and `trivia`, and to the classic `puzzle` (not
+  the jigsaw, which has its own design): the editor shows the section when
+  `isDesignableGameType(type) || (type === 'puzzle' && !jigsaw)`. `background?: {kind:'default'} |
   {kind:'color', color} | {kind:'image', url, overlay?}` (`overlay` -0.8..0.8: below 0 darkens, above 0
   lightens), `textColor?` (titles/prompts/countdown on the background), `cardColor?` (one colour for the white
   cards' text **and** border, plus the timer badge). Every field optional; a game with no `design` looks
@@ -941,6 +956,24 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   correct/wrong popup, the gold score medal, green start/continue buttons, the top header bar, and the
   activity's own theme (CustomTheme) or `GuidelinesPopup`. No font choice on purpose: every game keeps
   its own title font so the games stay uniform (a `titleFont` saved earlier is dropped by `parseGameDesign`).
+  **Rays in the chosen colour**: in classic `trueFalse`, `trivia`, `puzzle` and `order` a colour background does not paint a
+  flat colour: the original scene picture is recoloured pixel by pixel, so the sunburst, glow, sparkles and
+  texture stay. `hooks/useRayBackdrop.ts` `useRayBackdrop(scene, color)` loads the picture into a canvas
+  (at most 1536 px tall), runs `utils/recolour.ts` `recolourPixels` and caches a blob URL per picture and
+  colour (paints run one at a time; a colour not yet cached waits 150 ms so dragging the admin colour
+  picker does not paint every step). Until it is ready the scene is a dark shade of the colour. The recolour
+  works in HSL: every pixel keeps its offset from the picture's average tone (hue drift halved, saturation
+  scaled, lightness through a gamma curve), so the brightest rays stay brightest. The art (✓/✗ with thumbs,
+  the trivia box, the gold puzzle piece) keeps its own colours through a mask:
+  `/images/true-false-intro-art.webp`, `/images/trivia-intro-art.webp` and `/images/puzzle-intro-art.webp`
+  are cut-outs on the same canvas as the intro pictures, and their alpha marks the pixels the recolour
+  leaves alone. Scenes live in `utils/sceneRays.ts` (`TRUE_FALSE_INTRO_SCENE`, `TRIVIA_INTRO_SCENE`,
+  `RAYS_PLAY_SCENE` (the true/false and trivia play picture), `PUZZLE_INTRO_SCENE`, `PUZZLE_PLAY_SCENE`,
+  `ORDER_SCENE`). An image background still replaces everything. The old order game used to be flat green;
+  it now has a ray background of its own, `/images/order-bg.webp` (the true/false play picture recoloured
+  to its green `#5e7f4a`), and `useActivityGameDesign` recolours it for the classic style only (the new
+  order versions keep their rooms). On Stage trivia keeps a flat colour. `GameDesignPreview` shows the
+  recoloured play picture of the game type (`playSceneOf`).
   Per game: **order** (quiz *and*
   `OrderSurveyGame`) — backdrop, `IntroTitle` (intro + end title) and the round title take the text colour,
   the instructions card and the **neutral** drag items (border, number circle, drag handle) take the card
@@ -948,7 +981,10 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   `GolfChallenge` never reads the design (its own golf-course world). **trivia** — backdrop (intro + play),
   `IntroTitle`/`FinishTitleBanner` take the text colour, the instructions card, the question card and the
   **neutral** answers (border + text) take the card colour; selected/correct/wrong answers, lifelines, the
-  in-game top bar and feedback stay. Admin: shared `GameDesignSection` in
+  in-game top bar and feedback stay. **classic puzzle**: backdrop (intro, play and finish), the intro
+  and finish title, "שאלה", the question and the drag instruction take the text colour (yellow by default),
+  the instructions card takes the card colour; answers, the top bar, the piece grid, the reveal and the
+  toasts stay. Admin: shared `GameDesignSection` in
   AdminGameConfigPage (background colour **or** image, "חזרה לברירת מחדל", darken/lighten slider, text
   colour, card colour, live `GameDesignPreview`, which starts from the game type's own default
   backdrop via `defaultPreviewBackdrop(type)`; the text-colour hint and preview prompt are per type). Images come from the media library

@@ -4,6 +4,8 @@ import { useActivityGameDesign } from '../../../hooks/useActivityGameDesign';
 import { StageBackdrop, StageContainer, StageScroll, StageQuestion, StageAnswers, Choice, GoldButton } from './stageStyled';
 import { StageHud, StageWelcome } from './Stage';
 import GameBackdrop from '../GameBackdrop';
+import { rayColorOf, RAYS_PLAY_SCENE, TRIVIA_INTRO_SCENE } from '../../../utils/sceneRays';
+import { useRayBackdrop } from '../../../hooks/useRayBackdrop';
 import { useTranslations } from '../../../context/LanguageContext';
 import { texts } from './TriviaGame.i18n';
 import { shuffleArray } from '../../../utils/shuffleArray';
@@ -211,7 +213,8 @@ function pickWrongIndicesToEliminate(
   return shuffled.slice(0, needRemove);
 }
 
-function sceneBackdrop(designBackdrop: string | null, intro: boolean, stage: boolean) {
+function sceneBackdrop(designBackdrop: string | null, rays: string | null, intro: boolean, stage: boolean) {
+  if (rays) return <GameBackdrop background={rays} />;
   if (designBackdrop) return <GameBackdrop background={designBackdrop} />;
   if (stage) return <StageBackdrop aria-hidden data-playing={!intro} />;
   return intro ? <TriviaIntroFullScreenSceneBackdrop aria-hidden /> : <TriviaPlayFullScreenSceneBackdrop aria-hidden />;
@@ -291,8 +294,11 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
 
   const activityHeaderAudio = useActivityPlayingHeaderHostActive();
   const setThemedSceneOverlay = useThemedSceneOverlaySetter();
-  const design = useActivityGameDesign(game.settings);
-  const stage = design.isArchive || settings.triviaMode === 'stage';
+  const design = useActivityGameDesign(game.settings, 'trivia');
+  const stage = design.isRedesigned;
+  const rayColor = stage ? null : rayColorOf(game.settings.design);
+  const introRays = useRayBackdrop(TRIVIA_INTRO_SCENE, rayColor);
+  const playRays = useRayBackdrop(RAYS_PLAY_SCENE, rayColor);
   const activityHeaderPhase: ActivityGameHeaderPhase = gameComplete
     ? 'finish'
     : showInstructions
@@ -307,9 +313,9 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
 
   useEffect(() => {
     if (!setThemedSceneOverlay) return;
-    setThemedSceneOverlay(sceneBackdrop(design.backdrop, showInstructions, stage));
+    setThemedSceneOverlay(sceneBackdrop(design.backdrop, showInstructions ? introRays : playRays, showInstructions, stage));
     return () => setThemedSceneOverlay(null);
-  }, [setThemedSceneOverlay, showInstructions, design.backdrop, stage]);
+  }, [setThemedSceneOverlay, showInstructions, design.backdrop, introRays, playRays, stage]);
 
   const initQuestion = useCallback((_qi: number) => {
     setSelectedAnswers(new Set());
@@ -588,7 +594,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
     const title = game.name?.trim() || t.triviaTitle;
     return (
       <>
-        {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, true, stage)}
+        {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, introRays, true, stage)}
         <IntroContainer className={design.className} style={design.style}>
           {design.styles}
           {!activityHeaderAudio && (
@@ -636,7 +642,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
     return (
       <FinishContainer className={design.className} style={design.style}>
         {design.styles}
-        {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, false, stage)}
+        {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, playRays, false, stage)}
         {!activityHeaderAudio && (
           <GameIntroHeaderBar>
             <GameHeaderMuteButton onClick={sounds.toggleMute} aria-label={sounds.isMuted ? 'Unmute' : 'Mute'}>
@@ -694,7 +700,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
   return (
     <Container className={design.className} style={design.style}>
       {design.styles}
-      {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, false, stage)}
+      {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, playRays, false, stage)}
 
       {stage ? (
         <StageHud index={currentQuestion} count={questions.length} seconds={timeLeft}

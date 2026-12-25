@@ -2,6 +2,8 @@ import type { CSSProperties } from 'react';
 import { styled } from '@mui/material/styles';
 import GameBackdrop from '../../../components/games/GameBackdrop';
 import { GAME_DESIGN_DEFAULTS, defaultPreviewBackdrop, resolveGameDesign, type GameDesign } from '../../../utils/gameDesign';
+import { playSceneOf, RAYS_PLAY_SCENE } from '../../../utils/sceneRays';
+import { useRayBackdrop } from '../../../hooks/useRayBackdrop';
 
 const D = GAME_DESIGN_DEFAULTS;
 
@@ -88,7 +90,10 @@ interface GameDesignPreviewProps {
 }
 
 export default function GameDesignPreview({ design, gameType, title, card, prompt }: GameDesignPreviewProps) {
-  const { backdrop, cssVars } = resolveGameDesign(design);
+  const { backdrop: flatBackdrop, cssVars } = resolveGameDesign(design);
+  const scene = playSceneOf(gameType);
+  const rayColor = design.background?.kind === 'color' && scene ? design.background.color : null;
+  const backdrop = useRayBackdrop(scene ?? RAYS_PLAY_SCENE, rayColor) ?? flatBackdrop;
   return (
     <PhoneFrame style={cssVars as CSSProperties}>
       <GameBackdrop contained background={backdrop ?? defaultPreviewBackdrop(gameType)} />

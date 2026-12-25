@@ -74,6 +74,7 @@ import {
   FinishStump,
   OrderWoodBlocksImage,
   ORDER_WOOD_BLOCKS_URL,
+  ORDER_ARCHIVE_DOSSIER_URL,
   FinishScoreNumber,
   FinishScoreLabel,
 } from './styled';
@@ -189,7 +190,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
   );
 
   const setThemedSceneOverlay = useThemedSceneOverlaySetter();
-  const design = useActivityGameDesign(game.settings);
+  const design = useActivityGameDesign(game.settings, 'order');
 
   useEffect(() => {
     if (!setThemedSceneOverlay) return;
@@ -352,11 +353,11 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
 
     const canRetry = !allCorrect && !isRetry && scoring.allowRetry === true && timeLeft !== 0;
     if (canRetry) {
-      if (design.isArchive) setTimeLeft(null);
+      if (design.isRedesigned) setTimeLeft(null);
       setFirstTry(placed);
       setRoundScore(points);
       setAwaitingRetry(true);
-      if (!design.isArchive) hideFeedbackTimer.current = setTimeout(startRetry, RETRY_FEEDBACK_MS);
+      if (!design.isRedesigned) hideFeedbackTimer.current = setTimeout(startRetry, RETRY_FEEDBACK_MS);
       return;
     }
     finishRound(points, GAME_CONSTANTS.FEEDBACK_DURATION_MS, popupFor(round, allCorrect));
@@ -399,7 +400,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
             <IntroTitle className="archive-sign">{game.name}</IntroTitle>
 
             <IntroWelcomeMidSpacer aria-hidden>
-              <OrderWoodBlocksImage className="archive-blocks" src={ORDER_WOOD_BLOCKS_URL} alt="" />
+              <OrderWoodBlocksImage className="archive-blocks" src={design.isArchive ? ORDER_ARCHIVE_DOSSIER_URL : ORDER_WOOD_BLOCKS_URL} alt="" />
             </IntroWelcomeMidSpacer>
 
             <IntroDescStack>
@@ -487,7 +488,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
   const round = rounds[currentRound];
   if (!round) return null;
 
-  const retryAvailable = design.isArchive && awaitingRetry;
+  const retryAvailable = design.isRedesigned && awaitingRetry;
   const lockedSlots = cards.map((_, i) => firstTry?.[i] === true);
 
   const handlePointerDown = (index: number, e: React.PointerEvent) => {
@@ -647,7 +648,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
                 {index + 1}
               </NatureCardNumber>
               <NatureCardText className="archive-card-text">{card}</NatureCardText>
-              {design.isArchive && status !== 'neutral' ? (
+              {design.isRedesigned && status !== 'neutral' ? (
                 <strong aria-label={status === 'correct' ? t.correct : t.incorrect}>{status === 'correct' ? '✓' : '✕'}</strong>
               ) : !checked && (lockedSlots[index] ? (
                 <NatureLockMark aria-label={t.lockedInPlace} title={t.lockedInPlace}><LockIcon /></NatureLockMark>
@@ -662,7 +663,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
       <OrderActionBar>
         <NatureCheckButton className="archive-action" onClick={retryAvailable ? startRetry : handleCheck}
           disabled={(checked && !retryAvailable) || timeLeft === 0}>
-          {design.isArchive ? (awaitingRetry ? t.retryAction : t.checkOrder) : firstTry !== null ? t.lastCheck : t.checkAnswer}
+          {design.isRedesigned ? (awaitingRetry ? t.retryAction : t.checkOrder) : firstTry !== null ? t.lastCheck : t.checkAnswer}
         </NatureCheckButton>
       </OrderActionBar>
 

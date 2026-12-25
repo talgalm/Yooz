@@ -70,6 +70,7 @@ export const Welcome = styled('section')`
     font-size: clamp(1rem,2.45svh,1.45rem);
     text-shadow: 0 2px 5px #050329;
     overflow-wrap: anywhere;
+    text-wrap: balance;
   }
   & p {
     white-space: pre-line;

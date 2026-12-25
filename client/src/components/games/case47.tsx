@@ -9,7 +9,10 @@ const archiveStyles = css`
     inset 0 0 16px #8a592730, 0 4px 8px #160c08a1;
 }
 
-.case47-game .archive-blocks { display: none; }
+.case47-game .archive-blocks {
+  width: min(100%, 420px);
+  filter: drop-shadow(0 16px 22px #0b0603d0);
+}
 
 .case47-game .archive-sign,
 .case47-game .archive-choice,
@@ -23,6 +26,8 @@ const archiveStyles = css`
   box-shadow: var(--raised);
   color: #302013;
 }
+
+.case47-game .archive-paper > * { color: inherit; }
 
 .case47-game .archive-sign {
   box-sizing: border-box;

@@ -31,6 +31,7 @@ import {
   IntroStartButton,
   OrderWoodBlocksImage,
   ORDER_WOOD_BLOCKS_URL,
+  ORDER_ARCHIVE_DOSSIER_URL,
 } from './styled';
 
 interface OrderRound {
@@ -98,7 +99,7 @@ export default function OrderSurveyGame({
   useRegisterActivityGameHeader(false, activityHeaderPhase, false, () => {});
 
   const setThemedSceneOverlay = useThemedSceneOverlaySetter();
-  const design = useActivityGameDesign(game.settings);
+  const design = useActivityGameDesign(game.settings, 'order');
   useEffect(() => {
     if (!setThemedSceneOverlay) return;
     setThemedSceneOverlay(
@@ -289,7 +290,7 @@ export default function OrderSurveyGame({
           <IntroContent>
             <IntroTitle className="archive-sign">{game.name}</IntroTitle>
             <IntroWelcomeMidSpacer aria-hidden>
-              <OrderWoodBlocksImage className="archive-blocks" src={ORDER_WOOD_BLOCKS_URL} alt="" />
+              <OrderWoodBlocksImage className="archive-blocks" src={design.isArchive ? ORDER_ARCHIVE_DOSSIER_URL : ORDER_WOOD_BLOCKS_URL} alt="" />
             </IntroWelcomeMidSpacer>
             <IntroDescStack>
               <IntroDescCard className="archive-paper">

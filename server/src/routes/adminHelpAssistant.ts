@@ -240,13 +240,14 @@ ORDER (סדר נכון):
 - golfChallenge toggle (quiz only).
 - Survey mode = exactly 1 round, no scoring.
 - Drag (desktop) + tap-to-swap (mobile). Per-card green/red feedback.
+- Design version select (gameStyle: 'classic' | 'neutral' | 'case47', labelled ישן / חדש / ארכיון 47; new games start on 'case47'). Both new versions add the untimed retry. The old version has a green ray background; a design background colour recolours it.
 - Live presenter mode (survey): manager starts/closes/reveals; Borda aggregated ranking shown on big screen at /manager/present.
 
 TRIVIA (טריוויה):
 - questions: [{ text, hint?, media? (image url, FileUploadButton + URL field), answers: [{ text, isCorrect, explanation? }] }]
 - Scoring: { correctAnswerPoints (10), wrongAnswerPenalty (0), timeLimitSeconds (10 per question; 0 = no limit) }
 - shuffleAnswers toggle (default ON).
-- On Stage trivia toggle (triviaMode, default classic). Stage submits a single choice on tap. Multiple choices require confirmation in both modes. A design background overrides the stage.
+- Design version select (gameStyle: 'classic' | 'neutral' | 'case47', labelled ישן / חדש / ארכיון 47; new games start on 'case47'). Both new versions play On Stage (triviaMode 'stage'): a single choice submits on tap. Multiple choices require confirmation in every version. A design background overrides the stage.
 - includeHelpers toggle (helper UI; default ON).
 - multiChoice toggle (default OFF = single-correct radio; ON = multi-select, multiple correct allowed). In single mode, marking one correct unchecks all others.
 - Floor: total score never goes below 0.
@@ -257,6 +258,7 @@ PUZZLE (פאזל):
 - New jigsaw puzzles: choose 1–16 pieces (default 9), immediate assembly or trivia, a neutral theme or the optional Case 47 design, and whether to show the caption.
 - In jigsaw trivia, each active question needs 2–4 distinct answers and one correct answer. Short banks repeat. A retry gap of 0 returns missed questions at the end of the round.
 - Classic puzzles only: gridCols / gridRows (1-8; default 3×3 = 9 pieces).
+- Classic puzzles also have the game screen design section (background colour or image, text colour, card colour). A colour recolours the original green rays and keeps the gold piece.
 - Classic retryGap (1-10; default 3).
 - questions: [{ text, media? (image), answers: [{ text, isCorrect }], timeLimitSeconds (default 10; 0 = no per-Q limit) }]. Only classic puzzles auto-sync question count to gridCols × gridRows.
 - Scoring: { basePoints (100), speedBonusMax (50), timeLimitSeconds (overall, default 300) }.
@@ -267,6 +269,7 @@ TRUE/FALSE (נכון או לא):
 - Scoring: { correctPoints (10), wrongPenalty (0), timeLimitSeconds (per statement, min 1) }
 - showCountdown toggle.
 - feedbackDurationMs (min 500, step 100; default 1500).
+- Design version select (gameStyle: 'classic' | 'neutral' | 'case47', labelled ישן / חדש / ארכיון 47; new games start on 'case47'). Both new versions run the conveyor machine, full screen.
 
 BALL GAME (כדור לסל):
 - questions: [{ text, answers: [4 fixed]{ text, isCorrect } }] - radio-style, exactly ONE correct per question.

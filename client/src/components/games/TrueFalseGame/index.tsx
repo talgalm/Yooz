@@ -10,6 +10,10 @@ import HintButton from '../HintButton';
 import { GameProps, QuestionAnswerRecord, HintConfig, GAME_CONSTANTS } from '../types';
 import { useGameSounds } from '../../../hooks/useGameSounds';
 import { useGameDesign } from '../../../hooks/useGameDesign';
+import { gameStyleOf } from '../../../utils/gameStyle';
+import { embeddedDesignVars } from '../../../utils/embeddedGameDesign';
+import { rayColorOf, RAYS_PLAY_SCENE, TRUE_FALSE_INTRO_SCENE, withBackdrop } from '../../../utils/sceneRays';
+import { useRayBackdrop } from '../../../hooks/useRayBackdrop';
 import GameBackdrop from '../GameBackdrop';
 import { decodeJwtPayload } from '../../../utils/jwt';
 import {
@@ -114,7 +118,6 @@ interface TrueFalseScoring {
 }
 
 interface TrueFalseSettings {
-  machineMode?: boolean;
   startButtonText?: string;
   endTitle?: string;
   endButtonText?: string;
@@ -174,6 +177,13 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
   const sounds = useGameSounds();
   const { playCorrect, playWrong, playGameOver } = sounds;
   const design = useGameDesign(game.settings);
+  const gameStyle = gameStyleOf(game.settings);
+  const machine = gameStyle !== 'classic';
+  const rayColor = machine ? null : rayColorOf(game.settings.design);
+  const introBackdrop = useRayBackdrop(TRUE_FALSE_INTRO_SCENE, rayColor) ?? design.backdrop;
+  const playBackdrop = useRayBackdrop(RAYS_PLAY_SCENE, rayColor) ?? design.backdrop;
+  const introStyle = withBackdrop(design.style, introBackdrop);
+  const playStyle = withBackdrop(design.style, playBackdrop);
 
   const gameStartTime = useRef(Date.now());
   const questionStartTime = useRef(Date.now());
@@ -245,16 +255,17 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
   const setThemedSceneOverlay = useThemedSceneOverlaySetter();
 
   useEffect(() => {
-    if (!setThemedSceneOverlay) return;
-    if (design.backdrop) {
-      setThemedSceneOverlay(<GameBackdrop background={design.backdrop} />);
+    if (!setThemedSceneOverlay || machine) return;
+    const backdrop = showInstructions ? introBackdrop : playBackdrop;
+    if (backdrop) {
+      setThemedSceneOverlay(<GameBackdrop background={backdrop} />);
     } else if (showInstructions) {
       setThemedSceneOverlay(<IntroFullScreenSceneBackdrop aria-hidden />);
     } else {
       setThemedSceneOverlay(<PlayFullScreenSceneBackdrop aria-hidden />);
     }
     return () => setThemedSceneOverlay(null);
-  }, [showInstructions, setThemedSceneOverlay, design.backdrop]);
+  }, [showInstructions, setThemedSceneOverlay, introBackdrop, playBackdrop, machine]);
 
   const playPhaseInlineBackdrop = !setThemedSceneOverlay;
 
@@ -363,7 +374,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
       playWrong();
     }
 
-    if (settings.machineMode) return;
+    if (machine) return;
     if (feedbackHideTimerRef.current) clearTimeout(feedbackHideTimerRef.current);
     feedbackHideTimerRef.current = setTimeout(() => {
       setShowFeedback(false);
@@ -372,7 +383,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
 
     const advanceAfterMs = Math.max(feedbackDuration, FEEDBACK_POPUP_MS);
     feedbackTimerRef.current = setTimeout(advanceQuestion, advanceAfterMs);
-  }, [statements, scoring, feedbackDuration, advanceQuestion, settings.machineMode, playCorrect, playWrong]);
+  }, [statements, scoring, feedbackDuration, advanceQuestion, machine, playCorrect, playWrong]);
 
   useEffect(() => {
     if (timed && timeLeft === 0 && !answered && countdown === null && !showInstructions && !gameComplete) {
@@ -468,6 +479,8 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
     frame.current?.contentWindow?.postMessage({
       type: 'yooz:tf:state', stage, count: statements.length, index: currentIndex,
       name: game.name || t.gameTitle, labels, lang, dir, backdrop: design.backdrop,
+      theme: gameStyle === 'case47' ? 'case47' : 'neutral',
+      designVars: gameStyle === 'case47' ? null : embeddedDesignVars('custom', game.settings.design),
       instructions: settings.instructions || (timed ? t.defaultInstructionLines : t.defaultInstructionLinesUntimed).join(' '),
       start: isResuming ? t.continue : settings.startButtonText || t.start,
       finish: settings.endButtonText || t.continue,
@@ -484,7 +497,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
   }
 
   useLayoutEffect(() => {
-    if (!settings.machineMode || !frame.current) return;
+    if (!machine || !frame.current) return;
     function receive(event: MessageEvent) {
       if (event.origin !== window.location.origin || event.source !== frame.current?.contentWindow ||
           event.data?.type !== 'yooz:tf:action') return;
@@ -501,7 +514,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
     return () => window.removeEventListener('message', receive);
   });
 
-  if (settings.machineMode && statements.length) {
+  if (machine && statements.length) {
     return (
       <div style={{ ...design.style, position: 'relative', display: 'flex', flexDirection: 'column', height: '100%', width: '100%', minHeight: 0 }}>
         <iframe ref={frame} title={t.gameTitle} src="/assets/games/investigation/index.html?mode=trueFalse"
@@ -526,7 +539,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
 
   if (showInstructions) {
     return (
-      <IntroContainer $externalBackdrop={Boolean(setThemedSceneOverlay)} style={design.style}>
+      <IntroContainer $externalBackdrop={Boolean(setThemedSceneOverlay)} style={introStyle}>
         {!activityHeaderAudio && (
           <GameIntroHeaderBar>
             <GameHeaderMuteButton onClick={sounds.toggleMute} aria-label={sounds.isMuted ? 'Unmute' : 'Mute'}>
@@ -572,7 +585,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
 
   if (countdown !== null) {
     return (
-      <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop} style={design.style}>
+      <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop} style={playStyle}>
         <NatureCountdown>
           {!activityHeaderAudio && (
             <GameIntroHeaderBar>
@@ -593,7 +606,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
   if (gameComplete) {
     if (noContent) return null;
     return (
-      <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop} style={design.style}>
+      <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop} style={playStyle}>
         <FinishContainer>
           {!activityHeaderAudio && (
             <GameIntroHeaderBar>
@@ -629,7 +642,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
   const timerCritical = timeLeft <= GAME_CONSTANTS.TIMER_CRITICAL_SECONDS;
 
   return (
-    <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop} style={design.style}>
+    <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop} style={playStyle}>
       <NatureContainer>
       <TFHeader>
         <TFHeaderLeft>

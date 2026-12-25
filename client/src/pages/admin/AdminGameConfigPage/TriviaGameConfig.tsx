@@ -28,6 +28,8 @@ import {
   ExplanationInput,
 } from '../styled';
 import type { TriviaQuestion, TriviaAnswer, TriviaScoring, GameConfigHandle } from './types';
+import GameStyleField from './GameStyleField';
+import { gameStyleOf, triviaModeFor, type GameStyle } from '../../../utils/gameStyle';
 import SuccessPopupFields, { patchSuccessPopup, successPopupDraftFrom, successPopupToSave, type SuccessPopupDraft } from './SuccessPopupFields';
 
 const MediaUploadRow = styled(InlineRow)({
@@ -50,15 +52,14 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
       timeLimitSeconds: 10,
     });
     const [shuffleAnswers, setShuffleAnswers] = useState(true);
-    const [archiveMode, setArchiveMode] = useState(!initialSettings);
-    const [stageTrivia, setStageTrivia] = useState(false);
+    const [gameStyle, setGameStyle] = useState<GameStyle>(initialSettings ? 'classic' : 'case47');
     const [includeHelpers, setIncludeHelpers] = useState(true);
     const [multiChoice, setMultiChoice] = useState(false);
 
     useEffect(() => {
       if (!initialSettings) return;
       const s = initialSettings;
-      setArchiveMode(s.archiveMode === true);
+      setGameStyle(gameStyleOf(s));
       if (Array.isArray(s.questions)) {
         setQuestions(
           (s.questions as { text: string; topic?: string; hint?: string; media?: string; successPopup?: unknown; answers: { text: string; isCorrect: boolean; explanation?: string }[] }[]).map((q) => ({
@@ -91,7 +92,6 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
       if (typeof s.shuffleAnswers === 'boolean') {
         setShuffleAnswers(s.shuffleAnswers);
       }
-      setStageTrivia(s.triviaMode === 'stage');
       setIncludeHelpers(typeof s.includeHelpers === 'boolean' ? s.includeHelpers : true);
       if (typeof s.multiChoice === 'boolean') setMultiChoice(s.multiChoice);
     }, [initialSettings]);
@@ -128,8 +128,8 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
             timeLimitSeconds: triviaScoring.timeLimitSeconds || undefined,
           },
           shuffleAnswers,
-          archiveMode,
-          triviaMode: archiveMode || stageTrivia ? 'stage' : 'classic',
+          gameStyle,
+          triviaMode: triviaModeFor(gameStyle),
           includeHelpers,
           multiChoice,
         };
@@ -183,7 +183,6 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
         ]);
         setTriviaScoring({ correctAnswerPoints: 10, wrongAnswerPenalty: 0, timeLimitSeconds: 10 });
         setShuffleAnswers(true);
-        setStageTrivia(false);
         setIncludeHelpers(true);
         setMultiChoice(false);
       },
@@ -253,13 +252,7 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
     return (
       <>
         <div>
-          <ScoringRow>
-            <ScoringLabel>{t.archiveMode}</ScoringLabel>
-            <ScoringToggleButton type="button" selected={archiveMode} aria-pressed={archiveMode}
-              aria-label={t.archiveMode} onClick={() => setArchiveMode((active) => !active)}>
-              {archiveMode ? 'ON' : 'OFF'}
-            </ScoringToggleButton>
-          </ScoringRow>
+          <GameStyleField value={gameStyle} onChange={setGameStyle} />
           <SectionSubHeaderRow>
             <SectionLabelNoMargin>{t.questions}</SectionLabelNoMargin>
             <SmallOutlineButton type="button" onClick={addQuestion}>
@@ -396,19 +389,6 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
                 onChange={(e) => setTriviaScoring((s) => ({ ...s, timeLimitSeconds: Number(e.target.value) }))}
                 min={0}
               />
-            </ScoringRow>
-            <ScoringRow>
-              <ScoringLabel>{t.stageTrivia}<br /><small>{t.stageTriviaHelp}</small></ScoringLabel>
-              <ScoringToggleButton
-                type="button"
-                aria-label={t.stageTrivia}
-                aria-pressed={archiveMode || stageTrivia}
-                disabled={archiveMode}
-                selected={archiveMode || stageTrivia}
-                onClick={() => setStageTrivia((v) => !v)}
-              >
-                {archiveMode || stageTrivia ? 'ON' : 'OFF'}
-              </ScoringToggleButton>
             </ScoringRow>
             <ScoringRow>
               <ScoringLabel>{t.shuffleAnswers}</ScoringLabel>
