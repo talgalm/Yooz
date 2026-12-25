@@ -62,6 +62,8 @@ import SpidersView from './SpidersView';
 import MapView from './MapView';
 import { useMapRun } from '../../hooks/useMapRun';
 import FinishScreen from './FinishScreen';
+import { activityPalette } from '../../utils/activityPalette';
+import { ActivityPaletteContext } from '../../context/activityPaletteContext';
 import LeaderboardView from './LeaderboardView';
 import PlayingPhase from './PlayingPhase';
 import { useLockStream } from '../../hooks/useLockStream';
@@ -1452,6 +1454,7 @@ export default function StoryModulePage() {
 
   const activityTheme = data.module.theme;
   const transitionBg = getThemeTransitionBackground(activityTheme);
+  const palette = activityPalette(activityTheme, data.module.customTheme);
 
   const timeWarningPopup = showTimeWarning ? (
     <div style={{
@@ -1705,6 +1708,7 @@ export default function StoryModulePage() {
           scoresSaveStatus={scoresSaveStatus}
           onRetrySaveScores={() => { void attemptSaveScores(); }}
           popupModal={popupModal}
+          palette={palette}
           t={t}
         />
         {entryTransitionStage !== 'idle' && (
@@ -1733,6 +1737,7 @@ export default function StoryModulePage() {
           leaderboardAsGrade={data.leaderboardAsGrade}
           onBack={handleBackFromLeaderboard}
           onLogout={handleExit}
+          palette={palette}
           t={t}
         />
         {entryTransitionStage !== 'idle' && (
@@ -1766,7 +1771,7 @@ export default function StoryModulePage() {
         style={{
           position: 'relative',
           minHeight: '100dvh',
-          background: 'linear-gradient(180deg, #5c1a9e 0%, #1e0050 100%)',
+          background: `linear-gradient(180deg, ${palette.pageTop} 0%, ${palette.pageBottom} 100%)`,
           overflow: 'hidden',
         }}
       >
@@ -1831,6 +1836,7 @@ export default function StoryModulePage() {
   return (
     <>
       <ActivityPlayingHeaderProvider>
+      <ActivityPaletteContext.Provider value={palette}>
       <PlayingPhase
         key={currentItemIndex}
         currentItem={currentItem}
@@ -1869,6 +1875,7 @@ export default function StoryModulePage() {
         activityDurationMinutes={data.activityDurationMinutes}
         smsForCollage={data.smsForCollage}
       />
+      </ActivityPaletteContext.Provider>
       </ActivityPlayingHeaderProvider>
       {entryTransitionStage !== 'idle' && (
         <SceneTransitionOverlay stage={entryTransitionStage} transitionBg={transitionBg} />

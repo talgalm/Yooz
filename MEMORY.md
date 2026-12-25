@@ -1296,6 +1296,13 @@ Shared: `StationDescriptionPopup`, floating clue button for info stations.
   The built-in `case47` story theme uses the investigation map, brass header and station markers.
   The road and footsteps end at the final marker. Stations use light cream text unless a custom
   colour is supplied. Shared theme kits live in `client/src/utils/roadmapThemes.ts`.
+- **Activity palette** (`client/src/utils/activityPalette.ts`): the station instructions popup
+  (`StationDescriptionPopup`), the finish screen, the leaderboard and the summary screen take their colours
+  from the activity theme. `activityPalette(module.theme, module.customTheme)` returns one palette: a custom
+  theme's `mainColor` wins, `case47`/`ocean`/`desert`/`office` have their own, and the default park theme and
+  Ganei Yehoshua keep the original purple. The popup reads it from `ActivityPaletteContext`, provided around
+  `PlayingPhase`; `FinishScreen` and `LeaderboardView` get it as a prop and spread `paletteVariables()` as
+  `--palette-*` CSS variables. `GuidelinesPopup` (the activity instructions before the start) is still purple.
 - **Re-entry** (`module.items[].revisitable`): a completed item stays tappable on the roadmap and
   renders with a brighter, ringed node so it reads as still-open. A revisit is read-only —
   `revisitReturnIndex` in `StoryModulePage` holds the real progress index, and `endRevisit()`

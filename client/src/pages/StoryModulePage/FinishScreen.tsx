@@ -6,13 +6,7 @@ import { HelpChatHeaderButton } from '../../components/HelpChat';
 import { styled, keyframes } from '@mui/material/styles';
 import { HeaderBar, HeaderActions, AccentText } from '../../components/styled';
 import type { ConfettiPiece } from './types';
-
-const C_PURPLE_MAIN = '#7c3aed';
-const C_PURPLE_DARK = '#4c1d95';
-const C_PURPLE_LIGHT = '#c4b5fd';
-const C_YELLOW_STAR = '#ffca28';
-const C_BG_TOP = '#5c1a9e';
-const C_BG_BOT = '#1e0050';
+import { paletteVariables, type ActivityPalette } from '../../utils/activityPalette';
 
 const badgePop = keyframes`
   0% { transform: scale(0); opacity: 0; }
@@ -75,7 +69,7 @@ const PageRoot = styled('div')({
   display: 'flex',
   flexDirection: 'column',
   overflow: 'hidden',
-  background: `linear-gradient(180deg, ${C_BG_TOP} 0%, ${C_BG_BOT} 100%)`,
+  background: 'linear-gradient(180deg, var(--palette-page-top) 0%, var(--palette-page-bottom) 100%)',
 });
 
 const ConfettiPieceStyled = styled('div')<{
@@ -179,8 +173,8 @@ const Content = styled('div')({
 
 const RibbonTitle = styled('div')({
   position: 'relative',
-  background: C_PURPLE_MAIN,
-  color: '#fff',
+  background: 'var(--palette-accent)',
+  color: 'var(--palette-accent-ink)',
   fontSize: 18,
   fontWeight: 900,
   textTransform: 'uppercase',
@@ -203,12 +197,12 @@ const RibbonTitle = styled('div')({
   '&::before': {
     left: -12,
     borderWidth: '16px 12px 16px 0',
-    borderColor: `transparent ${C_PURPLE_MAIN} transparent transparent`,
+    borderColor: 'transparent var(--palette-accent) transparent transparent',
   },
   '&::after': {
     right: -12,
     borderWidth: '16px 0 16px 12px',
-    borderColor: `transparent transparent transparent ${C_PURPLE_MAIN}`,
+    borderColor: 'transparent transparent transparent var(--palette-accent)',
   },
 });
 
@@ -216,8 +210,8 @@ const Badge = styled('div')({
   width: 120,
   height: 120,
   borderRadius: '50%',
-  background: C_YELLOW_STAR,
-  border: `4px solid ${C_PURPLE_DARK}`,
+  background: 'var(--palette-star)',
+  border: '4px solid var(--palette-accent-deep)',
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
@@ -235,14 +229,14 @@ const ScoreInBadge = styled('div')({
 const ScoreNumber = styled('div')({
   fontSize: 36,
   fontWeight: 900,
-  color: C_PURPLE_DARK,
+  color: 'var(--palette-accent-deep)',
   lineHeight: 1,
 });
 
 const ScoreLabel = styled('div')({
   fontSize: 11,
   fontWeight: 700,
-  color: C_PURPLE_DARK,
+  color: 'var(--palette-accent-deep)',
   textTransform: 'uppercase',
   letterSpacing: 1,
   marginTop: 2,
@@ -279,7 +273,7 @@ const StatIcon = styled('div')({
 const StatValue = styled('div')({
   fontSize: 20,
   fontWeight: 800,
-  color: C_PURPLE_DARK,
+  color: 'var(--palette-accent-deep)',
   lineHeight: 1,
 });
 
@@ -303,8 +297,8 @@ const ActionsColumn = styled('div')({
 const ContinueButton = styled('button')({
   width: '100%',
   padding: '15px 28px',
-  background: C_PURPLE_MAIN,
-  color: '#fff',
+  background: 'var(--palette-accent)',
+  color: 'var(--palette-accent-ink)',
   border: 'none',
   borderRadius: 50,
   fontSize: 16,
@@ -313,12 +307,12 @@ const ContinueButton = styled('button')({
   cursor: 'pointer',
   textTransform: 'uppercase',
   letterSpacing: 1.5,
-  boxShadow: `0 5px 0 ${C_PURPLE_DARK}, 0 8px 20px rgba(0,0,0,0.2)`,
+  boxShadow: '0 5px 0 var(--palette-accent-deep), 0 8px 20px rgba(0,0,0,0.2)',
   transition: 'transform 0.1s, box-shadow 0.1s',
   animation: `${buttonPulse} 2s ease-in-out 2s infinite`,
   '&:active': {
     transform: 'translateY(5px)',
-    boxShadow: `0 0 0 ${C_PURPLE_DARK}, 0 2px 8px rgba(0,0,0,0.2)`,
+    boxShadow: '0 0 0 var(--palette-accent-deep), 0 2px 8px rgba(0,0,0,0.2)',
   },
 });
 
@@ -326,8 +320,8 @@ const SecondaryButton = styled('button')({
   width: '100%',
   padding: '12px 24px',
   background: 'rgba(255,255,255,0.85)',
-  color: C_PURPLE_DARK,
-  border: `2px solid ${C_PURPLE_LIGHT}`,
+  color: 'var(--palette-accent-deep)',
+  border: '2px solid var(--palette-accent-edge)',
   borderRadius: 50,
   fontSize: 14,
   fontWeight: 700,
@@ -402,7 +396,7 @@ const FAIL_NOTE_KEYS: Record<AfterFail, string> = { lesson: 'finishFailLesson', 
 const SaveRetryButton = styled('button')({
   padding: '8px 20px',
   background: '#fff',
-  color: C_PURPLE_DARK,
+  color: 'var(--palette-accent-deep)',
   border: 'none',
   borderRadius: 50,
   fontSize: 14,
@@ -411,13 +405,13 @@ const SaveRetryButton = styled('button')({
   cursor: 'pointer',
 });
 
-function CheckmarkIcon() {
+function CheckmarkIcon({ ink }: { ink: string }) {
   return (
     <svg width="48" height="48" viewBox="0 0 48 48">
       <path
         d="M14 24l8 8 14-16"
         fill="none"
-        stroke={C_PURPLE_DARK}
+        stroke={ink}
         strokeWidth="5"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -426,14 +420,14 @@ function CheckmarkIcon() {
   );
 }
 
-function TrophyIcon() {
+function TrophyIcon({ fill, ink }: { fill: string; ink: string }) {
   return (
     <svg width="48" height="48" viewBox="0 0 48 48">
-      <path d="M16 8h16v14c0 4.4-3.6 8-8 8s-8-3.6-8-8V8z" fill={C_YELLOW_STAR} stroke={C_PURPLE_DARK} strokeWidth="2" />
-      <path d="M16 12H8c0 6 4 10 8 10" fill="none" stroke={C_PURPLE_DARK} strokeWidth="2" />
-      <path d="M32 12h8c0 6-4 10-8 10" fill="none" stroke={C_PURPLE_DARK} strokeWidth="2" />
-      <rect x="20" y="30" width="8" height="6" rx="1" fill={C_PURPLE_DARK} />
-      <rect x="16" y="36" width="16" height="4" rx="2" fill={C_PURPLE_DARK} />
+      <path d="M16 8h16v14c0 4.4-3.6 8-8 8s-8-3.6-8-8V8z" fill={fill} stroke={ink} strokeWidth="2" />
+      <path d="M16 12H8c0 6 4 10 8 10" fill="none" stroke={ink} strokeWidth="2" />
+      <path d="M32 12h8c0 6-4 10-8 10" fill="none" stroke={ink} strokeWidth="2" />
+      <rect x="20" y="30" width="8" height="6" rx="1" fill={ink} />
+      <rect x="16" y="36" width="16" height="4" rx="2" fill={ink} />
     </svg>
   );
 }
@@ -460,6 +454,7 @@ interface FinishScreenProps {
   onViewLeaderboard: () => void;
   onExit: () => void;
   popupModal: React.ReactNode;
+  palette: ActivityPalette;
   t: Record<string, string>;
 }
 
@@ -490,6 +485,7 @@ export default function FinishScreen({
   onViewLeaderboard,
   onExit,
   popupModal,
+  palette,
   t,
 }: FinishScreenProps) {
   const isTimeMode = leaderboardMode === 'time';
@@ -500,7 +496,7 @@ export default function FinishScreen({
   const pointsValue = grade ? `${grade.correct}/${grade.answered}` : totalScore;
   const pointsLabel = grade ? t.finishCorrect : t.finishStars;
   return (
-    <PageRoot>
+    <PageRoot style={paletteVariables(palette) as React.CSSProperties}>
       <SparklesBg />
       {!failedNext && <ConfettiOverlay />}
       <HeaderBar style={{ position: 'relative', zIndex: 1, background: 'rgba(0,0,0,0.1)', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
@@ -538,7 +534,7 @@ export default function FinishScreen({
           </Badge>
         ) : (
           <Badge>
-            <CheckmarkIcon />
+            <CheckmarkIcon ink={palette.accentDeep} />
           </Badge>
         )}
 
@@ -547,7 +543,7 @@ export default function FinishScreen({
         <StatCardsRow>
           <StatCard delay={0}>
             <StatIcon>
-              <svg width="24" height="24" viewBox="0 0 24 24" fill={C_PURPLE_MAIN}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill={palette.accent}>
                 <path d="M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z" />
               </svg>
             </StatIcon>
@@ -560,7 +556,7 @@ export default function FinishScreen({
               {hasScores && (
                 <StatCard delay={1}>
                   <StatIcon>
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill={C_YELLOW_STAR}>
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill={palette.star}>
                       <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
                     </svg>
                   </StatIcon>
@@ -571,7 +567,7 @@ export default function FinishScreen({
               {timeDisplay !== null && (
                 <StatCard delay={hasScores ? 2 : 1}>
                   <StatIcon>
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill={C_PURPLE_MAIN}>
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill={palette.accent}>
                       <path d="M12 2a10 10 0 100 20 10 10 0 000-20zm0 18a8 8 0 110-16 8 8 0 010 16zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67V7z" />
                     </svg>
                   </StatIcon>
@@ -583,7 +579,7 @@ export default function FinishScreen({
           ) : badgeShowsTime ? (
             <StatCard delay={1}>
               <StatIcon>
-                <svg width="24" height="24" viewBox="0 0 24 24" fill={C_PURPLE_MAIN}>
+                <svg width="24" height="24" viewBox="0 0 24 24" fill={palette.accent}>
                   <path d="M12 2a10 10 0 100 20 10 10 0 000-20zm0 18a8 8 0 110-16 8 8 0 010 16zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67V7z" />
                 </svg>
               </StatIcon>
@@ -593,7 +589,7 @@ export default function FinishScreen({
           ) : hasScores && (
             <StatCard delay={1}>
               <StatIcon>
-                <svg width="24" height="24" viewBox="0 0 24 24" fill={C_YELLOW_STAR}>
+                <svg width="24" height="24" viewBox="0 0 24 24" fill={palette.star}>
                   <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
                 </svg>
               </StatIcon>
@@ -604,7 +600,7 @@ export default function FinishScreen({
 
           <StatCard delay={2}>
             <StatIcon>
-              <TrophyIcon />
+              <TrophyIcon fill={palette.star} ink={palette.accentDeep} />
             </StatIcon>
             <StatValue style={{ fontSize: 16 }}>{t.finishComplete}</StatValue>
             <StatLabel>{t.finishStatus}</StatLabel>
