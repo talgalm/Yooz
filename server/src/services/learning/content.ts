@@ -2,7 +2,7 @@ import { Types } from 'mongoose';
 import { KnowledgeDocument } from '../../models';
 import { generate, LEARNING_MODEL, parseJson } from '../aiAgent/gemini';
 import { WHOLE_BANK_WORD_LIMIT } from '../aiAgent/knowledgeBank';
-import { cleanContent, cleanText, normalizeForCompare, STATION_FORMATS } from '../aiAgent/stationFormats';
+import { cleanContent, cleanText, LIMITS as TEXT_LIMITS, normalizeForCompare, STATION_FORMATS } from '../aiAgent/stationFormats';
 import { searchChunks } from '../aiAgent/vectorSearch';
 import { answerCheckProblems } from './answerCheck';
 import { ITEM_LIST, retestItemsOf, stationItemTexts } from './retestStations';
@@ -179,8 +179,12 @@ const LESSON_RULES = [
 ];
 
 const UNDERSTANDING_RULES: Partial<Record<RetestKind, string>> = {
-  trivia: 'Check understanding, not memory: at least half of the questions describe a short moment at work (one sentence: what a worker sees or does) and ask what is right to do, or whether it is allowed.',
+  trivia: 'Check understanding, not memory: at least half of the questions describe a short moment at work (one sentence: what a worker sees or does) and ask what is right to do, or whether it is allowed. Such a question makes the worker apply the rule to the moment: its answers are actions or decisions, never the rule or its number said back.',
   trueFalse: 'Check understanding, not memory: at least half of the statements describe a short moment at work as what a worker does (a worker who sees X does Y). The statement is true when the rule requires or allows that, and false when it does not. Never add a verdict to the statement itself, such as "and this is wrong" or "this follows the procedure". Every item is a statement, never a question.',
+};
+
+const LENGTH_RULES: Partial<Record<RetestKind, string>> = {
+  trivia: `Every answer has at most ${TEXT_LIMITS.answer} characters.`,
 };
 
 const RETEST_RULES = [
@@ -194,7 +198,8 @@ const RETEST_RULES = [
   ...FAITHFUL_RULES,
 ];
 
-function proofRule(fromLesson: boolean): string {
+function proofRule(fromLesson: boolean, numbered: boolean): string {
+  if (numbered) return 'Every item starts with proof: the number of the one lesson sentence that makes the correct answer right, from the numbered lesson sentences below, since the worker is tested only on what the lesson taught. Then proofSentence: that sentence written out. Then write the item from that sentence only.';
   const where = fromLesson ? 'the lesson, since the worker is tested only on what the lesson taught' : 'the passages';
   return `Every item starts with proof: the one sentence from ${where} that makes the correct answer right, copied word for word. Then write the item from that sentence only.`;
 }
@@ -263,8 +268,11 @@ export function sourcesFor(ids: string[], passages: Passage[]): LessonSource[] {
   return sources;
 }
 
-function lessonBlock(lesson: Lesson | null | undefined): string {
-  return lesson ? `Lesson the worker received:\n${lesson.title}\n${lesson.text}` : '';
+function lessonBlock(lesson: Lesson | null | undefined, sentences: string[]): string {
+  if (!lesson) return '';
+  const lessonText = `Lesson the worker received:\n${lesson.title}\n${lesson.text}`;
+  if (sentences.length === 0) return lessonText;
+  return `${lessonText}\n\nThe lesson sentences, numbered for the proof:\n${sentences.map((sentence, i) => `${i + 1}. ${sentence}`).join('\n')}`;
 }
 
 function avoidBlock(originals: OriginalQuestion[], avoid: string[]): string {
@@ -326,6 +334,7 @@ export function sequenceEvidence(lesson: Lesson | null | undefined, weakQuestion
 }
 
 const PROOF_FIELD = 'proof';
+const PROOF_SENTENCE_FIELD = 'proofSentence';
 const PROOF_GRAM = 3;
 const PROOF_MATCH = 0.3;
 
@@ -343,6 +352,11 @@ export function isQuotedFrom(proof: string, source: string): boolean {
   return found / (words.length - PROOF_GRAM + 1) >= PROOF_MATCH;
 }
 
+export function lessonSentences(lesson: Pick<Lesson, 'text' | 'keyPoints'>): string[] {
+  const sentences = [...lesson.text.split(/\n+|(?<=[.!?])\s+/), ...lesson.keyPoints].map((s) => s.trim());
+  return [...new Set(sentences.filter((s) => s.split(/\s+/).filter(Boolean).length >= PROOF_GRAM))];
+}
+
 export interface ProofSource {
   where: string;
   texts: string[];
@@ -357,21 +371,28 @@ export function proofProblems(kind: RetestKind, content: Record<string, unknown>
   return listedItems(kind, content).flatMap((item, i) => (isQuotedFrom(String(item[PROOF_FIELD] ?? ''), text) ? [] : [`item ${i + 1}: its proof is not a sentence from ${source.where}`]));
 }
 
+export function withProofSentences(kind: RetestKind, content: Record<string, unknown>, sentences: string[]): Record<string, unknown> {
+  const listKey = ITEM_LIST[kind];
+  if (sentences.length === 0 || !listKey || !Array.isArray(content[listKey])) return content;
+  return { ...content, [listKey]: listedItems(kind, content).map((item) => ({ ...item, [PROOF_FIELD]: sentences[Number(item[PROOF_FIELD]) - 1] ?? '' })) };
+}
+
 function withoutProof(kind: RetestKind, content: Record<string, unknown>): Record<string, unknown> {
   const listKey = ITEM_LIST[kind];
   if (!listKey || !Array.isArray(content[listKey])) return content;
-  return { ...content, [listKey]: listedItems(kind, content).map((item) => Object.fromEntries(Object.entries(item).filter(([key]) => key !== PROOF_FIELD))) };
+  return { ...content, [listKey]: listedItems(kind, content).map((item) => Object.fromEntries(Object.entries(item).filter(([key]) => key !== PROOF_FIELD && key !== PROOF_SENTENCE_FIELD))) };
 }
 
 type ObjectSchema = { type?: string; properties: Record<string, unknown>; required: string[] };
 
-function retestSchema(kind: RetestKind, count: number, topics: string[]): Record<string, unknown> {
+function retestSchema(kind: RetestKind, count: number, topics: string[], proofChoices: string[]): Record<string, unknown> {
   const base = STATION_FORMATS[kind].schema as ObjectSchema;
   const topic = { type: 'string', enum: topics };
   const withTopic = (schema: ObjectSchema): ObjectSchema => ({ ...schema, type: 'object', properties: { ...schema.properties, topic }, required: [...schema.required, 'topic'] });
   const listKey = ITEM_LIST[kind];
   const sequence = isSequenceKind(kind);
-  const withProof = (schema: ObjectSchema): ObjectSchema => (sequence ? schema : { ...schema, properties: { [PROOF_FIELD]: { type: 'string' }, ...schema.properties }, required: [PROOF_FIELD, ...schema.required] });
+  const proofProperties = proofChoices.length > 0 ? { [PROOF_FIELD]: { type: 'integer', minimum: 1, maximum: proofChoices.length }, [PROOF_SENTENCE_FIELD]: { type: 'string' } } : { [PROOF_FIELD]: { type: 'string' } };
+  const withProof = (schema: ObjectSchema): ObjectSchema => (sequence ? schema : { ...schema, properties: { ...proofProperties, ...schema.properties }, required: [...Object.keys(proofProperties), ...schema.required] });
   const body = listKey
     ? { properties: { [listKey]: { type: 'array', minItems: sequence ? 0 : count, maxItems: count, items: withTopic(withProof((base.properties[listKey] as { items: ObjectSchema }).items)) } }, required: [listKey] }
     : withTopic(base);
@@ -397,6 +418,7 @@ export async function writeRetestStation(input: {
   if (sequence && material.length === 0) return null;
   const ids = new Set(material.map((p) => p.id));
   const listed = Boolean(ITEM_LIST[input.kind]);
+  const proofChoices = !sequence && input.lesson ? lessonSentences(input.lesson) : [];
   let previous = '';
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     const response = await generate({
@@ -408,14 +430,15 @@ export async function writeRetestStation(input: {
             'Spread the items across the topics. Keep the difficulty of the original test, and check the same knowledge in new wording: never copy a question the worker already saw.',
             STATION_FORMATS[input.kind].guidance,
             UNDERSTANDING_RULES[input.kind] ?? '',
-            ...(sequence ? [] : [proofRule(Boolean(input.lesson)), ...RETEST_RULES]),
+            LENGTH_RULES[input.kind] ?? '',
+            ...(sequence ? [] : [proofRule(Boolean(input.lesson), proofChoices.length > 0), ...RETEST_RULES]),
             input.kind === 'trueFalse' ? FALSE_STATEMENT_RULE : '',
             sequence ? 'The material below is only about these topics. Use only an order that the material itself gives for one of these topics (the steps, stages or ranking of that topic). Never bring an order from another subject, even a related one, and never invent one.' : '',
             sequence ? 'If the material gives no real order for these topics, set noSequence to true and return an empty rounds list. Otherwise set noSequence to false.' : '',
             `Give the station a short title of 2-5 words${input.takenTitles?.length ? `, different from the other stations: ${input.takenTitles.join('; ')}` : ''}. Use only facts from the ${sequence ? 'material' : 'passages and the lesson'} below. Plain text, plain hyphens only. Every item lists its topic and the ids of the passages it is based on.`,
             previous ? `Your previous attempt failed these checks, fix them: ${previous}` : '',
             '',
-            sequence ? '' : lessonBlock(input.lesson),
+            sequence ? '' : lessonBlock(input.lesson, proofChoices),
             '',
             avoidBlock(input.originalQuestions, input.avoid ?? []),
             '',
@@ -423,13 +446,14 @@ export async function writeRetestStation(input: {
           ].filter(Boolean).join('\n'),
         }],
       }],
-      jsonSchema: retestSchema(input.kind, input.count, input.topics),
+      jsonSchema: retestSchema(input.kind, input.count, input.topics, proofChoices),
       model: LEARNING_MODEL,
       temperature: 0.5,
     });
     input.meter.add(response.costUsd);
-    const { title, noSequence, ...content } = cleanContent(parseJson<Record<string, unknown>>(response.text) ?? {});
+    const { title, noSequence, ...written } = cleanContent(parseJson<Record<string, unknown>>(response.text) ?? {});
     if (sequence && noSequence === true) return null;
+    const content = withProofSentences(input.kind, written, proofChoices);
     const problems = retestStationProblems(input.kind, content, input.count, input.topics, ids, [...input.originalQuestions.map((q) => q.text), ...(input.avoid ?? [])]);
     if (!String(title ?? '').trim()) problems.push('the station has no title');
     const source = proofSourceOf(material, input.lesson);

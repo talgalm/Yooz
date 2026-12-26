@@ -4,7 +4,7 @@ import { collectAnswers, passes, scoreOf, topicScores, withTopics, answerKey, ty
 import { israelDayAt, personalAreaOpen, reminderAt, retestDueAt, retestSendAt } from './schedule';
 import { channelsFor, learningBlockers, learningChannelsOf, sanitizeLearningSettings, DEFAULT_LEARNING_SETTINGS } from './settings';
 import { contactMessage, lessonMessage, personalLinkMessage, retestInstructions, retestMessage } from './messages';
-import { lessonProblems, proofProblems, proofSourceOf, retestStationProblems, sourcesFor } from './content';
+import { lessonProblems, lessonSentences, proofProblems, proofSourceOf, retestStationProblems, sourcesFor, withProofSentences } from './content';
 import { countersFor } from './report';
 import { belongsToEmployee, normalizedEmail, originalQuestionsOf, parallelLimit, resumeStatusOf, sendRetryDelayMs } from './processRunner';
 import { OPEN_STATUSES } from './types';
@@ -414,4 +414,18 @@ test('every retest item needs proof from the lesson, a close rewording passes an
   assert.deepEqual(proofProblems('trivia', items(['Engines are switched off in every break.']), fromLesson), ['item 1: its proof is not a sentence from the lesson']);
   assert.deepEqual(proofProblems('trivia', items(['Engines are switched off in every break.']), proofSourceOf(passages, null)), []);
   assert.deepEqual(proofProblems('trivia', items(['Every driver reports to human resources after an accident.']), proofSourceOf(passages, null)), ['item 1: its proof is not a sentence from the passages']);
+});
+
+test('the lesson is cut into numbered sentences a retest item can point to', () => {
+  const lesson = { text: 'A driver rests 9 hours a day. Engines are off in every break.\nAsk the manager first! Ok.', keyPoints: ['Rest 9 hours a day', 'Rest 9 hours a day'] };
+  assert.deepEqual(lessonSentences(lesson), ['A driver rests 9 hours a day.', 'Engines are off in every break.', 'Ask the manager first!', 'Rest 9 hours a day']);
+});
+
+test('a retest item that points to a lesson sentence gets that sentence as its proof', () => {
+  const sentences = ['A driver rests 9 hours a day.', 'Engines are off in every break.'];
+  const content = { questions: [{ proof: 2, text: 'q1' }, { proof: '1', text: 'q2' }, { proof: 7, text: 'q3' }] };
+  const out = withProofSentences('trivia', content, sentences) as { questions: { proof: string }[] };
+  assert.deepEqual(out.questions.map((q) => q.proof), ['Engines are off in every break.', 'A driver rests 9 hours a day.', '']);
+  assert.deepEqual(proofProblems('trivia', out, { where: 'the lesson', texts: sentences }), ['item 3: its proof is not a sentence from the lesson']);
+  assert.equal(withProofSentences('trivia', content, []), content);
 });
