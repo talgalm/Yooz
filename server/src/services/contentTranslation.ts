@@ -73,7 +73,9 @@ function buildPrompt(lang: string, sources: string[]): string {
   ].join('\n');
 }
 
-async function askGemini(lang: string, sources: string[]): Promise<string[] | null> {
+export type BatchAnswer = string[] | 'mismatch' | null;
+
+async function askGemini(lang: string, sources: string[]): Promise<BatchAnswer> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20_000);
@@ -95,13 +97,23 @@ async function askGemini(lang: string, sources: string[]): Promise<string[] | nu
     if (!text) return null;
 
     const parsed: unknown = JSON.parse(text);
-    if (!Array.isArray(parsed) || parsed.length !== sources.length) return null;
+    if (!Array.isArray(parsed)) return null;
+    if (parsed.length !== sources.length) return 'mismatch';
     return parsed.map((v, i) => (typeof v === 'string' && v.trim() ? plainDashes(v) : sources[i]));
   } catch {
     return null;
   } finally {
     clearTimeout(timeout);
   }
+}
+
+export async function translateInHalves(batch: string[], ask: (sources: string[]) => Promise<BatchAnswer>): Promise<(string | null)[]> {
+  const answer = await ask(batch);
+  if (Array.isArray(answer)) return answer;
+  if (answer === null || batch.length === 1) return batch.map(() => null);
+  const half = Math.ceil(batch.length / 2);
+  const [first, second] = await Promise.all([translateInHalves(batch.slice(0, half), ask), translateInHalves(batch.slice(half), ask)]);
+  return [...first, ...second];
 }
 
 export async function cachedTranslations(
@@ -126,15 +138,12 @@ export async function translationsFor(sources: string[], lang: string): Promise<
 
   for (let i = 0; i < missing.length; i += BATCH_SIZE) {
     const batch = missing.slice(i, i + BATCH_SIZE);
-    const translated = await askGemini(lang, batch);
-    if (!translated) continue;
-
-    const rows = batch.map((source, j) => ({
-      key: cacheKey(lang, source),
-      lang,
-      source,
-      translated: translated[j],
-    }));
+    const translated = await translateInHalves(batch, (sources) => askGemini(lang, sources));
+    const rows = batch.flatMap((source, j) => {
+      const text = translated[j];
+      return text ? [{ key: cacheKey(lang, source), lang, source, translated: text }] : [];
+    });
+    if (rows.length === 0) continue;
     for (const row of rows) map.set(row.source, row.translated);
     await ContentTranslation.insertMany(rows, { ordered: false }).catch(() => undefined);
   }

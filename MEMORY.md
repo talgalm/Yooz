@@ -565,7 +565,9 @@ No admin auth — the `statsShareToken` is the credential.
   (station names, riddles, questions, popups) for a participant running in a language other than
   Hebrew. `translateContent(payload, lang)` walks whatever a route was about to send, collects
   the Hebrew prose (skipping ids, URLs, colours and the other non-prose keys), translates the
-  misses through Gemini in batches of 40, and caches each one in **`ContentTranslation`**
+  misses through Gemini in batches of 40 (a batch answered with the wrong number of items is split in
+  halves until it fits, `translateInHalves`, instead of leaving all 40 in Hebrew; a failed request
+  is not split), and caches each one in **`ContentTranslation`**
   (`contenttranslations`), keyed by sha256 of `lang:source`. Editing the text in the admin
   changes its hash, so there is nothing to invalidate. It never fails a request: a model error,
   a timeout or a missing `GEMINI_API_KEY` leaves the Hebrew in place. The UI chrome around it is
@@ -3175,7 +3177,17 @@ question), and later stations avoid the texts and titles of earlier ones. Every 
 order round first writes `proof`, the sentence from the passages that makes it right; `proofProblems`
 retries an item whose proof is not in the passages or the lesson (`isQuotedFrom`, 30% of word
 trigrams, so a close rewording passes and an invented one does not), and the field is dropped before
-saving. Once a station passes those checks, `answerCheckProblems` (answerCheck.ts) gives its trivia,
+saving. When the station follows a lesson, the prompt shows the lesson as written and then its
+sentences numbered (`lessonSentences`: the text cut at sentence ends plus the key points, at least 3
+words each); `proof` is the sentence number (an integer in the schema) and `proofSentence` is that
+sentence written out (unchecked, it only makes the model read the sentence before writing the item).
+`withProofSentences` turns the number back into the sentence before the checks, and both fields are
+dropped before saving. Asked to copy a sentence word for word, 3.1 Flash-Lite copied it from the
+passages instead and half the packages failed all three attempts (live check, 26.12); a schema enum
+of the sentences is refused by Gemini as too many states. Without the written-out sentence the items
+turned into recall of a number, hence `proofSentence` and the trivia rule that a moment at work is
+answered with an action or a decision, never the rule said back. The trivia prompt also states the
+answer limit up front (`LENGTH_RULES`, from the format's `LIMITS`). Once a station passes those checks, `answerCheckProblems` (answerCheck.ts) gives its trivia,
 trueFalse and ballGame items, without the marked answers, to a reader who sees only the lesson (or the
 passages when there is none); an item the reader answers differently or cannot settle is sent back
 for a retry. The lesson and every station then pass through `proofreadLesson` / `proofreadStation`

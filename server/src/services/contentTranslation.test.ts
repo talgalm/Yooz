@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { collectProse, applyTranslations, cacheKey, translateText } from './contentTranslation';
+import { collectProse, applyTranslations, cacheKey, translateInHalves, translateText, type BatchAnswer } from './contentTranslation';
 
 test('Hebrew prose is collected, once per distinct sentence', () => {
   const payload = {
@@ -70,4 +70,28 @@ test('text already in another language is not round-tripped', async () => {
   const english = "Hmm, that's not quite the safest approach.";
   assert.equal(await translateText(english, 'en'), english);
   assert.equal(await translateText('', 'en'), '');
+});
+
+test('a batch answered one item short is split in halves instead of dropped', async () => {
+  const batch = ['א', 'ב', 'ג', 'ד', 'ה'];
+  const asked: number[] = [];
+  const ask = async (sources: string[]): Promise<BatchAnswer> => {
+    asked.push(sources.length);
+    if (sources.length > 2) return 'mismatch';
+    return sources.map((source) => `T${source}`);
+  };
+  assert.deepEqual(await translateInHalves(batch, ask), ['Tא', 'Tב', 'Tג', 'Tד', 'Tה']);
+  assert.deepEqual(asked, [5, 3, 2, 2, 1]);
+});
+
+test('a single sentence that still comes back wrong is left out, the rest kept', async () => {
+  const ask = async (sources: string[]): Promise<BatchAnswer> => (sources.includes('ב') ? 'mismatch' : sources.map((source) => `T${source}`));
+  assert.deepEqual(await translateInHalves(['א', 'ב', 'ג'], ask), ['Tא', null, 'Tג']);
+});
+
+test('a failed request is not split, so an outage costs one call per batch', async () => {
+  let calls = 0;
+  const ask = async (): Promise<BatchAnswer> => { calls += 1; return null; };
+  assert.deepEqual(await translateInHalves(['א', 'ב', 'ג', 'ד'], ask), [null, null, null, null]);
+  assert.equal(calls, 1);
 });

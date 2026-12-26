@@ -36,7 +36,7 @@ export interface StationFormat {
   toSettings: (content: Record<string, unknown>) => Record<string, unknown>;
 }
 
-const LIMITS = {
+export const LIMITS = {
   question: 160,
   answer: 70,
   ballAnswer: 24,
