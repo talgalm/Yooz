@@ -3,7 +3,7 @@ import { KnowledgeChunk, KnowledgeDocument } from '../../models';
 import { keepLeased, leaseEnd, leaseExpired } from '../leases';
 import { chunkSections, wordCount } from './chunking';
 import { ExtractionError, extractSections, pagesWithLittleText, type DocumentKind, type ExtractionFailure, type TextSection } from './extraction';
-import { embed, generate, IncompleteAnswer, parseJson } from './gemini';
+import { embed, generate, IncompleteAnswer, LOW_THINKING, parseJson, RESEARCH_MODEL, type GenerateOptions } from './gemini';
 import { htmlTitle, isHeadingsAndLinks, readPage, readPublicSite } from './siteReader';
 import { decodeText } from './textDecoding';
 
@@ -32,11 +32,24 @@ const topicsSchema = (max: number) => ({
 });
 
 const TOPICS_SYSTEM = 'You read training and visitor material and list its main teachable topics. Answer in the language of the material. Each topic is 2-5 words.';
+const PART_TOPICS_SYSTEM = [
+  TOPICS_SYSTEM,
+  'The list follows the document and covers each of its main sections once.',
+  'A topic names one specific subject from the document that a worker can be taught, never the document as a whole, and two topics never overlap.',
+  'Skip purpose, scope, definitions and approvals.',
+].join(' ');
 const MERGE_SYSTEM = [
   'You get the topics found in each part of one long training document and merge them into the main teachable topics of the whole document.',
   'Together the topics cover the whole document, from its first part to its last. Topics that mean the same thing become one.',
   'Keep the language of the topics. Each topic is 2-5 words.',
+  'The document may join several procedures: every procedure gets a topic, and a subject that appears in the list is never dropped because another one has more topics.',
+  `Use all ${MERGED_TOPICS} places when there are ${MERGED_TOPICS} different subjects.`,
 ].join(' ');
+
+type TopicReader = Pick<GenerateOptions, 'system' | 'model' | 'thinkingLevel'>;
+
+const FILE_READER: TopicReader = { system: TOPICS_SYSTEM, ...LOW_THINKING };
+const PART_READER: TopicReader = { system: PART_TOPICS_SYSTEM, model: RESEARCH_MODEL };
 
 interface ReadDocument {
   sections: TextSection[];
@@ -132,10 +145,10 @@ function topicList(text: string, max: number): string[] {
   return uniqueTopics((Array.isArray(parsed?.topics) ? parsed.topics : []).map((topic) => String(topic).trim())).slice(0, max);
 }
 
-async function topicsOfText(title: string, text: string, part: string): Promise<{ topics: string[]; costUsd: number }> {
+async function topicsOfText(reader: TopicReader, title: string, text: string): Promise<{ topics: string[]; costUsd: number }> {
   const result = await generate({
-    system: TOPICS_SYSTEM,
-    contents: [{ role: 'user', parts: [{ text: `Document: ${title}${part}\n\n${text}\n\nList 3-${PART_TOPICS} main topics.` }] }],
+    ...reader,
+    contents: [{ role: 'user', parts: [{ text: `Document: ${title}\n\n${text}\n\nList 3-${PART_TOPICS} main topics.` }] }],
     jsonSchema: topicsSchema(PART_TOPICS),
     temperature: 0.2,
   });
@@ -155,9 +168,9 @@ function withoutTopics(err: unknown): SuggestedTopics {
 
 export async function suggestTopics(title: string, text: string): Promise<SuggestedTopics> {
   const parts = textParts(text);
-  if (parts.length <= 1) return topicsOfText(title, text, '').then((found) => ({ ...found, notes: [] }), withoutTopics);
+  if (parts.length <= 1) return topicsOfText(FILE_READER, title, text).then((found) => ({ ...found, notes: [] }), withoutTopics);
   const picked = spread(parts.map((_, index) => index), MAX_TOPIC_PARTS);
-  const results = await Promise.allSettled(picked.map((index) => topicsOfText(title, parts[index], ` (part ${index + 1} of ${parts.length})`)));
+  const results = await Promise.allSettled(picked.map((index) => topicsOfText(PART_READER, `${title} (part ${index + 1} of ${parts.length})`, parts[index])));
   const done = results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
   const failure = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
   if (done.length === 0 && failure) return withoutTopics(failure.reason);
@@ -170,6 +183,7 @@ export async function suggestTopics(title: string, text: string): Promise<Sugges
   try {
     const merged = await generate({
       system: MERGE_SYSTEM,
+      ...LOW_THINKING,
       contents: [{ role: 'user', parts: [{ text: `Document: ${title}\nTopics found in its ${parts.length} parts, in order:\n${found.map((topic) => `- ${topic}`).join('\n')}\n\nList 3-${MERGED_TOPICS} main topics.` }] }],
       jsonSchema: topicsSchema(MERGED_TOPICS),
       temperature: 0.2,

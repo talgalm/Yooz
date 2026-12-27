@@ -1,6 +1,6 @@
 import { Types } from 'mongoose';
 import { KnowledgeDocument } from '../../models';
-import { EDITOR_CALL, generate, LEARNING_MODEL, parseJson, type GenerateOptions } from '../aiAgent/gemini';
+import { EDITOR_CALL, generate, LEARNING_MODEL, parseJson, SEARCH_MODEL, type GenerateOptions, type GenerateResult } from '../aiAgent/gemini';
 import { WHOLE_BANK_WORD_LIMIT } from '../aiAgent/knowledgeBank';
 import { cleanContent, cleanText, LIMITS as TEXT_LIMITS, normalizeForCompare, STATION_FORMATS } from '../aiAgent/stationFormats';
 import { searchChunks } from '../aiAgent/vectorSearch';
@@ -11,6 +11,7 @@ import { languageOf } from '../../utils/languages';
 
 const MAX_ATTEMPTS = 3;
 const SEARCH_PER_TOPIC = 5;
+const WEB_SEARCH_ATTEMPTS = 2;
 const MAX_MATERIAL_CHARS = 90_000;
 
 export class LearningError extends Error {
@@ -51,10 +52,30 @@ export interface CostMeter {
   add: (usd: number) => void;
 }
 
-export async function classifyTopics(questions: { key: string; text: string }[], language: LearningLanguage, knownTopics: string[], meter: CostMeter): Promise<Map<string, string>> {
+interface KeyedQuestion {
+  key: string;
+  text: string;
+}
+
+export async function classifyTopics(questions: KeyedQuestion[], language: LearningLanguage, knownTopics: string[], meter: CostMeter): Promise<Map<string, string>> {
+  if (questions.length === 0) return new Map();
+  const found = await askTopics(questions, language, knownTopics, meter);
+  const missed = questions.filter((question) => !found.has(question.key));
+  if (missed.length === 0) return found;
+  try {
+    const names = [...new Set([...knownTopics, ...found.values()])];
+    return new Map([...found, ...(await askTopics(missed, language, names, meter))]);
+  } catch (err) {
+    if (found.size === 0) throw err;
+    console.error('[learning] sorting the questions left without a topic failed, keeping the rest', err);
+    return found;
+  }
+}
+
+async function askTopics(questions: KeyedQuestion[], language: LearningLanguage, knownTopics: string[], meter: CostMeter): Promise<Map<string, string>> {
   const result = new Map<string, string>();
-  if (questions.length === 0) return result;
   const response = await generate({
+    model: LEARNING_MODEL,
     contents: [{
       role: 'user',
       parts: [{
@@ -63,7 +84,7 @@ export async function classifyTopics(questions: { key: string; text: string }[],
           'Give every question exactly one topic. Questions about the same subject share the same topic name.',
           knownTopics.length > 0 ? `Prefer these existing topic names when they fit: ${knownTopics.join('; ')}` : '',
           '',
-          ...questions.map((q) => `[${q.key}] ${q.text}`),
+          ...questions.map((q, i) => `[${i + 1}] ${q.text}`),
         ].filter(Boolean).join('\n'),
       }],
     }],
@@ -82,11 +103,25 @@ export async function classifyTopics(questions: { key: string; text: string }[],
   meter.add(response.costUsd);
   const parsed = parseJson<{ items?: { key?: unknown; topic?: unknown }[] }>(response.text);
   for (const item of parsed?.items ?? []) {
-    const key = String(item.key ?? '');
+    const question = questions[Number(String(item.key ?? '').replace(/[[\]]/g, '')) - 1];
     const topic = cleanText(String(item.topic ?? ''));
-    if (key && topic) result.set(key, topic);
+    if (question && topic) result.set(question.key, topic);
   }
   return result;
+}
+
+async function searchWeb(topic: string, testName: string, language: LearningLanguage, meter: CostMeter): Promise<GenerateResult | null> {
+  for (let attempt = 1; attempt <= WEB_SEARCH_ATTEMPTS; attempt += 1) {
+    const response = await generate({
+      model: SEARCH_MODEL,
+      contents: [{ role: 'user', parts: [{ text: `Search the web and give the key facts a worker needs about "${topic}", in the context of "${testName}". Answer in ${languageOf(language).name}, factual, up to 200 words.` }] }],
+      googleSearch: true,
+      temperature: 0.2,
+    });
+    meter.add(response.costUsd);
+    if (response.text.trim() && response.sources.length > 0) return response;
+  }
+  return null;
 }
 
 export async function gatherMaterial(input: {
@@ -129,15 +164,8 @@ export async function gatherMaterial(input: {
 
   if (input.webSearch) {
     for (const topic of input.topics.slice(0, 4)) {
-      const response = await generate({
-        contents: [{ role: 'user', parts: [{ text: `Search the web and give the key facts a worker needs about "${topic}", in the context of "${input.testName}". Answer in ${languageOf(input.language).name}, factual, up to 200 words.` }] }],
-        googleSearch: true,
-        temperature: 0.2,
-      });
-      input.meter.add(response.costUsd);
-      if (response.text.trim() && response.sources.length > 0) {
-        passages.push({ id: `W${passages.length + 1}`, title: response.sources.map((s) => s.title).slice(0, 2).join(', '), text: response.text.trim() });
-      }
+      const found = await searchWeb(topic, input.testName, input.language, input.meter);
+      if (found) passages.push({ id: `W${passages.length + 1}`, title: found.sources.map((s) => s.title).slice(0, 2).join(', '), text: found.text.trim() });
     }
   }
 
