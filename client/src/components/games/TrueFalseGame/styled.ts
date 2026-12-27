@@ -663,6 +663,7 @@ export const IntroDescLine = styled('p')({
   color: CARD_INK,
   fontFamily: TF_FONT_FAMILY,
   letterSpacing: '0.01em',
+  textWrap: 'balance',
 });
 
 export const IntroDescCustom = styled('div')({
@@ -673,6 +674,7 @@ export const IntroDescCustom = styled('div')({
   fontFamily: TF_FONT_FAMILY,
   letterSpacing: '0.01em',
   whiteSpace: 'pre-wrap',
+  textWrap: 'balance',
 });
 
 export const IntroInstructionsLine = styled('p')({

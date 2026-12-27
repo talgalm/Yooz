@@ -41,7 +41,7 @@ export default forwardRef<GameConfigHandle, OrderGameConfigProps>(
     const [rounds, setRounds] = useState<OrderRound[]>([{ title: '', cards: ['', ''] }]);
     const [orderScoring, setOrderScoring] = useState<OrderScoring>({
       firstAttemptPoints: 100,
-      allowRetry: false,
+      allowRetry: !initialSettings,
       retryPoints: 50,
       speedBonus: false,
       timeLimitSeconds: 0,

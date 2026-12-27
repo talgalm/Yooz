@@ -4,11 +4,6 @@ import { Select, SelectionButton, SelectionGroup } from '../../../components/sty
 import {
   harborImage, illustrationNumber, illustrationPrefix, jigsawGrid, jigsawLayout, jigsawRoot, pieceCounts, validJigsawQuestion,
 } from '../../../components/games/PuzzleGame/jigsaw';
-import { embeddedTheme, embeddedDesignToSave, type EmbeddedTheme } from '../../../utils/embeddedGameDesign';
-import { parseGameDesign, type GameDesign } from '../../../utils/gameDesign';
-import GameDesignSection from './GameDesignSection';
-import JigsawGame from '../../../components/games/PuzzleGame/JigsawGame';
-import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import banks from './jigsawBanks.json';
 import FileUploadButton from '../../../components/FileUploadButton';
 import {
@@ -79,13 +74,13 @@ function hasContent(q: PuzzleQuestion) {
 
 interface PuzzleGameConfigProps {
   jigsaw: boolean;
-  preview: { name: string; instructions: string; startButtonText: string };
+  onPictureChange: (picture: Record<string, unknown>) => void;
   t: Record<string, string>;
   initialSettings?: Record<string, unknown>;
 }
 
 export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
-  function PuzzleGameConfig({ t, initialSettings, jigsaw, preview }, ref) {
+  function PuzzleGameConfig({ t, initialSettings, jigsaw, onPictureChange }, ref) {
     const makeEmptyQuestion = (): PuzzleQuestion => ({
       text: '',
       media: '',
@@ -94,8 +89,6 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
     });
 
     const [puzzleImage, setPuzzleImage] = useState('');
-    const [jigsawTheme, setJigsawTheme] = useState<EmbeddedTheme>('activity');
-    const [design, setDesign] = useState<GameDesign>({});
     const [showCaption, setShowCaption] = useState(true);
     const [mode, setMode] = useState<'trivia' | 'puzzle'>('trivia');
     const [pieceCount, setPieceCount] = useState<number>(12);
@@ -113,7 +106,10 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
       timeLimitSeconds: 300,
     });
     const [puzzleShuffleAnswers, setPuzzleShuffleAnswers] = useState(true);
-    const previewKey = useDebouncedValue(JSON.stringify([puzzleImage, pieceCount, showCaption, preview]), 500);
+
+    useEffect(() => {
+      onPictureChange({ puzzleImage, ...(jigsaw ? { showCaption, ...jigsawGrid(pieceCount) } : { gridCols, gridRows }) });
+    }, [onPictureChange, puzzleImage, jigsaw, showCaption, pieceCount, gridCols, gridRows]);
 
     const gridInitRef = useRef(false);
     useEffect(() => {
@@ -139,8 +135,6 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
       setGridCols(cols);
       setGridRows(rows);
       setPieceCount(jigsawLayout(s).pieceCount);
-      setJigsawTheme(embeddedTheme(s.jigsawTheme, 'activity'));
-      setDesign(parseGameDesign(s.design));
       setShowCaption(s.showCaption !== false);
       setMode(s.mode === 'puzzle' ? 'puzzle' : 'trivia');
       setRetryGap(s.retryGap as number | undefined);
@@ -194,10 +188,7 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
       getSettings() {
         return {
           puzzleImage: puzzleImage.trim(),
-          ...(jigsaw ? {
-            puzzleVariant: 'jigsaw', mode, jigsawTheme, showCaption, ...jigsawGrid(pieceCount),
-            design: embeddedDesignToSave(jigsawTheme, design),
-          } : { gridCols, gridRows }),
+          ...(jigsaw ? { mode, showCaption, ...jigsawGrid(pieceCount) } : { gridCols, gridRows }),
           retryGap: jigsaw ? retryGap : Math.max(1, retryGap),
           questions: puzzleQuestions
             .filter((q) => jigsaw ? hasContent(q) : q.text.trim() && q.answers.filter((a) => a.text.trim()).length >= 2)
@@ -224,7 +215,6 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
       fillRandom() {
         if (jigsaw) {
           setPuzzleImage(harborImage);
-          setJigsawTheme('case47');
           setShowCaption(true);
           setPieceCount(12);
           setMode('trivia');
@@ -341,16 +331,6 @@ export default forwardRef<GameConfigHandle, PuzzleGameConfigProps>(
           )}
         </div>
 
-        {jigsaw && (
-          <GameDesignSection value={design} onChange={setDesign} gameType="jigsaw" embedded={{
-            theme: jigsawTheme, select: setJigsawTheme,
-            preview: <JigsawGame key={previewKey}
-              game={{ _id: 'preview', type: 'puzzle', name: preview.name,
-                settings: { mode: 'puzzle', puzzleImage, jigsawTheme, design: jigsawTheme === 'custom' ? design : undefined, showCaption,
-                  instructions: preview.instructions, startButtonText: preview.startButtonText, ...jigsawGrid(pieceCount) } }}
-              onComplete={() => {}} />,
-          }} />
-        )}
         <GridConfigRow>
           {jigsaw ? (
             <>

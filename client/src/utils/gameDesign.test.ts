@@ -69,7 +69,8 @@ test('colour helpers', () => {
 test('true/false, order and trivia are designable; the preview starts from each game\'s own backdrop', () => {
   assert.ok(['trueFalse', 'order', 'trivia'].every(isDesignableGameType));
   assert.equal(isDesignableGameType('puzzle'), false);
-  assert.equal(defaultPreviewBackdrop('order'), '#5e7f4a');
+  assert.match(defaultPreviewBackdrop('order'), /^#5e7f4a url\('\/images\/order-bg\.webp'\)/);
+  assert.match(defaultPreviewBackdrop('puzzle'), /puzzle-rest-bg\.png/);
   assert.match(defaultPreviewBackdrop('trivia'), /^#a8c76a /);
   assert.match(defaultPreviewBackdrop('trueFalse'), /^#2d1b4e /);
   assert.equal(defaultPreviewBackdrop(undefined), defaultPreviewBackdrop('trueFalse'));
