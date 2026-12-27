@@ -187,11 +187,12 @@ test('a retest must have the exact count, real topics, and no question copied fr
 test('the original questions become material with their correct answers', () => {
   const games = new Map<string, GameForGrading>([
     ['t', { type: 'trivia', settings: { questions: [{ text: 'מה חובה?', answers: [{ text: 'קסדה', isCorrect: true, explanation: 'מגינה על הראש' }, { text: 'כובע', isCorrect: false }] }] } }],
-    ['f', { type: 'trueFalse', settings: { statements: [{ text: 'רתמה רק מעל 10 מטר', isTrue: false }] } }],
+    ['f', { type: 'trueFalse', settings: { statements: [{ text: 'רתמה רק מעל 10 מטר', isTrue: false, explanation: 'רתמה חובה כבר מעל 2 מטר' }, { text: 'קסדה חובה', isTrue: true }] } }],
   ]);
   assert.deepEqual(originalQuestionsOf(games, 'he'), [
     { text: 'מה חובה?', correctAnswer: 'קסדה', explanation: 'מגינה על הראש' },
-    { text: 'רתמה רק מעל 10 מטר', correctAnswer: 'לא נכון' },
+    { text: 'רתמה רק מעל 10 מטר', correctAnswer: 'לא נכון', explanation: 'רתמה חובה כבר מעל 2 מטר' },
+    { text: 'קסדה חובה', correctAnswer: 'נכון' },
   ]);
 });
 

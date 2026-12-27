@@ -1,14 +1,14 @@
 export const texts = {
   en: {
-    hint: 'Participants see this image cropped to a square. Click the part that must stay in view.',
+    hint: 'Participants see this image cropped to a square. Drag the frame to the part they should see.',
+    frame: 'The part of the image participants see. Use the arrow keys to move it.',
+    zoom: 'Zoom in',
     preview: 'What participants see',
-    vertical: ['Top', 'Middle', 'Bottom'],
-    horizontal: ['left', 'center', 'right'],
   },
   he: {
-    hint: 'המשתתפים רואים את התמונה חתוכה לריבוע. לחצו על החלק שחייב להישאר בתמונה.',
+    hint: 'המשתתפים רואים את התמונה חתוכה לריבוע. גררו את המסגרת לחלק שהם צריכים לראות.',
+    frame: 'החלק בתמונה שהמשתתפים רואים. אפשר להזיז אותו עם החצים.',
+    zoom: 'הגדלה',
     preview: 'כך המשתתפים יראו',
-    vertical: ['למעלה', 'באמצע', 'למטה'],
-    horizontal: ['משמאל', 'במרכז', 'מימין'],
   },
 };

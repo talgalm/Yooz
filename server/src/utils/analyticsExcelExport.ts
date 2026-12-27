@@ -368,6 +368,14 @@ function dayKey(value?: Date | string): string {
   return date ? ISRAEL_DAY_KEY.format(date) : '';
 }
 
+export function dayRange(values: (Date | string | undefined)[]): string {
+  const dates = values.map(validDate).filter((date): date is Date => date !== null).sort((a, b) => a.getTime() - b.getTime());
+  if (dates.length === 0) return '';
+  const first = formatDay(dates[0]);
+  const last = formatDay(dates[dates.length - 1]);
+  return first === last ? first : `${first} - ${last}`;
+}
+
 export function participationByDay(participants: Pick<ParticipantRow, 'joinedDayKey' | 'status'>[]): ParticipationDay[] {
   const days = new Map<string, ParticipationDay>();
   for (const participant of participants) {
@@ -1448,6 +1456,7 @@ function addFeedbackSheet(workbook: ExcelJS.Workbook, reports: ExportReport[], n
     itemIndex: number;
     itemName: string;
     participant: string;
+    answeredAt?: Date | string;
     answers: FeedbackAnswer[];
     notes: string;
     averageRating: number;
@@ -1461,6 +1470,7 @@ function addFeedbackSheet(workbook: ExcelJS.Workbook, reports: ExportReport[], n
         itemIndex: item.itemIndex ?? 0,
         itemName: item.itemName || `תחנה ${(item.itemIndex ?? 0) + 1}`,
         participant: report.participantName || 'ללא שם',
+        answeredAt: report.joinedAt ?? report.sessionStartedAt ?? item.completedAt,
         answers: (meta.answers as FeedbackAnswer[]).filter((a) => a && typeof a.value === 'number'),
         notes: typeof meta.notes === 'string' ? meta.notes : '',
         averageRating: typeof meta.averageRating === 'number' ? meta.averageRating : 0,
@@ -1477,6 +1487,15 @@ function addFeedbackSheet(workbook: ExcelJS.Workbook, reports: ExportReport[], n
     'תשובות המשתתפים בתחנות המשוב: דירוג לכל שאלה (1-6), כמה ענו כל תשובה, ממוצע וטקסט חופשי.',
     12,
   );
+  const activityDays = dayRange(rows.map((row) => row.answeredAt));
+  if (activityDays) {
+    const dateCell = worksheet.getCell(3, 1);
+    dateCell.value = `תאריך הפעילות: ${activityDays}`;
+    dateCell.font = { name: 'Arial', size: 11, bold: true, color: { argb: COLORS.dark } };
+    dateCell.alignment = { horizontal: 'right', vertical: 'middle' };
+    worksheet.mergeCells(3, 1, 3, 12);
+    worksheet.getRow(3).height = 22;
+  }
   worksheet.getColumn(1).width = 26;
   for (let col = 2; col <= 14; col += 1) worksheet.getColumn(col).width = 24;
 
@@ -1557,7 +1576,7 @@ function addFeedbackSheet(workbook: ExcelJS.Workbook, reports: ExportReport[], n
     });
     rowPtr += 1;
 
-    const headers = ['שם', ...questions.map(([, text]) => text), 'ממוצע', 'הערות'];
+    const headers = ['שם', 'תאריך', ...questions.map(([, text]) => text), 'ממוצע', 'הערות'];
     const headerRowObj = worksheet.getRow(rowPtr);
     headers.forEach((header, idx) => {
       const cell = headerRowObj.getCell(idx + 1);
@@ -1576,6 +1595,12 @@ function addFeedbackSheet(workbook: ExcelJS.Workbook, reports: ExportReport[], n
       nameCell.value = r.participant;
       nameCell.font = { name: 'Arial', size: 10 };
       nameCell.border = THIN_BORDER;
+      col += 1;
+      const dateCell = dataRow.getCell(col);
+      dateCell.value = formatDay(r.answeredAt);
+      dateCell.font = { name: 'Arial', size: 10 };
+      dateCell.alignment = { horizontal: 'center', vertical: 'middle' };
+      dateCell.border = THIN_BORDER;
       col += 1;
       questions.forEach(([qIndex]) => {
         const ans = r.answers.find((a) => a.questionIndex === qIndex);

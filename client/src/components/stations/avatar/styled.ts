@@ -197,15 +197,21 @@ export const CharacterWindow = styled('div')({
   },
 });
 
-export const CharacterImage = styled('img')({
+export const CharacterImageFrame = styled('div')({
   width: '100%',
   aspectRatio: '1 / 1',
-  objectFit: 'cover',
   borderRadius: 16,
-  display: 'block',
+  overflow: 'hidden',
   '@media (min-width: 768px)': {
     maxHeight: 'min(46vh, 380px)',
   },
+});
+
+export const CharacterImage = styled('img')({
+  width: '100%',
+  height: '100%',
+  objectFit: 'cover',
+  display: 'block',
 });
 
 export const CharacterVideo = styled('video')({

@@ -396,7 +396,8 @@ export function originalQuestionsOf(games: Map<string, GameForGrading>, language
     } else if (game.type === 'trueFalse') {
       for (const s of list(game.settings.statements)) {
         const { true: yes, false: no } = textsFor(language).quiz;
-        questions.push({ text: String(s.text ?? '').trim(), correctAnswer: s.isTrue === true ? yes : no });
+        const explanation = typeof s.explanation === 'string' ? s.explanation.trim() : '';
+        questions.push({ text: String(s.text ?? '').trim(), correctAnswer: s.isTrue === true ? yes : no, ...(explanation && { explanation }) });
       }
     } else if (game.type === 'trashSort') {
       const bins = new Map(list(game.settings.bins).map((b) => [String(b.id ?? ''), String(b.label ?? '').trim()]));

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { styled } from '@mui/material/styles';
 import { useLang, useTranslations } from '../../../context/LanguageContext';
 import type { GameProps, GameResult, QuestionAnswerRecord } from '../types';
@@ -16,6 +16,7 @@ import {
 } from '../TrueFalseGame/styled';
 import { IntroTitle, IntroStartButton } from '../TriviaGame/styled';
 import { ballMaxScore } from './ballScoring';
+import { BALL_STAGE, ballStageScale, roomSideWall } from './ballStage';
 import {
   BallGameRoomBackground,
   ROOM_SIDE_WALL_COLOR,
@@ -33,18 +34,43 @@ const BallGameIframe = styled('iframe')({
   height: 'calc(100dvh - 52px)',
   border: 'none',
   background: 'transparent',
-  '@media (min-width: 768px)': {
-    left: '50%',
-    right: 'auto',
-    transform: 'translateX(-50%)',
-    width: 'min(960px, 75vw)',
-    height: 'calc(100dvh - 120px)',
-    maxHeight: 920,
-  },
 });
 
-function RoomCornersSvg() {
-  const L = 5, R = 95, T = 4, B = 96;
+function measureStage() {
+  const scale = ballStageScale(window.innerWidth, window.innerHeight);
+  return { scale, sideWall: roomSideWall(window.innerWidth, scale) };
+}
+
+function useBallStage() {
+  const [stage, setStage] = useState(measureStage);
+  useEffect(() => {
+    const update = () => setStage(measureStage());
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+  return stage;
+}
+
+const STAGE_EDGE_FADE = 'linear-gradient(to right, transparent, #000 5%, #000 95%, transparent)';
+
+function stageStyle(scale: number | null): CSSProperties | undefined {
+  if (scale === null) return undefined;
+  return {
+    top: BALL_STAGE.top,
+    left: '50%',
+    right: 'auto',
+    bottom: 'auto',
+    width: BALL_STAGE.width,
+    height: BALL_STAGE.height,
+    transformOrigin: 'top center',
+    maskImage: STAGE_EDGE_FADE,
+    WebkitMaskImage: STAGE_EDGE_FADE,
+    transform: `translateX(-50%) scale(${scale})`,
+  };
+}
+
+function RoomCornersSvg({ sideWall }: { sideWall: number }) {
+  const L = sideWall, R = 100 - sideWall, T = 4, B = 96;
   return (
     <svg
       viewBox="0 0 100 100"
@@ -118,6 +144,7 @@ export default function BallGame({
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const [headerHeight, setHeaderHeight] = useState(52);
+  const stage = useBallStage();
   const completedRef = useRef(false);
   const continuedRef = useRef(false);
   const detailedReportsRef = useRef<LegacyDetailedReport[]>([]);
@@ -314,7 +341,7 @@ export default function BallGame({
     return (
       <div style={{ position: 'fixed', top: 0, left: 0, right: 0, height: '100dvh', paddingBottom: 'env(safe-area-inset-bottom, 0px)', display: 'flex', flexDirection: 'column', overflow: 'hidden', zIndex: 50 }}>
         <BallGameRoomBackground>
-          <RoomCornersSvg />
+          <RoomCornersSvg sideWall={stage.sideWall} />
         </BallGameRoomBackground>
         <FinishContainer dir={dir}>
           <FinishContent $stumpCentered>
@@ -369,7 +396,7 @@ export default function BallGame({
       }}
     >
       <BallGameRoomBackground>
-        <RoomCornersSvg />
+        <RoomCornersSvg sideWall={stage.sideWall} />
       </BallGameRoomBackground>
       {!embeddedInActivity && (
         <div
@@ -430,6 +457,7 @@ export default function BallGame({
         ref={iframeRef}
         src={src}
         title="Ball Game"
+        style={stageStyle(stage.scale)}
         tabIndex={-1}
         allow="autoplay"
       />

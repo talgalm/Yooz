@@ -212,7 +212,7 @@ Type list and what each is:
 6. collage - participants take/upload photos to assemble a collage; supports missions array, multiSelect mode (multiSelectCount), and split-across-activity (collageSplit). Heavy server-side ffmpeg compositing.
 7. feedback - survey station with multiple text questions + optional notes; no scoring.
 8. riddle - clue + answer text, max score, guess limit (3 guesses by default, or unlimited via unlimitedAttempts), success/failure messages, optional success image, "continue button" override text.
-9. avatar - interactive AI avatar dialog. Has character name, character image, voice type (TTS), description-as-popup option, detective riddle, instructions, optional answers, forbidden phrases, videos, matching words, characters, clues, knowledge gates, hint strategy. Powered by /api/avatar-chat (Gemini) + /api/tts.
+9. avatar - interactive AI avatar dialog. Has character name, character image (after uploading, drag the frame over the picture and use the "הגדלה" slider to choose which part participants see; same in avatarQuiz), voice type (TTS), description-as-popup option, detective riddle, instructions, optional answers, forbidden phrases, videos, matching words, characters, clues, knowledge gates, hint strategy. Powered by /api/avatar-chat (Gemini) + /api/tts.
 10. avatarQuiz - a character ASKS the participant questions and an AI grades each free-text answer. Config: character name + image + voice type (man/woman, TTS), topic, intro text, outro text, persona instructions, strictness (lenient / balanced / strict), points per question, question count (drawn from the bank), behaviour toggles (shuffle questions / allow retry / allow skip / auto-advance), and a question bank of { question text, ideal answer, keywords, teaching point, optional hint + points + learn-more URL + level 1-3 }. Optional reaction videos per outcome (asking / correct / partial / incorrect). Powered by /api/avatar-quiz (Gemini) + /api/tts. Ideal answers stay server-side - they are never sent to the participant's device.
 11. enteringText - multi-field text-entry challenge with submit button, max attempts, success title/subtitle, success media (none/image/video), return button.
 12. scan - barcode hunt. The form generates a QR code (6-character code, regenerate button, download as a PNG to print: the QR with its code under it, nothing else). The participant opens the phone camera inside the app and scans; only this station's QR unlocks the reward (if the camera fails, the participant types the code printed under the barcode): a message, an image or a video. Config: title, where-to-look instructions, reward type, reward title/text/media, continue button text.
@@ -265,7 +265,7 @@ PUZZLE (פאזל):
 - shuffleAnswers toggle.
 
 TRUE/FALSE (נכון או לא):
-- statements: [{ text, media?, isTrue }]
+- statements: [{ text, media?, isTrue, instruction? (shown under the statement), explanation? ("הסבר", shown after the answer; the game then waits for the participant to tap "המשך") }]
 - Scoring: { correctPoints (10), wrongPenalty (0), timeLimitSeconds (per statement, min 1) }
 - showCountdown toggle.
 - feedbackDurationMs (min 500, step 100; default 1500).

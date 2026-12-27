@@ -326,19 +326,23 @@ export const CorrectButton = styled('button')<{
   };
 });
 
-export const FeedbackOverlayRoot = styled('div')({
+export const FeedbackOverlayRoot = styled('div', {
+  shouldForwardProp: (prop) => prop !== '$interactive',
+})<{ $interactive?: boolean }>(({ $interactive }) => ({
   position: 'fixed',
   inset: 0,
   zIndex: 100,
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
-  pointerEvents: 'none',
+  pointerEvents: $interactive ? 'auto' : 'none',
   padding: 24,
   boxSizing: 'border-box',
-});
+}));
 
-export const FeedbackOverlayCard = styled('div')<{ variant: 'correct' | 'incorrect' | 'timeout' }>(({ variant }) => {
+export const FeedbackOverlayCard = styled('div', {
+  shouldForwardProp: (prop) => prop !== '$withExplanation' && prop !== 'variant',
+})<{ variant: 'correct' | 'incorrect' | 'timeout'; $withExplanation?: boolean }>(({ variant, $withExplanation }) => {
   const accentColor =
     variant === 'correct' ? '#00C853'
     : variant === 'incorrect' ? '#e53935'
@@ -358,7 +362,46 @@ export const FeedbackOverlayCard = styled('div')<{ variant: 'correct' | 'incorre
     animation: `${feedbackPop} 0.35s ease-out`,
     whiteSpace: 'nowrap',
     maxWidth: 'min(92vw, 400px)',
+    ...($withExplanation && {
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      gap: 14,
+      width: 'min(92vw, 400px)',
+      maxHeight: '80dvh',
+      padding: '22px 20px',
+      boxSizing: 'border-box',
+      whiteSpace: 'normal',
+    }),
   };
+});
+
+export const FeedbackExplanation = styled('p')({
+  margin: 0,
+  minHeight: 0,
+  overflowY: 'auto',
+  color: '#1a143f',
+  fontSize: 17,
+  fontWeight: 500,
+  lineHeight: 1.45,
+  whiteSpace: 'pre-line',
+  overflowWrap: 'anywhere',
+});
+
+export const FeedbackNextButton = styled('button')({
+  flexShrink: 0,
+  minWidth: 140,
+  minHeight: 48,
+  padding: '10px 28px',
+  border: 'none',
+  borderRadius: 14,
+  background: '#1a143f',
+  color: WHITE,
+  fontFamily: 'inherit',
+  fontSize: 18,
+  fontWeight: 700,
+  cursor: 'pointer',
+  '&:focus-visible': { outline: '3px solid #6c5ce7', outlineOffset: 2 },
 });
 
 export const NatureCountdown = styled('div')({

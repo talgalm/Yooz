@@ -889,7 +889,8 @@ replay.addEventListener('click', () => {
 for (const [side, button] of Object.entries(choiceButtons)) {
   button.addEventListener('click', () => choose(side));
 }
-retry.addEventListener('click', () => pressPrimary(retry, continueAfterFeedback));
+let continueMachine;
+retry.addEventListener('click', () => pressPrimary(retry, machineMode ? continueMachine : continueAfterFeedback));
 const routeKeys = { ArrowLeft: 'left', ArrowDown: 'center', ArrowRight: 'right' };
 document.addEventListener('keydown', event => {
   if (phase !== 'question' || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
@@ -917,14 +918,21 @@ async function playAnswer(state) {
   game.dataset.correct = String(state.isCorrect);
   delete title.dataset.length;
   title.textContent = state.feedback;
-  detail.textContent = state.solution;
+  const lines = [!state.isCorrect && state.solution, state.explanation].filter(Boolean);
+  detail.replaceChildren(...lines.map(line => {
+    const row = document.createElement('span');
+    row.textContent = line;
+    return row;
+  }));
   byId('sign').scrollTop = 0;
-  detail.hidden = state.isCorrect;
+  detail.hidden = !lines.length;
   floorLabel.textContent = state.score;
   setPhase('feedback');
-  retry.hidden = true;
+  retry.hidden = !state.explanation;
+  retry.querySelector('.primary-label').textContent = state.next;
   title.focus({ preventScroll: true });
-  await hold(state.feedbackDuration);
+  if (state.explanation) await new Promise(resolve => { continueMachine = resolve; });
+  else await hold(state.feedbackDuration);
   setPhase('resetting');
   celebration.replaceChildren();
   if (index + 1 < rounds.length) await ascend();

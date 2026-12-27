@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import StationDescriptionPopup from './StationDescriptionPopup';
 import type { StationItemData } from '../../pages/StoryModulePage/types';
-import { objectPositionStyle } from '../imagePosition';
+import { imageCropStyle } from '../imagePosition';
 import { useTranslations } from '../../context/LanguageContext';
 import { texts } from './AvatarStation.i18n';
 import {
@@ -28,6 +28,7 @@ import {
   StationDescriptionText,
   CharacterWindow,
   CharacterImage,
+  CharacterImageFrame,
   CharacterVideo,
   SpeakingBubble,
   CharacterNameBadge,
@@ -297,11 +298,13 @@ export default function AvatarStation({
             playsInline
           />
         ) : settings.characterImageUrl ? (
-          <CharacterImage
-            src={settings.characterImageUrl}
-            alt={settings.characterName || ''}
-            style={{ objectPosition: objectPositionStyle(settings.characterImagePosition) }}
-          />
+          <CharacterImageFrame>
+            <CharacterImage
+              src={settings.characterImageUrl}
+              alt={settings.characterName || ''}
+              style={imageCropStyle(settings.characterImagePosition)}
+            />
+          </CharacterImageFrame>
         ) : null}
         {settings.characterName && <CharacterNameBadge>{settings.characterName}</CharacterNameBadge>}
         {descriptionAsPopup && (

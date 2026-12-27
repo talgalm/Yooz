@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
-import { buildAnalyticsWorkbookBuffer, formatDate, formatDuration, typicalDurations, type ExportActivity, type ExportReport } from './analyticsExcelExport';
+import { buildAnalyticsWorkbookBuffer, dayRange, formatDate, formatDuration, typicalDurations, type ExportActivity, type ExportReport } from './analyticsExcelExport';
 
 const MINUTE = 60_000;
 
@@ -105,6 +105,24 @@ test('feedback answers are painted by their level', async () => {
     if (cell.value === 'במידה רבה מאוד' && (cell.fill as ExcelJS.FillPattern)?.fgColor?.argb) painted += 1;
   }));
   assert.equal(painted, 2);
+});
+
+test('the feedback sheet says when the activity took place, and when each participant answered', async () => {
+  const activity: ExportActivity = { name: 'משוב', code: 'fb', status: 'active', connectionType: 'single', module: { type: 'story', items: [{}, {}] } };
+  const joined = (iso: string) => ({ joinedAt: new Date(iso) });
+  const workbook = await workbookFor(activity, [
+    report('א', 20, 'completed', joined('2026-11-29T06:00:00Z')),
+    report('ב', 21, 'completed', joined('2026-11-26T22:30:00Z')),
+  ]);
+  const sheet = workbook.getWorksheet('משוב')!;
+  assert.equal(sheet.getCell(3, 1).value, 'תאריך הפעילות: 27/11/2026 - 29/11/2026');
+  const dates = new Map<unknown, unknown>();
+  sheet.eachRow((row) => dates.set(row.getCell(1).value, row.getCell(2).value));
+  assert.equal(dates.get('שם'), 'תאריך');
+  assert.equal(dates.get('א'), '29/11/2026');
+  assert.equal(dates.get('ב'), '27/11/2026');
+  assert.equal(dayRange([new Date('2026-11-29T06:00:00Z'), undefined]), '29/11/2026');
+  assert.equal(dayRange([undefined]), '');
 });
 
 test('participation dates are in Israel time, by the day, with the newest day on top', async () => {
