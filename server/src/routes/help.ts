@@ -1,9 +1,10 @@
 import { Router, Request, Response } from 'express';
-import { GEMINI_API_KEY, GEMINI_MODEL } from '../config';
+import { GEMINI_API_KEY } from '../config';
 import { Activity } from '../models';
 import { type OrganizerContact, contactClause, askClause, buildFallbackMessage } from './help.i18n';
 import { languageOf } from '../utils/languages';
 import { normaliseLang } from '../utils/requestLang';
+import { CHAT_MODEL, generate, type GeminiContent } from '../services/aiAgent/gemini';
 import { translateText } from '../services/contentTranslation';
 import { createRateLimiter } from '../utils/participantRateLimit';
 import { organizerContactsOf } from '../utils/organizerContacts';
@@ -77,8 +78,8 @@ ${examples === 'he'
 
 5. SCORE - Questions about points, scoring, wrong score
 ${examples === 'he'
-    ? `Response: ניקוד נשמר אוטומטית כשמסיימים משחק. שימוש ברמז מוריד 5 נקודות. בדקו את טבלת המובילים לדירוג הסופי. אם עדיין לא נכון, ${contactClause(examples, contacts)}.`
-    : `Response: Scores are saved automatically when you finish a game. Hint usage deducts 5 points each. Check the leaderboard for your final ranking. If still wrong, ${contactClause(examples, contacts)}.`}
+    ? `Response: ניקוד נשמר אוטומטית כשמסיימים משחק. שימוש ברמז מוריד בדרך כלל 4 נקודות. בדקו את טבלת המובילים לדירוג הסופי. אם עדיין לא נכון, ${contactClause(examples, contacts)}.`
+    : `Response: Scores are saved automatically when you finish a game. Using a hint usually costs 4 points. Check the leaderboard for your final ranking. If still wrong, ${contactClause(examples, contacts)}.`}
 
 6. LOADING - Page stuck, not loading, errors, crashes
 ${examples === 'he'
@@ -145,8 +146,8 @@ ${examples === 'he'
 
 17. TASK_STUCK - Cannot complete/solve a task, too hard, needs the answer
 ${examples === 'he'
-    ? `Response: נסו קודם את הרמז שבתוך המשחק (הוא עולה 5 נקודות). אם אין רמז, או שהוא לא מספיק - ${contactClause(examples, contacts)}, שיכול לחשוף לכם את הפתרון מדף התשובות.`
-    : `Response: Try the hint inside the game first (it costs 5 points). If there's no hint, or it isn't enough, ${askClause(examples, contacts)} - they can reveal the solution from the answer sheet.`}
+    ? `Response: נסו קודם את הרמז שבתוך המשחק (הוא עולה בדרך כלל 4 נקודות). אם אין רמז, או שהוא לא מספיק - ${contactClause(examples, contacts)}, שיכול לחשוף לכם את הפתרון מדף התשובות.`
+    : `Response: Try the hint inside the game first (it usually costs 4 points). If there's no hint, or it isn't enough, ${askClause(examples, contacts)} - they can reveal the solution from the answer sheet.`}
 
 18. VIDEO_MISSING - The collage video never appeared
 ${examples === 'he'
@@ -163,9 +164,12 @@ RULES:
   what to try first.
 - If the user mentions portal/admin/manager login → clarify those are separate from participant login
 - Respond using the canonical response for that topic as a base, but feel free to slightly personalize it based on the specific question
-- Keep responses concise - 2-3 sentences max
+- At most 3 short sentences, no numbered lists
 - ALWAYS respond in ${langName}
+- In Hebrew always address the participant in the plural (אתם), never in the singular
+- NEVER write the topic name or number in the reply
 - If the message doesn't fit any topic clearly, use the GENERAL response
+- If the answer is not in the information above, say you do not have it and give the organizer contact. Never guess
 - Do NOT make up features or information about Yooz that isn't described above
 - Do NOT provide technical debugging steps beyond what's in the responses
 - Be friendly and helpful in tone
@@ -221,52 +225,21 @@ interface HistoryEntry {
 }
 
 async function askGemini(message: string, examples: 'en' | 'he', replyLang: string, history: HistoryEntry[] = [], context: HelpContext | null = null, contacts?: OrganizerContact[], extraSupportInfo?: string): Promise<string> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
-
-  const priorTurns = history.slice(-6).map((h) => ({
+  const priorTurns = history.slice(-6).map((h): GeminiContent => ({
     role: h.from === 'bot' ? 'model' : 'user',
     parts: [{ text: h.text }],
   }));
-
-  const contents = [
-    ...priorTurns,
-    { role: 'user', parts: [{ text: message }] },
-  ];
-
-  const body = {
-    contents,
-    systemInstruction: { parts: [{ text: buildSystemPrompt(examples, replyLang, contacts) + (extraSupportInfo ? buildActivitySupportPrompt(extraSupportInfo) : '') + (context ? buildContextPrompt(context) : '') }] },
-    generationConfig: {
-      temperature: 0.3,
-      maxOutputTokens: 300,
-    },
-  };
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 10_000);
-
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': GEMINI_API_KEY,
-      },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-
-    if (!res.ok) {
-      throw new Error(`Gemini API error: ${res.status}`);
-    }
-
-    const data = await res.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    if (!text) throw new Error('Empty Gemini response');
-    return plainDashes(text);
-  } finally {
-    clearTimeout(timeout);
-  }
+  const { text } = await generate({
+    model: CHAT_MODEL,
+    system: buildSystemPrompt(examples, replyLang, contacts) + (extraSupportInfo ? buildActivitySupportPrompt(extraSupportInfo) : '') + (context ? buildContextPrompt(context) : ''),
+    contents: [...priorTurns, { role: 'user', parts: [{ text: message }] }],
+    temperature: 0.3,
+    maxOutputTokens: 300,
+    timeoutMs: 10_000,
+    attempts: 1,
+  });
+  if (!text) throw new Error('Empty Gemini response');
+  return plainDashes(text);
 }
 
 router.post('/', async (req: Request, res: Response) => {

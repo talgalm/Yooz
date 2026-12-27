@@ -11,6 +11,7 @@ import {
   prepareSpeech,
   preloadVideoUrl,
   primeSpeech,
+  speechText,
 } from './avatar/speech';
 import {
   Container,
@@ -231,7 +232,7 @@ export default function AvatarStation({
     let speech: PreparedSpeech;
     try {
       const [s] = await Promise.all([
-        prepareSpeech(replyText, settings.voiceType || 'man'),
+        prepareSpeech(speechText(replyText), settings.voiceType || 'man'),
         videoUrl ? preloadVideoUrl(videoUrl) : Promise.resolve(),
       ]);
       speech = s;

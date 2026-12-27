@@ -3,8 +3,8 @@ import { exec } from 'child_process';
 import { writeFileSync, readFileSync, existsSync, unlinkSync, mkdirSync, readdirSync, rmSync, statSync, createReadStream } from 'fs';
 import path from 'path';
 import { authenticateAdmin, requireRole } from '../middleware/adminAuth';
-import { GEMINI_API_KEY, GEMINI_MODEL } from '../config';
 import { Tutorial } from '../models';
+import { LOW_THINKING, generate } from '../services/aiAgent/gemini';
 import { deleteMediaByPublicId, putMedia, storePosterFor } from '../services/mediaStore';
 import { newMediaKey, publicIdOf } from '../utils/mediaKeys';
 
@@ -97,66 +97,16 @@ Output ONLY the TypeScript code for the requested walkthrough, nothing else.`;
 }
 
 async function askGemini(userText: string, systemPrompt?: string): Promise<string> {
-  if (!GEMINI_API_KEY) {
-    throw new Error('GEMINI_API_KEY not configured');
-  }
-
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
-
-  const body: {
-    contents: { role: string; parts: { text: string }[] }[];
-    systemInstruction?: { parts: { text: string }[] };
-    generationConfig: { temperature: number; maxOutputTokens: number };
-  } = {
+  const { text } = await generate({
+    ...LOW_THINKING,
+    system: systemPrompt,
     contents: [{ role: 'user', parts: [{ text: userText }] }],
-    generationConfig: {
-      temperature: 0.2,
-      maxOutputTokens: 4096,
-    },
-  };
-  if (systemPrompt) {
-    body.systemInstruction = { parts: [{ text: systemPrompt }] };
-  }
-
-  const maxRetries = 3;
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 30_000);
-
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': GEMINI_API_KEY,
-        },
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      });
-
-      if ((res.status === 429 || res.status === 503) && attempt < maxRetries) {
-        clearTimeout(timeout);
-        const waitSec = Math.pow(2, attempt + 1) * 5;
-        console.log(`[Gemini] ${res.status} error. Retrying in ${waitSec}s... (attempt ${attempt + 1}/${maxRetries})`);
-        await new Promise((r) => setTimeout(r, waitSec * 1000));
-        continue;
-      }
-
-      if (!res.ok) {
-        const errBody = await res.text().catch(() => '');
-        throw new Error(`Gemini API error: ${res.status} ${errBody.slice(0, 200)}`);
-      }
-
-      const data = await res.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      if (!text) throw new Error('Empty Gemini response');
-      return text;
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
-
-  throw new Error('Gemini rate limited after all retries');
+    temperature: 0.2,
+    maxOutputTokens: 8000,
+    timeoutMs: 60_000,
+  });
+  if (!text) throw new Error('Empty Gemini response');
+  return text;
 }
 
 export function detectTargetHint(title: string, description: string): string {

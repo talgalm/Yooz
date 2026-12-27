@@ -4,7 +4,8 @@ import { Types } from 'mongoose';
 import { authenticateAdmin, requireRole } from '../middleware/adminAuth';
 import { customerCanOpenActivity } from '../middleware/customerScope';
 import { Activity } from '../models';
-import { GEMINI_API_KEY, GEMINI_MODEL } from '../config';
+import { GEMINI_API_KEY } from '../config';
+import { CHAT_MODEL, generate, type GeminiContent } from '../services/aiAgent/gemini';
 import { buildReportContext } from '../services/reportContext';
 import { plainDashes } from '../utils/plainDashes';
 
@@ -49,7 +50,7 @@ NEVER invent features not listed here. NEVER answer participant-side questions (
 ANSWER DEPTH RULES - read these first, follow them on every reply
 ================================================================
 1. NEVER answer a broad question with just a flat list of the top-level tabs (Activities, Statistics, Stations, Library, Portals, Publicity, Users, Tutorials). The admin already sees those - that answer is useless.
-2. For broad "what does the system do?" / "אילו פיצ'רים יש?" - give a structured, deep tour grouped by AREA: Activity Building / Games / Stations / Modules / Participant Experience / Manager Live Control / Reporting & Analytics / AI Tools / Operations. Under each area, name the ACTUAL sub-features (e.g., under Games: Order with quiz+survey modes / Trivia with multi-select / Puzzle with grid+questions / True-False / Ball Game; under Stations: 14 types including text/video/image/narrative/badge/collage/feedback/riddle/avatar/avatarQuiz/enteringText/scan/ar/world).
+2. For broad "what does the system do?" / "אילו פיצ'רים יש?" - give a structured, deep tour grouped by AREA: Activity Building / Games / Stations / Modules / Participant Experience / Manager Live Control / Reporting & Analytics / AI Tools / Operations. Under each area, name the ACTUAL sub-features (e.g., under Games: Order with quiz+survey modes / Trivia with multi-select / Puzzle with grid+questions / True-False / Ball Game; under Stations: text/video/image/narrative/badge/collage/feedback/riddle/avatar/avatarQuiz/enteringText/scan/ar/world/investigation).
 3. When a question is genuinely vague (e.g., "tell me about stations" - which type? configure? add to activity?), ask ONE focused follow-up to narrow it, then STOP and wait. Don't dump.
 4. For "how do I do X?" - give 3-8 concrete steps with exact UI labels and navigation paths like "Activities (פעילויות) → Create Activity (צור פעילות) → Step 2 → Module Items".
 5. Prefer specific names. "Add a Trivia game with multiChoice ON and timeLimitSeconds 15" beats "configure a game".
@@ -176,7 +177,7 @@ MODULE SYSTEM
 
 Module item types (mix freely in one module):
 - game - references a Game document.
-- station - references a Station document (any of 13 types).
+- station - references a Station document (any type from the STATIONS list).
 - mission - references a Mission document (multi-screen mission with puzzle + trashSort).
 
 Per-item options:
@@ -199,7 +200,7 @@ Adding items in Step 2 (ModuleItemsSection):
 - Excluded from picker: trashSort, environmentGame.
 
 ================================================================
-STATIONS - 13 types (KNOW EVERY ONE)
+STATIONS - 15 types (KNOW EVERY ONE)
 ================================================================
 Created at /admin/stations/new or via library copy. Shared fields: name, type, description, customer, theme, tags[], settings.
 
@@ -221,7 +222,7 @@ Type list and what each is:
 15. investigation - A configurable investigation. Each floor has a question, two or three choices, a correct answer, feedback and a scene. Wrong answers retry on the same floor. Authors can choose a sample or supply their own text and artwork. The design picker "עיצוב המשחק" offers חדש (the default) and ארכיון 47.
 
 Hint feature: all station types support a hint now - text/video/image use a small floating "clue" button; riddle/enteringText/badge/narrative/collage use the standard hint button. Feedback, avatar, avatarQuiz, ar, world and investigation are the types without the shared hint UI (avatarQuiz has its own PER-QUESTION hint with its own point penalty instead). Station hint can be marked "free" (no penalty) per station and can include an image alongside the text.
-Creatable from the create form: text, video, image, collage, feedback, riddle, avatar, avatarQuiz, enteringText, scan, ar, world, investigation (13 types; narrative and badge are legacy / created elsewhere).
+Creatable from the create form: text, video, image, collage, feedback, riddle, avatar, avatarQuiz, enteringText, scan, ar, world, investigation (narrative and badge are legacy / created elsewhere).
 
 Stations tab inner view: type filter sub-tabs (All + one per type present), tags drawer filter, free-text search, paginated table with name + customer · theme + tags.
 
@@ -570,7 +571,10 @@ FINAL REMINDERS
 - Always give the exact field/section/button label in BOTH HE and EN where one exists.
 - Default to depth: name specific game types, station types, sub-tabs, options - never "the games tab" without naming which game.
 - If the user asks about a feature you can see in this prompt, drill in. If not, say "I don't have details on that - try the Tutorials tab" and stop.
-- Match the user's language. Heb question → Heb answer. Eng question → Eng answer.`;
+- Match the user's language. Heb question → Heb answer. Eng question → Eng answer.
+- Before you say that a screen, tab or feature does not exist, check the tab list and the feature list above again.
+- Never show internal field names from the code (groupReward.enabled, managerEmail); use the label on the screen.
+- For a vague question reply with one short question only, no list.`;
 }
 
 interface HistoryEntry {
@@ -585,53 +589,25 @@ async function askGemini(
   route?: string,
   activityData?: string,
 ): Promise<string> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
-
   const contextNote = route ? `\n\nUser is currently on page: ${route}` : '';
   const dataNote = activityData ? `\n\nACTIVITY DATA (JSON):\n${activityData}` : '';
 
-  const priorTurns = history.slice(-6).map((h) => ({
+  const priorTurns = history.slice(-6).map((h): GeminiContent => ({
     role: h.from === 'bot' ? 'model' : 'user',
     parts: [{ text: h.text }],
   }));
-
-  const body = {
-    contents: [
-      ...priorTurns,
-      { role: 'user', parts: [{ text: message + contextNote + dataNote }] },
-    ],
-    systemInstruction: { parts: [{ text: buildSystemPrompt(lang) }] },
-    generationConfig: {
-      temperature: 0.3,
-      maxOutputTokens: 1500,
-    },
-  };
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20_000);
-
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': GEMINI_API_KEY,
-      },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-
-    if (!res.ok) throw new Error(`Gemini error: ${res.status}`);
-
-    const data = (await res.json()) as {
-      candidates?: { content?: { parts?: { text?: string }[] } }[];
-    };
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    if (!text) throw new Error('Empty Gemini response');
-    return plainDashes(text.trim());
-  } finally {
-    clearTimeout(timeout);
-  }
+  const { text } = await generate({
+    model: CHAT_MODEL,
+    system: buildSystemPrompt(lang),
+    contents: [...priorTurns, { role: 'user', parts: [{ text: message + contextNote + dataNote }] }],
+    temperature: 0.3,
+    maxOutputTokens: 1500,
+    timeoutMs: 20_000,
+    attempts: 1,
+  });
+  const reply = text.trim();
+  if (!reply) throw new Error('Empty Gemini response');
+  return plainDashes(reply);
 }
 
 router.post('/chat', async (req: Request, res: Response) => {

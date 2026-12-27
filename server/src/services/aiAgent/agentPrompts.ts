@@ -22,7 +22,7 @@ export const STATION_FIT = [
   '- A short answer to recall, such as a value or a key word: ballGame or enteringText.',
   '- One key term recognised from a clue: riddle.',
   '- A concept that must be understood before it can be practiced: a text station right before the games on it.',
-  'Before choosing, read the passages of each topic: when they list steps or an order, that topic gets an order station.',
+  'Before choosing, read the passages of each topic: when they list steps in a fixed sequence (numbered steps, stages, first/then), that topic gets an order station.',
   'Variety comes second: mix kinds only among stations whose content fits more than one kind.',
 ].join('\n');
 
@@ -33,6 +33,19 @@ export const WRITING_RULES = [
   'Plain text only: no HTML tags and no markdown such as ** or #.',
   'Do not mention the passages, the documents or the ids in the text the participant reads.',
   'Every item checks a different fact. Never ask about the same fact twice, not even in other words.',
+].join('\n');
+
+const DEPTH_RULES: Partial<Record<StationKind, string>> = {
+  trivia: 'Check understanding, not memory: at least half of the questions describe a short moment at work (one sentence: what a worker sees or does) and ask what is right to do, or whether it is allowed. Such a question makes the worker apply the rule to the moment: its answers are actions or decisions, never the rule or its number said back. A moment at work has exactly one right answer under the rule, and it fits in the question length limit.',
+  trueFalse: 'Check understanding, not memory: at least half of the statements describe a short moment at work as what a worker does (a worker who sees X does Y). The statement is true when the rule requires or allows that, and false when it does not. Never add a verdict to the statement itself, such as "and this is wrong" or "this follows the procedure".',
+  ballGame: 'Check understanding, not memory: at least half of the questions describe a short moment at work and ask what the worker should do, use or check now; the short answers are actions, tools or values to apply, never the rule said back.',
+  enteringText: 'Check understanding, not memory: describe a short moment at work and ask what the worker should do or which value applies to it.',
+  order: 'Make an order round only from steps that the passages present as a sequence: numbered steps, stages, or words such as first, then, after, until. A list of conditions, requirements, checks or examples has no order: never turn it into an order round.',
+};
+
+const TOPIC_FOCUS = [
+  'The topic of the activity is what the request asks the activity to be about. When the request then names the source file and lists the other subjects that file covers (for example after "שעוסק גם ב:" or "which also covers:"), that list is context only: never take a topic from it, even when a subject sounds related.',
+  'Every topic you return is a part of the requested topic itself: break the requested topic into its own sub-topics as the request and the file present them.',
 ].join('\n');
 
 export const ANALYZE_SCHEMA = {
@@ -65,7 +78,7 @@ export function analyzePrompt(mode: RequestMode, prompt: string, settings: Reque
     ? 'The request describes learners and what they are missing. Break it into the topics that must be taught and the learner level.'
     : mode === 'manual'
       ? 'The request describes the subject of an activity whose station kinds were already chosen.'
-      : 'The request describes a subject or keywords for a new activity.';
+      : `The request describes a subject or keywords for a new activity.\n${TOPIC_FOCUS}`;
   return [
     PLATFORM,
     modeLine,
@@ -213,6 +226,7 @@ export function writePrompt(input: {
     `Items: between ${format.items.min} and ${format.items.max}.`,
     format.guidance,
     WRITING_RULES,
+    DEPTH_RULES[input.station.kind] ?? '',
     others.length > 0 ? `Other stations of this activity already check these, so do not ask about their facts here:\n${others.map((s) => `- ${s.teaches}`).join('\n')}` : '',
     input.passages.length > 0 ? 'Every item must list in sourceIds the ids of the passages it is based on.' : '',
     input.extraInstruction ? `Admin instruction for this station: ${input.extraInstruction}` : '',
