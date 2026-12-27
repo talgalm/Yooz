@@ -18,6 +18,7 @@ import CollageStation from '../../components/stations/CollageStation';
 import FeedbackStation, { type FeedbackResult } from '../../components/stations/FeedbackStation';
 import RiddleStation from '../../components/stations/RiddleStation';
 import AvatarStation from '../../components/stations/AvatarStation';
+import { CELLS_IMAGE, CELLS_THEME, isCellStation } from '../../components/stations/avatar/cellLook';
 import AvatarQuizStation from '../../components/stations/AvatarQuizStation';
 import EnteringTextStation from '../../components/stations/EnteringTextStation';
 import ScanStation from '../../components/stations/ScanStation';
@@ -482,6 +483,7 @@ export default function PlayingPhase({
     && gameStyleOf((currentItem as GameItemData).settings) !== 'classic';
   const isInvestigation = currentItem.type === 'station'
     && (currentItem.stationType === 'investigation' || currentItem.stationType === 'case47');
+  const isCell = isCellStation(currentItem);
   const isTextVideoImageStation = currentItem.type === 'station' && ['text', 'video', 'image', 'riddle', 'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar', 'world', 'investigation', 'case47'].includes((currentItem as StationItemData).stationType);
   const puzzleSessionChrome = (isPuzzleGame || isOrderGame || isBallGame || isTrueFalseMachine || isTextVideoImageStation) ? 'puzzle' : 'default';
   const useDarkChrome = isPuzzleGame || isOrderGame || isBallGame || isTrueFalseMachine || isTextVideoImageStation;
@@ -624,7 +626,7 @@ export default function PlayingPhase({
       if (station.stationType === 'avatar') {
         const avatarImageUrl = station.settings?.characterImageUrl as string | undefined;
         return (
-          <MediaGateWrapper urls={[avatarImageUrl]} t={t}>
+          <MediaGateWrapper urls={[avatarImageUrl, isCell ? CELLS_IMAGE : undefined]} t={t}>
             <AvatarStation
               station={station}
               onContinue={onStationContinue}
@@ -943,9 +945,9 @@ export default function PlayingPhase({
     );
   }
 
-  if (isJigsaw || isInvestigation || isTrueFalseMachine) {
+  if (isJigsaw || isInvestigation || isTrueFalseMachine || isCell) {
     return (
-      <ThemedBackground theme={theme} customTheme={customTheme}>
+      <ThemedBackground theme={theme} customTheme={isCell ? CELLS_THEME : customTheme}>
         <AnimatedStage>
           <OverlayHeader ref={measureOverlayHeader}>
             {headerBar}

@@ -11,7 +11,6 @@ import {
   visibleRegion,
 } from './imagePosition';
 
-const FRAME_ASPECT = 1;
 const STAGE_MAX = 260;
 const PREVIEW_SIZE = 120;
 const KEY_STEP = 0.04;
@@ -97,7 +96,6 @@ const Preview = styled('div')({
 
 const PreviewFrame = styled('div')({
   width: PREVIEW_SIZE,
-  height: PREVIEW_SIZE / FRAME_ASPECT,
   borderRadius: 16,
   border: '1px solid #e0e0e0',
   overflow: 'hidden',
@@ -119,9 +117,10 @@ interface Props {
   src: string;
   value?: string;
   onChange: (value: string) => void;
+  frameAspect?: number;
 }
 
-export default function ImagePositionPicker({ src, value, onChange }: Props) {
+export default function ImagePositionPicker({ src, value, onChange, frameAspect = 1 }: Props) {
   const t = useTranslations(texts);
   const [natural, setNatural] = useState<{ src: string; width: number; height: number } | null>(null);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -131,7 +130,7 @@ export default function ImagePositionPicker({ src, value, onChange }: Props) {
 
   const crop = parseImagePosition(value);
   const region =
-    natural?.src === src ? visibleRegion(natural.width, natural.height, FRAME_ASPECT, value) : null;
+    natural?.src === src ? visibleRegion(natural.width, natural.height, frameAspect, value) : null;
 
   const pointIn = (event: PointerEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
@@ -214,7 +213,7 @@ export default function ImagePositionPicker({ src, value, onChange }: Props) {
           </ZoomRow>
         </Editor>
         <Preview>
-          <PreviewFrame>
+          <PreviewFrame style={{ height: PREVIEW_SIZE / frameAspect }}>
             <PreviewImage src={src} alt="" style={imageCropStyle(value)} />
           </PreviewFrame>
           <PreviewLabel>{t.preview}</PreviewLabel>

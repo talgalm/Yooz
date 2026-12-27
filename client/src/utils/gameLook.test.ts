@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { embeddedLook, embeddedThemeOf, gameLooksFor, gameLookToSave, lookOf, NEW_GAME_LOOK, savedGameLook, withLook } from './gameLook';
+import { embeddedLook, embeddedThemeOf, gameLooksFor, gameLookToSave, lookOf, NEW_CHARACTER_LOOK, NEW_GAME_LOOK, savedGameLook, withLook } from './gameLook';
 
 const teal = { background: { kind: 'color', color: '#0b3d3a' } } as const;
 
@@ -57,4 +57,12 @@ test('the general theme of jigsaws and investigations reads as own colours', () 
   assert.equal(embeddedThemeOf(embeddedLook('neutral', undefined)), 'custom');
   assert.equal(embeddedThemeOf(embeddedLook('activity', undefined)), 'activity');
   assert.equal(embeddedThemeOf(embeddedLook('case47', teal)), 'case47');
+});
+
+test('a character station offers the regular look and case 47, and starts on the regular one', () => {
+  assert.deepEqual(gameLooksFor('avatar'), ['classic', 'case47']);
+  assert.equal(lookOf(NEW_CHARACTER_LOOK), 'classic');
+  assert.equal(lookOf(savedGameLook('avatar', { characterName: 'x' })), 'classic');
+  assert.deepEqual(gameLookToSave('avatar', withLook(NEW_CHARACTER_LOOK, 'case47')), { gameStyle: 'case47' });
+  assert.equal(lookOf(savedGameLook('avatar', { gameStyle: 'case47' })), 'case47');
 });
