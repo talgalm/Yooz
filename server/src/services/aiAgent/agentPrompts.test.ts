@@ -30,7 +30,7 @@ function plan(language: RequestSettings['language'], mode: 'topic' | 'gaps' | 'm
 test('ordered content becomes an order station in every planned mode, but a manual list of kinds is kept as given', () => {
   for (const mode of ['topic', 'gaps'] as const) {
     assert.match(plan('he', mode), /any list that has a right order: order\. Never turn an ordered list into a trivia/);
-    assert.match(plan('he', mode), /that topic gets an order station/);
+    assert.match(plan('he', mode), /a fixed sequence \(numbered steps, stages, first\/then\), that topic gets an order station/);
   }
   assert.doesNotMatch(plan('he', 'manual'), /Pick the kind of every station from the shape/);
 });
@@ -61,4 +61,16 @@ test('a station is written knowing what the other stations of its activity alrea
   assert.doesNotMatch(write(stations), /- מה יש בארגז עזרה ראשונה/);
   assert.doesNotMatch(write(), /already check these/);
   assert.match(write(), /Every item checks a different fact/);
+});
+
+test('a request that lists the other subjects of its file is told they are not topics, only where the topic comes from the request', () => {
+  assert.match(analyzePrompt('topic', 'x', settings), /keywords for a new activity\.\nThe topic of the activity is what the request asks[\s\S]*never take a topic from it/);
+  for (const mode of ['gaps', 'manual'] as const) assert.doesNotMatch(analyzePrompt(mode, 'x', settings), /never take a topic from it/);
+});
+
+test('questions are asked to check understanding, and a list without an order is kept out of order rounds', () => {
+  const write = (kind: PlannedStation['kind']) => writePrompt({ settings, analysis: { audience: '', learnerLevel: '' }, activityTitle: 'x', station: { kind, title: '', teaches: '', topic: '', evidenceIds: [] }, passages: [] });
+  for (const kind of ['trivia', 'trueFalse', 'ballGame', 'enteringText'] as const) assert.match(write(kind), /not even in other words\.\nCheck understanding, not memory/);
+  assert.match(write('order'), /has no order: never turn it into an order round/);
+  for (const kind of ['text', 'riddle', 'feedback', 'photoTask'] as const) assert.doesNotMatch(write(kind), /Check understanding|order round/);
 });

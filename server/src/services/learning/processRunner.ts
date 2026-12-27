@@ -17,14 +17,14 @@ import { emitLearningChange, type LearningChange } from '../integrations/webhook
 import { getSmsProvider } from '../sms/smsProvider';
 import { onlyLeader } from '../leases';
 import { sendWhatsApp } from '../whatsapp/whatsapp';
-import { classifyTopics, gatherMaterial, LearningError, sequenceEvidence, topicKey, weakTopicQuestions, writeLesson, writeRetestStation, type CostMeter, type OriginalQuestion, type Passage } from './content';
+import { classifyTopics, gatherMaterial, LearningError, sequenceEvidence, taughtMaterial, topicKey, weakTopicQuestions, writeLesson, writeRetestStation, type CostMeter, type OriginalQuestion, type Passage } from './content';
 import { contentSettingsKey, findPackage, nameTopicsOnce, oneAtATime, packageQueueKey, removeSharedContent, savePackage, shuffledStations, topicKeysOf, type PackageKey } from './contentReuse';
 import { loadGames, testGameRefs } from './gameLoader';
 import { answerKey, collectAnswers, passes, scoredItemAnswers, scoreOf, topicScores, withTopics, type GameForGrading, type ScoredItem } from './gaps';
 import { nextRoundTopics, refreshDue, refreshTopics, topicProfiles } from './knowledge';
 import { pointsFor, recordActivityKnowledge, recordTopics } from './knowledgeStore';
 import { pickLessonMedia, questionMediaOf } from './lessonMedia';
-import { proofreadLesson, proofreadStation } from './proofread';
+import { reviewNote, reviewPackage } from './packageReview';
 import { adminErrorMessage, contactMessage, formatDate, lessonMessage, personalLinkMessage, refreshMessage, retestInstructions, retestMessage, type OutgoingMessage } from './messages';
 import { isQuietTime, nextSendTime, personalAreaOpen, reminderSendAt, RETEST_FINISH_GRACE_MS, retestClosesAt, retestDueAt, retestSendAt } from './schedule';
 import { itemsPerStation, retestDocsOf, retestItemCount, retestStationSettings, retestStationsOf, stationItemTexts } from './retestStations';
@@ -765,7 +765,7 @@ async function writeNewContent(proc: ProcessDoc, activity: IActivity, organizati
   proc.documentIds = [...new Set(passages.map((p) => p.documentId).filter((id): id is string => Boolean(id)))];
   let lesson: Lesson | null = null;
   if (input.withLesson) {
-    lesson = await proofreadLesson(await writeLesson({ topics: input.topics, passages, language: proc.language, maxWords: settings.lessonMaxWords, testName: activity.name, meter, ...(input.previousLesson && { previousLesson: input.previousLesson }) }), proc.language, meter);
+    lesson = await writeLesson({ topics: input.topics, passages, language: proc.language, maxWords: settings.lessonMaxWords, testName: activity.name, meter, ...(input.previousLesson && { previousLesson: input.previousLesson }) });
     if (settings.lessonMedia) {
       const topicByKey = new Map((input.graded ?? []).filter((a) => a.topic).map((a) => [answerKey(a), a.topic as string]));
       const media = pickLessonMedia({ weakTopics: input.topics, topicMedia: settings.topicMedia, questionMedia: questionMediaOf(input.games, topicByKey) });
@@ -773,19 +773,23 @@ async function writeNewContent(proc: ProcessDoc, activity: IActivity, organizati
     }
   }
   const evidence: Passage[] = sequenceEvidence(lesson, weakTopicQuestions(originals, input.graded ?? (proc.external ? externalGraded(proc.external.answers) : []), input.topics));
+  const material = taughtMaterial(passages, lesson);
   const stations: RetestStation[] = [];
   for (const kind of retestKinds(settings.retestFormat, input.stations)) {
     const avoid = [...input.avoid, ...stations.flatMap(stationItemTexts)];
     const skipped = () => log(proc, 'content', 'לנושאים החלשים אין סדר שלבים אמיתי בחומר, ולכן במקום תחנת סידור נכתבה תחנת שאלות');
-    const written = await writeStation({ kind, count: 0, topics: input.topics, passages, lesson, evidence, originalQuestions: originals, avoid, takenTitles: stations.map((s) => s.title), language: proc.language, meter }, input.perStation, skipped);
-    stations.push(await proofreadStation(written, proc.language, meter));
+    stations.push(await writeStation({ kind, count: 0, topics: input.topics, passages: material, lesson, evidence, originalQuestions: originals, avoid, takenTitles: stations.map((s) => s.title), language: proc.language, meter }, input.perStation, skipped));
   }
-  proc.lesson = lesson;
-  proc.retest = { questions: [], stations };
+  const seenTexts = [...originals.map((q) => q.text), ...input.avoid];
+  const reviewed = await reviewPackage({ topics: input.topics, passages: material, lesson, stations, seenTexts, maxWords: settings.lessonMaxWords, language: proc.language }, meter);
+  proc.lesson = reviewed.lesson;
+  proc.retest = { questions: [], stations: reviewed.stations };
   proc.markModified('lesson');
   proc.markModified('retest');
   const parts = [lesson ? 'קטע לימוד' : '', `${stations.length} תחנות (${stations.map((s) => s.kind).join(', ')}) עם ${retestItemCount(proc.retest)} פריטים`];
   log(proc, 'content', `נכתבו ${parts.filter(Boolean).join(' ו-')}${proc.round > 1 ? ` (סבב ${proc.round})` : ''}`);
+  const note = reviewNote(reviewed);
+  if (note) log(proc, 'content_check', note);
 }
 
 export async function buildRetestActivity(proc: ProcessDoc, test: Pick<IActivity, 'name' | 'createdByEmail' | 'organizationId'>): Promise<{ activityId: string; activityCode: string; gameId: string; gameIds: string[]; stationIds: string[] }> {

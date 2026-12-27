@@ -53,9 +53,18 @@ API and the built React SPA — no separate frontend host.
 - **Video collages**: ffmpeg encode runs on AWS Lambda (see `LAMBDA_SETUP.md`,
   `server/src/lambda/collageHandler.ts`). The only ffmpeg still run on the box is the legacy
   synchronous `POST /api/collage/generate`.
-- **AI**: Google Gemini (`GEMINI_MODEL`, default `gemini-2.5-flash-lite`; production sets no `GEMINI_MODEL`, so the default is what runs. It is the cheapest Gemini text model ($0.10 in / $0.40 out per 1M tokens, against $0.30 / $2.50 for 3.5 Flash-Lite), has no shutdown date, and does not think by default, so the 10-token answer check gets its one-word reply. Only `gemini-2.5-flash` shut down on 2026-12-01; the brief move to 3.5 Flash-Lite on 2026-11-29 was reverted on 2026-12-14) for help/report/
-  avatar chat + answer checking. The company bank's department assignment uses the agent model
-  (gemini-3.8-flash) instead, since 17.12 (see "One company bank"). Azure Speech for TTS. TextMe (textme.co.il) for SMS.
+- **AI, OpenAI**: with `OPENAI_API_KEY` set, GPT-6 Luna (`gpt-6-luna`) writes the lessons and retests
+  (and their check), translations (and their check), the characters, both help chats, the topics of a
+  file and the departments it belongs to. See "Two AI providers" in the AI agent section.
+- **AI, Google**: Gemini, one model setting per use in `services/aiAgent/gemini.ts` (since 27.12, after
+  a test of all 20 places that call a model; until then help, avatar chat, answer checking and
+  tutorials shared `GEMINI_MODEL`, 2.5 Flash-Lite, which is gone). The rule: 3.1 Flash-Lite where a
+  person waits or the text is checked afterwards, 3.8 Flash on low thinking (`LOW_THINKING`) where it
+  writes or checks content, `gemini-decision-2` for a yes or no. Never move a place to 3.8 by changing
+  only its model name: its thinking counts against `maxOutputTokens`, so a small limit cuts the reply.
+  Google closes 3.1 Flash-Lite on 7.5.2027; its successor, 3.5 Flash-Lite, wrote weaker Hebrew in every
+  test, so test again before then. Azure Speech for TTS. TextMe
+  (textme.co.il) for SMS.
 
 ### Dev commands (from repo root)
 ```bash
@@ -151,7 +160,7 @@ are first-time setup / manual ops. Lambda deploy: `.github/workflows/deploy-lamb
 
 ### Config / env (`server/src/config.ts`)
 `PORT`(3000) · `JWT_SECRET` · `MONGODB_URI` · `ADMIN_EMAIL`/`ADMIN_PASSWORD` (super-admin seed)
-· `MEDIA_BUCKET`/`MEDIA_REGION`/`MEDIA_CDN_URL` (S3 + CloudFront) · `GEMINI_API_KEY`/`GEMINI_MODEL` · `AZURE_SPEECH_KEY`/`_REGION` ·
+· `MEDIA_BUCKET`/`MEDIA_REGION`/`MEDIA_CDN_URL` (S3 + CloudFront) · `OPENAI_API_KEY` (optional, turns GPT-6 Luna on; without it everything runs on Gemini) · `GEMINI_API_KEY` and one optional model per use, defaults in `aiAgent/gemini.ts` (`GEMINI_AGENT_MODEL`, `GEMINI_RESEARCH_MODEL`, `GEMINI_LEARNING_MODEL`, `GEMINI_TRANSLATION_MODEL`, `GEMINI_CHAT_MODEL`, `GEMINI_SEARCH_MODEL`, `GEMINI_DECISION_MODEL`, `GEMINI_IMAGE_MODEL`, `GEMINI_EMBEDDING_MODEL`) · `AZURE_SPEECH_KEY`/`_REGION` ·
 `TEXTME_API_TOKEN`/`_USERNAME`/`_SOURCE` · `WHATSAPP_TOKEN`/`WHATSAPP_PHONE_NUMBER_ID`/`WHATSAPP_TEMPLATE`/`WHATSAPP_TEMPLATE_LANG` (learning messages on WhatsApp, §21) · `RESEND_API_KEY` (automated reports, §4; sender is the `EMAIL_FROM` constant) ·
 `CORS_ORIGIN` (comma list; unset = allow all) ·
 `REGISTER_PHONE_KEY` (shared secret for the public register-phone API; unset = that one endpoint
@@ -565,16 +574,31 @@ No admin auth — the `statsShareToken` is the credential.
   (station names, riddles, questions, popups) for a participant running in a language other than
   Hebrew. `translateContent(payload, lang)` walks whatever a route was about to send, collects
   the Hebrew prose (skipping ids, URLs, colours and the other non-prose keys), translates the
-  misses through Gemini in batches of 40, and caches each one in **`ContentTranslation`**
+  misses through Gemini in batches of 40 (a batch answered with the wrong number of items is split in
+  halves until it fits, `translateInHalves`, instead of leaving all 40 in Hebrew; a failed request
+  is not split), and caches each one in **`ContentTranslation`**
   (`contenttranslations`), keyed by sha256 of `lang:source`. Editing the text in the admin
-  changes its hash, so there is nothing to invalidate. It never fails a request: a model error,
-  a timeout or a missing `GEMINI_API_KEY` leaves the Hebrew in place. The UI chrome around it is
+  changes its hash, so there is nothing to invalidate. The call is `TRANSLATION_CALL` (GPT-6 Luna when
+  `OPENAI_API_KEY` is set), and the Google model behind it is `TRANSLATION_MODEL`
+  (`GEMINI_TRANSLATION_MODEL`, default gemini-3.1-flash-lite, in `aiAgent/gemini.ts`), the user's
+  decision on 26.12; it was 2.5 Flash-Lite, and translations cached from it stay as
+  they are. Google closes 3.1 Flash-Lite on 7.5.2027: set the env to its successor before then.
+  It never fails a request: a model error, a timeout or a missing `GEMINI_API_KEY` leaves the Hebrew in place. The UI chrome around it is
   hand-translated in the `.i18n.ts` files — this is only for content nobody can pre-translate.
 - **`services/activityPretranslate.ts`** — `Activity.languages` (chosen in the wizard's settings
   step, e.g. `['en']`) is the set of languages an activity is offered in besides Hebrew. Saving
   the activity warms the cache for each of them in the background — module copy, stations, games
   and missions — so the first participant to pick that language does not wait for the model.
   Fire-and-forget: if it fails, the participant path still translates what it finds missing.
+  This is also the one place where a translation is checked (`translationCheck.ts`, 26.12), since
+  nobody waits for it: the texts it just translated are stored as they came, then `REVIEW_CALL` (Luna, or
+  3.8 Flash on low thinking) gets each batch of 40 beside its Hebrew and returns only real problems (a
+  lost negation, a wrong term, Hebrew left in). A fix replaces the cached text only if that text has
+  not changed meanwhile, and passes the same `translatedText` guard as a translation; a failed check
+  leaves the 3.1 text. Texts that were already in the cache are not checked again. The work runs
+  under a lease per activity and language (`translate:<id>:<lang>`), so a second save, or the second
+  instance, waits and finds everything cached instead of paying again. `translateText`,
+  `translateContent` and the "translate what is missing" button never check: someone is waiting.
   The participant config (`GET /api/activities/:code`) reports `languages` so the picker can
   offer exactly what the activity was prepared for. An activity that declares none is served
   exactly as written, and the whole interface inside it falls back to Hebrew
@@ -1092,7 +1116,7 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   result keeps its shape: `answers[]` per slider (`questionIndex` counts sliders only) and `notes`, now
   every filled text field joined with its question (`combinedNotes`), plus `texts[]` per field, so the
   Excel export and statistics read it unchanged. Only the sliders are required.
-- **riddle** — riddle with media + checked answer (`RiddleStation`, may use `/api/check-answer`).
+- **riddle** — riddle with media + checked answer (`RiddleStation`, compared on the client).
   `settings.attemptsText` ("טקסט מתחת לריבועים") replaces the "ניסיון 1 מתוך 3" label under the
   boxes; `{n}` in it becomes the attempt number. `settings.lockedBoxes` (indices of the answer's letters, spaces
   not counted; picked by tapping the answer's boxes in the editor) are given: they show the answer's
@@ -2184,9 +2208,15 @@ lines, but never forms or folded-away answers) or pasted text. Chunks of about 4
 definitions or questions (regulations, procedures, Q&A) is cut there instead (`sectionChunks.ts`): up
 to 150 words, one definition per chunk, headed by its section title. Documents keep the chunks of
 their last ingest. Embeddings in batches of 100, AI topic suggestions, then ready. Topics read the
-whole file in parts of 80,000 characters cut at line ends (`TOPIC_SAMPLE_CHARS`): up to 12 parts spread
+whole file in parts of 80,000 characters cut at line ends (`TOPIC_PART_CHARS`): up to 12 parts spread
 from first to last, 3-8 topics from each in parallel, then one merge call down to 3-12; a file of one
-part is a single call. Until 17.12 it read only the first 12,000 (then 80,000) characters, and topics
+part is a single call. **Models** (27.12, every step tested; with `OPENAI_API_KEY` Luna does all three steps, and
+this is what stands behind it): a file of one part is read by 3.8 on low
+thinking (`FILE_READER`), graded the same as full thinking (9.25 against 9.20) in 2 seconds instead of
+7. In a long file `RESEARCH_MODEL` reads the parts (`PART_READER`, a prompt that follows the document's
+sections) and 3.8 low merges the lists, about a quarter of the old price for the same grade; with the
+old merge prompt the light models lost whole chapters. The merge keeps 12 topics (`MERGED_TOPICS`), so
+a handbook of 15 procedures still has some of them joined. Until 17.12 it read only the first 12,000 (then 80,000) characters, and topics
 from the end of a long procedure went missing. On 50 files from 10 industries, the files a judge model
 scored 3 or less out of 5 went from 9 to 3. `readNotes[]` on the document records what was not read:
 `unread_pages:<ranges>`, `topics_sampled:<read>/<parts>`, `topics_parts_failed:<n>/<m>`,
@@ -2213,6 +2243,27 @@ minutes), otherwise an in-server similarity over a cursor of every chunk of the 
 documents) in batches of 500, keeping the top results (`keepTop`), so it also works on a cluster tier
 without Vector Search and on a local mongod.
 
+**Two AI providers** (27.12). `generate` in `gemini.ts` is the one door for every text call. A model whose
+name starts with `gpt-` goes to OpenAI's Responses API through `openai.ts`, which builds the request and
+turns the answer into the same `GenerateResult`, so callers do not know who answered. Each use has a
+ready call: `CHAT_CALL` (low effort), `LESSON_CALL`, `REVIEW_CALL`, `TRANSLATION_CALL`, `FILE_CALL`,
+`FILE_PART_CALL`, `DEPARTMENT_CALL` (medium). With `OPENAI_API_KEY` they point at `LUNA_MODEL` and carry the
+Google call as `backup`; without the key they are the Google call itself, so removing the key turns
+Luna off. When Luna fails for any reason (no credit, timeout, a blocked or cut answer) `generate` asks
+the backup in the same call and logs `[ai] the first model failed`. Luna gets 60% of the time limit
+(`FIRST_MODEL_SHARE`), so a person who waits never waits longer than before.
+Stay on Google: the activity build and its check, tutorial scripts, question topics (`LEARNING_MODEL`),
+departments left without topics (`RESEARCH_MODEL`), typed answers and the riddle leak check
+(`DECISION_MODEL`), web search, embeddings and images. In a blind comparison (27.12) Luna was better in
+lessons (7.2 against 6.4), chats and files, equal in translation for a third of the price, and weaker in
+builds (7.0 against 7.6) and scripts.
+`openai.ts` notes: the schema is made strict (every object closed, an optional field may be null and is
+dropped again on the way back); length limits on a list of texts are removed, because Luna fills them
+with junk; `maxOutputTokens` is not passed, since its thinking counts against it (the prompts set the
+length); `temperature` is not supported; `store: false` keeps the text out of OpenAI's saved responses.
+Prices per 1M tokens: 0.10 in, 0.01 cached, 0.50 out. Function tools are not wired: only the build uses them.
+Documents of a company are sent to OpenAI too once the key is set.
+
 **Gemini answers** (`gemini.ts`): `generate` throws `IncompleteAnswer` (with `finishReason` and the
 cost already spent) on any finish other than STOP. Glitches (OTHER, malformed or unexpected tool call,
 recitation, unknown) are asked once more; MAX_TOKENS, SAFETY and the like fail at once. A research
@@ -2233,7 +2284,9 @@ multer file that is too large is 413 `{error:'too_large'}`, never 500.
    (`requiredFunction`, Gemini `toolConfig` mode ANY). A topic still not closed falls back to its
    per-topic search hits, so found passages are never thrown away. Research stops while there are
    enough actions left for writing every station 3 times plus the internet phase. Passages reach the
-   model whole (`PASSAGE_CHARS`: 4000 for bank and web, 12,000 for a read link).
+   model whole (`PASSAGE_CHARS`: 4000 for bank and web, 12,000 for a read link). It runs on
+   `RESEARCH_MODEL` (3.1 Flash-Lite). When it ends with no evidence for any topic (2 of 24 test
+   builds) and actions are left, it runs once more on 3.8 low (`mapTopics`, log step `research_again`).
 3. Research, internet phase, in code: `webTargets` = uncovered topics for `gaps`, all topics for
    `allowed`, none for `off` (at most 5). Each is a Gemini call with the Google Search tool; the
    summary and its source links become a W# evidence.
@@ -2255,10 +2308,29 @@ multer file that is too large is 413 `{error:'too_large'}`, never 500.
    finished stations in plan order, because the builder screen matches drafts to plan
    rows by index; every row not written yet shows "נכתבת...". All saves of a run go through
    `RunContext.save(...paths)`, a chain that marks the paths and saves one at a time (two `save()`
-   calls on one Mongoose document at once throw). Duplicate questions
-   across stations are flagged. The station name and subtitle come back as `stationTitle` and
+   calls on one Mongoose document at once throw). The station name and subtitle come back as `stationTitle` and
    `stationDescription`, so they never take the place of a format's own `title` (enteringText) or
    `description` (photoTask).
+6. Check (`activityCheck.ts`, `checkAll`, since 27.12): one 3.8 call on low thinking (`EDITOR_CALL`) per
+   activity reads all its stations against the passages they cite. Fixes are applied field by field
+   (`KIND_FIELDS`), and a fix that adds a validation problem is undone; `applyFixes` is shared with the
+   lesson check. Stations about another subject are written once more and then checked again, items
+   only. The rewrite replaces `teaches` with the check's instruction (`aimedAt`): with the old subject
+   left in, the rewrite stayed off topic. An order station becomes trivia, because the only sequence in
+   its passages is the off-topic one, unless a person chose the kinds (manual mode). When a person
+   approved the plan (`planApproved`) the check only fixes items and never replaces a station. A rewrite
+   with a blocking problem does not replace the station either. A failed, cut or unreadable check never
+   fails the build: the activity stays as written and the log says `check_failed` (`check_skipped` when
+   the budget is used up). Then duplicate questions across stations are flagged, and the images are made.
+
+Analyze, plan and write run on 3.8 with low thinking (`LOW_THINKING`). The prompts changed with it: the
+subjects after "שעוסק גם ב:" are context and never topics (`TOPIC_FOCUS`), at least half of the items ask
+about a moment at work (`DEPTH_RULES`), and an order round is made only from a real sequence. In a blind
+test against the build before it: 6.5 against 6.0 overall, 6.0 against 3.5 for depth, at under a third of
+the price, with about one small factual error in two or three builds (the full thinking build had almost
+none, 7.5 overall, for four times the price). Tests: `activityCheck.test.ts`, `agentRun.test.ts` (whole
+builds offline).
+
 Limits per request (`limitsFor`): 24 actions plus 3 per station, a cost cap of
 `AI_AGENT_COST_CAP_ILS` (default 5 ILS) and 10 minutes plus half a minute per station; reaching one
 stops with `stopped` and keeps what was built. A station rewrite takes the same lease as a run (the
@@ -2267,9 +2339,16 @@ while the request runs, saves or is saved. When the instance running a request o
 stops, its lease runs out and the leader's recovery clock marks it failed (`interrupted`), within
 about 3 minutes (see Deployment). Models: `GEMINI_AGENT_MODEL` (default
 `gemini-3.8-flash`), `GEMINI_EMBEDDING_MODEL` (default `gemini-embedding-2`), through the shared
-client `services/aiAgent/gemini.ts` (tools, JSON schema, Google Search sources, retries on 429/5xx,
-cost per call). Measured on a local run: about 0.2 ILS and 2-3 minutes for 5 stations, 0.45 ILS
-with internet search.
+client `services/aiAgent/gemini.ts` (tools, JSON schema, Google Search sources, up to 3 tries on
+429/5xx or a timeout, fewer with `attempts`, `thinkingLevel`, cost per call). `EDITOR_CALL` is the
+3.8 call for checking and rescuing content: low thinking, 90 seconds, 2 tries. 3.8 accepts `low` and
+refuses `minimal`; on low its check scored the same in a blind test (8.5 against 8.3) with a median
+of 5.5 seconds instead of 54, for 40% of the price. Prices are `MODEL_PRICES` plus the dated
+`PRICE_CHANGES`: `priceFor(model, at)` doubles 3.8 Flash from 1.1.2027 (0.75/3.75 to 1.50/7.50).
+Embeddings are 0.20 per 1M tokens and a web search 0.014 (`WEB_SEARCH_PRICE_USD`; Google's first 5,000
+searches a month are free, which the code does not subtract).
+Measured on 10 live builds of 5 stations (27.12): 0.115 ILS on average (about 0.2 from January 2027) and
+40 seconds, without images or internet search.
 
 **Station kinds** (`STATION_FORMATS`): trivia (4 answers, one correct, explanation on the correct
 one), trueFalse (needs both values), order (cards stored in the correct order, golf off), ballGame
@@ -2447,9 +2526,9 @@ of its schedule form (`LearningFields`, saved with the plan).
 
 **One company bank, topics per department** (the user's decision, 13.12, reversing per-site and
 per-department files). Files are uploaded once, to the company. `services/topicAssignment.ts` asks
-Gemini, per file, which of its topics each department needs (keys D1..Dn, JSON schema, `parsePicks`
-tested; a topic every worker needs, like safety or emergencies, goes to every department) and stores
-them as `departmentTopics` with `by: ai`. It runs, through one promise queue, after a file is ingested
+Gemini, per file, which departments it is written for (keys D1..Dn, JSON schema, `parseOwners` tested;
+a file every worker needs, like safety or emergencies, goes to every department) and stores all its
+topics for them as `departmentTopics` with `by: ai`. It runs, through one promise queue, after a file is ingested
 (`planTopicsOfDocument` waits for it before planning), after a structure save (so a new department gets
 the topics of every file already in the bank), and for every company at startup; it does nothing
 without `GEMINI_API_KEY`. **No new department is left without topics** (the user's request, 14.12): a
@@ -2487,33 +2566,22 @@ finish at different times, and a run in between gave the departments that had no
 of the first ready file: a medication procedure reached reception and the lab. The run after the last
 file does the work. `planTopicsOfDocument` queues it for a file that failed too, so a failed last
 upload does not strand the others. Deleting a file queues one as well, because a file deleted while it
-is read never reaches that step. The rescue answer has its own schema without `writtenFor`
-(`RESCUE_SCHEMA`), because through `parsePicks` an owner there got every topic of the bank.
+is read never reaches that step. The rescue answer has its own schema
+(`RESCUE_SCHEMA`, topics per department, read by `parsePicks`).
 
-**The assignment model is gemini-3.8-flash** (`AGENT_MODEL`, the user's decision on 17.12). Both topic
-calls use it with a 4-minute timeout (`ASSIGN_TIMEOUT_MS`), and every file goes at once. It was
-measured on 50 files of 10 made-up companies in 10 industries (clinic, restaurant, logistics,
-software, bank, plant, hotel, retail, school, insurance). The answer key was the departments each file
-is really for.
-- gemini-2.5-flash-lite gave exactly the right departments for 71% of the files. It made the same
-  mistakes in every run: a food safety procedure went to waiters and dishwashers, a lift truck page to
-  pickers and drivers, a sales CRM guide to developers. A better prompt did not move it (70%).
-- 3.8-flash with that prompt: 86%.
-- The cost is time. 3.8-flash thinks: 18 seconds a file at the median, and up to two minutes on a hard
-  one (10,000-20,000 thinking tokens). A bank of 50 files took 117 seconds, and the "ה-AI משייך" note
-  stays up that long.
-- It costs about $0.015 a file, against $0.0002 on 2.5-flash-lite. Both are small next to a weekly
-  build (~$0.09).
-- The default 90-second timeout failed the same hard file in every run, hence the longer timeout.
-
-Files already assigned are not run again. Before 17.12 both calls used the site model
-(`GEMINI_MODEL`); 3.8-flash, one file at a time, had taken 11 minutes for the demo's 16 files. `PICK_SYSTEM` has two rules 2.5 needs: a
-department gets every topic of a document written for its own trade (since 15.12 done in code through
-`writtenFor`, below), and departments with the same
-name at different sites get the same topics. Without them it dropped plumbing topics from plumbing
-(always the second plumbing department). With them it scored 6 of 6 on a test bank with clearly
-trade-specific topics; 3.5-flash-lite gave crane topics to formwork in half its runs, and 3.8-flash
-took 12 to 22 seconds and slipped once.
+**Models** (27.12): which departments a file is for is `DEPARTMENT_CALL`, GPT-6 Luna with 3.8 Flash behind it
+(on 107 files 101 and 104 were exactly right, a tie). Topics for a department left without any come from
+3.1 Flash-Lite (`RESEARCH_MODEL`), as good as 3.8 there (8.7 against 8.8) once its keys are read by
+`departmentKey`. Until then both were 3.8 at its default thinking. Every file goes at once. Since 27.12 the prompt carries the
+company name (a name like "סניף מרכז" is not a site), separates a file about one trade from a file
+every worker needs, and asks only for `writtenFor`; the per-department topic lists it used to ask for
+were never used and cost most of the time. Measured against an answer key of the departments each file
+is really for: exactly right on 94% of 54 files (90% before, on 29), a median of 4 seconds a file and
+26 at the slowest seen, so `ASSIGN_TIMEOUT_MS` is 60 seconds (it was 4 minutes: the old prompt took 18
+seconds at the median and up to two minutes). Low thinking was not tested with this prompt.
+2.5-flash-lite was right on 71% of the files with the prompt of 17.12, and 3.1-flash-lite on 92% with
+this one. `departmentKey` reads "D1: name" as D1, in the rescue answer too: the light models write keys
+that way, and good answers were dropped. Files already assigned are not run again.
 
 **Who a file is written for** (15.12). The title and topic names alone were not enough on a realistic
 bank (8 procedures of ~1,800 words, 3 sites, 9 departments): plumbing got 3 of its own file's 7
@@ -2522,10 +2590,7 @@ carries the file's opening (`OPENING_CHARS`, 1,500, from `KnowledgeDocument.text
 states its purpose and who it applies to), and the answer has `writtenFor`: the departments whose own
 trade is the file's subject. **Since 15.12 only those departments get a file, all of its topics**
 (`parseOwners`, tested): a department's page shows only the files of its own work, as the user asked
-("only the topics related to the department I'm on"). The answer's per-department topic lists are
-no longer used by `pickTopics` (the rescue call still uses them through `parsePicks`), but they
-stay in the schema on purpose: asking for `writtenFor` alone, same rules, made the owners worse
-(Helm 41% foreign topics instead of 0%). A file no department's job is about (an emergency procedure
+("only the topics related to the department I'm on"). A file no department's job is about (an emergency procedure
 on a construction site) is listed for every department it applies to. Since 17.12 the prompt says so
 outright. A file for every worker whatever their job is written for every department: general
 safety, emergencies, first aid, fire, manual handling, information security, privacy, ethics or
@@ -2543,9 +2608,7 @@ a stricter ownership prompt; one line on what each department does, from the com
 cost owners or added mistakes. Two more rules keep it from spreading: a file for one kind of site is not written for
 departments at another kind of site (until 17.12 it named plants, construction sites and offices),
 and visitors, drivers, suppliers or
-subcontractors in the opening are not departments. `writtenFor` comes first in `PICK_SCHEMA` on
-purpose: Gemini writes the fields in schema order, and deciding the topics before the owners gave
-29 of 165 unrelated departments a whole file. Measured over 10 runs of the 8 files: owners got 86%
+subcontractors in the opening are not departments. Measured over 10 runs of the 8 files: owners got 86%
 of their topics before and 100% now, departments with nothing to do with a file got 1.54 of its
 topics on average before and 0.38 now, and none of 330 such pairs got a whole file.
 
@@ -3242,19 +3305,42 @@ station has `retestQuestions` items ("questions per station"), clamped to its ki
 refresh quiz is one station with `refresh.questions` items. `writeRetestStation` (content.ts) writes
 one station in the agent's format plus a title and a topic per item, checked by
 `retestStationProblems` (the format's own checks, exact count, known topics, no copy of an original
-question), and later stations avoid the texts and titles of earlier ones. Every listed item except an
+question), and later stations avoid the texts and titles of earlier ones. A lesson and a station get 3
+attempts: two on `LEARNING_MODEL` and the last on 3.8 (`EDITOR_CALL`, through `writerOf`), and the retry prompt
+quotes the question that was repeated. Until 26.12 all three were on 3.1 Flash-Lite, which kept
+repeating seen questions from the second or third station of one kind, and the process failed. Every listed item except an
 order round first writes `proof`, the sentence from the passages that makes it right; `proofProblems`
 retries an item whose proof is not in the passages or the lesson (`isQuotedFrom`, 30% of word
 trigrams, so a close rewording passes and an invented one does not), and the field is dropped before
-saving. Once a station passes those checks, `answerCheckProblems` (answerCheck.ts) gives its trivia,
-trueFalse and ballGame items, without the marked answers, to a reader who sees only the lesson (or the
-passages when there is none); an item the reader answers differently or cannot settle is sent back
-for a retry. The lesson and every station then pass through `proofreadLesson` / `proofreadStation`
-(proofread.ts): spelling and grammar only, and `isLightFix` keeps a fix only when its digits and
-negations are unchanged and it edits at most 15% of the text. Lessons, retest stations, the answer
-check and the proofreading run on `LEARNING_MODEL` (`GEMINI_LEARNING_MODEL`, default
-gemini-3.1-flash-lite, the user's decision on 22.12 after a 13-option comparison); topic grouping and
-web search stay on `AGENT_MODEL`. The prompts add `FAITHFUL_RULES` (conditions and exceptions kept, an example is not a rule,
+saving. When the station follows a lesson, the prompt shows the lesson as written and then its
+sentences numbered (`lessonSentences`: the text cut at sentence ends plus the key points, at least 3
+words each); `proof` is the sentence number (an integer in the schema) and `proofSentence` is that
+sentence written out (unchecked, it only makes the model read the sentence before writing the item).
+`withProofSentences` turns the number back into the sentence before the checks, and both fields are
+dropped before saving. Asked to copy a sentence word for word, 3.1 Flash-Lite copied it from the
+passages instead and half the packages failed all three attempts (live check, 26.12); a schema enum
+of the sentences is refused by Gemini as too many states. Without the written-out sentence the items
+turned into recall of a number, hence `proofSentence` and the trivia rule that a moment at work is
+answered with an action or a decision, never the rule said back. The trivia prompt also states the
+answer limit up front (`LENGTH_RULES`, from the format's `LIMITS`). 3.1 Flash-Lite stops a
+JSON text at a straight double quote (`מ"מ`, `ש"ח`), so the lesson and retest prompts ask for the
+gershayim sign and `cutTextProblem` sends back a lesson, question, explanation or statement that does
+not end with a closing mark (on 253 lessons and 2,700 retest texts it caught 23 cut or broken texts and
+no good one; answers, cards and titles have no closing mark, so they are not checked). Once a station
+passes those checks, `checkAnswers` (answerCheck.ts) gives its trivia, trueFalse and ballGame items,
+without the marked answers, to a reader who sees only the lesson (or the passages when there is none)
+and asks for ALL the options that are right; an item with another answer, with a second right answer or
+one the reader cannot settle is sent back for a retry. Lessons, retest stations and the answer check
+run on `LESSON_CALL`: GPT-6 Luna when `OPENAI_API_KEY` is set, and otherwise or behind it `LEARNING_MODEL` (`GEMINI_LEARNING_MODEL`, default gemini-3.1-flash-lite, the user's decision on
+22.12 after a 13-option comparison), and since 27.12 so does sorting questions into topics
+(`classifyTopics`). Questions go out as [1], [2] and are mapped back in code: with the long ids 3.1
+dropped the ending and 7 of 20 tests silently lost every topic. Questions left without a topic are asked
+once more, with the names already given; whatever came back is kept. Web search for a lesson runs on
+`SEARCH_MODEL` (`GEMINI_SEARCH_MODEL`, default gemini-3.5-flash-lite), the only model that searched every
+time (14 of 14; 3.8 searched 2 of 6), with one more try when no sources came back. There is no
+separate proofreading step: the one that ran from 22.12 to 26.12 (proofread.ts, removed) turned
+statements that are false on purpose into true ones and kept their mark (6 of 240), and the 3.8 check
+below catches the same typos. The prompts add `FAITHFUL_RULES` (conditions and exceptions kept, an example is not a rule,
 plain language), `LESSON_RULES` and per kind `UNDERSTANDING_RULES` (half the items are a moment at
 work; a true/false item is always a statement). `buildRetestActivity` makes a Game
 (trivia, trueFalse, ballGame, order) or a Station (riddle) per station, tagged `learning-retest`, with
@@ -3273,6 +3359,30 @@ tests built before this stored the old default `trivia`, which nobody chose ther
 `mix-weekly-retests` in the `migrations` collection), so a manager who later picks trivia keeps it;
 admin activities keep what is stored. The reminder writes only `retest.reminderSentAt`, and expiry
 moves to no_response only if no finish arrived meanwhile, so a finish during either is not lost.
+
+**Only the lesson's documents go on.** The lesson call gets the whole material (up to
+`MAX_MATERIAL_CHARS`). The stations and the check get `taughtMaterial`: the documents the lesson named
+as its sources, plus the test questions and the web passages. On 12 real cases that is 30% of the
+text (27.12). A lesson that cites only the test questions, or a round without a lesson, keeps everything.
+
+**The 3.8 check.** After the lesson and all the stations are written, and before they are
+saved, `writeNewContent` sends the whole package with the lesson's documents to `AGENT_MODEL` once
+(`reviewPackage`, packageReview.ts, 26.12), so a `LearningPackage` stores the checked version. The
+model returns only what needs fixing: the lesson with `changed`, and per kind the items by number
+(counted per kind across the stations, so two trivia stations share one count). `KIND_REVIEWS` holds
+the editable fields, the prompt lines and the rules of each kind, so a new retest kind needs a row
+there. A fix changes only those fields: the topic, the sources, the media, the station titles and the
+number of items, answers, cards and key points stay, else the original item is kept. It is also kept
+when the fix adds a problem that `retestStationProblems` did not find before (a refused fix is tried
+again after the others, since two corrected true/false marks may only fit together); a lesson fix goes
+through `lessonTextProblems`. Then `checkAnswers` runs once more, only on the stations the check changed
+and against the lesson as it is now (`withoutFailedFixes`): a changed item that the reader answers
+differently goes back to how it was written, and if it no longer fits beside the other fixes the whole
+station does. A failed, cut or unreadable check never stops the process: the content
+goes out as written, with a `content_check` log line, and the same line says how many items were
+fixed. The cost goes to the process (`costUsd`). It is a `REVIEW_CALL`: Luna when `OPENAI_API_KEY` is set (its
+own check did at least as well as 3.8 for half the price), with `EDITOR_CALL` behind it. The last writing attempt
+stays on `EDITOR_CALL`, so a text Luna failed twice is tried by another model.
 
 **Images and videos in the lesson** (`lessonMedia.ts`): up to 4, only for the weak topics. First
 the test's `topicMedia` (topic matched loosely: same words, or one contains the other), then the
@@ -3711,13 +3821,24 @@ feature|bug|change; description or documentUrl required; caps lengths), `PATCH /
 
 ### `routes/checkAnswer.ts` — AI answer grading (`POST /api/check-answer`, public)
 Body `{fields:[{userAnswer,rightAnswer,keywordsBank?}]}`. Per field: empty rightAnswer → true;
-exact `normalize()` match → true; else `checkSemantic()` asks Gemini (temp 0, 8s timeout,
-"yes"/"no") whether answers convey the same meaning. Returns `{results: boolean[]}`.
+exact `normalize()` match → true; else `decide()` (`DECISION_MODEL`, 3s) answers
+`SAME_MEANING_QUESTION`, right from 0.5 up. If that call fails, `CHAT_CALL` gets the same question once
+(5s, yes/no): Luna when `OPENAI_API_KEY` is set (right on 98%), so an outage or an empty Google credit does not
+stop typed answers (`checkAnswerOutage.test.ts`). On 164 hand-marked answers this was right on 99%, against 84% for 2.5 Flash-Lite, which
+refused 24 of 82 right ones, mostly spelling mistakes. A field neither could check is `null`. Returns
+`{results: (boolean|null)[]}`, or 500 when a field is unknown and no other field is wrong.
+`EnteringTextStation` then says the answer could not be checked and does not count the attempt; after
+3 failed checks in a row (`FAILED_CHECKS_BEFORE_SKIP`) it lets the player go on, so an AI outage never
+blocks an activity.
 
 ### `routes/tts.ts` — Azure Text-to-Speech (`POST /api/tts`, public)
 Per-IP rate limit (30/min). Hebrew voices `VOICE_MAP` (man=AvriNeural, woman=HilaNeural).
 Escapes text into SSML, calls Azure `cognitiveservices/v1` → returns `audio/mpeg` (24kHz mp3),
 cached 1h. 429 rate-limited, 503 if unconfigured, 502 on provider error. Text capped 1000 chars.
+`utils/spokenText.ts` first rewrites what the Hebrew voices misread: ״ and ׳ become " and ', ת"ז is said as
+תעודת זהות, מס' as מספר and ו/או as או. In both avatar stations the client also sends the text through `speechText`
+(`stations/avatar/speech.ts`), which turns slash forms such as את/ה into one neutral word. On 34 test clips
+this took the misread ones from 3 to 0. The text on screen stays as written.
 
 ### `routes/collage.ts` — photo→video collage engine (`/api/collage`)
 The most complex route. Overlays participant photos onto a green-screen template MP4 via
@@ -3790,6 +3911,19 @@ optional logo placeholder + iconRecolor. `DEFAULT_TEMPLATE_ID='default'`. Source
   `buildReportContext()`'s JSON snapshot (capped at 60k chars, participants trimmed first) to
   the prompt as `ACTIVITY DATA (JSON)`, and the bot answers analytics questions from it. There
   is no separate report-assistant route any more.
+- **Models of the live chats** (27.12). `avatarChat`, `avatarQuiz` (grading and follow-ups), `help` and
+  `adminHelpAssistant` call `generate()` with `CHAT_CALL` (Luna, or `CHAT_MODEL`) and `attempts: 1`; a reply cut in the middle
+  throws `IncompleteAnswer` and goes to the route's fallback. `avatarChat` then asks `decide()` whether
+  the reply gives the riddle away (`LEAK_QUESTION`, from 0.3 up): a leaking reply is written once more
+  with the reason, a second leak ends in `FALLBACK_RESPONSE`, and a failed check lets the reply through.
+  The calls share one 12s deadline; there is no check without `detectiveRiddle` or for an approved
+  `optionalAnswers` line. Stronger prompts, thinking and 3.8 did not stop the leaks, a separate check
+  did. `avatarQuiz` writes acronyms with ״ in the grading prompt (`acronymsSafeInJson`), because 3.1
+  Flash-Lite closes a JSON string at the quote in מנכ"ל and the sentence is cut with a normal finish. The
+  grading prompt also gives examples of plural address: without them Luna wrote to the learner in the
+  singular in 9 of 48 replies, with them in none.
+  `tutorials` writes its script with `LOW_THINKING`, 8000 tokens and 60s. Tests:
+  `routes/aiRoutes.test.ts`.
 - **`routes/tutorials.ts`** — `/api/admin/tutorials` (**super_admin**). AI-generated walkthrough
   videos: `POST /generate` creates a `Tutorial` doc then runs `generateVideo()` in the
   background — Gemini writes a Playwright spec (`buildSystemPrompt` + `loadExampleSpecs` +
@@ -4190,8 +4324,8 @@ Shared: `GameBackdrop` (full-screen or `contained` design backdrop), `GameInstru
 `AvatarStation` (AI chat → `/api/avatar-chat`), `BadgeStation`, `CollageStation` (photo capture
 → collage job; `collageJobStorage`/`collageSplitStorage`/`backgroundCollageJob` helpers),
 `AvatarQuizStation` (character asks, AI grades → `/api/avatar-quiz`), `EnteringTextStation`,
-`FeedbackStation`, `NarrativeStation` (TTS narration), `RiddleStation`
-(answer checked via `/api/check-answer`), `StationDescriptionPopup`,
+(answers checked via `/api/check-answer`), `FeedbackStation`, `NarrativeStation` (TTS narration),
+`RiddleStation`, `StationDescriptionPopup`,
 `ImageZoomOverlay` (shared fullscreen image viewer — riddle + story media). (text/video/image are
 rendered inline in `PlayingPhase.tsx`.)
 

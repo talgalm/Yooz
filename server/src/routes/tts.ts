@@ -3,6 +3,7 @@ import { AZURE_SPEECH_KEY, AZURE_SPEECH_REGION } from '../config';
 import { readLang } from '../utils/requestLang';
 import { languageOf } from '../utils/languages';
 import { createRateLimiter } from '../utils/participantRateLimit';
+import { spokenText } from '../utils/spokenText';
 
 const router = Router();
 
@@ -40,7 +41,7 @@ router.post('/', async (req: Request, res: Response) => {
     return;
   }
 
-  const safeText = text.trim().slice(0, 1000);
+  const safeText = spokenText(text.trim().slice(0, 1000));
   const { locale, voices } = languageOf(lang);
   const voice = voiceType === 'woman' ? voices.woman : voices.man;
 

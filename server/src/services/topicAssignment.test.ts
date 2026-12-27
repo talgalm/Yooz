@@ -41,12 +41,10 @@ test('parsePicks keeps known keys and valid topic numbers only', () => {
   assert.equal(parsePicks('not json', ['D1'], 3).size, 0);
 });
 
-test('a department the document is written for gets every topic of it', () => {
-  const text = JSON.stringify({ writtenFor: ['D2', 'D9'], departments: [{ key: 'D1', topics: [2] }, { key: 'D2', topics: [1] }] });
-  const picks = parsePicks(text, ['D1', 'D2'], 3);
-  assert.deepEqual(picks.get('D1'), [2]);
-  assert.deepEqual(picks.get('D2'), [1, 2, 3]);
-  assert.equal(picks.has('D9'), false);
+test('a key written with the name of its department is read as the key alone', () => {
+  const keys = ['D1', 'D2', 'D10'];
+  assert.deepEqual([...parseOwners(JSON.stringify({ writtenFor: ['D1: סניף חיפה - מעדנייה וקצבייה', 'D10 - Haifa', 'D11: Eilat'] }), keys)], ['D1', 'D10']);
+  assert.deepEqual([...parsePicks(JSON.stringify({ departments: [{ key: 'D2: Haifa - Deli', topics: [2] }] }), keys, 3)], [['D2', [2]]]);
 });
 
 test('a file goes only to the departments it is written for, never to one the AI merely gave topics to', () => {

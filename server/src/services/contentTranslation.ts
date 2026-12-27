@@ -1,8 +1,9 @@
 import crypto from 'node:crypto';
-import { GEMINI_API_KEY, GEMINI_MODEL } from '../config';
+import { GEMINI_API_KEY } from '../config';
 import { ContentTranslation } from '../models/ContentTranslation';
 import { DEFAULT_LANG, languageOf } from '../utils/languages';
 import { plainDashes } from '../utils/plainDashes';
+import { generate, parseJson, TRANSLATION_CALL } from './aiAgent/gemini';
 
 const HEBREW = /[֐-׿]/;
 
@@ -56,7 +57,12 @@ export function cacheKey(lang: string, source: string): string {
   return crypto.createHash('sha256').update(`${lang}:${source}`).digest('hex');
 }
 
-const BATCH_SIZE = 40;
+export const BATCH_SIZE = 40;
+const BATCH_TIMEOUT_MS = 30_000;
+
+export function translatedText(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? plainDashes(value) : null;
+}
 
 function buildPrompt(lang: string, sources: string[]): string {
   return [
@@ -73,35 +79,34 @@ function buildPrompt(lang: string, sources: string[]): string {
   ].join('\n');
 }
 
-async function askGemini(lang: string, sources: string[]): Promise<string[] | null> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20_000);
+export type BatchAnswer = string[] | 'mismatch' | null;
 
+async function askTranslator(lang: string, sources: string[]): Promise<BatchAnswer> {
   try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: buildPrompt(lang, sources) }] }],
-        generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
-      }),
-      signal: controller.signal,
+    const { text } = await generate({
+      ...TRANSLATION_CALL,
+      contents: [{ role: 'user', parts: [{ text: buildPrompt(lang, sources) }] }],
+      jsonOutput: true,
+      temperature: 0.2,
+      timeoutMs: BATCH_TIMEOUT_MS,
+      attempts: 1,
     });
-    if (!res.ok) return null;
-
-    const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) return null;
-
-    const parsed: unknown = JSON.parse(text);
-    if (!Array.isArray(parsed) || parsed.length !== sources.length) return null;
-    return parsed.map((v, i) => (typeof v === 'string' && v.trim() ? plainDashes(v) : sources[i]));
+    const parsed = parseJson<unknown>(text);
+    if (!Array.isArray(parsed)) return null;
+    if (parsed.length !== sources.length) return 'mismatch';
+    return parsed.map((v, i) => translatedText(v) ?? sources[i]);
   } catch {
     return null;
-  } finally {
-    clearTimeout(timeout);
   }
+}
+
+export async function translateInHalves(batch: string[], ask: (sources: string[]) => Promise<BatchAnswer>): Promise<(string | null)[]> {
+  const answer = await ask(batch);
+  if (Array.isArray(answer)) return answer;
+  if (answer === null || batch.length === 1) return batch.map(() => null);
+  const half = Math.ceil(batch.length / 2);
+  const [first, second] = await Promise.all([translateInHalves(batch.slice(0, half), ask), translateInHalves(batch.slice(half), ask)]);
+  return [...first, ...second];
 }
 
 export async function cachedTranslations(
@@ -126,15 +131,12 @@ export async function translationsFor(sources: string[], lang: string): Promise<
 
   for (let i = 0; i < missing.length; i += BATCH_SIZE) {
     const batch = missing.slice(i, i + BATCH_SIZE);
-    const translated = await askGemini(lang, batch);
-    if (!translated) continue;
-
-    const rows = batch.map((source, j) => ({
-      key: cacheKey(lang, source),
-      lang,
-      source,
-      translated: translated[j],
-    }));
+    const translated = await translateInHalves(batch, (sources) => askTranslator(lang, sources));
+    const rows = batch.flatMap((source, j) => {
+      const text = translated[j];
+      return text ? [{ key: cacheKey(lang, source), lang, source, translated: text }] : [];
+    });
+    if (rows.length === 0) continue;
     for (const row of rows) map.set(row.source, row.translated);
     await ContentTranslation.insertMany(rows, { ordered: false }).catch(() => undefined);
   }

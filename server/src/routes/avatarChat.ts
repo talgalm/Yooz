@@ -1,10 +1,11 @@
 import { Router, Request, Response } from 'express';
-import { GEMINI_API_KEY, GEMINI_MODEL } from '../config';
+import { GEMINI_API_KEY } from '../config';
 import { normalizeText, coverage, jaccardSimilarity } from '../utils/hebrewText';
 import { replyLanguageInstruction } from '../utils/promptLanguage';
 import { DEFAULT_LANG } from '../utils/languages';
 import { readLang } from '../utils/requestLang';
 import { createRateLimiter } from '../utils/participantRateLimit';
+import { CHAT_CALL, decide, generate, type GeminiContent } from '../services/aiAgent/gemini';
 import { translateText } from '../services/contentTranslation';
 import { plainDashes } from '../utils/plainDashes';
 
@@ -17,6 +18,10 @@ const isRateLimited = createRateLimiter({
 });
 
 const FALLBACK_RESPONSE = 'אני עוד לא יודע לענות על זה...';
+const TOTAL_TIMEOUT_MS = 12_000;
+const LEAK_CHECK_TIMEOUT_MS = 3_000;
+const LEAK_FROM_CONFIDENCE = 0.3;
+const LEAK_QUESTION = 'Does the reply give away part of the secret solution beyond what the character is allowed to say? Count it as yes if it names or clearly points at the culprit, the hiding place, the code, the lost object or how it was lost, or confirms a correct guess.';
 
 interface AvatarVideo {
   url: string;
@@ -144,55 +149,27 @@ function buildSystemPrompt(settings: AvatarSettings, lang: string): string {
   return lines.join('\n');
 }
 
-async function askGemini(
-  message: string,
-  settings: AvatarSettings,
-  history: HistoryEntry[],
-  lang: string
-): Promise<string> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+function rewriteInstruction(leakingReply: string): string {
+  return `\n\nטיוטה קודמת שלך נפסלה: "${leakingReply}". היא רמזה לפתרון. כתבו תשובה אחרת בדמות, בלי לרמוז לפתרון, בלי לאשר ניחוש ובלי להפנות לאדם, למקום או לחפץ הנכונים.`;
+}
 
-  const priorTurns = history.slice(-8).map((h) => ({
+async function askCharacter(message: string, system: string, history: HistoryEntry[], timeoutMs: number): Promise<string> {
+  const priorTurns = history.slice(-8).map((h): GeminiContent => ({
     role: h.role === 'character' ? 'model' : 'user',
     parts: [{ text: h.text }],
   }));
-
-  const contents = [...priorTurns, { role: 'user', parts: [{ text: message }] }];
-
-  const body = {
-    contents,
-    systemInstruction: { parts: [{ text: buildSystemPrompt(settings, lang) }] },
-    generationConfig: {
-      temperature: 0.6,
-      maxOutputTokens: 200,
-    },
-  };
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12_000);
-
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': GEMINI_API_KEY,
-      },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-
-    if (!res.ok) throw new Error(`Gemini API error: ${res.status}`);
-
-    const data = (await res.json()) as {
-      candidates?: { content?: { parts?: { text?: string }[] } }[];
-    };
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    if (!text) throw new Error('Empty Gemini response');
-    return plainDashes(text.trim());
-  } finally {
-    clearTimeout(timeout);
-  }
+  const { text } = await generate({
+    ...CHAT_CALL,
+    system,
+    contents: [...priorTurns, { role: 'user', parts: [{ text: message }] }],
+    temperature: 0.6,
+    maxOutputTokens: 200,
+    timeoutMs,
+    attempts: 1,
+  });
+  const reply = text.trim();
+  if (!reply) throw new Error('Empty Gemini response');
+  return plainDashes(reply);
 }
 
 function snapToOptionalAnswer(response: string, optionalAnswers: string[] | undefined): string {
@@ -218,6 +195,50 @@ function snapToOptionalAnswer(response: string, optionalAnswers: string[] | unde
   if (best && best.cov >= 0.8 && best.jac >= 0.55) return best.ans;
 
   return response;
+}
+
+function leakCheckInput(settings: AvatarSettings, message: string, reply: string): string {
+  const allowed = [
+    ...(settings.knowledgeGates || []).map((g) => g.reveal),
+    ...(settings.optionalAnswers || []),
+    settings.hintStrategy,
+  ].filter((line) => line?.trim());
+  const facts = [...(settings.characters || []), ...(settings.clues || [])].map((f) => `${f.name}: ${f.description}`);
+  const list = (lines: (string | undefined)[]) => lines.map((line) => `- ${line}`).join('\n') || '- (nothing listed)';
+  return [
+    `SECRET SOLUTION (the player must work it out alone):\n${settings.detectiveRiddle}`,
+    `Things the character IS allowed to say:\n${list(allowed)}`,
+    `PEOPLE AND EVIDENCE IN THE STORY:\n${list(facts)}\nCHARACTER NOTES: ${settings.instructions || ''}`,
+    `PLAYER ASKED:\n${message}`,
+    `CHARACTER REPLIED:\n${reply}`,
+  ].join('\n\n');
+}
+
+async function givesAwaySolution(settings: AvatarSettings, message: string, reply: string, timeoutMs: number): Promise<boolean> {
+  const approvedByAuthor = (settings.optionalAnswers || []).some((a) => a.trim() === reply);
+  if (!settings.detectiveRiddle?.trim() || approvedByAuthor) return false;
+  try {
+    const { confidence } = await decide(leakCheckInput(settings, message, reply), LEAK_QUESTION, timeoutMs);
+    return confidence >= LEAK_FROM_CONFIDENCE;
+  } catch (err) {
+    console.error('Avatar chat leak check error:', err);
+    return false;
+  }
+}
+
+async function replyInCharacter(message: string, settings: AvatarSettings, history: HistoryEntry[], lang: string): Promise<string> {
+  const deadline = Date.now() + TOTAL_TIMEOUT_MS;
+  const timeLeft = () => Math.max(1, deadline - Date.now());
+  const system = buildSystemPrompt(settings, lang);
+  const write = async (instructions: string) =>
+    snapToOptionalAnswer(await askCharacter(message, instructions, history, timeLeft()), settings.optionalAnswers);
+  const leaks = (reply: string) => givesAwaySolution(settings, message, reply, Math.min(LEAK_CHECK_TIMEOUT_MS, timeLeft()));
+
+  const first = await write(system);
+  if (!(await leaks(first))) return first;
+  const second = await write(system + rewriteInstruction(first));
+  if (await leaks(second)) throw new Error('Both replies gave away the solution');
+  return second;
 }
 
 function matchVideo(message: string, videos: AvatarVideo[]): string | undefined {
@@ -267,8 +288,7 @@ router.post('/', async (req: Request, res: Response) => {
   }
 
   try {
-    const raw = await askGemini(safeMessage, safeSettings, safeHistory, readLang(req));
-    const response = snapToOptionalAnswer(raw, safeSettings.optionalAnswers);
+    const response = await replyInCharacter(safeMessage, safeSettings, safeHistory, readLang(req));
     res.json({ response, videoUrl, source: 'gemini' });
   } catch (err) {
     console.error('Avatar chat endpoint error:', err);

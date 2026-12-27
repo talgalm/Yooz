@@ -1,7 +1,7 @@
 import { Types } from 'mongoose';
 import { GEMINI_API_KEY } from '../config';
 import { KnowledgeDocument, Organization, type IDepartmentTopic, type IOrganization } from '../models';
-import { AGENT_MODEL, generate, parseJson } from './aiAgent/gemini';
+import { DEPARTMENT_CALL, generate, parseJson, RESEARCH_MODEL } from './aiAgent/gemini';
 import { anyLeaseHeld, holdLease, takeExpiredLeases, whileLeased } from './leases';
 
 export interface DepartmentRef {
@@ -31,66 +31,61 @@ export function bankFilterFor(audience: string): Record<string, unknown> {
 
 const PICK_SCHEMA = {
   type: 'object',
-  properties: {
-    writtenFor: { type: 'array', items: { type: 'string' } },
-    departments: {
-      type: 'array',
-      items: { type: 'object', properties: { key: { type: 'string' }, topics: { type: 'array', items: { type: 'integer' } } }, required: ['key', 'topics'] },
-    },
-  },
-  required: ['writtenFor', 'departments'],
+  properties: { writtenFor: { type: 'array', items: { type: 'string' } } },
+  required: ['writtenFor'],
 };
 
 const OPENING_CHARS = 1500;
-const ASSIGN_TIMEOUT_MS = 240_000;
+const ASSIGN_TIMEOUT_MS = 60_000;
 
 const PICK_SYSTEM = [
-  'You assign training topics to the departments of a company.',
-  'Each department gets only the topics its workers need for their own work.',
-  'A topic every worker needs, such as general site safety, protective equipment, reporting incidents or emergencies, goes to every department.',
-  "A topic that belongs to a different trade or to another department's job does not. When nothing fits a department, give it an empty list.",
-  'A department gets a topic only when its own workers do that work. That another department does it, or hands work over to it, is not a reason.',
-  'Departments with the same name at different sites do the same work, so they get the same topics.',
-  'The opening of the document says what it is about and who it applies to. In writtenFor, list the keys of the departments whose own trade or job is the subject of the document, such as the sales department for a sales handbook; each of them gets every topic of the document.',
-  "A document for every worker of the company whatever their job, such as general safety, emergencies and evacuation, first aid, fire, manual handling, information security, privacy, ethics or workers' rights, is written for every department: list them all. A department is not listed only because it works near the subject of the document or hands work over to it.",
-  "Mind each department's site: a document for one kind of site is not written for departments at another kind of site.",
-  'Visitors, drivers, suppliers or subcontractors the opening mentions are not departments.',
+  'You decide which departments of a company a training document is written for.',
+  "List a department when its own trade or job is the subject of the document, or when the opening names the department's workers as an audience.",
+  "A document about something every worker needs whatever their job, such as general safety, emergencies and evacuation, first aid, fire, manual handling, information security, privacy, ethics or workers' rights, is written for every department: list them all.",
+  'A document about the professional work of one trade is written for that trade only, even when it adds that it also applies to anyone nearby or to company workers in general.',
+  'That a department works near the subject, or hands work over to it, is not a reason.',
+  'Departments with the same name at different sites do the same work, so they get the same answer, unless the document names one specific site.',
+  'The company name may look like a site or a branch. A document of the company is valid at all its sites unless it is clearly about another kind of site.',
+  'Visitors, drivers, suppliers or subcontractors the opening mentions are not departments. When it fits no department, return an empty list.',
 ].join(' ');
+
+function departmentKey(answered: unknown): string {
+  return typeof answered === 'string' ? answered.trim().split(/[:\s]/)[0] : '';
+}
 
 export function parseOwners(text: string, keys: string[]): Set<string> {
   const parsed = parseJson<{ writtenFor?: unknown }>(text);
   const owners = Array.isArray(parsed?.writtenFor) ? parsed.writtenFor : [];
-  return new Set(owners.map((owner) => (typeof owner === 'string' ? owner.trim() : '')).filter((key) => keys.includes(key)));
+  return new Set(owners.map(departmentKey).filter((key) => keys.includes(key)));
 }
 
 export function parsePicks(text: string, keys: string[], topicCount: number): Map<string, number[]> {
   const parsed = parseJson<{ departments?: { key?: unknown; topics?: unknown }[] }>(text);
   const picks = new Map<string, number[]>();
   for (const entry of parsed?.departments ?? []) {
-    const key = typeof entry.key === 'string' ? entry.key.trim() : '';
+    const key = departmentKey(entry.key);
     if (!keys.includes(key) || !Array.isArray(entry.topics)) continue;
     const numbers = entry.topics.filter((n): n is number => Number.isInteger(n) && n >= 1 && n <= topicCount);
     picks.set(key, [...new Set(numbers)]);
   }
-  const every = Array.from({ length: topicCount }, (_, index) => index + 1);
-  for (const key of parseOwners(text, keys)) picks.set(key, every);
   return picks;
 }
 
-async function pickTopics(doc: { title: string; topics: string[]; text?: string }, departments: DepartmentRef[]): Promise<Map<string, string[]>> {
+export async function pickTopics(company: string, doc: { title: string; topics: string[]; text?: string }, departments: DepartmentRef[]): Promise<Map<string, string[]>> {
   const { title, topics } = doc;
   const keys = departments.map((_, index) => `D${index + 1}`);
   const opening = (doc.text ?? '').slice(0, OPENING_CHARS).trim();
   const prompt = [
+    `Company: ${company}`,
     `Document: ${title}`,
     ...(opening ? ['Opening of the document:', opening] : []),
     'Topics:',
     ...topics.map((topic, index) => `${index + 1}. ${topic}`),
     'Departments:',
     ...departments.map((department, index) => `${keys[index]}: ${department.site} - ${department.name}`),
-    'List the keys the document is written for, then for each department key the numbers of its topics.',
+    'List the keys of the departments the document is written for.',
   ].join('\n');
-  const result = await generate({ system: PICK_SYSTEM, model: AGENT_MODEL, contents: [{ role: 'user', parts: [{ text: prompt }] }], jsonSchema: PICK_SCHEMA, temperature: 0.1, timeoutMs: ASSIGN_TIMEOUT_MS });
+  const result = await generate({ system: PICK_SYSTEM, ...DEPARTMENT_CALL, contents: [{ role: 'user', parts: [{ text: prompt }] }], jsonSchema: PICK_SCHEMA, temperature: 0.1, timeoutMs: ASSIGN_TIMEOUT_MS });
   const owners = parseOwners(result.text, keys);
   return new Map(departments.map((department, index) => [department.id, owners.has(keys[index]) ? topics : []]));
 }
@@ -98,7 +93,10 @@ async function pickTopics(doc: { title: string; topics: string[]; text?: string 
 const RESCUE_SCHEMA = {
   type: 'object',
   properties: {
-    departments: PICK_SCHEMA.properties.departments,
+    departments: {
+      type: 'array',
+      items: { type: 'object', properties: { key: { type: 'string' }, topics: { type: 'array', items: { type: 'integer' } } }, required: ['key', 'topics'] },
+    },
   },
   required: ['departments'],
 };
@@ -131,7 +129,7 @@ async function rescuePicks(pool: PoolTopic[], departments: DepartmentRef[]): Pro
     ...departments.map((department, index) => `${keys[index]}: ${department.site} - ${department.name}`),
     'For each department key, list the numbers of its topics.',
   ].join('\n');
-  const picks = await generate({ system: RESCUE_SYSTEM, model: AGENT_MODEL, contents: [{ role: 'user', parts: [{ text: prompt }] }], jsonSchema: RESCUE_SCHEMA, temperature: 0.1, timeoutMs: ASSIGN_TIMEOUT_MS }).then(
+  const picks = await generate({ system: RESCUE_SYSTEM, model: RESEARCH_MODEL, contents: [{ role: 'user', parts: [{ text: prompt }] }], jsonSchema: RESCUE_SCHEMA, temperature: 0.1, timeoutMs: ASSIGN_TIMEOUT_MS }).then(
     (result) => parsePicks(result.text, keys, pool.length),
     (err) => {
       console.error('[topics] picking topics for a department left without any failed', err);
@@ -147,8 +145,9 @@ async function rescuePicks(pool: PoolTopic[], departments: DepartmentRef[]): Pro
 
 async function assignMissing(organizationId: string): Promise<number> {
   if (!GEMINI_API_KEY || !Types.ObjectId.isValid(organizationId)) return 0;
-  const organization = await Organization.findById(organizationId, { sites: 1 }).lean();
-  const departments = organization ? departmentsOf(organization) : [];
+  const organization = await Organization.findById(organizationId, { name: 1, sites: 1 }).lean();
+  if (!organization) return 0;
+  const departments = departmentsOf(organization);
   if (departments.length === 0) return 0;
   if (await KnowledgeDocument.exists({ bankKey: organizationId, status: 'processing' })) return 0;
   const docs = await KnowledgeDocument.find({ bankKey: organizationId, status: 'ready', 'topics.0': { $exists: true } }, { title: 1, topics: 1, assignedDepartments: 1, departmentTopics: 1, text: 1 }).lean();
@@ -158,7 +157,7 @@ async function assignMissing(organizationId: string): Promise<number> {
   const work = docs
     .map((doc) => ({ doc, missing: departments.filter((department) => !(doc.assignedDepartments ?? []).map(String).includes(department.id)) }))
     .filter((item) => item.missing.length > 0);
-  const results = await Promise.all(work.map(({ doc, missing }) => pickTopics(doc, missing).catch((err) => {
+  const results = await Promise.all(work.map(({ doc, missing }) => pickTopics(organization.name, doc, missing).catch((err) => {
     console.error('[topics] picking topics of a file failed', String(doc._id), err);
     return null;
   })));

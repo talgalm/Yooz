@@ -152,10 +152,10 @@ test('lesson media prefers the admin topic media, then question media, without r
 test('true/false statements are checked like the trivia retest', () => {
   const ids = new Set(['P1']);
   const good = [
-    { text: 'עבודה מעל 2 מטר היא עבודה בגובה', isTrue: true, topic: 'גובה', sourceIds: ['P1'] },
-    { text: 'מותר לעלות לפיגום בלי אישור', isTrue: false, topic: 'גובה', sourceIds: ['P1'] },
-    { text: 'רתמה נבדקת לפני כל שימוש', isTrue: true, topic: 'גובה', sourceIds: ['P1'] },
-    { text: 'סולם מתקפל משמש גם כפיגום', isTrue: false, topic: 'גובה', sourceIds: ['P1'] },
+    { text: 'עבודה מעל 2 מטר היא עבודה בגובה.', isTrue: true, topic: 'גובה', sourceIds: ['P1'] },
+    { text: 'מותר לעלות לפיגום בלי אישור.', isTrue: false, topic: 'גובה', sourceIds: ['P1'] },
+    { text: 'רתמה נבדקת לפני כל שימוש.', isTrue: true, topic: 'גובה', sourceIds: ['P1'] },
+    { text: 'סולם מתקפל משמש גם כפיגום.', isTrue: false, topic: 'גובה', sourceIds: ['P1'] },
   ];
   const problems = (statements: unknown[], count: number, original: string[] = []) => retestStationProblems('trueFalse', { statements }, count, ['גובה'], ids, original);
   assert.deepEqual(problems(good, 4), []);

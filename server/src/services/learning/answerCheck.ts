@@ -1,4 +1,4 @@
-import { generate, LEARNING_MODEL, parseJson } from '../aiAgent/gemini';
+import { generate, LESSON_CALL, parseJson } from '../aiAgent/gemini';
 import type { CostMeter } from './content';
 import type { RetestKind } from './types';
 
@@ -40,12 +40,22 @@ function choiceLabel(item: CheckItem, choice: number): string {
   return `answer ${choice} ("${item.options[choice - 1] ?? ''}")`;
 }
 
-export function answerMismatches(items: CheckItem[], answers: unknown[]): string[] {
+export interface AnswerMismatch {
+  item: number;
+  problem: string;
+}
+
+function mismatchOf(item: CheckItem, answer: unknown): string | null {
+  const choices = [...new Set(Array.isArray(answer) ? answer.map(Number) : [])];
+  if (choices.length === 1 && choices[0] === item.key) return null;
+  if (choices.length === 0 || choices.some((choice) => choice === UNSETTLED || !Number.isInteger(choice))) return 'a worker who read only the lesson cannot tell the answer, so ask only about what the lesson teaches';
+  return `a worker who read only the lesson picks ${choices.map((choice) => choiceLabel(item, choice)).join(' and also ')}, while only ${choiceLabel(item, item.key)} is marked right. Make it follow the lesson, with exactly one right answer`;
+}
+
+export function answerMismatches(items: CheckItem[], answers: unknown[]): AnswerMismatch[] {
   return items.flatMap((item, i) => {
-    const choice = Number(answers[i]);
-    if (choice === item.key) return [];
-    if (choice === UNSETTLED || !Number.isInteger(choice)) return [`item ${i + 1}: a worker who read only the lesson cannot tell the answer, so ask only about what the lesson teaches`];
-    return [`item ${i + 1}: a worker who read only the lesson picks ${choiceLabel(item, choice)}, not ${choiceLabel(item, item.key)}. Make it follow the lesson, with exactly one right answer`];
+    const problem = mismatchOf(item, answers[i]);
+    return problem ? [{ item: i, problem: `item ${i + 1}: ${problem}` }] : [];
   });
 }
 
@@ -56,17 +66,18 @@ function itemLines(items: CheckItem[]): string {
   }).join('\n');
 }
 
-export async function answerCheckProblems(kind: RetestKind, content: Record<string, unknown>, sourceTexts: string[], meter: CostMeter): Promise<string[]> {
+export async function checkAnswers(kind: RetestKind, content: Record<string, unknown>, sourceTexts: string[], meter: CostMeter): Promise<AnswerMismatch[]> {
   const items = checkItemsOf(kind, content);
   if (items.length === 0) return [];
   const response = await generate({
-    model: LEARNING_MODEL,
+    ...LESSON_CALL,
     contents: [{
       role: 'user',
       parts: [{
         text: [
           'You are a worker who read only the text below. Answer every item from what the text says, not from general knowledge.',
-          `For a question, give the number of the right answer. For a statement, give ${TRUE_CHOICE} if it is true and ${FALSE_CHOICE} if it is false. Give ${UNSETTLED} if the text does not settle it.`,
+          'For a question, give the numbers of ALL the options that would be right according to the text, including an option that says the same thing in other words.',
+          `For a statement, give [${TRUE_CHOICE}] if it is true and [${FALSE_CHOICE}] if it is false. Give [${UNSETTLED}] if the text does not settle it.`,
           '',
           'Text:',
           sourceTexts.join('\n'),
@@ -76,7 +87,7 @@ export async function answerCheckProblems(kind: RetestKind, content: Record<stri
         ].join('\n'),
       }],
     }],
-    jsonSchema: { type: 'object', properties: { answers: { type: 'array', items: { type: 'integer' }, minItems: items.length, maxItems: items.length } }, required: ['answers'] },
+    jsonSchema: { type: 'object', properties: { answers: { type: 'array', items: { type: 'array', items: { type: 'integer' } }, minItems: items.length, maxItems: items.length } }, required: ['answers'] },
     temperature: 0,
   }).catch(() => null);
   if (!response) return [];
