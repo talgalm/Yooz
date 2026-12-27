@@ -3734,6 +3734,10 @@ blocks an activity.
 Per-IP rate limit (30/min). Hebrew voices `VOICE_MAP` (man=AvriNeural, woman=HilaNeural).
 Escapes text into SSML, calls Azure `cognitiveservices/v1` → returns `audio/mpeg` (24kHz mp3),
 cached 1h. 429 rate-limited, 503 if unconfigured, 502 on provider error. Text capped 1000 chars.
+`utils/spokenText.ts` first rewrites what the Hebrew voices misread: ״ and ׳ become " and ', ת"ז is said as
+תעודת זהות, מס' as מספר and ו/או as או. In both avatar stations the client also sends the text through `speechText`
+(`stations/avatar/speech.ts`), which turns slash forms such as את/ה into one neutral word. On 34 test clips
+this took the misread ones from 3 to 0. The text on screen stays as written.
 
 ### `routes/collage.ts` — photo→video collage engine (`/api/collage`)
 The most complex route. Overlays participant photos onto a green-screen template MP4 via
