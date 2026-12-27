@@ -19,6 +19,8 @@ import { arSettingsFrom, arSettingsToSave, emptyArSettings, type ArStationSettin
 import { emptyWorldSettings, worldSettingsFrom, worldSettingsToSave, type WorldStationSettings } from '../../../utils/worldStation';
 import { investigationSettings, investigationToSave, sampleInvestigation, validInvestigationRound } from '../../../utils/investigationStation';
 import InvestigationForm from './InvestigationForm';
+import GameLookSection from '../AdminGameConfigPage/GameLookSection';
+import { embeddedLook, embeddedThemeOf } from '../../../utils/gameLook';
 import { emptyScanSettings, newScanCode, scanSettingsFrom, scanSettingsToSave, type ScanStationSettings } from '../../../utils/scanCode';
 import { customVideoProblem, type CollageTemplateId, type CustomCollageVideo } from '../../../utils/collageVideo';
 import {
@@ -1293,6 +1295,18 @@ export default function AdminStationConfigPage() {
               )}
             </DesktopFormGrid>
 
+            {stationType === 'investigation' && (
+              <FormSectionCardWide>
+                <GameLookSection
+                  type="investigation"
+                  value={embeddedLook(investigation.investigationTheme, investigation.design)}
+                  onChange={(look) => setInvestigation({ ...investigation, investigationTheme: embeddedThemeOf(look), design: look.design })}
+                  name={name}
+                  content={investigation}
+                />
+              </FormSectionCardWide>
+            )}
+
             <FormSectionCardWide>
               {stationType === 'text' && (
                 <div>
@@ -2566,7 +2580,7 @@ export default function AdminStationConfigPage() {
               )}
               {stationType === 'ar' && <ArStationForm value={arSettings} onChange={setArSettings} />}
               {stationType === 'world' && <WorldStationForm value={worldSettings} onChange={setWorldSettings} />}
-              {stationType === 'investigation' && <InvestigationForm value={investigation} onChange={setInvestigation} stationName={name} />}
+              {stationType === 'investigation' && <InvestigationForm value={investigation} onChange={setInvestigation} />}
             </FormSectionCardWide>
 
             <FormSectionCardWide>

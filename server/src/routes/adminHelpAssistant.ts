@@ -138,7 +138,7 @@ Step 1 (basics + setup):
 - Activity name (required, large input at top).
 - "Include on roadmap" checkbox (story module only): show activity name on roadmap.
 - Module type: None (no module - direct to /home) / Story (סיפור) / Spiders (עכבישים).
-- Theme picker (story+spiders only): Default / Ocean (אוקיינוס) / Desert (מדבר) / Office (משרד) / Case 47 (story only) / Ganei Yehoshua (גני יהושע) / custom themes. "+" to create a new CustomTheme.
+- Theme picker (story+spiders only): Default / Ocean (אוקיינוס) / Desert (מדבר) / Office (משרד) / Archive 47 (ארכיון 47, story only) / Ganei Yehoshua (גני יהושע) / custom themes. "+" to create a new CustomTheme.
 - Login fields: name (שם) / email (אימייל) / phone (טלפון) - pick any combination. If email selected, "Allow Google Sign-in" toggle.
 - Connection type: Single (יחיד) / Group (קבוצה).
 - Group entry mode (group only): Preset (admin defines groups, counter 2-50 + name inputs) / Self-service (participants create groups on join - reveals groupMinMembers + groupMaxMembers inputs).
@@ -219,7 +219,7 @@ Type list and what each is:
 12. scan - barcode hunt. The form generates a QR code (6-character code, regenerate button, download as a PNG to print: the QR with its code under it, nothing else). The participant opens the phone camera inside the app and scans; only this station's QR unlocks the reward (if the camera fails, the participant types the code printed under the barcode): a message, an image or a video. Config: title, where-to-look instructions, reward type, reward title/text/media, continue button text.
 13. ar - AR hunt. Participants physically walk with the phone to 3D targets in the camera view and tap a target on the screen to collect it once they are close (about 1.5-2 meters), before the timer runs out. Two game types: collect (gold coins, or gold keys if the admin picks keys, floating around; collect as many as possible) or one suitcase (a single suitcase standing on the floor, find it). Hints on the screen, three options: a map (a radar, the distance to the nearest target and an arrow toward it when it is off screen), hot and cold (no map; the screen edges glow, faint blue when far and red when close, pulsing with a beep that speeds up, and Android phones vibrate with it), or no hints (the camera alone). A line at the top always tells them what to do next (turn and look, walk to it, tap it), and a white "tap me" bubble marks the target they can tap. A collected coin flies into the counter. In suitcase mode the admin can put something inside the suitcase (text, an image and a code): whoever finds it sees the suitcase open with that content on the end screen. In collect mode the admin can add a riddle coin (a riddle key when collecting keys): one of them is purple with a question mark, and whoever collects it gets a multiple-choice question (2-4 answers); the timer stops until they answer, a right answer adds a bonus, and then they keep collecting. On Android Chrome it uses real AR tracking (WebXR); on iPhone it turns with the gyroscope and counts steps. Config: game type, what they collect (coins or keys, collect type only), hints (map / hot and cold / none), coin or key count (3-20, collect type only), time limit (15-300 seconds), play area size in meters from the start (2-20), points per coin and a bonus for collecting all (collect type) or points for finding the suitcase, title, an opening line above the one-line instructions, text shown after the game, for the suitcase what is inside it, and for the collect type an optional riddle coin or key (question, answers, the right one and its bonus). Remind the admin to pick a clear, safe space to walk in.
 14. world - virtual world. A whole 3D place on the screen, an abandoned police station with dust, cobwebs, moonlight through a barred window and a flashlight. Like the AR station, participants really move - they turn with the phone to look around and really walk to move (steps are counted) - but there is no camera: the whole screen is the virtual world. They walk to the filing cabinet at the back (straight ahead from where they start); there is no "tap me" bubble: the phone gives a short vibration when the cabinet comes into view and a small glint and a thin light from the drawer mark it; a text hint appears only if they are stuck. When they arrive the drawer slides open and one red file stands out; they point the phone down and tap it, it flies to the screen and opens with a "found" stamp, and then the end screen appears. The end screen is where the admin tells how the activity ends. Config: how many real meters participants walk from where they stand to the cabinet (3-20, the world stretches to fit), what is written on the file (up to 24 characters), points for finding it, after how many seconds a Skip button appears for anyone stuck (10-600, default 90; skipping goes to the end screen without the points), title, an opening line, and the end screen: title, text and an optional image. Remind the admin to pick a clear, safe stretch of floor that long. A good last station.
-15. investigation - A configurable investigation. Each floor has a question, two or three choices, a correct answer, feedback and a scene. Wrong answers retry on the same floor. Authors can choose a sample or supply their own text and artwork.
+15. investigation - A configurable investigation. Each floor has a question, two or three choices, a correct answer, feedback and a scene. Wrong answers retry on the same floor. Authors can choose a sample or supply their own text and artwork. The design picker "עיצוב המשחק" offers חדש (the default) and ארכיון 47.
 
 Hint feature: all station types support a hint now - text/video/image use a small floating "clue" button; riddle/enteringText/badge/narrative/collage use the standard hint button. Feedback, avatar, avatarQuiz, ar, world and investigation are the types without the shared hint UI (avatarQuiz has its own PER-QUESTION hint with its own point penalty instead). Station hint can be marked "free" (no penalty) per station and can include an image alongside the text.
 Creatable from the create form: text, video, image, collage, feedback, riddle, avatar, avatarQuiz, enteringText, scan, ar, world, investigation (narrative and badge are legacy / created elsewhere).
@@ -241,13 +241,14 @@ ORDER (סדר נכון):
 - golfChallenge toggle (quiz only).
 - Survey mode = exactly 1 round, no scoring.
 - Drag (desktop) + tap-to-swap (mobile). Per-card green/red feedback.
+- Design picker "עיצוב המשחק", right under the general details: four picture tiles ישן / ישן עם שינוי צבע / חדש / ארכיון 47 with a live preview (saved as gameStyle 'classic' | 'neutral' | 'case47' plus design colours; new games start on חדש). ארכיון 47 keeps its own colours. Both new versions add the untimed retry. The old version has a green ray background; a design background colour recolours it.
 - Live presenter mode (survey): manager starts/closes/reveals; Borda aggregated ranking shown on big screen at /manager/present.
 
 TRIVIA (טריוויה):
 - questions: [{ text, hint?, media? (image url, FileUploadButton + URL field), answers: [{ text, isCorrect, explanation? }] }]
 - Scoring: { correctAnswerPoints (10), wrongAnswerPenalty (0), timeLimitSeconds (10 per question; 0 = no limit) }
 - shuffleAnswers toggle (default ON).
-- On Stage trivia toggle (triviaMode, default classic). Stage submits a single choice on tap. Multiple choices require confirmation in both modes. A design background overrides the stage.
+- Design picker "עיצוב המשחק", right under the general details: four picture tiles ישן / ישן עם שינוי צבע / חדש / ארכיון 47 with a live preview (saved as gameStyle 'classic' | 'neutral' | 'case47' plus design colours; new games start on חדש). ארכיון 47 keeps its own colours. Both new versions play On Stage (triviaMode 'stage'): a single choice submits on tap. Multiple choices require confirmation in every version. A design background overrides the stage.
 - includeHelpers toggle (helper UI; default ON).
 - multiChoice toggle (default OFF = single-correct radio; ON = multi-select, multiple correct allowed). In single mode, marking one correct unchecks all others.
 - Floor: total score never goes below 0.
@@ -255,9 +256,10 @@ TRIVIA (טריוויה):
 
 PUZZLE (פאזל):
 - puzzleImage (required; FileUploadButton + URL).
-- New jigsaw puzzles: choose 1–16 pieces (default 9), immediate assembly or trivia, a neutral theme or the optional Case 47 design, and whether to show the caption.
+- New jigsaw puzzles: choose 1–16 pieces (default 9), immediate assembly or trivia, and whether to show the caption.
 - In jigsaw trivia, each active question needs 2–4 distinct answers and one correct answer. Short banks repeat. A retry gap of 0 returns missed questions at the end of the round.
 - Classic puzzles only: gridCols / gridRows (1-8; default 3×3 = 9 pieces).
+- The same design picker "עיצוב המשחק" also chooses the puzzle: ישן and ישן עם שינוי צבע are the classic grid, חדש (the default) and ארכיון 47 are the jigsaw with interlocking pieces. A colour recolours the classic green rays and keeps the gold piece.
 - Classic retryGap (1-10; default 3).
 - questions: [{ text, media? (image), answers: [{ text, isCorrect }], timeLimitSeconds (default 10; 0 = no per-Q limit) }]. Only classic puzzles auto-sync question count to gridCols × gridRows.
 - Scoring: { basePoints (100), speedBonusMax (50), timeLimitSeconds (overall, default 300) }.
@@ -268,6 +270,7 @@ TRUE/FALSE (נכון או לא):
 - Scoring: { correctPoints (10), wrongPenalty (0), timeLimitSeconds (per statement, min 1) }
 - showCountdown toggle.
 - feedbackDurationMs (min 500, step 100; default 1500).
+- Design picker "עיצוב המשחק", right under the general details: four picture tiles ישן / ישן עם שינוי צבע / חדש / ארכיון 47 with a live preview (saved as gameStyle 'classic' | 'neutral' | 'case47' plus design colours; new games start on חדש). ארכיון 47 keeps its own colours. Both new versions run the conveyor machine, full screen.
 
 BALL GAME (כדור לסל):
 - questions: [{ text, answers: [4 fixed]{ text, isCorrect } }] - radio-style, exactly ONE correct per question.

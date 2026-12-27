@@ -1,5 +1,6 @@
 import { styled, keyframes } from '@mui/material/styles';
 import { DESKTOP_STATION_WIDTH } from '../styled';
+import { ORDER_SCENE } from '../../../utils/sceneRays';
 
 const WHITE = '#fff';
 
@@ -48,15 +49,17 @@ const floatIn = keyframes`
   to { opacity: 1; transform: translateY(0) scale(1); }
 `;
 
-export const ORDER_BG_COLOR = '#5e7f4a';
+const ORDER_BG_COLOR = '#5e7f4a';
+const ORDER_BACKDROP = `url(${ORDER_SCENE.image}) center center / cover no-repeat ${ORDER_BG_COLOR}`;
 export const ORDER_WOOD_BLOCKS_URL = '/images/order-wood-blocks.png';
+export const ORDER_ARCHIVE_DOSSIER_URL = '/assets/games/investigation/art/dossier.webp';
 
 export const OrderFullScreenSceneBackdrop = styled('div')({
   position: 'fixed',
   inset: 0,
   zIndex: 0,
   pointerEvents: 'none',
-  background: `var(--game-backdrop, ${ORDER_BG_COLOR})`,
+  background: `var(--game-backdrop, ${ORDER_BACKDROP})`,
 });
 
 export const OrderIntroFullScreenSceneBackdrop = OrderFullScreenSceneBackdrop;
@@ -92,7 +95,7 @@ export const OrderPhaseRoot = styled('div', {
           inset: 0,
           zIndex: 0,
           pointerEvents: 'none',
-          background: `var(--game-backdrop, ${ORDER_BG_COLOR})`,
+          background: `var(--game-backdrop, ${ORDER_BACKDROP})`,
         },
         '& > *': { position: 'relative', zIndex: 1 },
       }

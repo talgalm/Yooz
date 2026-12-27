@@ -1,8 +1,5 @@
 export const texts = {
   en: {
-    puzzleVersion: 'Puzzle style',
-    jigsaw: 'Interlocking pieces',
-    legacyPuzzle: 'Classic grid',
     puzzleMode: 'Play mode',
     withTrivia: 'With trivia',
     withoutTrivia: 'Without trivia',
@@ -89,8 +86,6 @@ export const texts = {
     triviaTimeLimitSeconds:
       'Time per question (seconds) - each question; not the full game. 0 = no limit.',
     shuffleAnswers: 'Shuffle answer order',
-    stageTrivia: 'On Stage trivia',
-    stageTriviaHelp: 'Show a game stage and submit single answers on tap.',
     includeHelpers: 'Include helpers (one-time 1/2 or 3/4 per game)',
     multiChoice: 'Multi-choice (allow selecting multiple answers)',
     multiChoiceMax: 'Max answers per question (0 = unlimited)',
@@ -170,9 +165,6 @@ export const texts = {
     noTrashSortItems: 'Add at least one item.',
   },
   he: {
-    puzzleVersion: 'סגנון הפאזל',
-    jigsaw: 'חלקים משתלבים',
-    legacyPuzzle: 'פאזל קלאסי',
     puzzleMode: 'מצב המשחק',
     withTrivia: 'עם טריוויה',
     withoutTrivia: 'בלי טריוויה',
@@ -259,8 +251,6 @@ export const texts = {
     triviaTimeLimitSeconds:
       'זמן לכל שאלה (שניות) - לכל שאלה בנפרד, לא למשחק כולו. 0 = ללא מגבלה.',
     shuffleAnswers: 'ערבוב סדר התשובות',
-    stageTrivia: 'טריוויה על הבמה',
-    stageTriviaHelp: 'מציג במה ושולח תשובה בלחיצה בשאלות בחירה יחידה.',
     includeHelpers: 'כלול עוזרים (חד-פעמי: 1/2 או 3/4 למשחק)',
     multiChoice: 'בחירה מרובה (אפשר לבחור כמה תשובות)',
     multiChoiceMax: 'מקסימום תשובות לשאלה (0 = ללא מגבלה)',

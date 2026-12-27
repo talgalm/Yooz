@@ -30,13 +30,16 @@ export const GAME_DESIGN_DEFAULTS = {
 
 const DEFAULT_PREVIEW_BACKDROPS: Record<string, string> = {
   trueFalse: GAME_DESIGN_DEFAULTS.previewBackdrop,
-  order: '#5e7f4a',
+  order: "#5e7f4a url('/images/order-bg.webp') center center / cover no-repeat",
+  puzzle: "#1f7a46 url('/images/puzzle-rest-bg.png') center center / cover no-repeat",
   trivia: "#a8c76a url('/images/true-false-play-bg.png') center center / cover no-repeat",
 };
 
 export function defaultPreviewBackdrop(gameType: string | undefined): string {
   return (gameType && DEFAULT_PREVIEW_BACKDROPS[gameType]) || GAME_DESIGN_DEFAULTS.previewBackdrop;
 }
+
+export const FIRST_BACKGROUND_COLOR = '#1f2a44';
 
 export const MAX_BACKGROUND_OVERLAY = 0.8;
 
