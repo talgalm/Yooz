@@ -922,7 +922,10 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   `case47`. New games and investigations start on חדש. Ball game and trash sort have no versions.
 - **Ball Game** (`BallGameSettings`): Phaser physics quiz — `questions:{text,answers[4] one
   correct}[]`, `scoring:{timeLimitSeconds}`. `components/games/BallGame/` (Phaser assets in
-  `client/public/assets/games/ballgame/`).
+  `client/public/assets/games/ballgame/`). On a screen of 768px and up the iframe keeps the size of a
+  phone (`BALL_STAGE` in `BallGame/ballStage.ts`, 390x792) and `ballStageScale` scales it to the window's
+  height, since Phaser stretched its scene to a wide frame and the balls and answers landed on each other.
+  `roomSideWall` puts the side walls of the room behind it at the edges of the game. Phones are unchanged.
 - **Puzzle** uses the existing `puzzle` game type. New games default to `settings.puzzleVariant = 'jigsaw'`.
   Games without this flag retain the classic player and editor. The mission puzzle is separate.
   In `AdminGameConfigPage/PuzzleGameConfig.tsx`, choose any piece count from 1 to 16.
@@ -945,12 +948,16 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   are `file.webp` with only the plain middle paper extended, so the clip, holes and tab stay undistorted.
   On a phone the folder wraps its content (a `border-image` slice of `file-tall.webp`: the top and bottom
   stay whole, only the plain paper between them shortens), and the progress bar and folder sit centred.
-- **True/False**: `statements:{text, isTrue, media?, instruction?}[]`, `scoring:{correctPoints, wrongPenalty,
+- **True/False**: `statements:{text, isTrue, media?, instruction?, explanation?}[]`, `scoring:{correctPoints, wrongPenalty,
   timeLimitSeconds}` - `timeLimitSeconds: 0` means no time limit (no timer, no timeout), like trivia. The play
   screen stacks a small timer badge at the top, the statement with its optional `instruction` under it in the
   same card, then the image filling the space left above the true/false buttons (it was a thumbnail under a
   big timer circle). Without an image the timer and a bigger statement card sit centred in that space with a
   "נכון או לא נכון?" prompt under them (`StatementStage`), since the top-aligned card left the middle empty.
+  `explanation` ("הסבר" in the editor) shows after the answer, right or wrong, and the game then waits for a
+  tap on "המשך" instead of moving on by itself; a statement without one still advances after
+  `feedbackDurationMs`. In the conveyor the text sits on the machine's sign and the state message carries
+  `explanation` and `next` (the button's label). The lesson of adaptive learning also gets it as material.
   `components/games/TrueFalseGame/`.
 - **Activity-wide game design**: "צבעים לכל המשחקים בפעילות" in the activity wizard's step 1
   (`GameDesignSection`) saves `module.gameDesign`. Each game decides through its look: **ישן** or **חדש** in
@@ -1116,8 +1123,9 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
 - **avatar** — AI chat with a character (`AvatarStation` → `/api/avatar-chat`).
 - **avatarQuiz** — a character *asks* the participant questions and an AI grades each free-text
   answer 0-100 (`AvatarQuizStation` → `/api/avatar-quiz`). Settings: `characterName`,
-  `characterImageUrl`, `characterImagePosition` (`"x% y%"` object-position picked in admin with
-  `ImagePositionPicker`; also on **avatar**), `voiceType:'man'|'woman'` (TTS), `topic`, `introText`/`outroText`,
+  `characterImageUrl`, `characterImagePosition` (`"x% y%"` or `"x% y% zoom"`, zoom 1-3, set in admin with
+  `ImagePositionPicker` by dragging a frame over the picture, arrow keys and a "הגדלה" slider;
+  `imagePosition.ts` parses it and `imageCropStyle` draws it; also on **avatar**), `voiceType:'man'|'woman'` (TTS), `topic`, `introText`/`outroText`,
   `personaInstructions`, `strictness:'lenient'|'balanced'|'strict'`, `pointsPerQuestion`,
   `questionCount` (drawn from the bank), behaviour toggles (shuffle / retry / skip / auto-advance),
   `questions[]: {text, idealAnswer, keywords[], teachingPoint, hint?, points?, learnMoreUrl?,
@@ -4024,7 +4032,8 @@ only when it still fits (`ShortSms.named`, else `plain`), and the `/my` link.
   runs in UTC, so before 2026-11-29 the times were 2-3 hours early). Every report type has a
   "השתתפות לפי תאריך" sheet right after the summary (joined/started/completed per join day, newest
   first, `participationByDay`), the summary subtitle gives the participation period, and the
-  participants, scores and progress sheets have a "תאריך השתתפות" column next to the name.
+  participants, scores and progress sheets have a "תאריך השתתפות" column next to the name. The "משוב"
+  sheet opens with "תאריך הפעילות" (`dayRange`: one day, or first - last) and has a "תאריך" column per person.
 - **`db/connection.ts`** — `connectDB()` (pool 5–100, 8s server-selection timeout; drops a stale
   legacy `key_1` index on `stations`).
 - **`db/seed.ts`** — `migrateActivities()` (legacy loginComponent→loginFields),

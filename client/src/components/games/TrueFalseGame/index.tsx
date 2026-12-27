@@ -41,6 +41,8 @@ import {
   CorrectButton,
   FeedbackOverlayRoot,
   FeedbackOverlayCard,
+  FeedbackExplanation,
+  FeedbackNextButton,
   NatureCountdown,
   NatureCountdownBody,
   NatureCountdownLabel,
@@ -109,6 +111,7 @@ interface TrueFalseStatement {
   isTrue: boolean;
   media?: string;
   instruction?: string;
+  explanation?: string;
 }
 
 interface TrueFalseScoring {
@@ -376,7 +379,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
       playWrong();
     }
 
-    if (machine) return;
+    if (machine || statement.explanation?.trim()) return;
     if (feedbackHideTimerRef.current) clearTimeout(feedbackHideTimerRef.current);
     feedbackHideTimerRef.current = setTimeout(() => {
       setShowFeedback(false);
@@ -494,6 +497,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
       question: statement?.text, instruction: statement?.instruction, media: statement?.media,
       userAnswer, isCorrect, feedbackDuration,
       feedback: userAnswer === null ? t.timeUp : isCorrect ? t.correct : t.missed,
+      explanation: answered ? statement.explanation?.trim() : undefined, next: t.continue,
       solution: answered ? `${t.solution} · ${statement.isTrue ? t.true : t.false}` : undefined,
     }, window.location.origin);
   }
@@ -641,6 +645,7 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
   const statement = statements[currentIndex];
   if (!statement) return null;
 
+  const explanation = statement.explanation?.trim();
   const timerCritical = timeLeft <= GAME_CONSTANTS.TIMER_CRITICAL_SECONDS;
 
   return (
@@ -756,8 +761,9 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
       {showFeedback &&
         typeof document !== 'undefined' &&
         createPortal(
-          <FeedbackOverlayRoot aria-live="polite">
+          <FeedbackOverlayRoot aria-live="polite" $interactive={Boolean(explanation)}>
             <FeedbackOverlayCard
+              $withExplanation={Boolean(explanation)}
               variant={userAnswer === null ? 'timeout' : isCorrect ? 'correct' : 'incorrect'}
             >
               {userAnswer === null
@@ -765,6 +771,12 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
                 : isCorrect
                   ? `${t.correct} +${scoring.correctPoints} ${t.points}`
                   : t.incorrect}
+              {explanation && (
+                <>
+                  <FeedbackExplanation dir="auto">{explanation}</FeedbackExplanation>
+                  <FeedbackNextButton type="button" onClick={advanceQuestion}>{t.continue}</FeedbackNextButton>
+                </>
+              )}
             </FeedbackOverlayCard>
           </FeedbackOverlayRoot>,
           document.body

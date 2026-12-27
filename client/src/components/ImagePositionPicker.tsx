@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { styled } from '@mui/material/styles';
 import { useTranslations } from '../context/LanguageContext';
 import { texts } from './ImagePositionPicker.i18n';
 import {
-  IMAGE_POSITION_STEPS,
+  MAX_IMAGE_ZOOM,
   formatImagePosition,
-  objectPositionStyle,
+  imageCropStyle,
+  moveRegion,
   parseImagePosition,
   visibleRegion,
 } from './imagePosition';
@@ -13,6 +14,13 @@ import {
 const FRAME_ASPECT = 1;
 const STAGE_MAX = 260;
 const PREVIEW_SIZE = 120;
+const KEY_STEP = 0.04;
+const KEY_MOVES: Record<string, [number, number]> = {
+  ArrowLeft: [-KEY_STEP, 0],
+  ArrowRight: [KEY_STEP, 0],
+  ArrowUp: [0, -KEY_STEP],
+  ArrowDown: [0, KEY_STEP],
+};
 
 const Wrap = styled('div')({
   display: 'flex',
@@ -34,65 +42,50 @@ const Row = styled('div')({
   gap: 20,
 });
 
+const Editor = styled('div')({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 10,
+});
+
 const Stage = styled('div')({
   position: 'relative',
-  display: 'inline-block',
+  width: 'fit-content',
   lineHeight: 0,
   borderRadius: 8,
   overflow: 'hidden',
   border: '1px solid #e0e0e0',
   background: '#f5f5f7',
+  cursor: 'grab',
+  touchAction: 'none',
+  userSelect: 'none',
+  '&:active': { cursor: 'grabbing' },
+  '&:focus-visible': { outline: '2px solid #6c5ce7', outlineOffset: 2 },
 });
 
 const StageImage = styled('img')({
   display: 'block',
   maxWidth: STAGE_MAX,
   maxHeight: STAGE_MAX,
+  pointerEvents: 'none',
 });
 
 const VisibleFrame = styled('div')({
   position: 'absolute',
-  boxShadow: '0 0 0 9999px rgba(20, 16, 40, 0.5)',
-  outline: '2px solid #fff',
+  boxSizing: 'border-box',
+  boxShadow: '0 0 0 9999px rgba(20, 16, 40, 0.55)',
+  border: '2px solid #fff',
+  borderRadius: 6,
   pointerEvents: 'none',
-  transition: 'left 0.15s ease, top 0.15s ease',
 });
 
-const Grid = styled('div')({
-  position: 'absolute',
-  inset: 0,
-  display: 'grid',
-  gridTemplateColumns: 'repeat(3, 1fr)',
-  gridTemplateRows: 'repeat(3, 1fr)',
-  direction: 'ltr',
-});
-
-const Cell = styled('button')({
-  appearance: 'none',
-  margin: 0,
-  padding: 0,
-  border: '1px dashed rgba(255, 255, 255, 0.55)',
-  background: 'transparent',
-  cursor: 'pointer',
+const ZoomRow = styled('label')({
   display: 'flex',
   alignItems: 'center',
-  justifyContent: 'center',
-  '&::after': {
-    content: '""',
-    width: 10,
-    height: 10,
-    borderRadius: '50%',
-    background: 'rgba(255, 255, 255, 0.75)',
-    border: '2px solid #fff',
-    boxShadow: '0 1px 4px rgba(0, 0, 0, 0.45)',
-  },
-  '&:hover': { background: 'rgba(108, 92, 231, 0.2)' },
-  '&:focus-visible': { outline: '2px solid #6c5ce7', outlineOffset: -2 },
-  '&[aria-pressed="true"]::after': {
-    width: 18,
-    height: 18,
-    background: '#6c5ce7',
-  },
+  gap: 10,
+  fontSize: 13,
+  color: '#444',
+  '& input': { flex: 1, minWidth: 0, accentColor: '#6c5ce7', cursor: 'pointer' },
 });
 
 const Preview = styled('div')({
@@ -102,12 +95,18 @@ const Preview = styled('div')({
   gap: 6,
 });
 
-const PreviewImage = styled('img')({
+const PreviewFrame = styled('div')({
   width: PREVIEW_SIZE,
   height: PREVIEW_SIZE / FRAME_ASPECT,
-  objectFit: 'cover',
   borderRadius: 16,
   border: '1px solid #e0e0e0',
+  overflow: 'hidden',
+});
+
+const PreviewImage = styled('img')({
+  width: '100%',
+  height: '100%',
+  objectFit: 'cover',
   display: 'block',
 });
 
@@ -126,56 +125,98 @@ export default function ImagePositionPicker({ src, value, onChange }: Props) {
   const t = useTranslations(texts);
   const [natural, setNatural] = useState<{ src: string; width: number; height: number } | null>(null);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const grab = useRef<{ x: number; y: number } | null>(null);
 
   if (!src || failedSrc === src) return null;
 
-  const { x, y } = parseImagePosition(value);
+  const crop = parseImagePosition(value);
   const region =
     natural?.src === src ? visibleRegion(natural.width, natural.height, FRAME_ASPECT, value) : null;
+
+  const pointIn = (event: PointerEvent<HTMLDivElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    return { x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height };
+  };
+
+  const startDrag = (event: PointerEvent<HTMLDivElement>) => {
+    if (!region) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const point = pointIn(event);
+    const inside =
+      point.x >= region.left && point.x <= region.left + region.width &&
+      point.y >= region.top && point.y <= region.top + region.height;
+    grab.current = inside
+      ? { x: point.x - region.left, y: point.y - region.top }
+      : { x: region.width / 2, y: region.height / 2 };
+    if (!inside) onChange(moveRegion(value, region, point.x - region.width / 2, point.y - region.height / 2));
+  };
+
+  const drag = (event: PointerEvent<HTMLDivElement>) => {
+    if (!region || !grab.current) return;
+    const point = pointIn(event);
+    onChange(moveRegion(value, region, point.x - grab.current.x, point.y - grab.current.y));
+  };
+
+  const endDrag = () => { grab.current = null; };
+
+  const nudge = (event: KeyboardEvent<HTMLDivElement>) => {
+    const move = KEY_MOVES[event.key];
+    if (!move || !region) return;
+    event.preventDefault();
+    onChange(moveRegion(value, region, region.left + move[0], region.top + move[1]));
+  };
 
   return (
     <Wrap>
       <Hint>{t.hint}</Hint>
       <Row>
-        <Stage>
-          <StageImage
-            src={src}
-            alt=""
-            onLoad={(e) =>
-              setNatural({ src, width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })
-            }
-            onError={() => setFailedSrc(src)}
-          />
-          {region && (
-            <VisibleFrame
-              style={{
-                left: `${region.left * 100}%`,
-                top: `${region.top * 100}%`,
-                width: `${region.width * 100}%`,
-                height: `${region.height * 100}%`,
-              }}
+        <Editor>
+          <Stage
+            role="group"
+            tabIndex={0}
+            aria-label={t.frame}
+            onPointerDown={startDrag}
+            onPointerMove={drag}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            onKeyDown={nudge}
+          >
+            <StageImage
+              src={src}
+              alt=""
+              draggable={false}
+              onLoad={(e) =>
+                setNatural({ src, width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })
+              }
+              onError={() => setFailedSrc(src)}
             />
-          )}
-          <Grid>
-            {IMAGE_POSITION_STEPS.map((cellY, row) =>
-              IMAGE_POSITION_STEPS.map((cellX, column) => {
-                const label = `${t.vertical[row]} ${t.horizontal[column]}`;
-                return (
-                  <Cell
-                    key={`${cellX}-${cellY}`}
-                    type="button"
-                    aria-label={label}
-                    title={label}
-                    aria-pressed={cellX === x && cellY === y}
-                    onClick={() => onChange(formatImagePosition(cellX, cellY))}
-                  />
-                );
-              })
+            {region && (
+              <VisibleFrame
+                style={{
+                  left: `${region.left * 100}%`,
+                  top: `${region.top * 100}%`,
+                  width: `${region.width * 100}%`,
+                  height: `${region.height * 100}%`,
+                }}
+              />
             )}
-          </Grid>
-        </Stage>
+          </Stage>
+          <ZoomRow>
+            {t.zoom}
+            <input
+              type="range"
+              min={1}
+              max={MAX_IMAGE_ZOOM}
+              step={0.05}
+              value={crop.zoom}
+              onChange={(e) => onChange(formatImagePosition({ ...crop, zoom: Number(e.target.value) }))}
+            />
+          </ZoomRow>
+        </Editor>
         <Preview>
-          <PreviewImage src={src} alt="" style={{ objectPosition: objectPositionStyle(value) }} />
+          <PreviewFrame>
+            <PreviewImage src={src} alt="" style={imageCropStyle(value)} />
+          </PreviewFrame>
           <PreviewLabel>{t.preview}</PreviewLabel>
         </Preview>
       </Row>

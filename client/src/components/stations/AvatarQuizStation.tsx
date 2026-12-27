@@ -7,7 +7,7 @@ import { shuffleArray } from '../../utils/shuffleArray';
 import { useModalBlur } from '../../utils/modalBlur';
 import StationDescriptionPopup from './StationDescriptionPopup';
 import type { StationItemData } from '../../pages/StoryModulePage/types';
-import { objectPositionStyle } from '../imagePosition';
+import { imageCropStyle } from '../imagePosition';
 import type { GameResult } from '../games/types';
 import {
   type PreparedSpeech,
@@ -33,6 +33,7 @@ import {
   StationDescriptionText,
   CharacterWindow,
   CharacterImage,
+  CharacterImageFrame,
   CharacterVideo,
   SpeakingBubble,
   CharacterNameBadge,
@@ -161,9 +162,8 @@ const QuizContainer = styled(Container)({
   '&::-webkit-scrollbar': { display: 'none' },
 });
 
-const QuizCharacterImage = styled(CharacterImage)({
+const QuizImageFrame = styled(CharacterImageFrame)({
   maxHeight: 'min(42vh, 340px)',
-  objectFit: 'cover',
 });
 
 const QuestionMedia = styled('img')({
@@ -898,11 +898,13 @@ export default function AvatarQuizStation({
         {activeVideoUrl ? (
           <CharacterVideo key={activeVideoUrl} src={activeVideoUrl} autoPlay loop muted playsInline />
         ) : settings.characterImageUrl ? (
-          <QuizCharacterImage
-            src={settings.characterImageUrl}
-            alt={settings.characterName || ''}
-            style={{ objectPosition: objectPositionStyle(settings.characterImagePosition) }}
-          />
+          <QuizImageFrame>
+            <CharacterImage
+              src={settings.characterImageUrl}
+              alt={settings.characterName || ''}
+              style={imageCropStyle(settings.characterImagePosition)}
+            />
+          </QuizImageFrame>
         ) : null}
         {settings.characterName && <CharacterNameBadge>{settings.characterName}</CharacterNameBadge>}
         {descriptionAsPopup && (

@@ -43,7 +43,7 @@ interface TrueFalseGameConfigProps {
 export default forwardRef<GameConfigHandle, TrueFalseGameConfigProps>(
   function TrueFalseGameConfig({ t, initialSettings }, ref) {
     const [tfStatements, setTfStatements] = useState<TrueFalseStatement[]>([
-      { text: '', instruction: '', media: '', isTrue: true },
+      { text: '', instruction: '', explanation: '', media: '', isTrue: true },
     ]);
     const [tfScoring, setTfScoring] = useState<TrueFalseScoring>({
       correctPoints: 10,
@@ -58,10 +58,11 @@ export default forwardRef<GameConfigHandle, TrueFalseGameConfigProps>(
       const s = initialSettings;
       if (Array.isArray(s.statements)) {
         setTfStatements(
-          (s.statements as { text: string; topic?: string; instruction?: string; media?: string; isTrue: boolean }[]).map((st) => ({
+          (s.statements as { text: string; topic?: string; instruction?: string; explanation?: string; media?: string; isTrue: boolean }[]).map((st) => ({
             text: st.text || '',
             topic: st.topic || '',
             instruction: st.instruction || '',
+            explanation: st.explanation || '',
             media: st.media || '',
             isTrue: st.isTrue ?? true,
           }))
@@ -97,6 +98,7 @@ export default forwardRef<GameConfigHandle, TrueFalseGameConfigProps>(
               text: s.text.trim(),
               topic: s.topic?.trim() || undefined,
               instruction: s.instruction.trim() || undefined,
+              explanation: s.explanation.trim() || undefined,
               isTrue: s.isTrue,
               media: s.media.trim() || undefined,
             })),
@@ -111,12 +113,12 @@ export default forwardRef<GameConfigHandle, TrueFalseGameConfigProps>(
       },
       fillRandom() {
         setTfStatements([
-          { text: 'כדור הארץ הוא כוכב הלכת הגדול ביותר במערכת השמש', instruction: '', media: '', isTrue: false },
-          { text: 'מגדל אייפל נמצא בפריז', instruction: '', media: '', isTrue: true },
-          { text: 'יש 206 עצמות בגוף האדם הבוגר', instruction: '', media: '', isTrue: true },
-          { text: 'השמש סובבת סביב כדור הארץ', instruction: '', media: '', isTrue: false },
-          { text: 'ים המלח הוא המקום הנמוך ביותר בעולם', instruction: '', media: '', isTrue: true },
-          { text: 'היהלום הוא החומר הקשה ביותר בטבע', instruction: '', media: '', isTrue: true },
+          { text: 'כדור הארץ הוא כוכב הלכת הגדול ביותר במערכת השמש', instruction: '', explanation: '', media: '', isTrue: false },
+          { text: 'מגדל אייפל נמצא בפריז', instruction: '', explanation: '', media: '', isTrue: true },
+          { text: 'יש 206 עצמות בגוף האדם הבוגר', instruction: '', explanation: '', media: '', isTrue: true },
+          { text: 'השמש סובבת סביב כדור הארץ', instruction: '', explanation: '', media: '', isTrue: false },
+          { text: 'ים המלח הוא המקום הנמוך ביותר בעולם', instruction: '', explanation: '', media: '', isTrue: true },
+          { text: 'היהלום הוא החומר הקשה ביותר בטבע', instruction: '', explanation: '', media: '', isTrue: true },
         ]);
         setTfScoring({ correctPoints: 10, wrongPenalty: 0, timeLimitSeconds: 10 });
         setShowCountdown(true);
@@ -125,14 +127,14 @@ export default forwardRef<GameConfigHandle, TrueFalseGameConfigProps>(
     }));
 
     const addTfStatement = () => {
-      setTfStatements((prev) => [...prev, { text: '', instruction: '', media: '', isTrue: true }]);
+      setTfStatements((prev) => [...prev, { text: '', instruction: '', explanation: '', media: '', isTrue: true }]);
     };
 
     const removeTfStatement = (si: number) => {
       setTfStatements((prev) => prev.filter((_, i) => i !== si));
     };
 
-    const updateTfStatement = (si: number, field: 'text' | 'topic' | 'instruction' | 'media', value: string) => {
+    const updateTfStatement = (si: number, field: 'text' | 'topic' | 'instruction' | 'explanation' | 'media', value: string) => {
       setTfStatements((prev) => prev.map((s, i) => (i === si ? { ...s, [field]: value } : s)));
     };
 
@@ -207,6 +209,12 @@ export default forwardRef<GameConfigHandle, TrueFalseGameConfigProps>(
                   {stmt.isTrue ? t.markTrue : t.markFalse}
                 </TruthToggleButton>
               </TruthRow>
+
+              <InputMb8
+                placeholder={t.statementExplanation}
+                value={stmt.explanation}
+                onChange={(e) => updateTfStatement(si, 'explanation', e.target.value)}
+              />
             </ItemPanel>
           ))}
         </div>

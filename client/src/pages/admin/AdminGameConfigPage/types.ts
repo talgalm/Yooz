@@ -58,6 +58,7 @@ export interface TrueFalseStatement {
   text: string;
   topic?: string;
   instruction: string;
+  explanation: string;
   media: string;
   isTrue: boolean;
 }
