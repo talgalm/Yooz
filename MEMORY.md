@@ -3850,7 +3850,7 @@ optional logo placeholder + iconRecolor. `DEFAULT_TEMPLATE_ID='default'`. Source
   did. `avatarQuiz` writes acronyms with ״ in the grading prompt (`acronymsSafeInJson`), because 3.1
   Flash-Lite closes a JSON string at the quote in מנכ"ל and the sentence is cut with a normal finish. The
   grading prompt also gives examples of plural address: without them Luna wrote to the learner in the
-  singular in 8 of 48 replies, with them in none.
+  singular in 9 of 48 replies, with them in none.
   `tutorials` writes its script with `LOW_THINKING`, 8000 tokens and 60s. Tests:
   `routes/aiRoutes.test.ts`.
 - **`routes/tutorials.ts`** — `/api/admin/tutorials` (**super_admin**). AI-generated walkthrough
