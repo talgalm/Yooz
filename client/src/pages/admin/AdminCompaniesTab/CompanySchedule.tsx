@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLang, useTranslations } from '../../../context/LanguageContext';
+import { DEFAULT_LESSON_STYLE } from '../../../utils/characterLesson';
 import { LANGS, languageOf } from '../../../utils/languages';
 import type { Organization } from '../AdminAiAgentTab/aiAgentApi';
 import { Button, ErrorBox, SelectInput, TextArea } from '../AdminAiAgentTab/styled';
 import { useBankDocuments } from '../AdminAiAgentTab/useBankDocuments';
 import { useConfirm } from '../AdminAiAgentTab/useConfirm';
+import LessonStylePicker from '../LessonStylePicker';
 import { CompanyIcon } from './AdminCompaniesTab.icons';
 import { assigningTopics, departmentIdsOf, filesFor, reportRecipients, WHOLE_COMPANY } from './audiences';
 import { texts } from './CompanySchedule.i18n';
@@ -127,12 +129,21 @@ function PlanSteps({ value, locale, recipients, t, onChange }: { value: WeeklyPl
       <Step>
         <span className="num" aria-hidden>3</span>
         <div className="body">
+          <h4>{t.stepLesson}</h4>
+          <Switch checked={Boolean(value.openingLesson)} label={t.openingLesson} onChange={(on) => onChange({ openingLesson: on ? DEFAULT_LESSON_STYLE : null })} />
+          <p className="hint">{t.openingLessonHint}</p>
+          {value.openingLesson && <LessonStylePicker value={value.openingLesson} onChange={(openingLesson) => onChange({ openingLesson })} />}
+        </div>
+      </Step>
+      <Step>
+        <span className="num" aria-hidden>4</span>
+        <div className="body">
           <h4>{t.stepFail}</h4>
           <LearningFields learning={value.learning} onChange={(learning) => onChange({ learning })} />
         </div>
       </Step>
       <Step>
-        <span className="num optional" aria-hidden>4</span>
+        <span className="num optional" aria-hidden>5</span>
         <div className="body">
           <h4 id="plan-brief">
             {t.stepBrief}
@@ -261,7 +272,7 @@ export default function CompanySchedule({ company, audience, onOpenFiles, onChan
   };
 
   const ended = Boolean(plan.enabled && plan.endsAt && new Date(plan.endsAt) < new Date());
-  const facts = [t.stationCount(plan.stationCount), plan.endsAt ? t.weeksUntil(plan.weeks, dayMonthOf(plan.endsAt, locale)) : t.weeksCount(plan.weeks), plan.languages.length === 1 && plan.languages[0] === 'he' ? '' : t.inLanguages(plan.languages.map((code) => languageOf(code).label).join(', ')), plan.notifyWorkers ? t.emailsOn : t.emailsOff].filter(Boolean).join(' · ');
+  const facts = [t.stationCount(plan.stationCount), plan.openingLesson ? t.withLesson : '', plan.endsAt ? t.weeksUntil(plan.weeks, dayMonthOf(plan.endsAt, locale)) : t.weeksCount(plan.weeks), plan.languages.length === 1 && plan.languages[0] === 'he' ? '' : t.inLanguages(plan.languages.map((code) => languageOf(code).label).join(', ')), plan.notifyWorkers ? t.emailsOn : t.emailsOff].filter(Boolean).join(' · ');
   const fileTopics = agent.files.reduce((sum, file) => sum + file.topics, 0);
   const plannedActivities = value.weeks * value.daysOfWeek.length;
 

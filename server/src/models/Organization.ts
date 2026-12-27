@@ -1,4 +1,5 @@
 import { Schema, model, Types } from 'mongoose';
+import { LESSON_STYLES, type LessonStyle } from '../services/characterLesson/types';
 import type { CompanyLearningExtras } from '../services/learning/types';
 import { LANGUAGE_CODES, type Lang } from '../utils/languages';
 
@@ -51,6 +52,7 @@ export interface IWeeklyPlan {
   notifyWorkers: boolean;
   learning: IWeeklyLearning;
   deadline?: IWeeklyDeadline | null;
+  openingLesson?: LessonStyle | null;
   brief?: string;
   weeks?: number | null;
   ownerEmail?: string;
@@ -147,6 +149,7 @@ const weeklyPlanFields = {
   notifyWorkers: { type: Boolean, default: true },
   learning: learningFields,
   deadline: { type: weeklyDeadlineSchema, default: undefined },
+  openingLesson: { type: String, enum: [...LESSON_STYLES, null], default: null },
   brief: { type: String, trim: true, default: '' },
   weeks: { type: Number, min: 1, max: 26, default: null },
   ownerEmail: { type: String, trim: true, lowercase: true },

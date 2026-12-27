@@ -19,7 +19,7 @@ import { onlyLeader } from '../leases';
 import { sendWhatsApp } from '../whatsapp/whatsapp';
 import { classifyTopics, gatherMaterial, LearningError, sequenceEvidence, taughtMaterial, topicKey, weakTopicQuestions, writeLesson, writeRetestStation, type CostMeter, type OriginalQuestion, type Passage } from './content';
 import { contentSettingsKey, findPackage, nameTopicsOnce, oneAtATime, packageQueueKey, removeSharedContent, savePackage, shuffledStations, topicKeysOf, type PackageKey } from './contentReuse';
-import { loadGames, testGameRefs } from './gameLoader';
+import { loadGames, testedItemCount, testGameRefs } from './gameLoader';
 import { answerKey, collectAnswers, passes, scoredItemAnswers, scoreOf, topicScores, withTopics, type GameForGrading, type ScoredItem } from './gaps';
 import { nextRoundTopics, refreshDue, refreshTopics, topicProfiles } from './knowledge';
 import { pointsFor, recordActivityKnowledge, recordTopics } from './knowledgeStore';
@@ -116,8 +116,8 @@ export function retestItems(retest: Pick<RetestState, 'questions' | 'statements'
   return retestItemCount(retest);
 }
 
-function stationsFor(activity: Pick<IActivity, 'module'>, topics: TopicScore[] | undefined): number {
-  return retestStationCount((activity.module?.items ?? []).length, weakTopics(topics).length, (topics ?? []).length);
+async function stationsFor(activity: Pick<IActivity, 'module'>, topics: TopicScore[] | undefined): Promise<number> {
+  return retestStationCount(await testedItemCount(activity), weakTopics(topics).length, (topics ?? []).length);
 }
 
 function retestGameIds(retest: Pick<RetestState, 'gameIds' | 'gameId'> | null | undefined): string[] {
@@ -620,7 +620,7 @@ async function gradeFirstTest(proc: ProcessDoc, activity: IActivity, organizatio
 
   const weak = weakTopics(proc.topics);
   log(proc, 'analyze', `ציון ${score.percent}%, נושאים חלשים: ${weak.join(', ')}`);
-  await writeRoundContent(proc, activity, organization, { topics: weak, games, graded, withLesson: true, avoid: [], stations: stationsFor(activity, proc.topics), perStation: proc.settings.retestQuestions }, now);
+  await writeRoundContent(proc, activity, organization, { topics: weak, games, graded, withLesson: true, avoid: [], stations: await stationsFor(activity, proc.topics), perStation: proc.settings.retestQuestions }, now);
   return 'content';
 }
 
@@ -659,7 +659,7 @@ async function prepareNextRound(proc: ProcessDoc, activity: IActivity, organizat
     withLesson: true,
     ...(lastLesson && { previousLesson: { title: lastLesson.lessonTitle ?? '', text: lastLesson.lessonText ?? '' } }),
     avoid,
-    stations: stationsFor(activity, proc.topics),
+    stations: await stationsFor(activity, proc.topics),
     perStation: proc.settings.retestQuestions,
   }, now);
   return 'content';

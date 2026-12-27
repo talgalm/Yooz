@@ -1,10 +1,9 @@
 import { Types, type HydratedDocument } from 'mongoose';
 import { Activity, GenerationRequest, KnowledgeChunk, type IGenerationRequest } from '../../models';
-import { newMediaKey } from '../../utils/mediaKeys';
 import { pretranslateActivity } from '../activityPretranslate';
 import { freeLease, keepLeased, leaseEnd, leaseExpired } from '../leases';
-import { putMedia } from '../mediaStore';
 import { illustrates, imagePrompt, seriesTitles } from './illustrations';
+import { storeAiImage } from './imageStore';
 import { checkActivity, checkNote, type OffTopicStation } from './activityCheck';
 import {
   ANALYZE_SCHEMA,
@@ -707,10 +706,7 @@ async function checkAll(ctx: RunContext): Promise<void> {
 }
 
 async function stationImage(station: DraftStation, activityTitle: string): Promise<string> {
-  const image = await generateImage(imagePrompt(station, activityTitle));
-  const extension = image.mimeType.includes('jpeg') ? 'jpg' : image.mimeType.includes('webp') ? 'webp' : 'png';
-  const stored = await putMedia(newMediaKey('yooz/ai-images', `station.${extension}`, extension), image.bytes, image.mimeType);
-  return stored.url;
+  return storeAiImage(await generateImage(imagePrompt(station, activityTitle)), 'station');
 }
 
 async function illustrate(ctx: RunContext): Promise<void> {

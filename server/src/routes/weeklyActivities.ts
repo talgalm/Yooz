@@ -8,6 +8,7 @@ import { buildNow, DEFAULT_WEEKS, MAX_WEEKS, movePublication, planOf, planWeek, 
 import { publishDays } from '../services/weekly/slots';
 import { MAX_BRIEF } from '../services/weekly/material';
 import { parsePlanDeadline } from '../services/weekly/deadline';
+import { parsePlanLesson } from '../services/weekly/weeklyLesson';
 import { applyLearning, parseWeeklyLearning, sameLearning } from '../services/learning/companyLearning';
 import { runLearningSweep } from '../services/learning/processRunner';
 import { logAdminAction } from './admin';
@@ -62,9 +63,11 @@ function parsePlan(body: Record<string, unknown>): PlanInput | null {
   const stationCount = intIn(body.stationCount, 1, 12);
   const learning = body.learning === undefined ? undefined : parseWeeklyLearning(body.learning);
   const deadline = parsePlanDeadline(body.deadline);
-  if (!hasDays || hour === null || stationCount === null || learning === null || deadline === null) return null;
+  const openingLesson = parsePlanLesson(body.openingLesson);
+  if (!hasDays || hour === null || stationCount === null || learning === null || deadline === null || openingLesson === null) return null;
   return {
     ...deadline,
+    ...openingLesson,
     enabled: body.enabled === true,
     daysOfWeek: publishDays(body.daysOfWeek, body.dayOfWeek),
     hour,

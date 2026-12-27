@@ -39,6 +39,8 @@ import { emailLanguageOf } from '../../utils/organizationLanguage';
 import { BUILD_ATTEMPTS, dueSlot, isDue, lastSlot, LATE_LIMIT_MS, nextPublication, publishDays, publishTimeFor, reslotWeeks, retryAtFor, upcomingSlots } from './slots';
 import { isQuietTime, nextSendTime } from '../learning/schedule';
 import { companyDeadline, deadlineFor, ownDeadline, publishedDeadline, weekDeadlineView, weeklyClosesAt, weeklyOpenFor } from './deadline';
+import { completeLesson, matchWeekLesson, openWithLesson, ownLesson, savedLesson, weeksToMatch } from './weeklyLesson';
+import type { LessonStyle } from '../characterLesson/types';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEAK_TOPIC_DAYS = 60;
@@ -48,7 +50,7 @@ const WORKER_WEEKS_SHOWN = 7;
 export const MAX_WEEKS = 26;
 export const DEFAULT_WEEKS = 12;
 
-export const DEFAULT_PLAN: IWeeklyPlan = { enabled: false, daysOfWeek: [0], hour: 8, stationCount: 3, language: 'he', notifyWorkers: true, weeks: DEFAULT_WEEKS, learning: { enabled: true, passMark: 60, daysUntilRetest: 2 } };
+export const DEFAULT_PLAN: IWeeklyPlan = { enabled: false, daysOfWeek: [0], hour: 8, stationCount: 3, language: 'he', notifyWorkers: true, weeks: DEFAULT_WEEKS, openingLesson: null, learning: { enabled: true, passMark: 60, daysUntilRetest: 2 } };
 
 export class WeeklyError extends Error {
   constructor(readonly code: string) {
@@ -300,6 +302,7 @@ export async function buildWeekly(weeklyId: string, now = new Date()): Promise<v
     const learning = weeklyLearning(plan);
     if (weekly.activityId) {
       await wipePlays(weekly.activityId);
+      await completeLesson(weekly, plan.openingLesson);
       const ready = await Activity.findOneAndUpdate({ _id: weekly.activityId, organizationId: organization._id }, { $set: { status: 'live', ...(weekly.audience && { audience: weekly.audience }) } }, { new: true, projection: { name: 1, learning: 1 } }).lean();
       if (!ready) throw new WeeklyError('not_found');
       if (learning && !ready.learning?.enabled) await Activity.updateOne({ _id: ready._id }, { $set: { learning } });
@@ -315,6 +318,7 @@ export async function buildWeekly(weeklyId: string, now = new Date()): Promise<v
     await weekly.save();
 
     const activityId = await finishBuild(found.requestId, plan.stationCount);
+    await openWithLesson({ activityId, requestId: found.requestId }, plan.openingLesson);
     await offerLanguages(activityId, plan);
     const activity = await Activity.findByIdAndUpdate(activityId, { $set: { status: 'live', ...(learning && { learning }), ...(weekly.audience && { audience: weekly.audience }) } }, { new: true, projection: { name: 1 } }).lean();
 
@@ -349,11 +353,13 @@ export async function prepareWeek(weeklyId: string, now = new Date()): Promise<v
     const { found } = await startBuild(organization, plan, audience, weekly.topic, now);
     await WeeklyActivity.updateOne(stillThisWeek, { $set: { requestId: found.requestId } });
     const activityId = await finishBuild(found.requestId, plan.stationCount);
+    await openWithLesson({ activityId, requestId: found.requestId }, plan.openingLesson);
     await offerLanguages(activityId, plan);
     const learning = weeklyLearning(plan);
     if (audience || learning) await Activity.updateOne({ _id: activityId }, { $set: { ...(audience && { audience }), ...(learning && { learning }) } });
     const placed = await WeeklyActivity.updateOne(stillThisWeek, { $set: { ...found, activityId, prepare: { status: 'ready' } } });
     if (placed.modifiedCount === 0) await discardPrepared(activityId);
+    else if ((await savedLesson(organization._id, audience)) !== (plan.openingLesson ?? null)) queueLessonMatch(weeklyId);
   } catch (err) {
     if (!(err instanceof WeeklyError)) console.error('[weekly] prepare failed', weeklyId, err);
     await WeeklyActivity.updateOne(stillThisWeek, { $set: { prepare: { status: 'failed', error: err instanceof WeeklyError ? err.code : 'ai_failed' } } });
@@ -367,6 +373,10 @@ const runBuild = limitedRunner(BUILDS_AT_ONCE);
 
 export function queueBuild(weeklyId: string): void {
   runBuild(() => buildWeekly(weeklyId).catch((err) => console.error('[weekly] queue step failed', weeklyId, err)));
+}
+
+function queueLessonMatch(weeklyId: string): void {
+  runBuild(() => matchWeekLesson(weeklyId).catch((err) => console.error('[weekly] matching the opening lesson failed', weeklyId, err)));
 }
 
 const preparesQueued = new Set<string>();
@@ -512,6 +522,7 @@ export interface PlanInput {
   weeks: number;
   learning?: IWeeklyLearning;
   deadline?: IWeeklyDeadline | null;
+  openingLesson?: LessonStyle | null;
 }
 
 export async function savePlan(organization: IOrganization, audience: string, input: PlanInput, ownerEmail: string, now = new Date()): Promise<IWeeklyPlan> {
@@ -521,6 +532,7 @@ export async function savePlan(organization: IOrganization, audience: string, in
     ...input,
     learning: input.learning ?? previous.learning,
     deadline: input.deadline === undefined ? ownDeadline(organization, audience) : input.deadline,
+    openingLesson: input.openingLesson === undefined ? ownLesson(organization, audience) : input.openingLesson,
     language: writtenLanguage(input.languages),
     ownerEmail: turnedOn || !previous.ownerEmail ? ownerEmail : previous.ownerEmail,
     ...(turnedOn ? { enabledAt: now } : previous.enabledAt ? { enabledAt: previous.enabledAt } : {}),
@@ -531,6 +543,7 @@ export async function savePlan(organization: IOrganization, audience: string, in
     if (stored.matchedCount === 0) await Organization.updateOne({ _id: organization._id }, { $push: { weeklyPlans: { ...plan, audience } } });
   }
   if (previous.daysOfWeek.join() !== plan.daysOfWeek.join() || previous.hour !== plan.hour) await reslotPlan(organization._id, audience, plan, now);
+  if (ownLesson(organization, audience) !== plan.openingLesson) for (const weeklyId of await weeksToMatch(organization._id, audience)) queueLessonMatch(weeklyId);
   return plan;
 }
 
@@ -802,7 +815,7 @@ export async function scheduleFor(organization: IOrganization, audience: string,
   const titleById = new Map(documents.map((d) => [String(d._id), d.title]));
   const doneById = new Map(done.map((d) => [String(d._id), d.workers]));
   return {
-    plan: { enabled: plan.enabled, daysOfWeek: plan.daysOfWeek, hour: plan.hour, stationCount: plan.stationCount, language: plan.language, languages: plan.languages, notifyWorkers: plan.notifyWorkers, learning: plan.learning, brief: plan.brief ?? '', weeks: plan.weeks ?? DEFAULT_WEEKS, endsAt: lastSlot(plan), deadline: ownDeadline(organization, audience), companyDeadline: companyDeadline(organization) },
+    plan: { enabled: plan.enabled, daysOfWeek: plan.daysOfWeek, hour: plan.hour, stationCount: plan.stationCount, language: plan.language, languages: plan.languages, notifyWorkers: plan.notifyWorkers, learning: plan.learning, brief: plan.brief ?? '', weeks: plan.weeks ?? DEFAULT_WEEKS, endsAt: lastSlot(plan), deadline: ownDeadline(organization, audience), companyDeadline: companyDeadline(organization), openingLesson: ownLesson(organization, audience) },
     configured: Boolean(audience === WHOLE_COMPANY ? organization.weeklyPlan : organization.weeklyPlans?.some((p) => p.audience === audience)),
     workers,
     noWorkers: !staffed,

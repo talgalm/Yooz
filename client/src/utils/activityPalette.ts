@@ -112,7 +112,7 @@ function channels(hex: string): number[] {
   return [0, 2, 4].map((i) => parseInt(value.slice(i, i + 2), 16));
 }
 
-function mixHex(top: string, bottom: string, amount: number): string {
+export function mixHex(top: string, bottom: string, amount: number): string {
   const a = channels(top);
   const b = channels(bottom);
   return `#${a.map((c, i) => Math.round(c * amount + b[i] * (1 - amount)).toString(16).padStart(2, '0')).join('')}`;

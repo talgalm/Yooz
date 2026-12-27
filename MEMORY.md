@@ -396,7 +396,8 @@ name/description/`settings.questions.text`.
 
 ### Station (`stations`) — info/media/interactive screen
 `type: StationType` = `'text'|'video'|'image'|'narrative'|'badge'|'collage'|'feedback'|
-'riddle'|'avatar'|'avatarQuiz'|'enteringText'|'scan'|'ar'|'world'` (14 types; union lives in `models/Station.ts`). Same shape as Game (`settings`, `customer`, `theme`,
+'riddle'|'avatar'|'avatarQuiz'|'enteringText'|'scan'|'ar'|'world'|'investigation'|'case47'|'characterLesson'`
+(17 types, `case47` only in old stations; union lives in `models/Station.ts`). Same shape as Game (`settings`, `customer`, `theme`,
 `tags`, `folderId`). See §10.
 
 ### Mission (`missions`) — 3-part recycling-style activity
@@ -1082,6 +1083,8 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   overlays the bar (no divider, no blur), measures its height and hands it down with `StageTopInsetProvider`
   (`context/stageTopInsetContext.tsx`); `useFrameTopInset` posts it to the iframe (`yooz:jigsaw:inset`, `yooz:investigation:inset`), which pads its
   own layout with the `--host-top` CSS variable.
+- **characterLesson** - a short lesson that an illustrated character explains, in one of four styles. It opens
+  a company's weekly test when the plan asks for it, and never counts in the grade. See §20, "Character lesson".
 - **text** — title + description (`descPosition:'before'|'after'`).
 - **video** — `settings.mediaUrl`; HTML5 `<video>` (autoplay+controls) or YouTube/Vimeo
   `iframe` (via `utils/videoSource.resolveVideoSource`). Replay overlay on end. **Continue is
@@ -3231,6 +3234,74 @@ and the one the learning process grades by; absent when no question was answered
 100 an ordering round), so their sum says nothing about how the worker did. In the timeline a published week shows its deadline, how many missed,
 and whether a reminder and a report went out (`past` adds dueAt, closed, missed, reminded, reported;
 the plan adds `deadline` and `companyDeadline`).
+
+### Character lesson (station `characterLesson`)
+
+A short lesson before the weekly test, explained by an illustrated character that fits the topic
+(a safety instructor for work at height). An ordinary activity station, first in the activity.
+Server code: `services/characterLesson/` and `services/weekly/weeklyLesson.ts` (27.12).
+
+**Settings** (`CharacterLessonSettings`, `types.ts`): `style` `'chat' | 'scene' | 'cards' | 'quick'` (the same
+content in each, so switching never needs AI), `characterName`, `characterRole`, `characterImage` (URL, may be
+''), `title`, `intro`, `points` [{title, text}] (2-4, AI writes 3), `question` {text, answers (3), correct
+(index), explanation} or null, `takeaway`. The server does not validate a lesson made by hand in the editor.
+
+**Plan field.** `openingLesson: LessonStyle | null` on `IWeeklyPlan` (`weeklyPlan` and each of `weeklyPlans`),
+default null = no lesson. `PUT /api/admin/weekly/:org/plan`: a missing key keeps the stored value, null turns
+it off, an unknown value is 400 `invalid` (`parsePlanLesson`). The schedule returns it inside `plan`.
+
+**Never scored.** `PATCH /api/activities/:code/progress` stores a lesson's result with score 0 out of 0 and
+without `questionAnswers` (`recordedResult`, `withoutCredit`), whatever the browser sends, and the grade, the
+weak topics, the answered count and the reports read only stored answers. `testedItemCount` leaves the
+lesson out when a retest decides how many stations it gets. The running total comes from the browser, so
+the client must not add points for a lesson. The station does count as a station in "N תחנות" and in progress.
+
+**Writing it** (after `saveRequest`, from the finished `GenerationRequest`):
+1. Input (`lessonInputOf`): only the passages that the saved stations cite, plus the test questions without
+   their answers, so the lesson teaches what the test asks. No cited passage = no lesson.
+2. `writeLesson`: `LEARNING_MODEL`, up to three attempts with the problems named, the last one on 3.8
+   (`writerOf`, as in remedial lessons), and none starts after 150 seconds. The code picks the sex and age of
+   the character and the place of the right answer, so lessons differ. `lessonProblems` blocks a missing or
+   cut text, a length over 1.2 times its limit (`LESSON_LIMITS`), a point whose `proof` is not in the
+   passages, a copied test question (60% of its word triples) and a test answer of five words or more given
+   word for word. A small overflow or a number that is not in the passages only asks for a second attempt.
+3. `checkLesson`: one `EDITOR_CALL` against the passages, as in "The 3.8 check" (§21). A fix that adds a
+   problem is dropped; a failed check leaves the lesson as written.
+4. `drawPortrait`: `generateImage` at 3:4, stored under `yooz/ai-images`. No image = `characterImage: ''`.
+
+**Failures** never fail a build: the activity goes out without the lesson and the request log says why.
+**Cost:** text about 0.003 USD a lesson (ten live lessons on 27.12: 0.0013 writing, 0.0016 check, 6 seconds),
+the image 0.055. The 3.8 part doubles on 1.1.2027. Each step is a log line of the request (`opening_lesson`,
+`opening_lesson_check`, `opening_lesson_image`, `opening_lesson_failed`) and is added to its `costUsd`.
+
+**In the weekly flow.** `buildWeekly` and `prepareWeek` call `openWithLesson` after `finishBuild` and before
+`offerLanguages`, so the lesson is translated with the rest. The station is tagged `ai`, and popups, group
+orders and routes that point at an item move with it (`placement.ts`). A prepared week that has no lesson
+although the plan wants one gets it when it is published (`completeLesson`). When the plan's value changes,
+`savePlan` queues `matchWeekLesson` for that audience's ready weeks: another style changes only
+`settings.style`, null removes the station, and turning it on writes a lesson. A week that was being built
+meanwhile is matched when it is ready. Work on one activity runs under the lease `opening-lesson:<activityId>`
+and only while the activity is still `preview`, so a published one is never touched. A lesson without the
+`ai` tag is left alone, and a station that another activity also uses is copied before it changes. The
+queue is in memory: a restart in the middle of a sync loses it, and publishing then only adds a missing
+lesson. Weeks of a series get no lesson.
+
+**What the participant sees.** `components/stations/CharacterLesson/`: `index.tsx` reads the settings with
+`lessonFrom` (`utils/characterLesson.ts`, tested) and shows one of `ChatLesson` (messages arrive by themselves,
+a tap brings the next, the button opens at the end), `SceneLesson` (the character fills the screen, typed line
+by line, a tap finishes the line), `CardsLesson` (one card a point, buttons or a swipe) and `QuickLesson`
+(see, learn, check, remember; the only style that shows `question`, and a step without content is skipped).
+Colors come from the activity theme (`lessonColors` over `ActivityPaletteContext`), as CSS variables. Without
+an image the first letter of the name stands in for the character. There is no station hint, and the lesson
+ends with `onStationContinue`, so the browser adds no points.
+
+**Admin.** The station form is `AdminStationConfigPage/CharacterLessonForm.tsx`, with a live preview that can be
+clicked through (sample content until something is written, `lessonWithSample`); saving needs a subject, two
+points and, when the question is on, three different answers (`lessonProblem`). The design picker
+`pages/admin/LessonStylePicker.tsx` is shared with step 3 of the company schedule ("שיעור לפני המבחן"), where
+the switch sets `openingLesson` to `scene`. Its tiles and the phone frame are shared with the game design
+picker (`pages/admin/DesignTiles.tsx`, `PhonePreview.tsx`); the thumbnails are real screens in
+`public/images/lesson-styles/`.
 
 ## 21. Adaptive learning, phases 2 and 3
 

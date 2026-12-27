@@ -354,6 +354,7 @@ export function stationTypeLabel(t: Record<string, string>, type?: string) {
     case 'world': return t.typeWorld;
     case 'case47':
     case 'investigation': return t.typeInvestigation;
+    case 'characterLesson': return t.typeCharacterLesson;
     default: return type || '—';
   }
 }

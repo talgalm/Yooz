@@ -1,5 +1,6 @@
 import { adminApiFetch } from '../../../utils/adminApi';
 import type { CompanyLearning } from '../AdminAiAgentTab/aiAgentApi';
+import type { LessonStyle } from '../../../utils/characterLesson';
 import type { WeeklyDeadline } from './weeklyDeadlineApi';
 
 export type WeeklySource = 'topic' | 'new_files' | 'gaps' | 'bank' | 'series';
@@ -16,6 +17,7 @@ export interface WeeklyPlan {
   learning: CompanyLearning;
   deadline?: WeeklyDeadline | null;
   companyDeadline?: WeeklyDeadline;
+  openingLesson?: LessonStyle | null;
   brief?: string;
   weeks: number;
   endsAt?: string | null;

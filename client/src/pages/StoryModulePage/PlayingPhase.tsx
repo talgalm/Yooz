@@ -12,6 +12,7 @@ import { gameStyleOf } from '../../utils/gameStyle';
 import TrueFalseGame from '../../components/games/TrueFalseGame';
 import BallGame from '../../components/games/BallGame';
 import TrashSortGame from '../../components/games/TrashSortGame';
+import CharacterLesson from '../../components/stations/CharacterLesson';
 import NarrativeStation from '../../components/stations/NarrativeStation';
 import BadgeStation from '../../components/stations/BadgeStation';
 import CollageStation from '../../components/stations/CollageStation';
@@ -482,7 +483,7 @@ export default function PlayingPhase({
     && gameStyleOf((currentItem as GameItemData).settings) !== 'classic';
   const isInvestigation = currentItem.type === 'station'
     && (currentItem.stationType === 'investigation' || currentItem.stationType === 'case47');
-  const isTextVideoImageStation = currentItem.type === 'station' && ['text', 'video', 'image', 'riddle', 'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar', 'world', 'investigation', 'case47'].includes((currentItem as StationItemData).stationType);
+  const isTextVideoImageStation = currentItem.type === 'station' && ['text', 'video', 'image', 'riddle', 'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar', 'world', 'investigation', 'case47', 'characterLesson'].includes((currentItem as StationItemData).stationType);
   const puzzleSessionChrome = (isPuzzleGame || isOrderGame || isBallGame || isTrueFalseMachine || isTextVideoImageStation) ? 'puzzle' : 'default';
   const useDarkChrome = isPuzzleGame || isOrderGame || isBallGame || isTrueFalseMachine || isTextVideoImageStation;
   const headerIconColor = getHeaderIconColor(theme, customTheme);
@@ -929,6 +930,22 @@ export default function PlayingPhase({
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 60 }}>
           {headerBar}
         </div>
+        {hintModals}
+      </>
+    );
+  }
+
+  if (currentItem.type === 'station' && currentItem.stationType === 'characterLesson') {
+    return (
+      <>
+        <MediaGateWrapper urls={[currentItem.settings?.characterImage as string | undefined]} t={t}>
+          <CharacterLesson
+            key={currentItemIndex}
+            settings={currentItem.settings}
+            header={<AnimatedHeader>{headerBar}</AnimatedHeader>}
+            onDone={onStationContinue}
+          />
+        </MediaGateWrapper>
         {hintModals}
       </>
     );

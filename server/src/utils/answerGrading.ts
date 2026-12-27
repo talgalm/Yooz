@@ -89,6 +89,20 @@ export function isModuleGame(items: ModuleItemRef[] | undefined, itemId: unknown
   return (items ?? []).some((item) => item.type === 'game' && String(item.ref) === String(itemId));
 }
 
+interface Credit {
+  score?: unknown;
+  maxPossibleScore?: unknown;
+  questionAnswers?: unknown;
+}
+
+export function claimsCredit({ score, maxPossibleScore, questionAnswers }: Credit): boolean {
+  return Boolean(score) || Boolean(maxPossibleScore) || (Array.isArray(questionAnswers) && questionAnswers.length > 0);
+}
+
+export function withoutCredit<T extends Credit>({ questionAnswers: _answers, ...result }: T): Omit<T, 'questionAnswers'> & { score: number; maxPossibleScore: number } {
+  return { ...result, score: 0, maxPossibleScore: 0 };
+}
+
 export function regradedAnswers(game: AnswerKeyGame | null, answers: unknown[]): unknown[] {
   if (!game) return answers.map((raw) => (isFields(raw) ? { ...raw, isCorrect: false } : raw));
   const verdict = verdictFor(game);

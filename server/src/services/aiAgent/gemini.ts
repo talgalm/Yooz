@@ -266,8 +266,8 @@ export function imageFromResponse(data: { candidates?: { content?: { parts?: Ima
   return { bytes: Buffer.from(part.inlineData.data, 'base64'), mimeType: part.inlineData.mimeType || 'image/png' };
 }
 
-export async function generateImage(prompt: string): Promise<GeneratedImage> {
-  const data = await postJson<{ candidates?: { content?: { parts?: ImagePart[] } }[] }>(`${API_BASE}/${IMAGE_MODEL}:generateContent`, imageRequestBody(prompt), IMAGE_TIMEOUT_MS);
+export async function generateImage(prompt: string, options: { aspectRatio?: string; attempts?: number } = {}): Promise<GeneratedImage> {
+  const data = await postJson<{ candidates?: { content?: { parts?: ImagePart[] } }[] }>(`${API_BASE}/${IMAGE_MODEL}:generateContent`, imageRequestBody(prompt, options.aspectRatio), IMAGE_TIMEOUT_MS, options.attempts);
   const image = imageFromResponse(data);
   if (!image) throw new GeminiError('Gemini returned no image', 0);
   return { ...image, costUsd: IMAGE_PRICE_USD };

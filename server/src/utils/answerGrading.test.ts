@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gradesOnServer, isModuleGame, regradedAnswers } from './answerGrading';
+import { claimsCredit, gradesOnServer, isModuleGame, regradedAnswers, withoutCredit } from './answerGrading';
+import { collectAnswers } from '../services/learning/gaps';
 
 const verdicts = (answers: unknown[]) => answers.map((a) => (a as { isCorrect: boolean }).isCorrect);
 
@@ -83,4 +84,13 @@ test('a result counts only for a game that is in the activity', () => {
   assert.equal(isModuleGame(items, 's1'), false);
   assert.equal(isModuleGame(items, 'g9'), false);
   assert.equal(isModuleGame(items, undefined), false);
+});
+
+test('the check question of a character lesson never reaches the grade, whatever the browser sends', () => {
+  const sent = { itemIndex: 0, itemId: 'lesson', score: 50, maxPossibleScore: 100, durationMs: 9, questionAnswers: [{ questionIndex: 0, question: 'q', selectedAnswers: [1], isCorrect: false }] };
+  assert.equal(claimsCredit(sent), true);
+  assert.deepEqual(withoutCredit(sent), { itemIndex: 0, itemId: 'lesson', score: 0, maxPossibleScore: 0, durationMs: 9 });
+  assert.equal(collectAnswers([withoutCredit(sent)], new Map()).length, 0);
+  assert.equal(collectAnswers([sent], new Map()).length, 1);
+  for (const plain of [{}, { score: 0, maxPossibleScore: 0 }, { questionAnswers: [] }]) assert.equal(claimsCredit(plain), false);
 });

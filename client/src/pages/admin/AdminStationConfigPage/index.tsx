@@ -15,6 +15,9 @@ import FeedbackItemsEditor, { withFeedbackKeys, type KeyedFeedbackItem } from '.
 import ScanStationForm from './ScanStationForm';
 import ArStationForm from './ArStationForm';
 import WorldStationForm from './WorldStationForm';
+import CharacterLessonForm from './CharacterLessonForm';
+import { texts as lessonFormTexts } from './CharacterLessonForm.i18n';
+import { emptyLesson, lessonFrom, lessonProblem, lessonToSave, type CharacterLessonSettings } from '../../../utils/characterLesson';
 import { arSettingsFrom, arSettingsToSave, emptyArSettings, type ArStationSettings } from '../../../utils/arStation';
 import { emptyWorldSettings, worldSettingsFrom, worldSettingsToSave, type WorldStationSettings } from '../../../utils/worldStation';
 import { investigationSettings, investigationToSave, sampleInvestigation, validInvestigationRound } from '../../../utils/investigationStation';
@@ -75,7 +78,7 @@ const TextArea = styled('textarea')({
   '&:focus': { borderColor: '#6c5ce7' },
 });
 
-type StationTypeOption = 'text' | 'video' | 'image' | 'narrative' | 'badge' | 'collage' | 'feedback' | 'riddle' | 'avatar' | 'avatarQuiz' | 'enteringText' | 'scan' | 'ar' | 'world' | 'investigation';
+type StationTypeOption = 'text' | 'video' | 'image' | 'narrative' | 'badge' | 'collage' | 'feedback' | 'riddle' | 'avatar' | 'avatarQuiz' | 'enteringText' | 'scan' | 'ar' | 'world' | 'investigation' | 'characterLesson';
 
 interface AvatarVideoConfig {
   url: string;
@@ -175,9 +178,10 @@ export default function AdminStationConfigPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const t = useTranslations(texts);
+  const { sample: randomLesson } = useTranslations(lessonFormTexts);
 
-  const creatableTypes: StationTypeOption[] = ['text', 'video', 'image', 'collage', 'feedback', 'riddle', 'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar', 'world', 'investigation'];
-  const stationTypesWithoutHint: StationTypeOption[] = ['feedback', 'avatar', 'avatarQuiz', 'ar', 'world', 'investigation'];
+  const creatableTypes: StationTypeOption[] = ['text', 'video', 'image', 'collage', 'feedback', 'riddle', 'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar', 'world', 'investigation', 'characterLesson'];
+  const stationTypesWithoutHint: StationTypeOption[] = ['feedback', 'avatar', 'avatarQuiz', 'ar', 'world', 'investigation', 'characterLesson'];
   const typeFromUrl = searchParams.get('type') as StationTypeOption | null;
   const defaultType: StationTypeOption =
     searchParams.get('type') === 'case47' ? 'investigation' : typeFromUrl && creatableTypes.includes(typeFromUrl) ? typeFromUrl : 'text';
@@ -291,6 +295,7 @@ export default function AdminStationConfigPage() {
   const [arSettings, setArSettings] = useState<ArStationSettings>(() => emptyArSettings());
   const [worldSettings, setWorldSettings] = useState<WorldStationSettings>(() => emptyWorldSettings());
   const [investigation, setInvestigation] = useState(() => investigationSettings());
+  const [lesson, setLesson] = useState<CharacterLessonSettings>(() => emptyLesson());
 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -477,6 +482,7 @@ export default function AdminStationConfigPage() {
         if (s.type === 'investigation' || s.type === 'case47') {
           setInvestigation(investigationSettings(settings, s.type === 'case47'));
         }
+        if (s.type === 'characterLesson') setLesson(lessonFrom(settings));
         setInitialLoading(false);
       })
       .catch(() => navigate('/admin/dashboard?tab=stations'));
@@ -613,6 +619,7 @@ export default function AdminStationConfigPage() {
     if (lib.type === 'investigation' || lib.type === 'case47') {
       setInvestigation(investigationSettings(settings, lib.type === 'case47'));
     }
+    if (lib.type === 'characterLesson') setLesson(lessonFrom(settings));
   }, []);
 
   const handleSubmit = async (e: FormEvent) => {
@@ -855,6 +862,15 @@ export default function AdminStationConfigPage() {
         }
         Object.assign(settings, investigationToSave(investigation));
       }
+      if (stationType === 'characterLesson') {
+        const problem = lessonProblem(lesson);
+        if (problem) {
+          setError(t.lessonProblem[problem]);
+          setLoading(false);
+          return;
+        }
+        Object.assign(settings, lessonToSave(lesson));
+      }
 
       const payload = {
         name: name.trim(),
@@ -898,6 +914,7 @@ export default function AdminStationConfigPage() {
     scan: t.randomScanName,
     ar: t.randomArName,
     investigation: t.typeInvestigation,
+    characterLesson: t.typeCharacterLesson,
   };
 
   const infoSecurityQuizQuestions = (): AvatarQuizQuestionConfig[] => [
@@ -1077,6 +1094,8 @@ export default function AdminStationConfigPage() {
       setWorldSettings({ ...emptyWorldSettings(), finishText: t.randomWorldFinishText });
     } else if (randomType === 'investigation') {
       setInvestigation(sampleInvestigation());
+    } else if (randomType === 'characterLesson') {
+      setLesson({ ...emptyLesson(), ...randomLesson });
     }
   };
 
@@ -1166,6 +1185,10 @@ export default function AdminStationConfigPage() {
                     <SelectionButton type="button" selected={stationType === 'investigation'} onClick={() => setStationType('investigation')}>
                       <div>{t.typeInvestigation}</div>
                       <SelectionSubtextSmall>{t.typeInvestigationDesc}</SelectionSubtextSmall>
+                    </SelectionButton>
+                    <SelectionButton type="button" selected={stationType === 'characterLesson'} onClick={() => setStationType('characterLesson')}>
+                      <div>{t.typeCharacterLesson}</div>
+                      <SelectionSubtextSmall>{t.typeCharacterLessonDesc}</SelectionSubtextSmall>
                     </SelectionButton>
                   </StationTypeGroup>
                 </div>
@@ -2581,6 +2604,7 @@ export default function AdminStationConfigPage() {
               {stationType === 'ar' && <ArStationForm value={arSettings} onChange={setArSettings} />}
               {stationType === 'world' && <WorldStationForm value={worldSettings} onChange={setWorldSettings} />}
               {stationType === 'investigation' && <InvestigationForm value={investigation} onChange={setInvestigation} />}
+              {stationType === 'characterLesson' && <CharacterLessonForm value={lesson} onChange={setLesson} />}
             </FormSectionCardWide>
 
             <FormSectionCardWide>

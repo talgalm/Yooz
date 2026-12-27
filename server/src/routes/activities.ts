@@ -30,7 +30,8 @@ import { withoutHelp } from '../services/learning/testItems';
 import { failFollowUp } from '../services/learning/failNote';
 import activityGroupsRouter from './activityGroups';
 import { comparePointsThenTime, rankGroupTotals, rankWith } from '../utils/ranking';
-import { gradesOnServer, isModuleGame, regradedAnswers } from '../utils/answerGrading';
+import { claimsCredit, gradesOnServer, isModuleGame, regradedAnswers, withoutCredit } from '../utils/answerGrading';
+import { CHARACTER_LESSON } from '../services/characterLesson/types';
 
 const router = Router();
 
@@ -515,6 +516,15 @@ async function withServerVerdicts<T extends { itemId?: unknown; questionAnswers?
   return { ...itemResult, questionAnswers: regradedAnswers(game, itemResult.questionAnswers) };
 }
 
+async function isLesson(itemId: unknown): Promise<boolean> {
+  return mongoose.isValidObjectId(itemId) && Boolean(await Station.exists({ _id: String(itemId), type: CHARACTER_LESSON }));
+}
+
+async function recordedResult<T extends { itemId?: unknown; itemType?: unknown; score?: unknown; questionAnswers?: unknown }>(activity: GradedActivity | null, itemResult: T) {
+  const lesson = itemResult.itemType !== 'game' && claimsCredit(itemResult) && (await isLesson(itemResult.itemId));
+  return lesson ? withoutCredit(itemResult) : withServerVerdicts(activity, itemResult);
+}
+
 router.patch('/:code/progress', authenticateToken, async (req: Request<{ code: string }>, res: Response) => {
   const { itemResult, totalItemsCompleted, lastActiveItemIndex, runningTotal, progressOnly } = req.body;
   const { activityCode } = req.participant!;
@@ -559,7 +569,7 @@ router.patch('/:code/progress', authenticateToken, async (req: Request<{ code: s
     const stationIndex = activity?.module
       ? stationIndexFor(activity.module, req.participant!.group, itemResult.itemIndex, itemResult.itemId)
       : undefined;
-    const recorded = await withServerVerdicts(activity, itemResult);
+    const recorded = await recordedResult(activity, itemResult);
     await Report.updateOne(
       { _id: report._id, 'data.itemResults.itemIndex': { $ne: itemResult.itemIndex } },
       { $push: { 'data.itemResults': { ...recorded, stationIndex: typeof stationIndex === 'number' ? stationIndex : undefined } } },

@@ -1,41 +1,14 @@
-import { styled } from '@mui/material/styles';
 import OrderGame from '../../../components/games/OrderGame';
 import TriviaGame from '../../../components/games/TriviaGame';
 import PuzzleGame from '../../../components/games/PuzzleGame';
 import TrueFalseGame from '../../../components/games/TrueFalseGame';
 import InvestigationStation from '../../../components/stations/InvestigationStation';
 import { ActivityPlayingHeaderProvider } from '../../../context/activityPlayingHeaderContext';
-import { useLang } from '../../../context/LanguageContext';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import PhonePreview from '../PhonePreview';
 import { embeddedThemeOf, gameLookToSave, lookOf, type GameLookChoice } from '../../../utils/gameLook';
 
-const PHONE_WIDTH = 390;
-const PHONE_HEIGHT = 780;
-const PREVIEW_SCALE = 0.5;
 const TYPING_PAUSE_MS = 500;
-
-const Phone = styled('div')({
-  width: PHONE_WIDTH * PREVIEW_SCALE,
-  height: PHONE_HEIGHT * PREVIEW_SCALE,
-  boxSizing: 'content-box',
-  overflow: 'hidden',
-  border: '6px solid #222',
-  borderRadius: 24,
-  boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
-  direction: 'ltr',
-});
-
-const Screen = styled('div')({
-  position: 'relative',
-  boxSizing: 'border-box',
-  width: PHONE_WIDTH,
-  height: PHONE_HEIGHT,
-  display: 'flex',
-  flexDirection: 'column',
-  '& > *': { minWidth: '100%' },
-  transform: `scale(${PREVIEW_SCALE})`,
-  transformOrigin: 'top left',
-});
 
 const BLEEDS_PAST_PAGE_MARGINS = { paddingInlineEnd: 32 } as const;
 
@@ -75,7 +48,6 @@ interface GameLookPreviewProps {
 }
 
 export default function GameLookPreview({ type, choice, name, content, sampleQuestion }: GameLookPreviewProps) {
-  const { dir } = useLang();
   const shown = shownContent(content);
   const contentKey = useDebouncedValue(JSON.stringify([type, name, shown]), TYPING_PAUSE_MS);
   const key = lookOf(choice) + contentKey;
@@ -90,16 +62,14 @@ export default function GameLookPreview({ type, choice, name, content, sampleQue
   const game = { _id: 'preview', type, name, settings };
 
   return (
-    <Phone inert>
-      <Screen dir={dir} style={type === 'trueFalse' && choice.style === 'classic' ? BLEEDS_PAST_PAGE_MARGINS : undefined}>
-        <ActivityPlayingHeaderProvider>
-          {type === 'trueFalse' && <TrueFalseGame key={key} game={game} onComplete={stayOnIntro} />}
-          {type === 'order' && <OrderGame key={key} game={game} onComplete={stayOnIntro} />}
-          {type === 'trivia' && <TriviaGame key={key} game={game} onComplete={stayOnIntro} />}
-          {type === 'puzzle' && <PuzzleGame key={key} game={game} onComplete={stayOnIntro} />}
-          {type === 'investigation' && <InvestigationStation key={key} name={name} settings={settings} onComplete={stayOnIntro} />}
-        </ActivityPlayingHeaderProvider>
-      </Screen>
-    </Phone>
+    <PhonePreview inert screenStyle={type === 'trueFalse' && choice.style === 'classic' ? BLEEDS_PAST_PAGE_MARGINS : undefined}>
+      <ActivityPlayingHeaderProvider>
+        {type === 'trueFalse' && <TrueFalseGame key={key} game={game} onComplete={stayOnIntro} />}
+        {type === 'order' && <OrderGame key={key} game={game} onComplete={stayOnIntro} />}
+        {type === 'trivia' && <TriviaGame key={key} game={game} onComplete={stayOnIntro} />}
+        {type === 'puzzle' && <PuzzleGame key={key} game={game} onComplete={stayOnIntro} />}
+        {type === 'investigation' && <InvestigationStation key={key} name={name} settings={settings} onComplete={stayOnIntro} />}
+      </ActivityPlayingHeaderProvider>
+    </PhonePreview>
   );
 }

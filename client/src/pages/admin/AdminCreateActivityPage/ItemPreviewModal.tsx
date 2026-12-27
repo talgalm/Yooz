@@ -11,6 +11,7 @@ import TrueFalseGame from '../../../components/games/TrueFalseGame';
 import BallGame from '../../../components/games/BallGame';
 import TrashSortGame from '../../../components/games/TrashSortGame';
 
+import CharacterLesson from '../../../components/stations/CharacterLesson';
 import NarrativeStation from '../../../components/stations/NarrativeStation';
 import BadgeStation from '../../../components/stations/BadgeStation';
 import CollageStation from '../../../components/stations/CollageStation';
@@ -184,6 +185,8 @@ export default function ItemPreviewModal({ item, activityGameDesign, onClose }: 
         return <InvestigationStation legacy={item.subType === 'case47'} name={item.name}
           settings={settings.investigationTheme === 'activity' ? withActivityGameDesign(settings, activityGameDesign) : settings}
           onComplete={onClose} />;
+      case 'characterLesson':
+        return <CharacterLesson settings={settings} onDone={onClose} />;
       case 'text':
         return (
           <StationContent>

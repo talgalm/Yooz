@@ -2,7 +2,7 @@ import { Schema, model, Types } from 'mongoose';
 
 export const STATION_TYPES = [
   'text', 'video', 'image', 'narrative', 'badge', 'collage', 'feedback', 'riddle',
-  'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar', 'world', 'investigation', 'case47',
+  'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar', 'world', 'investigation', 'case47', 'characterLesson',
 ] as const;
 
 export type StationType = (typeof STATION_TYPES)[number];

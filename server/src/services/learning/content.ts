@@ -222,7 +222,7 @@ const FAITHFUL_RULES = [
   GERSHAYIM_RULE,
 ];
 
-const LESSON_RULES = [
+export const LESSON_RULES = [
   'Leave out other rules from the passages, even related ones: the worker needs only these topics.',
   'Where it helps, show the rule on one concrete moment at work (what the worker sees or does).',
   ...FAITHFUL_RULES,
@@ -408,12 +408,16 @@ function listedItems(kind: RetestKind, content: Record<string, unknown>): Record
   return Array.isArray(items) ? items.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object') : [];
 }
 
-export function isQuotedFrom(proof: string, source: string): boolean {
-  const words = proof.split(/\s+/).map(normalizeForCompare).filter(Boolean);
-  if (words.length < PROOF_GRAM) return false;
+export function quotedShare(text: string, source: string): number {
+  const words = text.split(/\s+/).map(normalizeForCompare).filter(Boolean);
+  if (words.length < PROOF_GRAM) return 0;
   let found = 0;
   for (let i = 0; i + PROOF_GRAM <= words.length; i += 1) if (source.includes(words.slice(i, i + PROOF_GRAM).join(''))) found += 1;
-  return found / (words.length - PROOF_GRAM + 1) >= PROOF_MATCH;
+  return found / (words.length - PROOF_GRAM + 1);
+}
+
+export function isQuotedFrom(proof: string, source: string): boolean {
+  return quotedShare(proof, source) >= PROOF_MATCH;
 }
 
 export function lessonSentences(lesson: Pick<Lesson, 'text' | 'keyPoints'>): string[] {
