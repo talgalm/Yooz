@@ -3,7 +3,7 @@ import { KnowledgeChunk, KnowledgeDocument } from '../../models';
 import { keepLeased, leaseEnd, leaseExpired } from '../leases';
 import { chunkSections, wordCount } from './chunking';
 import { ExtractionError, extractSections, pagesWithLittleText, type DocumentKind, type ExtractionFailure, type TextSection } from './extraction';
-import { embed, generate, IncompleteAnswer, LOW_THINKING, parseJson, RESEARCH_MODEL, type GenerateOptions } from './gemini';
+import { embed, FILE_CALL, FILE_PART_CALL, generate, IncompleteAnswer, parseJson, type GenerateOptions } from './gemini';
 import { htmlTitle, isHeadingsAndLinks, readPage, readPublicSite } from './siteReader';
 import { decodeText } from './textDecoding';
 
@@ -46,10 +46,10 @@ const MERGE_SYSTEM = [
   `Use all ${MERGED_TOPICS} places when there are ${MERGED_TOPICS} different subjects.`,
 ].join(' ');
 
-type TopicReader = Pick<GenerateOptions, 'system' | 'model' | 'thinkingLevel'>;
+type TopicReader = Pick<GenerateOptions, 'system' | 'model' | 'thinkingLevel' | 'backup'>;
 
-const FILE_READER: TopicReader = { system: TOPICS_SYSTEM, ...LOW_THINKING };
-const PART_READER: TopicReader = { system: PART_TOPICS_SYSTEM, model: RESEARCH_MODEL };
+const FILE_READER: TopicReader = { system: TOPICS_SYSTEM, ...FILE_CALL };
+const PART_READER: TopicReader = { system: PART_TOPICS_SYSTEM, ...FILE_PART_CALL };
 
 interface ReadDocument {
   sections: TextSection[];
@@ -183,7 +183,7 @@ export async function suggestTopics(title: string, text: string): Promise<Sugges
   try {
     const merged = await generate({
       system: MERGE_SYSTEM,
-      ...LOW_THINKING,
+      ...FILE_CALL,
       contents: [{ role: 'user', parts: [{ text: `Document: ${title}\nTopics found in its ${parts.length} parts, in order:\n${found.map((topic) => `- ${topic}`).join('\n')}\n\nList 3-${MERGED_TOPICS} main topics.` }] }],
       jsonSchema: topicsSchema(MERGED_TOPICS),
       temperature: 0.2,

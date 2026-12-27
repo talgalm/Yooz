@@ -1,7 +1,7 @@
 import { Types } from 'mongoose';
 import { GEMINI_API_KEY } from '../config';
 import { KnowledgeDocument, Organization, type IDepartmentTopic, type IOrganization } from '../models';
-import { AGENT_MODEL, generate, parseJson } from './aiAgent/gemini';
+import { DEPARTMENT_CALL, generate, parseJson, RESEARCH_MODEL } from './aiAgent/gemini';
 import { anyLeaseHeld, holdLease, takeExpiredLeases, whileLeased } from './leases';
 
 export interface DepartmentRef {
@@ -85,7 +85,7 @@ export async function pickTopics(company: string, doc: { title: string; topics: 
     ...departments.map((department, index) => `${keys[index]}: ${department.site} - ${department.name}`),
     'List the keys of the departments the document is written for.',
   ].join('\n');
-  const result = await generate({ system: PICK_SYSTEM, model: AGENT_MODEL, contents: [{ role: 'user', parts: [{ text: prompt }] }], jsonSchema: PICK_SCHEMA, temperature: 0.1, timeoutMs: ASSIGN_TIMEOUT_MS });
+  const result = await generate({ system: PICK_SYSTEM, ...DEPARTMENT_CALL, contents: [{ role: 'user', parts: [{ text: prompt }] }], jsonSchema: PICK_SCHEMA, temperature: 0.1, timeoutMs: ASSIGN_TIMEOUT_MS });
   const owners = parseOwners(result.text, keys);
   return new Map(departments.map((department, index) => [department.id, owners.has(keys[index]) ? topics : []]));
 }
@@ -129,7 +129,7 @@ async function rescuePicks(pool: PoolTopic[], departments: DepartmentRef[]): Pro
     ...departments.map((department, index) => `${keys[index]}: ${department.site} - ${department.name}`),
     'For each department key, list the numbers of its topics.',
   ].join('\n');
-  const picks = await generate({ system: RESCUE_SYSTEM, model: AGENT_MODEL, contents: [{ role: 'user', parts: [{ text: prompt }] }], jsonSchema: RESCUE_SCHEMA, temperature: 0.1, timeoutMs: ASSIGN_TIMEOUT_MS }).then(
+  const picks = await generate({ system: RESCUE_SYSTEM, model: RESEARCH_MODEL, contents: [{ role: 'user', parts: [{ text: prompt }] }], jsonSchema: RESCUE_SCHEMA, temperature: 0.1, timeoutMs: ASSIGN_TIMEOUT_MS }).then(
     (result) => parsePicks(result.text, keys, pool.length),
     (err) => {
       console.error('[topics] picking topics for a department left without any failed', err);

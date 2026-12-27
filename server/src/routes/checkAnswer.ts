@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { CHAT_MODEL, decide, generate } from '../services/aiAgent/gemini';
+import { CHAT_CALL, decide, generate } from '../services/aiAgent/gemini';
 
 const router = Router();
 
@@ -20,14 +20,14 @@ function normalize(s: string): string {
 
 async function askChatModel(answers: string): Promise<boolean> {
   const { text } = await generate({
-    model: CHAT_MODEL,
+    ...CHAT_CALL,
     contents: [{ role: 'user', parts: [{ text: `${answers}\n${SAME_MEANING_QUESTION} Reply with exactly one word: "yes" or "no".` }] }],
     temperature: 0,
     timeoutMs: CHAT_MODEL_TIMEOUT_MS,
     attempts: 1,
   });
   const word = /^["'\s]*(yes|no)\b/i.exec(text)?.[1].toLowerCase();
-  if (!word) throw new Error('Gemini answered neither yes nor no');
+  if (!word) throw new Error('The chat model answered neither yes nor no');
   return word === 'yes';
 }
 

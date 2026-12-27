@@ -4,6 +4,7 @@ import { Types } from 'mongoose';
 import { RUNNING_STATUSES, type DraftStation, type GenerationPlan, type StationKind } from './types';
 
 process.env.GEMINI_API_KEY = 'offline-test-key';
+process.env.OPENAI_API_KEY = '';
 
 const DOCUMENT_ID = new Types.ObjectId();
 const TOPICS = ['נעילה', 'ניתוק'];

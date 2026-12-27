@@ -4,7 +4,7 @@ import { Activity } from '../models';
 import { type OrganizerContact, contactClause, askClause, buildFallbackMessage } from './help.i18n';
 import { languageOf } from '../utils/languages';
 import { normaliseLang } from '../utils/requestLang';
-import { CHAT_MODEL, generate, type GeminiContent } from '../services/aiAgent/gemini';
+import { CHAT_CALL, generate, type GeminiContent } from '../services/aiAgent/gemini';
 import { translateText } from '../services/contentTranslation';
 import { createRateLimiter } from '../utils/participantRateLimit';
 import { organizerContactsOf } from '../utils/organizerContacts';
@@ -230,7 +230,7 @@ async function askGemini(message: string, examples: 'en' | 'he', replyLang: stri
     parts: [{ text: h.text }],
   }));
   const { text } = await generate({
-    model: CHAT_MODEL,
+    ...CHAT_CALL,
     system: buildSystemPrompt(examples, replyLang, contacts) + (extraSupportInfo ? buildActivitySupportPrompt(extraSupportInfo) : '') + (context ? buildContextPrompt(context) : ''),
     contents: [...priorTurns, { role: 'user', parts: [{ text: message }] }],
     temperature: 0.3,

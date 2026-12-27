@@ -1,4 +1,5 @@
-import { GEMINI_API_KEY } from '../../config';
+import { GEMINI_API_KEY, OPENAI_API_KEY } from '../../config';
+import { isOpenAiModel, LUNA_MODEL, OPENAI, OPENAI_URL, openAiRequest, parseOpenAiResponse, type OpenAiResponse } from './openai';
 
 export const AGENT_MODEL = process.env.GEMINI_AGENT_MODEL || 'gemini-3.8-flash';
 export const LEARNING_MODEL = process.env.GEMINI_LEARNING_MODEL || 'gemini-3.1-flash-lite';
@@ -25,6 +26,20 @@ export type ThinkingLevel = 'low' | 'medium' | 'high';
 
 export const LOW_THINKING = { model: AGENT_MODEL, thinkingLevel: 'low' } as const;
 export const EDITOR_CALL = { ...LOW_THINKING, timeoutMs: 90_000, attempts: 2 } as const;
+
+export type ModelCall = Pick<GenerateOptions, 'model' | 'thinkingLevel' | 'timeoutMs' | 'attempts'>;
+
+function lunaOr(google: ModelCall, thinkingLevel: ThinkingLevel): ModelCall & { backup?: ModelCall } {
+  return OPENAI_API_KEY ? { model: LUNA_MODEL, thinkingLevel, backup: google } : google;
+}
+
+export const CHAT_CALL = lunaOr({ model: CHAT_MODEL }, 'low');
+export const LESSON_CALL = lunaOr({ model: LEARNING_MODEL }, 'medium');
+export const TRANSLATION_CALL = lunaOr({ model: TRANSLATION_MODEL }, 'medium');
+export const REVIEW_CALL = lunaOr(EDITOR_CALL, 'medium');
+export const FILE_CALL = lunaOr(LOW_THINKING, 'medium');
+export const FILE_PART_CALL = lunaOr({ model: RESEARCH_MODEL }, 'medium');
+export const DEPARTMENT_CALL = lunaOr({ model: AGENT_MODEL }, 'medium');
 
 interface ModelPrice {
   inputPerMillion: number;
@@ -90,11 +105,13 @@ export interface GenerateOptions {
   requiredFunction?: string;
   googleSearch?: boolean;
   jsonSchema?: Record<string, unknown>;
+  jsonOutput?: boolean;
   temperature?: number;
   thinkingLevel?: ThinkingLevel;
   maxOutputTokens?: number;
   timeoutMs?: number;
   attempts?: number;
+  backup?: ModelCall;
 }
 
 export interface GenerateResult {
@@ -125,13 +142,14 @@ export class GeminiError extends Error {
 
 export class IncompleteAnswer extends GeminiError {
   constructor(readonly finishReason: string, readonly costUsd: number) {
-    super(`Gemini stopped before a complete answer: ${finishReason}`, 0);
+    super(`The model stopped before a complete answer: ${finishReason}`, 0);
   }
 }
 
 const COMPLETE_FINISH = 'STOP';
 const RETRYABLE_FINISHES = new Set(['OTHER', 'MALFORMED_FUNCTION_CALL', 'UNEXPECTED_TOOL_CALL', 'TOO_MANY_TOOL_CALLS', 'RECITATION', 'FINISH_REASON_UNSPECIFIED', 'UNKNOWN']);
 const FINISH_ATTEMPTS = 2;
+const FIRST_MODEL_SHARE = 0.6;
 
 export type FinishOutcome = 'complete' | 'retry' | 'fail';
 
@@ -182,10 +200,8 @@ export function requestBody(options: GenerateOptions): Record<string, unknown> {
   const generationConfig: Record<string, unknown> = { temperature: options.temperature ?? 0.4 };
   if (options.maxOutputTokens) generationConfig.maxOutputTokens = options.maxOutputTokens;
   if (options.thinkingLevel) generationConfig.thinkingConfig = { thinkingLevel: options.thinkingLevel };
-  if (options.jsonSchema) {
-    generationConfig.responseMimeType = 'application/json';
-    generationConfig.responseJsonSchema = options.jsonSchema;
-  }
+  if (options.jsonSchema || options.jsonOutput) generationConfig.responseMimeType = 'application/json';
+  if (options.jsonSchema) generationConfig.responseJsonSchema = options.jsonSchema;
   return {
     contents: options.contents,
     ...(options.system && { systemInstruction: { parts: [{ text: options.system }] } }),
@@ -197,20 +213,22 @@ export function requestBody(options: GenerateOptions): Record<string, unknown> {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function postJson<T>(url: string, body: unknown, timeoutMs: number, attempts = MAX_ATTEMPTS): Promise<T> {
-  if (!GEMINI_API_KEY) throw new GeminiError('GEMINI_API_KEY is not configured', 0);
+const GOOGLE = { name: 'Gemini', key: GEMINI_API_KEY, headers: { 'x-goog-api-key': GEMINI_API_KEY } };
+
+async function postJson<T>(url: string, body: unknown, timeoutMs: number, attempts = MAX_ATTEMPTS, provider: { name: string; key: string; headers: Record<string, string> } = GOOGLE): Promise<T> {
+  if (!provider.key) throw new GeminiError(`The ${provider.name} key is not configured`, 0);
   let lastError: GeminiError | null = null;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
       const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY },
+        headers: { 'Content-Type': 'application/json', ...provider.headers },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (res.ok) return (await res.json()) as T;
       const detail = (await res.text()).slice(0, 300);
-      lastError = new GeminiError(`Gemini ${res.status}: ${detail}`, res.status);
+      lastError = new GeminiError(`${provider.name} ${res.status}: ${detail}`, res.status);
       if (!RETRYABLE_STATUSES.includes(res.status)) throw lastError;
     } catch (err) {
       if (err instanceof GeminiError && !RETRYABLE_STATUSES.includes(err.status)) throw err;
@@ -218,21 +236,25 @@ async function postJson<T>(url: string, body: unknown, timeoutMs: number, attemp
     }
     if (attempt < attempts) await wait(1500 * attempt);
   }
-  throw lastError ?? new GeminiError('Gemini request failed', 0);
+  throw lastError ?? new GeminiError(`${provider.name} request failed`, 0);
 }
 
-export async function generate(options: GenerateOptions): Promise<GenerateResult> {
+async function askOnce(model: string, options: GenerateOptions): Promise<GenerateResult> {
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  if (isOpenAiModel(model)) {
+    const data = await postJson<OpenAiResponse>(OPENAI_URL, openAiRequest(model, options), timeoutMs, options.attempts, OPENAI);
+    return parseOpenAiResponse(data, { json: Boolean(options.jsonSchema) });
+  }
+  const data = await postJson<RawResponse>(`${API_BASE}/${model}:generateContent`, requestBody(options), timeoutMs, options.attempts);
+  return parseGenerateResponse(data, model, Boolean(options.googleSearch));
+}
+
+async function askModel(options: GenerateOptions): Promise<GenerateResult> {
   const model = options.model || AGENT_MODEL;
   let lostUsd = 0;
   let finishReason = 'UNKNOWN';
   for (let attempt = 1; attempt <= FINISH_ATTEMPTS; attempt += 1) {
-    const data = await postJson<RawResponse>(
-      `${API_BASE}/${model}:generateContent`,
-      requestBody(options),
-      options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-      options.attempts,
-    );
-    const result = parseGenerateResponse(data, model, Boolean(options.googleSearch));
+    const result = await askOnce(model, options);
     const outcome = finishOutcome(result.finishReason);
     if (outcome === 'complete') return { ...result, costUsd: result.costUsd + lostUsd };
     lostUsd += result.costUsd;
@@ -240,6 +262,21 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     if (outcome === 'fail') break;
   }
   throw new IncompleteAnswer(finishReason, lostUsd);
+}
+
+export async function generate({ backup, ...options }: GenerateOptions): Promise<GenerateResult> {
+  if (!backup) return askModel(options);
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const startedAt = Date.now();
+  try {
+    return await askModel({ ...options, timeoutMs: timeoutMs * FIRST_MODEL_SHARE });
+  } catch (err) {
+    console.warn('[ai] the first model failed, asking its backup', options.model, backup.model, err instanceof Error ? err.message : err);
+    const lostUsd = err instanceof IncompleteAnswer ? err.costUsd : 0;
+    const timeLeft = Math.max(timeoutMs - (Date.now() - startedAt), timeoutMs * (1 - FIRST_MODEL_SHARE));
+    const result = await askModel({ ...options, thinkingLevel: undefined, timeoutMs: timeLeft, ...backup });
+    return { ...result, costUsd: result.costUsd + lostUsd };
+  }
 }
 
 export interface GeneratedImage {

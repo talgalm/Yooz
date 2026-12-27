@@ -1,5 +1,5 @@
 import { languageOf } from '../../utils/languages';
-import { EDITOR_CALL, generate, IncompleteAnswer, parseJson } from '../aiAgent/gemini';
+import { generate, IncompleteAnswer, parseJson, REVIEW_CALL } from '../aiAgent/gemini';
 import { cleanContent, LIMITS } from '../aiAgent/stationFormats';
 import { checkAnswers } from './answerCheck';
 import { GERSHAYIM_RULE, lessonTextProblems, passageBlock, proofSourceOf, retestStationProblems, type CostMeter, type Passage } from './content';
@@ -281,7 +281,7 @@ export async function reviewPackage(content: WrittenPackage, meter: CostMeter): 
   const asWritten: ReviewedContent = { lesson: content.lesson, stations: content.stations, completed: false, lessonFixed: false, itemsFixed: 0 };
   try {
     const response = await generate({
-      ...EDITOR_CALL,
+      ...REVIEW_CALL,
       contents: [{ role: 'user', parts: [{ text: reviewPrompt(content) }] }],
       jsonSchema: reviewSchema(content),
       temperature: 0,

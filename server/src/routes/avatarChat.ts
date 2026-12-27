@@ -5,7 +5,7 @@ import { replyLanguageInstruction } from '../utils/promptLanguage';
 import { DEFAULT_LANG } from '../utils/languages';
 import { readLang } from '../utils/requestLang';
 import { createRateLimiter } from '../utils/participantRateLimit';
-import { CHAT_MODEL, decide, generate, type GeminiContent } from '../services/aiAgent/gemini';
+import { CHAT_CALL, decide, generate, type GeminiContent } from '../services/aiAgent/gemini';
 import { translateText } from '../services/contentTranslation';
 import { plainDashes } from '../utils/plainDashes';
 
@@ -159,7 +159,7 @@ async function askCharacter(message: string, system: string, history: HistoryEnt
     parts: [{ text: h.text }],
   }));
   const { text } = await generate({
-    model: CHAT_MODEL,
+    ...CHAT_CALL,
     system,
     contents: [...priorTurns, { role: 'user', parts: [{ text: message }] }],
     temperature: 0.6,

@@ -6,7 +6,7 @@ import { coverage, containsPhrase, containsPhraseNear, tokens } from '../utils/h
 import { replyLanguageInstruction } from '../utils/promptLanguage';
 import { DEFAULT_LANG } from '../utils/languages';
 import { readLang } from '../utils/requestLang';
-import { CHAT_MODEL, generate, type GeminiContent } from '../services/aiAgent/gemini';
+import { CHAT_CALL, generate, type GeminiContent } from '../services/aiAgent/gemini';
 import { translateText } from '../services/contentTranslation';
 import { createRateLimiter } from '../utils/participantRateLimit';
 import { plainDashes } from '../utils/plainDashes';
@@ -184,6 +184,7 @@ function buildSystemPrompt(settings: AvatarQuizSettings, question: AvatarQuizQue
   lines.push('- בלי אימוג׳ים, בלי מרקדאון, בלי טקסט מטא.');
   lines.push('- כשפונים למשתתף - עברית ניטרלית מגדרית בלבד: גוף סתמי או רבים ("לא לוחצים", "כדאי לבדוק", "נשארו לכם שאלות?").');
   lines.push('  אסור להשתמש בצורות עם לוכסן, ואסור לפנות ליחיד בזכר או בנקבה. הטקסט נקרא בקול רם ולוכסן נשמע רע.');
+  lines.push('  גם כשהמשתתף כותב ביחיד, עונים לו ברבים: "ציינתם", "כתבתם", "הסברתם", ולא "ציינת", "כתבת", "הסברת".');
   if (settings.strictness === 'lenient') {
     lines.push('- קבלו ניסוח חלקי כ-correct.');
   } else if (settings.strictness === 'strict') {
@@ -216,7 +217,7 @@ async function judgeWithGemini(
   lang: string
 ): Promise<Judgement> {
   const { text } = await generate({
-    model: CHAT_MODEL,
+    ...CHAT_CALL,
     system: acronymsSafeInJson(buildSystemPrompt(settings, question, lang)),
     contents: conversation(history, acronymsSafeInJson(answer)),
     temperature: 0.3,
@@ -241,8 +242,8 @@ async function judgeWithGemini(
       typeof parsed.score === 'number' ? parsed.score / 100 : parsed.scoreRatio,
       verdict
     ),
-    reaction: reaction.slice(0, MAX_FIELD_CHARS),
-    teaching: (teaching || question.teachingPoint).slice(0, MAX_FIELD_CHARS),
+    reaction: plainDashes(reaction).slice(0, MAX_FIELD_CHARS),
+    teaching: plainDashes(teaching || question.teachingPoint).slice(0, MAX_FIELD_CHARS),
   };
 }
 
@@ -360,7 +361,7 @@ async function answerFollowUp(
   lang: string
 ): Promise<string> {
   const { text } = await generate({
-    model: CHAT_MODEL,
+    ...CHAT_CALL,
     system: buildFollowUpPrompt(settings, question, lang),
     contents: conversation(history, message),
     temperature: 0.5,

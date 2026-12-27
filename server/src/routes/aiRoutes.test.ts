@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import express from 'express';
 
 process.env.GEMINI_API_KEY = 'offline-test-key';
+process.env.OPENAI_API_KEY = '';
 
 interface GeminiRequest {
   model: string;
