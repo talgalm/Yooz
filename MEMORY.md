@@ -55,7 +55,9 @@ API and the built React SPA — no separate frontend host.
   synchronous `POST /api/collage/generate`.
 - **AI**: Google Gemini (`GEMINI_MODEL`, default `gemini-2.5-flash-lite`; production sets no `GEMINI_MODEL`, so the default is what runs. It is the cheapest Gemini text model ($0.10 in / $0.40 out per 1M tokens, against $0.30 / $2.50 for 3.5 Flash-Lite), has no shutdown date, and does not think by default, so the 10-token answer check gets its one-word reply. Only `gemini-2.5-flash` shut down on 2026-12-01; the brief move to 3.5 Flash-Lite on 2026-11-29 was reverted on 2026-12-14) for help/report/
   avatar chat + answer checking. The company bank's department assignment uses the agent model
-  (gemini-3.8-flash) instead, since 17.12 (see "One company bank"). Azure Speech for TTS. TextMe (textme.co.il) for SMS.
+  (gemini-3.8-flash) instead, since 17.12 (see "One company bank"), and content translation uses
+  `TRANSLATION_MODEL` (gemini-3.1-flash-lite) since 26.12 (§6). Azure Speech for TTS. TextMe
+  (textme.co.il) for SMS.
 
 ### Dev commands (from repo root)
 ```bash
@@ -151,7 +153,7 @@ are first-time setup / manual ops. Lambda deploy: `.github/workflows/deploy-lamb
 
 ### Config / env (`server/src/config.ts`)
 `PORT`(3000) · `JWT_SECRET` · `MONGODB_URI` · `ADMIN_EMAIL`/`ADMIN_PASSWORD` (super-admin seed)
-· `MEDIA_BUCKET`/`MEDIA_REGION`/`MEDIA_CDN_URL` (S3 + CloudFront) · `GEMINI_API_KEY`/`GEMINI_MODEL` · `AZURE_SPEECH_KEY`/`_REGION` ·
+· `MEDIA_BUCKET`/`MEDIA_REGION`/`MEDIA_CDN_URL` (S3 + CloudFront) · `GEMINI_API_KEY`/`GEMINI_MODEL`/`GEMINI_LEARNING_MODEL`/`GEMINI_TRANSLATION_MODEL` · `AZURE_SPEECH_KEY`/`_REGION` ·
 `TEXTME_API_TOKEN`/`_USERNAME`/`_SOURCE` · `WHATSAPP_TOKEN`/`WHATSAPP_PHONE_NUMBER_ID`/`WHATSAPP_TEMPLATE`/`WHATSAPP_TEMPLATE_LANG` (learning messages on WhatsApp, §21) · `RESEND_API_KEY` (automated reports, §4; sender is the `EMAIL_FROM` constant) ·
 `CORS_ORIGIN` (comma list; unset = allow all) ·
 `REGISTER_PHONE_KEY` (shared secret for the public register-phone API; unset = that one endpoint
@@ -569,14 +571,26 @@ No admin auth — the `statsShareToken` is the credential.
   halves until it fits, `translateInHalves`, instead of leaving all 40 in Hebrew; a failed request
   is not split), and caches each one in **`ContentTranslation`**
   (`contenttranslations`), keyed by sha256 of `lang:source`. Editing the text in the admin
-  changes its hash, so there is nothing to invalidate. It never fails a request: a model error,
-  a timeout or a missing `GEMINI_API_KEY` leaves the Hebrew in place. The UI chrome around it is
+  changes its hash, so there is nothing to invalidate. The model is `TRANSLATION_MODEL`
+  (`GEMINI_TRANSLATION_MODEL`, default gemini-3.1-flash-lite, in `aiAgent/gemini.ts`), the user's
+  decision on 26.12; it was `GEMINI_MODEL` (2.5 Flash-Lite), and translations cached from it stay as
+  they are. Google closes 3.1 Flash-Lite on 7.5.2027: set the env to its successor before then.
+  It never fails a request: a model error, a timeout or a missing `GEMINI_API_KEY` leaves the Hebrew in place. The UI chrome around it is
   hand-translated in the `.i18n.ts` files — this is only for content nobody can pre-translate.
 - **`services/activityPretranslate.ts`** — `Activity.languages` (chosen in the wizard's settings
   step, e.g. `['en']`) is the set of languages an activity is offered in besides Hebrew. Saving
   the activity warms the cache for each of them in the background — module copy, stations, games
   and missions — so the first participant to pick that language does not wait for the model.
   Fire-and-forget: if it fails, the participant path still translates what it finds missing.
+  This is also the one place where a translation is checked (`translationCheck.ts`, 26.12), since
+  nobody waits for it: the texts it just translated are stored as they came, then 3.8 Flash on low
+  thinking (`EDITOR_CALL`) gets each batch of 40 beside its Hebrew and returns only real problems (a
+  lost negation, a wrong term, Hebrew left in). A fix replaces the cached text only if that text has
+  not changed meanwhile, and passes the same `translatedText` guard as a translation; a failed check
+  leaves the 3.1 text. Texts that were already in the cache are not checked again. The work runs
+  under a lease per activity and language (`translate:<id>:<lang>`), so a second save, or the second
+  instance, waits and finds everything cached instead of paying again. `translateText`,
+  `translateContent` and the "translate what is missing" button never check: someone is waiting.
   The participant config (`GET /api/activities/:code`) reports `languages` so the picker can
   offer exactly what the activity was prepared for. An activity that declares none is served
   exactly as written, and the whole interface inside it falls back to Hebrew
@@ -2198,9 +2212,15 @@ while the request runs, saves or is saved. When the instance running a request o
 stops, its lease runs out and the leader's recovery clock marks it failed (`interrupted`), within
 about 3 minutes (see Deployment). Models: `GEMINI_AGENT_MODEL` (default
 `gemini-3.8-flash`), `GEMINI_EMBEDDING_MODEL` (default `gemini-embedding-2`), through the shared
-client `services/aiAgent/gemini.ts` (tools, JSON schema, Google Search sources, retries on 429/5xx,
-cost per call). Measured on a local run: about 0.2 ILS and 2-3 minutes for 5 stations, 0.45 ILS
-with internet search.
+client `services/aiAgent/gemini.ts` (tools, JSON schema, Google Search sources, up to 3 tries on
+429/5xx or a timeout, fewer with `attempts`, `thinkingLevel`, cost per call). `EDITOR_CALL` is the
+3.8 call for checking and rescuing content: low thinking, 90 seconds, 2 tries. 3.8 accepts `low` and
+refuses `minimal`; on low its check scored the same in a blind test (8.5 against 8.3) with a median
+of 5.5 seconds instead of 54, for 40% of the price. Prices are `MODEL_PRICES` plus the dated
+`PRICE_CHANGES`: `priceFor(model, at)` doubles 3.8 Flash from 1.1.2027 (0.75/3.75 to 1.50/7.50).
+Embeddings are 0.20 per 1M tokens and a web search 0.014 (`WEB_SEARCH_PRICE_USD`; Google's first 5,000
+searches a month are free, which the code does not subtract).
+Measured on a local run: about 0.2 ILS and 2-3 minutes for 5 stations, 0.45 ILS with internet search.
 
 **Station kinds** (`STATION_FORMATS`): trivia (4 answers, one correct, explanation on the correct
 one), trueFalse (needs both values), order (cards stored in the correct order, golf off), ballGame
@@ -3173,7 +3193,10 @@ station has `retestQuestions` items ("questions per station"), clamped to its ki
 refresh quiz is one station with `refresh.questions` items. `writeRetestStation` (content.ts) writes
 one station in the agent's format plus a title and a topic per item, checked by
 `retestStationProblems` (the format's own checks, exact count, known topics, no copy of an original
-question), and later stations avoid the texts and titles of earlier ones. Every listed item except an
+question), and later stations avoid the texts and titles of earlier ones. A lesson and a station get 3
+attempts: two on `LEARNING_MODEL` and the last on 3.8 (`EDITOR_CALL`, through `writerOf`), and the retry prompt
+quotes the question that was repeated. Until 26.12 all three were on 3.1 Flash-Lite, which kept
+repeating seen questions from the second or third station of one kind, and the process failed. Every listed item except an
 order round first writes `proof`, the sentence from the passages that makes it right; `proofProblems`
 retries an item whose proof is not in the passages or the lesson (`isQuotedFrom`, 30% of word
 trigrams, so a close rewording passes and an invented one does not), and the field is dropped before
@@ -3187,15 +3210,20 @@ passages instead and half the packages failed all three attempts (live check, 26
 of the sentences is refused by Gemini as too many states. Without the written-out sentence the items
 turned into recall of a number, hence `proofSentence` and the trivia rule that a moment at work is
 answered with an action or a decision, never the rule said back. The trivia prompt also states the
-answer limit up front (`LENGTH_RULES`, from the format's `LIMITS`). Once a station passes those checks, `answerCheckProblems` (answerCheck.ts) gives its trivia,
-trueFalse and ballGame items, without the marked answers, to a reader who sees only the lesson (or the
-passages when there is none); an item the reader answers differently or cannot settle is sent back
-for a retry. The lesson and every station then pass through `proofreadLesson` / `proofreadStation`
-(proofread.ts): spelling and grammar only, and `isLightFix` keeps a fix only when its digits and
-negations are unchanged and it edits at most 15% of the text. Lessons, retest stations, the answer
-check and the proofreading run on `LEARNING_MODEL` (`GEMINI_LEARNING_MODEL`, default
-gemini-3.1-flash-lite, the user's decision on 22.12 after a 13-option comparison); topic grouping and
-web search stay on `AGENT_MODEL`. The prompts add `FAITHFUL_RULES` (conditions and exceptions kept, an example is not a rule,
+answer limit up front (`LENGTH_RULES`, from the format's `LIMITS`). 3.1 Flash-Lite stops a
+JSON text at a straight double quote (`מ"מ`, `ש"ח`), so the lesson and retest prompts ask for the
+gershayim sign and `cutTextProblem` sends back a lesson, question, explanation or statement that does
+not end with a closing mark (on 253 lessons and 2,700 retest texts it caught 23 cut or broken texts and
+no good one; answers, cards and titles have no closing mark, so they are not checked). Once a station
+passes those checks, `checkAnswers` (answerCheck.ts) gives its trivia, trueFalse and ballGame items,
+without the marked answers, to a reader who sees only the lesson (or the passages when there is none)
+and asks for ALL the options that are right; an item with another answer, with a second right answer or
+one the reader cannot settle is sent back for a retry. Lessons, retest stations and the answer check
+run on `LEARNING_MODEL` (`GEMINI_LEARNING_MODEL`, default gemini-3.1-flash-lite, the user's decision on
+22.12 after a 13-option comparison); topic grouping and web search stay on `AGENT_MODEL`. There is no
+separate proofreading step: the one that ran from 22.12 to 26.12 (proofread.ts, removed) turned
+statements that are false on purpose into true ones and kept their mark (6 of 240), and the 3.8 check
+below catches the same typos. The prompts add `FAITHFUL_RULES` (conditions and exceptions kept, an example is not a rule,
 plain language), `LESSON_RULES` and per kind `UNDERSTANDING_RULES` (half the items are a moment at
 work; a true/false item is always a statement). `buildRetestActivity` makes a Game
 (trivia, trueFalse, ballGame, order) or a Station (riddle) per station, tagged `learning-retest`, with
@@ -3214,6 +3242,29 @@ tests built before this stored the old default `trivia`, which nobody chose ther
 `mix-weekly-retests` in the `migrations` collection), so a manager who later picks trivia keeps it;
 admin activities keep what is stored. The reminder writes only `retest.reminderSentAt`, and expiry
 moves to no_response only if no finish arrived meanwhile, so a finish during either is not lost.
+
+**Only the lesson's documents go on.** The lesson call gets the whole material (up to
+`MAX_MATERIAL_CHARS`). The stations and the check get `taughtMaterial`: the documents the lesson named
+as its sources, plus the test questions and the web passages. On 12 real cases that is 30% of the
+text (27.12). A lesson that cites only the test questions, or a round without a lesson, keeps everything.
+
+**The 3.8 check.** After the lesson and all the stations are written, and before they are
+saved, `writeNewContent` sends the whole package with the lesson's documents to `AGENT_MODEL` once
+(`reviewPackage`, packageReview.ts, 26.12), so a `LearningPackage` stores the checked version. The
+model returns only what needs fixing: the lesson with `changed`, and per kind the items by number
+(counted per kind across the stations, so two trivia stations share one count). `KIND_REVIEWS` holds
+the editable fields, the prompt lines and the rules of each kind, so a new retest kind needs a row
+there. A fix changes only those fields: the topic, the sources, the media, the station titles and the
+number of items, answers, cards and key points stay, else the original item is kept. It is also kept
+when the fix adds a problem that `retestStationProblems` did not find before (a refused fix is tried
+again after the others, since two corrected true/false marks may only fit together); a lesson fix goes
+through `lessonTextProblems`. Then `checkAnswers` runs once more, only on the stations the check changed
+and against the lesson as it is now (`withoutFailedFixes`): a changed item that the reader answers
+differently goes back to how it was written, and if it no longer fits beside the other fixes the whole
+station does. A failed, cut or unreadable check never stops the process: the content
+goes out as written, with a `content_check` log line, and the same line says how many items were
+fixed. The cost goes to the process (`costUsd`). It is an `EDITOR_CALL`, like the last writing
+attempt.
 
 **Images and videos in the lesson** (`lessonMedia.ts`): up to 4, only for the weak topics. First
 the test's `topicMedia` (topic matched loosely: same words, or one contains the other), then the

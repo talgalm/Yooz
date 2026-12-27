@@ -4,7 +4,7 @@ import { collectAnswers, passes, scoreOf, topicScores, withTopics, answerKey, ty
 import { israelDayAt, personalAreaOpen, reminderAt, retestDueAt, retestSendAt } from './schedule';
 import { channelsFor, learningBlockers, learningChannelsOf, sanitizeLearningSettings, DEFAULT_LEARNING_SETTINGS } from './settings';
 import { contactMessage, lessonMessage, personalLinkMessage, retestInstructions, retestMessage } from './messages';
-import { lessonProblems, lessonSentences, proofProblems, proofSourceOf, retestStationProblems, sourcesFor, withProofSentences } from './content';
+import { cutTextProblem, lessonProblems, lessonSentences, proofProblems, proofSourceOf, retestStationProblems, sourcesFor, taughtMaterial, withProofSentences } from './content';
 import { countersFor } from './report';
 import { belongsToEmployee, normalizedEmail, originalQuestionsOf, parallelLimit, resumeStatusOf, sendRetryDelayMs } from './processRunner';
 import { OPEN_STATUSES } from './types';
@@ -161,7 +161,7 @@ test('messages carry the topics, the link and the deadline, in the language the 
 
 test('a lesson over the word limit, without sources or with unknown sources is sent back', () => {
   const ids = new Set(['D1', 'T1']);
-  const text = Array.from({ length: 120 }, () => 'מילה').join(' ');
+  const text = `${Array.from({ length: 120 }, () => 'מילה').join(' ')}.`;
   assert.deepEqual(lessonProblems({ title: 'כותרת', text, sourceIds: ['D1'] }, 150, ids), []);
   assert.equal(lessonProblems({ title: 'כותרת', text, sourceIds: ['D1'] }, 80, ids).length, 1);
   assert.equal(lessonProblems({ title: '', text, sourceIds: [] }, 150, ids).length, 2);
@@ -173,8 +173,31 @@ test('a lesson over the word limit, without sources or with unknown sources is s
   ]), [{ documentId: 'd', title: 'נוהל' }, { title: 'המבחן' }]);
 });
 
+test('the retest and the check read only the documents the lesson was written from', () => {
+  const passages = [
+    { id: 'D1', title: 'עבודה בגובה', documentId: 'a', text: '' },
+    { id: 'D2', title: 'הגנת פרטיות', documentId: 'b', text: '' },
+    { id: 'P3', title: 'עבודה בגובה', documentId: 'a', text: '' },
+    { id: 'W4', title: 'gov.il', text: '' },
+    { id: 'T1', title: 'המבחן', text: '' },
+  ];
+  const lessonFrom = (...sources: { documentId?: string; title: string }[]) => ({ title: '', text: '', keyPoints: [], sources });
+  assert.deepEqual(taughtMaterial(passages, lessonFrom({ documentId: 'a', title: 'עבודה בגובה' })).map((p) => p.id), ['D1', 'P3', 'W4', 'T1']);
+  assert.deepEqual(taughtMaterial(passages, lessonFrom({ title: 'המבחן' })), passages);
+  assert.deepEqual(taughtMaterial(passages, null), passages);
+});
+
+test('a text the model stopped in the middle is sent back with the place it stopped at', () => {
+  const whole = ['נועלים את המכונה.', 'מה עושים?', 'אסור לגעת!', 'קראו "סכנה!"', 'פונים למד״א (101).', 'בהצלחה! 👍', 'اتصل بالمشرف؟', 'Ask the manager."', 'השלימו את המשפט:', ''];
+  for (const text of whole) assert.equal(cutTextProblem(text), null, text);
+  for (const text of ['נועלים את המכונה. יש להזעיק מיד מד', 'כפפות בעובי של 0.3 מ', 'לקוח מפקיד 30,000 ש']) assert.match(cutTextProblem(text) ?? '', new RegExp(`${text.slice(-10)}": finish the sentence`));
+  const text = `${Array.from({ length: 60 }, () => 'מילה').join(' ')}. חייגו למד`;
+  assert.deepEqual(lessonProblems({ title: 't', text, sourceIds: ['D1'] }, 150, new Set(['D1'])).length, 1);
+  assert.deepEqual(lessonProblems({ title: 't', text: `${text}״א.`, sourceIds: ['D1'] }, 150, new Set(['D1'])), []);
+});
+
 test('a retest must have the exact count, real topics, and no question copied from the original', () => {
-  const question = (text: string, topic = 'עבודה בגובה') => ({ text, answers: ['רתמה', 'קסדה', 'כפפות', 'משקפיים'], correctIndex: 1, explanation: 'הסבר', topic, sourceIds: ['D1'] });
+  const question = (text: string, topic = 'עבודה בגובה') => ({ text, answers: ['רתמה', 'קסדה', 'כפפות', 'משקפיים'], correctIndex: 1, explanation: 'הסבר.', topic, sourceIds: ['D1'] });
   const ids = new Set(['D1']);
   const good = [question('מה הגובה שדורש רתמה?'), question('מי מאשר עבודה בגובה?'), question('מתי בודקים את הציוד?')];
   const problems = (questions: unknown[], original: string[] = []) => retestStationProblems('trivia', { questions }, 3, ['עבודה בגובה'], ids, original);
@@ -182,6 +205,7 @@ test('a retest must have the exact count, real topics, and no question copied fr
   assert.ok(problems(good.slice(0, 2)).some((p) => p.includes('exactly 3')));
   assert.ok(problems(good, ['מה הגובה שדורש רתמה']).some((p) => p.includes('word for word')));
   assert.ok(problems([...good.slice(0, 2), question('שאלה על נושא אחר?', 'אחר')]).some((p) => p.includes('unknown topic')));
+  assert.deepEqual(problems([...good.slice(0, 2), question('לקוח מפקיד 30,000 ש')]).map((p) => p.slice(0, 27)), ['item 3: the text stops with']);
 });
 
 test('the original questions become material with their correct answers', () => {

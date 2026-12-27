@@ -23,7 +23,7 @@ test('a topic with an en dash, an em dash or other quotes still matches after th
 });
 
 test('a retest item on a dashed topic passes the check and keeps the exact topic name', () => {
-  const question = { text: 'איזה מטף מתאים לשריפת שמן?', answers: ['מים', 'קצף', 'חול', 'אוויר'], correctIndex: 1, explanation: 'קצף חונק את האש', topic: FIRE, sourceIds: ['D1'] };
+  const question = { text: 'איזה מטף מתאים לשריפת שמן?', answers: ['מים', 'קצף', 'חול', 'אוויר'], correctIndex: 1, explanation: 'קצף חונק את האש.', topic: FIRE, sourceIds: ['D1'] };
   const content = cleanContent({ questions: [question, { ...question, text: 'מה מסווג שריפת עץ?' }, { ...question, text: 'באיזו קבוצה נמצא חשמל?' }] });
   assert.deepEqual(retestStationProblems('trivia', content, 3, [FIRE], new Set(['D1']), []), []);
   const named = withTopicNames('trivia', content, [FIRE]);

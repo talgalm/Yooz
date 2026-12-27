@@ -1,10 +1,10 @@
 import { Types } from 'mongoose';
 import { KnowledgeDocument } from '../../models';
-import { generate, LEARNING_MODEL, parseJson } from '../aiAgent/gemini';
+import { EDITOR_CALL, generate, LEARNING_MODEL, parseJson, type GenerateOptions } from '../aiAgent/gemini';
 import { WHOLE_BANK_WORD_LIMIT } from '../aiAgent/knowledgeBank';
 import { cleanContent, cleanText, LIMITS as TEXT_LIMITS, normalizeForCompare, STATION_FORMATS } from '../aiAgent/stationFormats';
 import { searchChunks } from '../aiAgent/vectorSearch';
-import { answerCheckProblems } from './answerCheck';
+import { checkAnswers } from './answerCheck';
 import { ITEM_LIST, retestItemsOf, stationItemTexts } from './retestStations';
 import type { Lesson, LearningLanguage, LessonSource, RetestKind, RetestStation } from './types';
 import { languageOf } from '../../utils/languages';
@@ -17,6 +17,10 @@ export class LearningError extends Error {
   constructor(readonly code: 'ai_failed' | 'no_material' | 'cost_cap', readonly detail = '') {
     super(detail ? `${code}: ${detail}` : code);
   }
+}
+
+export function writerOf(attempt: number): Pick<GenerateOptions, 'model' | 'thinkingLevel' | 'timeoutMs' | 'attempts'> {
+  return attempt < MAX_ATTEMPTS ? { model: LEARNING_MODEL } : EDITOR_CALL;
 }
 
 const TOPIC_SEPARATORS = /[\s\p{Pd}"'`´״׳“”„‘’]+/gu;
@@ -147,7 +151,7 @@ export async function gatherMaterial(input: {
   return passages;
 }
 
-function passageBlock(passages: Passage[]): string {
+export function passageBlock(passages: Passage[]): string {
   return passages.map((p) => `[${p.id}] ${p.title}\n${p.text}`).join('\n\n');
 }
 
@@ -155,21 +159,39 @@ function wordsIn(text: string): number {
   return text.split(/\s+/).filter(Boolean).length;
 }
 
-export function lessonProblems(lesson: { title: string; text: string; sourceIds: string[] }, maxWords: number, passageIds: Set<string>): string[] {
+const CLOSED_TEXT = /[\p{Sentence_Terminal}…:][\s\p{Pe}\p{Pi}\p{Pf}\p{Extended_Pictographic}\uFE0F"'״׳]*$/u;
+const SHOWN_ENDING = 40;
+
+export function cutTextProblem(text: string): string | null {
+  const trimmed = text.trim();
+  return !trimmed || CLOSED_TEXT.test(trimmed) ? null : `the text stops without a closing mark, at "${trimmed.slice(-SHOWN_ENDING)}": finish the sentence and end it with a period or a question mark`;
+}
+
+export function lessonTextProblems(lesson: { title: string; text: string }, maxWords: number): string[] {
   const problems: string[] = [];
   const words = wordsIn(lesson.text);
   if (!lesson.title.trim()) problems.push('missing title');
   if (words < Math.min(40, Math.round(maxWords / 3))) problems.push(`the text is too short (${words} words)`);
   if (words > Math.round(maxWords * 1.2)) problems.push(`the text is ${words} words, the limit is ${maxWords}`);
+  const cut = cutTextProblem(lesson.text);
+  if (cut) problems.push(cut);
+  return problems;
+}
+
+export function lessonProblems(lesson: { title: string; text: string; sourceIds: string[] }, maxWords: number, passageIds: Set<string>): string[] {
+  const problems = lessonTextProblems(lesson, maxWords);
   if (lesson.sourceIds.length === 0) problems.push('no sourceIds');
   if (lesson.sourceIds.some((id) => !passageIds.has(id))) problems.push('unknown sourceIds');
   return problems;
 }
 
+export const GERSHAYIM_RULE = 'Never put a straight double quote inside a text or an answer: write an abbreviation with the gershayim sign, as in \u05DE\u05E0\u05DB\u05F4\u05DC.';
+
 const FAITHFUL_RULES = [
   'Write short everyday sentences in the words workers use at work, with correct spelling.',
   'Keep every condition and exception of a rule exactly as the passages state it: when it applies, to whom, and what is excluded. Never widen or narrow a rule.',
   'A number or a name the passages give only as an example is not a rule.',
+  GERSHAYIM_RULE,
 ];
 
 const LESSON_RULES = [
@@ -194,7 +216,6 @@ const RETEST_RULES = [
   'Never copy a sentence from the lesson or the passages. A worker who only memorized the lesson wording must not be able to answer.',
   'The correct answer is complete: if the rule needs two things, it has both. No wrong answer is also correct.',
   'Every answer answers the question asked, in the same kind and unit (a question about time gets times).',
-  'Never put a straight double quote inside a text or an answer: write an abbreviation with the gershayim sign, as in \u05DE\u05E0\u05DB\u05F4\u05DC.',
   ...FAITHFUL_RULES,
 ];
 
@@ -238,7 +259,7 @@ export async function writeLesson(input: { topics: string[]; passages: Passage[]
         },
         required: ['title', 'text', 'keyPoints', 'sourceIds'],
       },
-      model: LEARNING_MODEL,
+      ...writerOf(attempt),
       temperature: 0.4,
     });
     input.meter.add(response.costUsd);
@@ -268,6 +289,12 @@ export function sourcesFor(ids: string[], passages: Passage[]): LessonSource[] {
   return sources;
 }
 
+export function taughtMaterial(passages: Passage[], lesson: Lesson | null): Passage[] {
+  const cited = new Set(lesson?.sources.map((source) => source.documentId));
+  const isTaught = (passage: Passage) => Boolean(passage.documentId) && cited.has(passage.documentId);
+  return passages.some(isTaught) ? passages.filter((passage) => !passage.documentId || isTaught(passage)) : passages;
+}
+
 function lessonBlock(lesson: Lesson | null | undefined, sentences: string[]): string {
   if (!lesson) return '';
   const lessonText = `Lesson the worker received:\n${lesson.title}\n${lesson.text}`;
@@ -288,6 +315,14 @@ const KIND_PROMPT: Record<RetestKind, string> = {
   riddle: 'a riddle station',
 };
 
+const SENTENCE_FIELDS: Record<RetestKind, string[]> = {
+  trivia: ['text', 'explanation'],
+  trueFalse: ['text'],
+  ballGame: ['text'],
+  order: [],
+  riddle: [],
+};
+
 export function retestStationProblems(kind: RetestKind, content: Record<string, unknown>, count: number, topics: string[], passageIds: Set<string>, original: string[]): string[] {
   const problems = STATION_FORMATS[kind].validate(content, passageIds).map((p) => `${p.code}${p.item !== undefined ? ` (item ${p.item + 1})` : ''}${p.detail ? `: ${p.detail}` : ''}`);
   const items = retestItemsOf({ kind, content });
@@ -296,8 +331,9 @@ export function retestStationProblems(kind: RetestKind, content: Record<string, 
   const texts = stationItemTexts({ kind, content });
   items.forEach((item, i) => {
     const key = normalizeForCompare(texts[i] ?? '');
-    if (key && originalKeys.has(key)) problems.push(`item ${i + 1} repeats an original question word for word`);
+    if (key && originalKeys.has(key)) problems.push(`item ${i + 1} repeats an original question word for word: "${texts[i]}"`);
     if (!matchTopic(topics, item.topic)) problems.push(`item ${i + 1} has an unknown topic`);
+    for (const cut of SENTENCE_FIELDS[kind].map((field) => cutTextProblem(String(item[field] ?? '')))) if (cut) problems.push(`item ${i + 1}: ${cut}`);
   });
   return problems;
 }
@@ -447,7 +483,7 @@ export async function writeRetestStation(input: {
         }],
       }],
       jsonSchema: retestSchema(input.kind, input.count, input.topics, proofChoices),
-      model: LEARNING_MODEL,
+      ...writerOf(attempt),
       temperature: 0.5,
     });
     input.meter.add(response.costUsd);
@@ -458,7 +494,7 @@ export async function writeRetestStation(input: {
     if (!String(title ?? '').trim()) problems.push('the station has no title');
     const source = proofSourceOf(material, input.lesson);
     if (!sequence) problems.push(...proofProblems(input.kind, content, source));
-    if (!sequence && problems.length === 0) problems.push(...await answerCheckProblems(input.kind, content, source.texts, input.meter));
+    if (!sequence && problems.length === 0) problems.push(...(await checkAnswers(input.kind, content, source.texts, input.meter)).map((mismatch) => mismatch.problem));
     if (problems.length === 0) return { kind: input.kind, title: String(title).trim(), content: withTopicNames(input.kind, withoutProof(input.kind, content), input.topics) };
     previous = problems.join('; ');
   }

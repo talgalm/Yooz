@@ -2,6 +2,7 @@ import { GEMINI_API_KEY } from '../../config';
 
 export const AGENT_MODEL = process.env.GEMINI_AGENT_MODEL || 'gemini-3.8-flash';
 export const LEARNING_MODEL = process.env.GEMINI_LEARNING_MODEL || 'gemini-3.1-flash-lite';
+export const TRANSLATION_MODEL = process.env.GEMINI_TRANSLATION_MODEL || 'gemini-3.1-flash-lite';
 export const EMBEDDING_MODEL = process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-2';
 export const EMBEDDING_DIMENSIONS = 768;
 export const IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image';
@@ -15,6 +16,10 @@ const RETRYABLE_STATUSES = [429, 500, 502, 503, 504];
 const MAX_ATTEMPTS = 3;
 const EMBED_BATCH = 100;
 
+export type ThinkingLevel = 'low' | 'medium' | 'high';
+
+export const EDITOR_CALL = { model: AGENT_MODEL, thinkingLevel: 'low', timeoutMs: 90_000, attempts: 2 } as const;
+
 interface ModelPrice {
   inputPerMillion: number;
   outputPerMillion: number;
@@ -26,11 +31,14 @@ const MODEL_PRICES: Record<string, ModelPrice> = {
   'gemini-3.1-flash-lite': { inputPerMillion: 0.25, outputPerMillion: 1.5 },
   'gemini-3-flash-preview': { inputPerMillion: 0.5, outputPerMillion: 3 },
   'gemini-2.5-flash-lite': { inputPerMillion: 0.1, outputPerMillion: 0.4 },
-  'gemini-embedding-2': { inputPerMillion: 0.15, outputPerMillion: 0 },
+  'gemini-embedding-2': { inputPerMillion: 0.2, outputPerMillion: 0 },
   'gemini-embedding-001': { inputPerMillion: 0.15, outputPerMillion: 0 },
 };
-const FALLBACK_PRICE = MODEL_PRICES['gemini-3.8-flash'];
-export const WEB_SEARCH_PRICE_USD = 0.035;
+const PRICE_CHANGES: { model: string; from: Date; price: ModelPrice }[] = [
+  { model: 'gemini-3.8-flash', from: new Date('2027-01-01T00:00:00Z'), price: { inputPerMillion: 1.5, outputPerMillion: 7.5 } },
+];
+const FALLBACK_MODEL = 'gemini-3.8-flash';
+export const WEB_SEARCH_PRICE_USD = 0.014;
 
 export interface FunctionCall {
   name: string;
@@ -76,8 +84,10 @@ export interface GenerateOptions {
   googleSearch?: boolean;
   jsonSchema?: Record<string, unknown>;
   temperature?: number;
+  thinkingLevel?: ThinkingLevel;
   maxOutputTokens?: number;
   timeoutMs?: number;
+  attempts?: number;
 }
 
 export interface GenerateResult {
@@ -123,12 +133,14 @@ export function finishOutcome(finishReason: string): FinishOutcome {
   return RETRYABLE_FINISHES.has(finishReason) ? 'retry' : 'fail';
 }
 
-export function priceFor(model: string): ModelPrice {
-  return MODEL_PRICES[model] ?? FALLBACK_PRICE;
+export function priceFor(model: string, at = new Date()): ModelPrice {
+  const priced = MODEL_PRICES[model] ? model : FALLBACK_MODEL;
+  const change = PRICE_CHANGES.filter((each) => each.model === priced && each.from <= at).at(-1);
+  return change?.price ?? MODEL_PRICES[priced];
 }
 
-export function costOf(model: string, usage: Usage): number {
-  const price = priceFor(model);
+export function costOf(model: string, usage: Usage, at = new Date()): number {
+  const price = priceFor(model, at);
   return (usage.inputTokens * price.inputPerMillion + usage.outputTokens * price.outputPerMillion) / 1_000_000;
 }
 
@@ -162,6 +174,7 @@ export function requestBody(options: GenerateOptions): Record<string, unknown> {
   if (options.googleSearch) tools.push({ google_search: {} });
   const generationConfig: Record<string, unknown> = { temperature: options.temperature ?? 0.4 };
   if (options.maxOutputTokens) generationConfig.maxOutputTokens = options.maxOutputTokens;
+  if (options.thinkingLevel) generationConfig.thinkingConfig = { thinkingLevel: options.thinkingLevel };
   if (options.jsonSchema) {
     generationConfig.responseMimeType = 'application/json';
     generationConfig.responseJsonSchema = options.jsonSchema;
@@ -177,10 +190,10 @@ export function requestBody(options: GenerateOptions): Record<string, unknown> {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function postJson<T>(url: string, body: unknown, timeoutMs: number): Promise<T> {
+async function postJson<T>(url: string, body: unknown, timeoutMs: number, attempts = MAX_ATTEMPTS): Promise<T> {
   if (!GEMINI_API_KEY) throw new GeminiError('GEMINI_API_KEY is not configured', 0);
   let lastError: GeminiError | null = null;
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
       const res = await fetch(url, {
         method: 'POST',
@@ -196,7 +209,7 @@ async function postJson<T>(url: string, body: unknown, timeoutMs: number): Promi
       if (err instanceof GeminiError && !RETRYABLE_STATUSES.includes(err.status)) throw err;
       lastError = err instanceof GeminiError ? err : new GeminiError(err instanceof Error ? err.message : String(err), 0);
     }
-    if (attempt < MAX_ATTEMPTS) await wait(1500 * attempt);
+    if (attempt < attempts) await wait(1500 * attempt);
   }
   throw lastError ?? new GeminiError('Gemini request failed', 0);
 }
@@ -210,6 +223,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
       `${API_BASE}/${model}:generateContent`,
       requestBody(options),
       options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      options.attempts,
     );
     const result = parseGenerateResponse(data, model, Boolean(options.googleSearch));
     const outcome = finishOutcome(result.finishReason);

@@ -42,6 +42,17 @@ test('a glitch is asked again once and billed, a cut answer is an error at once'
   assert.equal(cut.length, 1);
 });
 
+test('a call that limits its attempts stops there when Gemini is down', async () => {
+  const { generate } = await import('./gemini');
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls += 1;
+    return new Response('overloaded', { status: 503 });
+  }) as typeof fetch;
+  await assert.rejects(() => generate({ contents: [], attempts: 1 }), /Gemini 503/);
+  assert.equal(calls, 1);
+});
+
 test('topics of a long document come from every part and are merged once, and a blocked answer leaves no topics but a note', async () => {
   const { suggestTopics } = await import('./knowledgeBank');
   const part = (n: number) => `${`פרק ${n}: ${'מילה '.repeat(30)}\n`.repeat(500)}`;

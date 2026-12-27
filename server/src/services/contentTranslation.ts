@@ -1,8 +1,9 @@
 import crypto from 'node:crypto';
-import { GEMINI_API_KEY, GEMINI_MODEL } from '../config';
+import { GEMINI_API_KEY } from '../config';
 import { ContentTranslation } from '../models/ContentTranslation';
 import { DEFAULT_LANG, languageOf } from '../utils/languages';
 import { plainDashes } from '../utils/plainDashes';
+import { TRANSLATION_MODEL } from './aiAgent/gemini';
 
 const HEBREW = /[֐-׿]/;
 
@@ -56,7 +57,11 @@ export function cacheKey(lang: string, source: string): string {
   return crypto.createHash('sha256').update(`${lang}:${source}`).digest('hex');
 }
 
-const BATCH_SIZE = 40;
+export const BATCH_SIZE = 40;
+
+export function translatedText(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? plainDashes(value) : null;
+}
 
 function buildPrompt(lang: string, sources: string[]): string {
   return [
@@ -76,7 +81,7 @@ function buildPrompt(lang: string, sources: string[]): string {
 export type BatchAnswer = string[] | 'mismatch' | null;
 
 async function askGemini(lang: string, sources: string[]): Promise<BatchAnswer> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${TRANSLATION_MODEL}:generateContent`;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20_000);
 
@@ -99,7 +104,7 @@ async function askGemini(lang: string, sources: string[]): Promise<BatchAnswer> 
     const parsed: unknown = JSON.parse(text);
     if (!Array.isArray(parsed)) return null;
     if (parsed.length !== sources.length) return 'mismatch';
-    return parsed.map((v, i) => (typeof v === 'string' && v.trim() ? plainDashes(v) : sources[i]));
+    return parsed.map((v, i) => translatedText(v) ?? sources[i]);
   } catch {
     return null;
   } finally {

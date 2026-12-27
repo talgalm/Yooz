@@ -19,9 +19,17 @@ test('the answer check reads the marked answer of every question kind', () => {
 
 test('the answer check flags items a reader of the lesson answers differently', () => {
   const items = checkItemsOf('trueFalse', { statements: [{ text: 'a', isTrue: true }, { text: 'b', isTrue: false }, { text: 'c', isTrue: true }] });
-  const problems = answerMismatches(items, [1, 1, 0]);
-  assert.equal(problems.length, 2);
-  assert.match(problems[0], /^item 2: .* picks true, not false/);
-  assert.match(problems[1], /^item 3: .* cannot tell the answer/);
-  assert.deepEqual(answerMismatches(items, [1, 2, 1]), []);
+  const mismatches = answerMismatches(items, [[1], [1], [0]]);
+  assert.deepEqual(mismatches.map((m) => m.item), [1, 2]);
+  assert.match(mismatches[0].problem, /^item 2: .* picks true, while only false is marked right/);
+  assert.match(mismatches[1].problem, /^item 3: .* cannot tell the answer/);
+  assert.deepEqual(answerMismatches(items, [[1], [2], [1]]), []);
+  assert.equal(answerMismatches(items, [1, [], ['x']]).length, 3);
+});
+
+test('a question with a second right answer is flagged even when the marked one is right', () => {
+  const items = checkItemsOf('trivia', { questions: [{ text: 'מתי נועלים?', answers: ['לפני טיפול', 'בסוף היום', 'לפני כל תיקון', 'אף פעם'], correctIndex: 0 }] });
+  const [mismatch] = answerMismatches(items, [[1, 3]]);
+  assert.match(mismatch.problem, /picks answer 1 \("לפני טיפול"\) and also answer 3 \("לפני כל תיקון"\), while only answer 1/);
+  assert.deepEqual(answerMismatches(items, [[1, 1]]), []);
 });

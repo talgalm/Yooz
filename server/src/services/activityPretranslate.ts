@@ -1,5 +1,14 @@
 import { Activity, Station, Game, Mission } from '../models';
-import { collectProse, translationsFor } from './contentTranslation';
+import { cachedTranslations, collectProse, translationsFor } from './contentTranslation';
+import { whileLeased } from './leases';
+import { checkStoredTranslations } from './translationCheck';
+
+async function translateChecked(sources: string[], lang: string): Promise<number> {
+  const known = await cachedTranslations(sources, lang);
+  const translations = await translationsFor(sources, lang);
+  await checkStoredTranslations(sources.filter((source) => !known.has(source)), lang);
+  return translations.size;
+}
 
 export async function pretranslateActivity(activityId: string, langs: string[]): Promise<number> {
   const targets = langs.filter((l) => l && l !== 'he');
@@ -31,8 +40,7 @@ export async function pretranslateActivity(activityId: string, langs: string[]):
 
   let translated = 0;
   for (const lang of targets) {
-    const map = await translationsFor(sources, lang);
-    translated += map.size;
+    translated += await whileLeased(`translate:${activityId}:${lang}`, () => translateChecked(sources, lang));
   }
   return translated;
 }
