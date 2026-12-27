@@ -1,9 +1,7 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { styled, keyframes } from '@mui/material/styles';
-
-const FRAME_BORDER = '#2c1537';
-const GUIDELINES_PURPLE = '#632e7d';
-const GUIDELINES_BORDER = '#9248a3';
+import { useActivityPalette } from '../../context/activityPaletteContext';
+import { paletteVariables } from '../../utils/activityPalette';
 
 const overlayIn = keyframes`
   0% { opacity: 0; }
@@ -44,8 +42,8 @@ const PopupFrame = styled('div')<{ exiting?: boolean }>(({ exiting }) => ({
   maxWidth: 380,
   maxHeight: 'calc(100dvh - 20px)',
   overflow: 'hidden',
-  background: GUIDELINES_PURPLE,
-  border: `3px solid ${FRAME_BORDER}`,
+  background: 'var(--palette-frame)',
+  border: '3px solid var(--palette-frame-edge)',
   borderRadius: 24,
   padding: 'clamp(6px, 1.6vh, 10px)',
   boxShadow: `0 12px 40px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.3)`,
@@ -63,9 +61,9 @@ const HeaderRow = styled('div')({
 const TitleText = styled('div')({
   fontSize: 'clamp(17px, 2.5vh, 20px)',
   fontWeight: 900,
-  color: '#fff',
+  color: 'var(--palette-frame-title)',
   letterSpacing: 1.2,
-  textShadow: `-1px -1px 0 ${GUIDELINES_BORDER}, 1px -1px 0 ${GUIDELINES_BORDER}, -1px 1px 0 ${FRAME_BORDER}, 1px 1px 0 ${FRAME_BORDER}, 2px 3px 0 #254418`,
+  textShadow: '-1px -1px 0 var(--palette-frame-glow), 1px -1px 0 var(--palette-frame-glow), -1px 1px 0 var(--palette-frame-edge), 1px 1px 0 var(--palette-frame-edge), 2px 3px 0 var(--palette-frame-drop)',
   textAlign: 'center',
   padding: '0 28px',
 });
@@ -76,7 +74,7 @@ const CloseButton = styled('button')({
   top: 4,
   background: 'none',
   border: 'none',
-  color: GUIDELINES_BORDER,
+  color: 'var(--palette-frame-glow)',
   fontSize: 22,
   fontWeight: 700,
   cursor: 'pointer',
@@ -88,8 +86,8 @@ const CloseButton = styled('button')({
 });
 
 const ContentArea = styled('div')({
-  background: '#fff',
-  border: `3px solid ${FRAME_BORDER}`,
+  background: 'var(--palette-paper)',
+  border: '3px solid var(--palette-frame-edge)',
   borderRadius: 16,
   padding: 'clamp(16px, 2.4vh, 22px) clamp(14px, 3vw, 20px)',
   display: 'flex',
@@ -101,7 +99,7 @@ const ContentArea = styled('div')({
 
 const DescriptionText = styled('div')({
   fontSize: 'clamp(14px, 2vh, 16px)',
-  color: '#3F3E2F',
+  color: 'var(--palette-paper-ink)',
   lineHeight: 1.55,
   whiteSpace: 'pre-wrap',
   textAlign: 'center',
@@ -116,6 +114,7 @@ interface StationDescriptionPopupProps {
 
 export default function StationDescriptionPopup({ title, description, onDismiss }: StationDescriptionPopupProps) {
   const [exiting, setExiting] = useState(false);
+  const palette = useActivityPalette();
 
   const handleDismiss = () => {
     setExiting(true);
@@ -123,7 +122,7 @@ export default function StationDescriptionPopup({ title, description, onDismiss 
   };
 
   return (
-    <Overlay exiting={exiting} onClick={handleDismiss}>
+    <Overlay exiting={exiting} onClick={handleDismiss} style={paletteVariables(palette) as CSSProperties}>
       <PopupFrame exiting={exiting} onClick={(e) => e.stopPropagation()}>
         <HeaderRow>
           <TitleText>{title}</TitleText>
