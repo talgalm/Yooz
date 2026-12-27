@@ -1,6 +1,6 @@
 import { Types } from 'mongoose';
 import { KnowledgeDocument } from '../../models';
-import { EDITOR_CALL, generate, LEARNING_MODEL, parseJson, SEARCH_MODEL, type GenerateOptions, type GenerateResult } from '../aiAgent/gemini';
+import { EDITOR_CALL, generate, LEARNING_MODEL, LESSON_CALL, parseJson, SEARCH_MODEL, type GenerateOptions, type GenerateResult } from '../aiAgent/gemini';
 import { WHOLE_BANK_WORD_LIMIT } from '../aiAgent/knowledgeBank';
 import { cleanContent, cleanText, LIMITS as TEXT_LIMITS, normalizeForCompare, STATION_FORMATS } from '../aiAgent/stationFormats';
 import { searchChunks } from '../aiAgent/vectorSearch';
@@ -20,8 +20,8 @@ export class LearningError extends Error {
   }
 }
 
-export function writerOf(attempt: number): Pick<GenerateOptions, 'model' | 'thinkingLevel' | 'timeoutMs' | 'attempts'> {
-  return attempt < MAX_ATTEMPTS ? { model: LEARNING_MODEL } : EDITOR_CALL;
+export function writerOf(attempt: number): Pick<GenerateOptions, 'model' | 'thinkingLevel' | 'timeoutMs' | 'attempts' | 'backup'> {
+  return attempt < MAX_ATTEMPTS ? LESSON_CALL : EDITOR_CALL;
 }
 
 const TOPIC_SEPARATORS = /[\s\p{Pd}"'`´״׳“”„‘’]+/gu;

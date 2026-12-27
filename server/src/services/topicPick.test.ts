@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 process.env.GEMINI_API_KEY = 'offline-test-key';
+process.env.OPENAI_API_KEY = '';
 
 test('a file goes with all its topics to the departments it is written for, and the AI is asked only for those', async () => {
   const { pickTopics } = await import('./topicAssignment');

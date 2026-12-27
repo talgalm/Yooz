@@ -53,7 +53,10 @@ API and the built React SPA — no separate frontend host.
 - **Video collages**: ffmpeg encode runs on AWS Lambda (see `LAMBDA_SETUP.md`,
   `server/src/lambda/collageHandler.ts`). The only ffmpeg still run on the box is the legacy
   synchronous `POST /api/collage/generate`.
-- **AI**: Google Gemini, one model setting per use in `services/aiAgent/gemini.ts` (since 27.12, after
+- **AI, OpenAI**: with `OPENAI_API_KEY` set, GPT-6 Luna (`gpt-6-luna`) writes the lessons and retests
+  (and their check), translations (and their check), the characters, both help chats, the topics of a
+  file and the departments it belongs to. See "Two AI providers" in the AI agent section.
+- **AI, Google**: Gemini, one model setting per use in `services/aiAgent/gemini.ts` (since 27.12, after
   a test of all 20 places that call a model; until then help, avatar chat, answer checking and
   tutorials shared `GEMINI_MODEL`, 2.5 Flash-Lite, which is gone). The rule: 3.1 Flash-Lite where a
   person waits or the text is checked afterwards, 3.8 Flash on low thinking (`LOW_THINKING`) where it
@@ -157,7 +160,7 @@ are first-time setup / manual ops. Lambda deploy: `.github/workflows/deploy-lamb
 
 ### Config / env (`server/src/config.ts`)
 `PORT`(3000) · `JWT_SECRET` · `MONGODB_URI` · `ADMIN_EMAIL`/`ADMIN_PASSWORD` (super-admin seed)
-· `MEDIA_BUCKET`/`MEDIA_REGION`/`MEDIA_CDN_URL` (S3 + CloudFront) · `GEMINI_API_KEY` and one optional model per use, defaults in `aiAgent/gemini.ts` (`GEMINI_AGENT_MODEL`, `GEMINI_RESEARCH_MODEL`, `GEMINI_LEARNING_MODEL`, `GEMINI_TRANSLATION_MODEL`, `GEMINI_CHAT_MODEL`, `GEMINI_SEARCH_MODEL`, `GEMINI_DECISION_MODEL`, `GEMINI_IMAGE_MODEL`, `GEMINI_EMBEDDING_MODEL`) · `AZURE_SPEECH_KEY`/`_REGION` ·
+· `MEDIA_BUCKET`/`MEDIA_REGION`/`MEDIA_CDN_URL` (S3 + CloudFront) · `OPENAI_API_KEY` (optional, turns GPT-6 Luna on; without it everything runs on Gemini) · `GEMINI_API_KEY` and one optional model per use, defaults in `aiAgent/gemini.ts` (`GEMINI_AGENT_MODEL`, `GEMINI_RESEARCH_MODEL`, `GEMINI_LEARNING_MODEL`, `GEMINI_TRANSLATION_MODEL`, `GEMINI_CHAT_MODEL`, `GEMINI_SEARCH_MODEL`, `GEMINI_DECISION_MODEL`, `GEMINI_IMAGE_MODEL`, `GEMINI_EMBEDDING_MODEL`) · `AZURE_SPEECH_KEY`/`_REGION` ·
 `TEXTME_API_TOKEN`/`_USERNAME`/`_SOURCE` · `WHATSAPP_TOKEN`/`WHATSAPP_PHONE_NUMBER_ID`/`WHATSAPP_TEMPLATE`/`WHATSAPP_TEMPLATE_LANG` (learning messages on WhatsApp, §21) · `RESEND_API_KEY` (automated reports, §4; sender is the `EMAIL_FROM` constant) ·
 `CORS_ORIGIN` (comma list; unset = allow all) ·
 `REGISTER_PHONE_KEY` (shared secret for the public register-phone API; unset = that one endpoint
@@ -575,7 +578,8 @@ No admin auth — the `statsShareToken` is the credential.
   halves until it fits, `translateInHalves`, instead of leaving all 40 in Hebrew; a failed request
   is not split), and caches each one in **`ContentTranslation`**
   (`contenttranslations`), keyed by sha256 of `lang:source`. Editing the text in the admin
-  changes its hash, so there is nothing to invalidate. The model is `TRANSLATION_MODEL`
+  changes its hash, so there is nothing to invalidate. The call is `TRANSLATION_CALL` (GPT-6 Luna when
+  `OPENAI_API_KEY` is set), and the Google model behind it is `TRANSLATION_MODEL`
   (`GEMINI_TRANSLATION_MODEL`, default gemini-3.1-flash-lite, in `aiAgent/gemini.ts`), the user's
   decision on 26.12; it was 2.5 Flash-Lite, and translations cached from it stay as
   they are. Google closes 3.1 Flash-Lite on 7.5.2027: set the env to its successor before then.
@@ -587,8 +591,8 @@ No admin auth — the `statsShareToken` is the credential.
   and missions — so the first participant to pick that language does not wait for the model.
   Fire-and-forget: if it fails, the participant path still translates what it finds missing.
   This is also the one place where a translation is checked (`translationCheck.ts`, 26.12), since
-  nobody waits for it: the texts it just translated are stored as they came, then 3.8 Flash on low
-  thinking (`EDITOR_CALL`) gets each batch of 40 beside its Hebrew and returns only real problems (a
+  nobody waits for it: the texts it just translated are stored as they came, then `REVIEW_CALL` (Luna, or
+  3.8 Flash on low thinking) gets each batch of 40 beside its Hebrew and returns only real problems (a
   lost negation, a wrong term, Hebrew left in). A fix replaces the cached text only if that text has
   not changed meanwhile, and passes the same `translatedText` guard as a translation; a failed check
   leaves the 3.1 text. Texts that were already in the cache are not checked again. The work runs
@@ -2194,7 +2198,8 @@ to 150 words, one definition per chunk, headed by its section title. Documents k
 their last ingest. Embeddings in batches of 100, AI topic suggestions, then ready. Topics read the
 whole file in parts of 80,000 characters cut at line ends (`TOPIC_PART_CHARS`): up to 12 parts spread
 from first to last, 3-8 topics from each in parallel, then one merge call down to 3-12; a file of one
-part is a single call. **Models** (27.12, every step tested): a file of one part is read by 3.8 on low
+part is a single call. **Models** (27.12, every step tested; with `OPENAI_API_KEY` Luna does all three steps, and
+this is what stands behind it): a file of one part is read by 3.8 on low
 thinking (`FILE_READER`), graded the same as full thinking (9.25 against 9.20) in 2 seconds instead of
 7. In a long file `RESEARCH_MODEL` reads the parts (`PART_READER`, a prompt that follows the document's
 sections) and 3.8 low merges the lists, about a quarter of the old price for the same grade; with the
@@ -2225,6 +2230,27 @@ through `FileUploadButton` to S3 first; the server downloads them back only from
 minutes), otherwise an in-server similarity over a cursor of every chunk of the bank (or the chosen
 documents) in batches of 500, keeping the top results (`keepTop`), so it also works on a cluster tier
 without Vector Search and on a local mongod.
+
+**Two AI providers** (27.12). `generate` in `gemini.ts` is the one door for every text call. A model whose
+name starts with `gpt-` goes to OpenAI's Responses API through `openai.ts`, which builds the request and
+turns the answer into the same `GenerateResult`, so callers do not know who answered. Each use has a
+ready call: `CHAT_CALL` (low effort), `LESSON_CALL`, `REVIEW_CALL`, `TRANSLATION_CALL`, `FILE_CALL`,
+`FILE_PART_CALL`, `DEPARTMENT_CALL` (medium). With `OPENAI_API_KEY` they point at `LUNA_MODEL` and carry the
+Google call as `backup`; without the key they are the Google call itself, so removing the key turns
+Luna off. When Luna fails for any reason (no credit, timeout, a blocked or cut answer) `generate` asks
+the backup in the same call and logs `[ai] the first model failed`. Luna gets 60% of the time limit
+(`FIRST_MODEL_SHARE`), so a person who waits never waits longer than before.
+Stay on Google: the activity build and its check, tutorial scripts, question topics (`LEARNING_MODEL`),
+departments left without topics (`RESEARCH_MODEL`), typed answers and the riddle leak check
+(`DECISION_MODEL`), web search, embeddings and images. In a blind comparison (27.12) Luna was better in
+lessons (7.2 against 6.4), chats and files, equal in translation for a third of the price, and weaker in
+builds (7.0 against 7.6) and scripts.
+`openai.ts` notes: the schema is made strict (every object closed, an optional field may be null and is
+dropped again on the way back); length limits on a list of texts are removed, because Luna fills them
+with junk; `maxOutputTokens` is not passed, since its thinking counts against it (the prompts set the
+length); `temperature` is not supported; `store: false` keeps the text out of OpenAI's saved responses.
+Prices per 1M tokens: 0.10 in, 0.01 cached, 0.50 out. Function tools are not wired: only the build uses them.
+Documents of a company are sent to OpenAI too once the key is set.
 
 **Gemini answers** (`gemini.ts`): `generate` throws `IncompleteAnswer` (with `finishReason` and the
 cost already spent) on any finish other than STOP. Glitches (OTHER, malformed or unexpected tool call,
@@ -2531,8 +2557,10 @@ upload does not strand the others. Deleting a file queues one as well, because a
 is read never reaches that step. The rescue answer has its own schema
 (`RESCUE_SCHEMA`, topics per department, read by `parsePicks`).
 
-**The assignment model is gemini-3.8-flash** (`AGENT_MODEL`, the user's decision on 17.12) at its
-default thinking, for both topic calls, and every file goes at once. Since 27.12 the prompt carries the
+**Models** (27.12): which departments a file is for is `DEPARTMENT_CALL`, GPT-6 Luna with 3.8 Flash behind it
+(on 107 files 101 and 104 were exactly right, a tie). Topics for a department left without any come from
+3.1 Flash-Lite (`RESEARCH_MODEL`), as good as 3.8 there (8.7 against 8.8) once its keys are read by
+`departmentKey`. Until then both were 3.8 at its default thinking. Every file goes at once. Since 27.12 the prompt carries the
 company name (a name like "סניף מרכז" is not a site), separates a file about one trade from a file
 every worker needs, and asks only for `writtenFor`; the per-department topic lists it used to ask for
 were never used and cost most of the time. Measured against an answer key of the departments each file
@@ -3291,7 +3319,7 @@ passes those checks, `checkAnswers` (answerCheck.ts) gives its trivia, trueFalse
 without the marked answers, to a reader who sees only the lesson (or the passages when there is none)
 and asks for ALL the options that are right; an item with another answer, with a second right answer or
 one the reader cannot settle is sent back for a retry. Lessons, retest stations and the answer check
-run on `LEARNING_MODEL` (`GEMINI_LEARNING_MODEL`, default gemini-3.1-flash-lite, the user's decision on
+run on `LESSON_CALL`: GPT-6 Luna when `OPENAI_API_KEY` is set, and otherwise or behind it `LEARNING_MODEL` (`GEMINI_LEARNING_MODEL`, default gemini-3.1-flash-lite, the user's decision on
 22.12 after a 13-option comparison), and since 27.12 so does sorting questions into topics
 (`classifyTopics`). Questions go out as [1], [2] and are mapped back in code: with the long ids 3.1
 dropped the ending and 7 of 20 tests silently lost every topic. Questions left without a topic are asked
@@ -3340,8 +3368,9 @@ and against the lesson as it is now (`withoutFailedFixes`): a changed item that 
 differently goes back to how it was written, and if it no longer fits beside the other fixes the whole
 station does. A failed, cut or unreadable check never stops the process: the content
 goes out as written, with a `content_check` log line, and the same line says how many items were
-fixed. The cost goes to the process (`costUsd`). It is an `EDITOR_CALL`, like the last writing
-attempt.
+fixed. The cost goes to the process (`costUsd`). It is a `REVIEW_CALL`: Luna when `OPENAI_API_KEY` is set (its
+own check did at least as well as 3.8 for half the price), with `EDITOR_CALL` behind it. The last writing attempt
+stays on `EDITOR_CALL`, so a text Luna failed twice is tried by another model.
 
 **Images and videos in the lesson** (`lessonMedia.ts`): up to 4, only for the weak topics. First
 the test's `topicMedia` (topic matched loosely: same words, or one contains the other), then the
@@ -3781,8 +3810,9 @@ feature|bug|change; description or documentUrl required; caps lengths), `PATCH /
 ### `routes/checkAnswer.ts` — AI answer grading (`POST /api/check-answer`, public)
 Body `{fields:[{userAnswer,rightAnswer,keywordsBank?}]}`. Per field: empty rightAnswer → true;
 exact `normalize()` match → true; else `decide()` (`DECISION_MODEL`, 3s) answers
-`SAME_MEANING_QUESTION`, right from 0.5 up. If that call fails, `CHAT_MODEL` gets the same question once
-(5s, yes/no). On 164 hand-marked answers this was right on 99%, against 84% for 2.5 Flash-Lite, which
+`SAME_MEANING_QUESTION`, right from 0.5 up. If that call fails, `CHAT_CALL` gets the same question once
+(5s, yes/no): Luna when `OPENAI_API_KEY` is set (right on 98%), so an outage or an empty Google credit does not
+stop typed answers (`checkAnswerOutage.test.ts`). On 164 hand-marked answers this was right on 99%, against 84% for 2.5 Flash-Lite, which
 refused 24 of 82 right ones, mostly spelling mistakes. A field neither could check is `null`. Returns
 `{results: (boolean|null)[]}`, or 500 when a field is unknown and no other field is wrong.
 `EnteringTextStation` then says the answer could not be checked and does not count the attempt; after
@@ -3870,14 +3900,16 @@ optional logo placeholder + iconRecolor. `DEFAULT_TEMPLATE_ID='default'`. Source
   the prompt as `ACTIVITY DATA (JSON)`, and the bot answers analytics questions from it. There
   is no separate report-assistant route any more.
 - **Models of the live chats** (27.12). `avatarChat`, `avatarQuiz` (grading and follow-ups), `help` and
-  `adminHelpAssistant` call `generate()` with `CHAT_MODEL` and `attempts: 1`; a reply cut in the middle
+  `adminHelpAssistant` call `generate()` with `CHAT_CALL` (Luna, or `CHAT_MODEL`) and `attempts: 1`; a reply cut in the middle
   throws `IncompleteAnswer` and goes to the route's fallback. `avatarChat` then asks `decide()` whether
   the reply gives the riddle away (`LEAK_QUESTION`, from 0.3 up): a leaking reply is written once more
   with the reason, a second leak ends in `FALLBACK_RESPONSE`, and a failed check lets the reply through.
   The calls share one 12s deadline; there is no check without `detectiveRiddle` or for an approved
   `optionalAnswers` line. Stronger prompts, thinking and 3.8 did not stop the leaks, a separate check
   did. `avatarQuiz` writes acronyms with ״ in the grading prompt (`acronymsSafeInJson`), because 3.1
-  Flash-Lite closes a JSON string at the quote in מנכ"ל and the sentence is cut with a normal finish.
+  Flash-Lite closes a JSON string at the quote in מנכ"ל and the sentence is cut with a normal finish. The
+  grading prompt also gives examples of plural address: without them Luna wrote to the learner in the
+  singular in 9 of 48 replies, with them in none.
   `tutorials` writes its script with `LOW_THINKING`, 8000 tokens and 60s. Tests:
   `routes/aiRoutes.test.ts`.
 - **`routes/tutorials.ts`** — `/api/admin/tutorials` (**super_admin**). AI-generated walkthrough

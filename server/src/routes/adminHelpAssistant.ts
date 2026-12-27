@@ -5,7 +5,7 @@ import { authenticateAdmin, requireRole } from '../middleware/adminAuth';
 import { customerCanOpenActivity } from '../middleware/customerScope';
 import { Activity } from '../models';
 import { GEMINI_API_KEY } from '../config';
-import { CHAT_MODEL, generate, type GeminiContent } from '../services/aiAgent/gemini';
+import { CHAT_CALL, generate, type GeminiContent } from '../services/aiAgent/gemini';
 import { buildReportContext } from '../services/reportContext';
 import { plainDashes } from '../utils/plainDashes';
 
@@ -597,7 +597,7 @@ async function askGemini(
     parts: [{ text: h.text }],
   }));
   const { text } = await generate({
-    model: CHAT_MODEL,
+    ...CHAT_CALL,
     system: buildSystemPrompt(lang),
     contents: [...priorTurns, { role: 'user', parts: [{ text: message + contextNote + dataNote }] }],
     temperature: 0.3,

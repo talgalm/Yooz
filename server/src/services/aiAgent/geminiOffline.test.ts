@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 process.env.GEMINI_API_KEY = 'offline-test-key';
+process.env.OPENAI_API_KEY = '';
 
 interface Reply {
   text: string;

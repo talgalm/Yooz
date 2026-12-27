@@ -1,4 +1,4 @@
-import { generate, LEARNING_MODEL, parseJson } from '../aiAgent/gemini';
+import { generate, LESSON_CALL, parseJson } from '../aiAgent/gemini';
 import type { CostMeter } from './content';
 import type { RetestKind } from './types';
 
@@ -70,7 +70,7 @@ export async function checkAnswers(kind: RetestKind, content: Record<string, unk
   const items = checkItemsOf(kind, content);
   if (items.length === 0) return [];
   const response = await generate({
-    model: LEARNING_MODEL,
+    ...LESSON_CALL,
     contents: [{
       role: 'user',
       parts: [{

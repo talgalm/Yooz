@@ -1,6 +1,6 @@
 import { ContentTranslation } from '../models/ContentTranslation';
 import { DEFAULT_LANG, languageOf } from '../utils/languages';
-import { EDITOR_CALL, generate, parseJson } from './aiAgent/gemini';
+import { generate, parseJson, REVIEW_CALL } from './aiAgent/gemini';
 import { BATCH_SIZE, cachedTranslations, cacheKey, translatedText } from './contentTranslation';
 
 export interface Translation {
@@ -49,7 +49,7 @@ export function translationFixes(translations: Translation[], answer: unknown): 
 async function fixesFor(translations: Translation[], lang: string): Promise<TranslationFix[]> {
   try {
     const response = await generate({
-      ...EDITOR_CALL,
+      ...REVIEW_CALL,
       contents: [{ role: 'user', parts: [{ text: translationCheckPrompt(translations, lang) }] }],
       jsonSchema: FIXES_SCHEMA,
       temperature: 0,

@@ -33,6 +33,7 @@ export const LOCAL_MEDIA_ROUTE = '/api/local-media';
 export const LOCAL_MEDIA_URL = `http://localhost:${PORT}${LOCAL_MEDIA_ROUTE}`;
 
 export const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
+export const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '';
 
 export const AZURE_SPEECH_KEY = process.env.AZURE_SPEECH_KEY || '';
 export const AZURE_SPEECH_REGION = process.env.AZURE_SPEECH_REGION || '';
