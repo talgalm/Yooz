@@ -302,6 +302,8 @@ const SuccessContinueButton = styled(StationContinueButton)({
   },
 });
 
+const FAILED_CHECKS_BEFORE_SKIP = 3;
+
 interface EnteringTextField {
   statement?: string;
   placeholder?: string;
@@ -386,6 +388,7 @@ export default function EnteringTextStation({
   const [loadingDots, setLoadingDots] = useState(1);
   const [showSuccess, setShowSuccess] = useState(false);
   const [showRetryPopup, setShowRetryPopup] = useState(false);
+  const [failedChecksInRow, setFailedChecksInRow] = useState(0);
   const [showSolutionHintWarning, setShowSolutionHintWarning] = useState(false);
 
   useEffect(() => {
@@ -520,7 +523,6 @@ export default function EnteringTextStation({
 
     setLoading(true);
     setError('');
-    let lastNetworkError = false;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const res = await fetch('/api/check-answer', {
@@ -528,10 +530,14 @@ export default function EnteringTextStation({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ fields: fieldsToCheck }),
         });
-        const data = await res.json() as { results?: boolean[] };
-        const allCorrect = data.results?.every(Boolean) ?? false;
+        const data = await res.json() as { results?: (boolean | null)[] };
 
-        if (allCorrect) {
+        const checked = res.ok && data.results;
+        setFailedChecksInRow(checked ? 0 : failedChecksInRow + 1);
+
+        if (!checked) {
+          setError(t.checkError);
+        } else if (checked.every(Boolean)) {
           handleCorrect();
         } else {
           const next = attempts + 1;
@@ -546,16 +552,16 @@ export default function EnteringTextStation({
         setLoading(false);
         return;
       } catch {
-        lastNetworkError = true;
         if (attempt < 2) {
           await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
         }
       }
     }
-    setError(lastNetworkError ? t.networkError : t.checkError);
+    setError(t.networkError);
     setLoading(false);
   };
 
+  const checkUnavailable = failedChecksInRow >= FAILED_CHECKS_BEFORE_SKIP;
   const showBackButton = station.settings?.showBackButton !== false;
   return (
     <Wrap>
@@ -644,6 +650,17 @@ export default function EnteringTextStation({
           </SuccessCard>
         </ModalOverlay>
         </>
+      )}
+      {checkUnavailable && (
+        <ModalOverlay>
+          <SuccessCard onClick={(e) => e.stopPropagation()}>
+            <SuccessTitle>{t.checkUnavailableTitle}</SuccessTitle>
+            <SuccessSubtitle>{t.checkUnavailable}</SuccessSubtitle>
+            <SuccessContinueButton type="button" onClick={handleRetryDismiss}>
+              {t.continue}
+            </SuccessContinueButton>
+          </SuccessCard>
+        </ModalOverlay>
       )}
       {showRetryPopup && (
         <ModalOverlay>

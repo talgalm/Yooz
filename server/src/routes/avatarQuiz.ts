@@ -1,11 +1,12 @@
 import { Router, Request, Response } from 'express';
 import { Types } from 'mongoose';
-import { GEMINI_API_KEY, GEMINI_MODEL } from '../config';
+import { GEMINI_API_KEY } from '../config';
 import { Station } from '../models/Station';
 import { coverage, containsPhrase, containsPhraseNear, tokens } from '../utils/hebrewText';
 import { replyLanguageInstruction } from '../utils/promptLanguage';
 import { DEFAULT_LANG } from '../utils/languages';
 import { readLang } from '../utils/requestLang';
+import { CHAT_MODEL, generate, type GeminiContent } from '../services/aiAgent/gemini';
 import { translateText } from '../services/contentTranslation';
 import { createRateLimiter } from '../utils/participantRateLimit';
 import { plainDashes } from '../utils/plainDashes';
@@ -63,6 +64,18 @@ interface Judgement {
 }
 
 const MAX_FIELD_CHARS = 400;
+const ANSWER_TIMEOUT_MS = 12_000;
+
+const JUDGEMENT_SCHEMA = {
+  type: 'object',
+  properties: {
+    verdict: { type: 'string', enum: ['correct', 'partial', 'incorrect', 'unrelated'] },
+    score: { type: 'integer' },
+    reaction: { type: 'string' },
+    teaching: { type: 'string' },
+  },
+  required: ['verdict', 'score', 'reaction', 'teaching'],
+};
 
 const STOCK_REACTIONS = {
   correct: [
@@ -183,6 +196,18 @@ function buildSystemPrompt(settings: AvatarQuizSettings, question: AvatarQuizQue
   return lines.join('\n');
 }
 
+function conversation(history: HistoryEntry[], message: string): GeminiContent[] {
+  const priorTurns = history.slice(-6).map((h): GeminiContent => ({
+    role: h.role === 'character' ? 'model' : 'user',
+    parts: [{ text: h.text }],
+  }));
+  return [...priorTurns, { role: 'user', parts: [{ text: message }] }];
+}
+
+function acronymsSafeInJson(text: string): string {
+  return text.replace(/(?<=[א-ת])"(?=[א-ת])/g, '״');
+}
+
 async function judgeWithGemini(
   settings: AvatarQuizSettings,
   question: AvatarQuizQuestion,
@@ -190,76 +215,35 @@ async function judgeWithGemini(
   history: HistoryEntry[],
   lang: string
 ): Promise<Judgement> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+  const { text } = await generate({
+    model: CHAT_MODEL,
+    system: acronymsSafeInJson(buildSystemPrompt(settings, question, lang)),
+    contents: conversation(history, acronymsSafeInJson(answer)),
+    temperature: 0.3,
+    maxOutputTokens: 300,
+    jsonSchema: JUDGEMENT_SCHEMA,
+    timeoutMs: ANSWER_TIMEOUT_MS,
+    attempts: 1,
+  });
 
-  const priorTurns = history.slice(-6).map((h) => ({
-    role: h.role === 'character' ? 'model' : 'user',
-    parts: [{ text: h.text }],
-  }));
-
-  const body = {
-    contents: [...priorTurns, { role: 'user', parts: [{ text: answer }] }],
-    systemInstruction: { parts: [{ text: buildSystemPrompt(settings, question, lang) }] },
-    generationConfig: {
-      temperature: 0.3,
-      maxOutputTokens: 300,
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: 'object',
-        properties: {
-          verdict: { type: 'string', enum: ['correct', 'partial', 'incorrect', 'unrelated'] },
-          score: { type: 'integer' },
-          reaction: { type: 'string' },
-          teaching: { type: 'string' },
-        },
-        required: ['verdict', 'score', 'reaction', 'teaching'],
-      },
-    },
-  };
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12_000);
-
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': GEMINI_API_KEY,
-      },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-
-    if (!res.ok) throw new Error(`Gemini API error: ${res.status}`);
-
-    const data = (await res.json()) as {
-      candidates?: { content?: { parts?: { text?: string }[] } }[];
-    };
-    const raw = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    if (!raw) throw new Error('Empty Gemini response');
-
-    const parsed = JSON.parse(raw) as Partial<Judgement> & { score?: number };
-    const verdict = parsed.verdict;
-    if (verdict !== 'correct' && verdict !== 'partial' && verdict !== 'incorrect' && verdict !== 'unrelated') {
-      throw new Error('Gemini returned an unknown verdict');
-    }
-    const reaction = (parsed.reaction || '').trim();
-    const teaching = (parsed.teaching || '').trim();
-    if (!reaction && !teaching) throw new Error('Gemini returned no text');
-
-    return {
-      verdict,
-      scoreRatio: clampRatio(
-        typeof parsed.score === 'number' ? parsed.score / 100 : parsed.scoreRatio,
-        verdict
-      ),
-      reaction: reaction.slice(0, MAX_FIELD_CHARS),
-      teaching: (teaching || question.teachingPoint).slice(0, MAX_FIELD_CHARS),
-    };
-  } finally {
-    clearTimeout(timeout);
+  const parsed = JSON.parse(text) as Partial<Judgement> & { score?: number };
+  const verdict = parsed.verdict;
+  if (verdict !== 'correct' && verdict !== 'partial' && verdict !== 'incorrect' && verdict !== 'unrelated') {
+    throw new Error('Gemini returned an unknown verdict');
   }
+  const reaction = (parsed.reaction || '').trim();
+  const teaching = (parsed.teaching || '').trim();
+  if (!reaction && !teaching) throw new Error('Gemini returned no text');
+
+  return {
+    verdict,
+    scoreRatio: clampRatio(
+      typeof parsed.score === 'number' ? parsed.score / 100 : parsed.scoreRatio,
+      verdict
+    ),
+    reaction: reaction.slice(0, MAX_FIELD_CHARS),
+    teaching: (teaching || question.teachingPoint).slice(0, MAX_FIELD_CHARS),
+  };
 }
 
 function clampRatio(value: unknown, verdict: Verdict): number {
@@ -325,7 +309,7 @@ function judgeLocally(question: AvatarQuizQuestion, answer: string): Judgement {
   };
 }
 
-function buildFollowUpPrompt(settings: AvatarQuizSettings, question: AvatarQuizQuestion): string {
+function buildFollowUpPrompt(settings: AvatarQuizSettings, question: AvatarQuizQuestion, lang: string): string {
   const lines: string[] = [];
   const name = settings.characterName?.trim();
   const topic = settings.topic?.trim();
@@ -337,7 +321,11 @@ function buildFollowUpPrompt(settings: AvatarQuizSettings, question: AvatarQuizQ
       ? 'הדמות היא אישה - דברי על עצמך בלשון נקבה יחיד.'
       : 'הדמות היא גבר - דבר על עצמך בלשון זכר יחיד.'
   );
-  lines.push('ענו בעברית, בגוף ראשון, קצר (1-3 משפטים), בטון ידידותי. אל תצאו מהדמות.');
+  lines.push(
+    lang === DEFAULT_LANG
+      ? 'ענו בעברית, בגוף ראשון, קצר (1-3 משפטים), בטון ידידותי. אל תצאו מהדמות.'
+      : 'ענו בגוף ראשון, קצר (1-3 משפטים), בטון ידידותי. אל תצאו מהדמות.'
+  );
   if (settings.personaInstructions?.trim()) lines.push(settings.personaInstructions.trim());
 
   lines.push('');
@@ -358,6 +346,9 @@ function buildFollowUpPrompt(settings: AvatarQuizSettings, question: AvatarQuizQ
   lines.push('- כשפונים למשתתף - עברית ניטרלית מגדרית בלבד: גוף סתמי או רבים ("לא לוחצים", "כדאי לבדוק").');
   lines.push('  אסור להשתמש בצורות עם לוכסן - הטקסט נקרא בקול רם ולוכסן נשמע רע.');
 
+  const language = replyLanguageInstruction(lang);
+  if (language) lines.push('', language);
+
   return lines.join('\n');
 }
 
@@ -365,40 +356,21 @@ async function answerFollowUp(
   settings: AvatarQuizSettings,
   question: AvatarQuizQuestion,
   message: string,
-  history: HistoryEntry[]
+  history: HistoryEntry[],
+  lang: string
 ): Promise<string> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
-
-  const priorTurns = history.slice(-6).map((h) => ({
-    role: h.role === 'character' ? 'model' : 'user',
-    parts: [{ text: h.text }],
-  }));
-
-  const body = {
-    contents: [...priorTurns, { role: 'user', parts: [{ text: message }] }],
-    systemInstruction: { parts: [{ text: buildFollowUpPrompt(settings, question) }] },
-    generationConfig: { temperature: 0.5, maxOutputTokens: 220 },
-  };
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12_000);
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-    if (!res.ok) throw new Error(`Gemini API error: ${res.status}`);
-    const data = (await res.json()) as {
-      candidates?: { content?: { parts?: { text?: string }[] } }[];
-    };
-    const text = (data.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
-    if (!text) throw new Error('Empty Gemini response');
-    return plainDashes(text).slice(0, MAX_FIELD_CHARS);
-  } finally {
-    clearTimeout(timeout);
-  }
+  const { text } = await generate({
+    model: CHAT_MODEL,
+    system: buildFollowUpPrompt(settings, question, lang),
+    contents: conversation(history, message),
+    temperature: 0.5,
+    maxOutputTokens: 220,
+    timeoutMs: ANSWER_TIMEOUT_MS,
+    attempts: 1,
+  });
+  const reply = text.trim();
+  if (!reply) throw new Error('Empty Gemini response');
+  return plainDashes(reply).slice(0, MAX_FIELD_CHARS);
 }
 
 router.post('/', async (req: Request, res: Response) => {
@@ -450,10 +422,12 @@ router.post('/', async (req: Request, res: Response) => {
     return;
   }
 
+  const lang = readLang(req);
+
   if (isFollowUp) {
     const fallback = async () =>
       res.json({
-        reply: await translateText(FOLLOW_UP_UNAVAILABLE, readLang(req)),
+        reply: await translateText(FOLLOW_UP_UNAVAILABLE, lang),
         source: 'fallback' as const,
       });
     if (!GEMINI_API_KEY) {
@@ -461,7 +435,7 @@ router.post('/', async (req: Request, res: Response) => {
       return;
     }
     try {
-      const reply = await answerFollowUp(settings, question, safeAnswer, safeHistory);
+      const reply = await answerFollowUp(settings, question, safeAnswer, safeHistory, lang);
       res.json({ reply, source: 'gemini' });
     } catch (err) {
       console.error('Avatar quiz follow-up error:', err);
@@ -471,8 +445,6 @@ router.post('/', async (req: Request, res: Response) => {
   }
 
   const reactionVideos = settings.reactionVideos || {};
-
-  const lang = readLang(req);
 
   const respond = async (judgement: Judgement, source: 'gemini' | 'fallback') => {
     const videoUrl =
