@@ -66,6 +66,7 @@ import { activityPalette } from '../../utils/activityPalette';
 import { ActivityPaletteContext } from '../../context/activityPaletteContext';
 import LeaderboardView from './LeaderboardView';
 import PlayingPhase from './PlayingPhase';
+import { CELLS_COLOR, isCellStation } from '../../components/stations/avatar/cellLook';
 import { useLockStream } from '../../hooks/useLockStream';
 import { isWorkerActivity, workerAreaPath } from '../../utils/workerSession';
 import { useWakeLock } from '../../hooks/useWakeLock';
@@ -1380,6 +1381,7 @@ export default function StoryModulePage() {
     }
     if (activeGameType === 'trashSort') return '#0f1923';
     if (isMissionActive) return '#ffffff';
+    if (phase === 'playing' && activeItemForUi && isCellStation(activeItemForUi)) return CELLS_COLOR;
     if (isTextVideoImageStation) return customBgColor || getThemeSkyColor(data?.module.theme);
     return customBgColor || themeShellColor;
   })();

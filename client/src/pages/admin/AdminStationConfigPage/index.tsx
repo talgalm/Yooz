@@ -20,7 +20,8 @@ import { emptyWorldSettings, worldSettingsFrom, worldSettingsToSave, type WorldS
 import { investigationSettings, investigationToSave, sampleInvestigation, validInvestigationRound } from '../../../utils/investigationStation';
 import InvestigationForm from './InvestigationForm';
 import GameLookSection from '../AdminGameConfigPage/GameLookSection';
-import { embeddedLook, embeddedThemeOf } from '../../../utils/gameLook';
+import { embeddedLook, embeddedThemeOf, gameLookToSave, NEW_CHARACTER_LOOK, savedGameLook } from '../../../utils/gameLook';
+import { characterWindowAspect } from '../../../components/stations/avatar/cellLook';
 import { emptyScanSettings, newScanCode, scanSettingsFrom, scanSettingsToSave, type ScanStationSettings } from '../../../utils/scanCode';
 import { customVideoProblem, type CollageTemplateId, type CustomCollageVideo } from '../../../utils/collageVideo';
 import {
@@ -240,6 +241,7 @@ export default function AdminStationConfigPage() {
   const [riddleSuccessImageUrl, setRiddleSuccessImageUrl] = useState('');
   const [riddleUnlimitedAttempts, setRiddleUnlimitedAttempts] = useState(false);
   const [riddleAttemptsText, setRiddleAttemptsText] = useState('');
+  const [avatarLook, setAvatarLook] = useState(NEW_CHARACTER_LOOK);
   const [avatarCharacterName, setAvatarCharacterName] = useState('');
   const [avatarCharacterImageUrl, setAvatarCharacterImageUrl] = useState('');
   const [avatarCharacterImagePosition, setAvatarCharacterImagePosition] = useState('');
@@ -422,6 +424,7 @@ export default function AdminStationConfigPage() {
           if (settings.attemptsText) setRiddleAttemptsText(settings.attemptsText as string);
         }
         if (s.type === 'avatar') {
+          setAvatarLook(savedGameLook('avatar', settings));
           if (settings.characterName) setAvatarCharacterName(settings.characterName as string);
           if (settings.characterImageUrl) setAvatarCharacterImageUrl(settings.characterImageUrl as string);
           if (typeof settings.characterImagePosition === 'string') setAvatarCharacterImagePosition(settings.characterImagePosition);
@@ -563,6 +566,7 @@ export default function AdminStationConfigPage() {
       applyQuizSettings(settings);
     }
     if (lib.type === 'avatar') {
+      setAvatarLook(savedGameLook('avatar', settings));
       if (settings.characterName) setAvatarCharacterName(settings.characterName as string);
       if (settings.characterImageUrl) setAvatarCharacterImageUrl(settings.characterImageUrl as string);
       if (typeof settings.characterImagePosition === 'string') setAvatarCharacterImagePosition(settings.characterImagePosition);
@@ -709,6 +713,7 @@ export default function AdminStationConfigPage() {
         if (riddleAttemptsText.trim()) settings.attemptsText = riddleAttemptsText.trim();
       }
       if (stationType === 'avatar') {
+        Object.assign(settings, gameLookToSave('avatar', avatarLook));
         settings.characterName = avatarCharacterName.trim();
         settings.characterImageUrl = avatarCharacterImageUrl.trim();
         if (avatarCharacterImagePosition) settings.characterImagePosition = avatarCharacterImagePosition;
@@ -973,6 +978,7 @@ export default function AdminStationConfigPage() {
     setRiddleSuccessMsg('');
     setRiddleFailureMsg('');
     setRiddleUnlimitedAttempts(false);
+    setAvatarLook(NEW_CHARACTER_LOOK);
     setAvatarCharacterName('');
     setAvatarCharacterImageUrl('');
     setAvatarCharacterImagePosition('');
@@ -1303,6 +1309,24 @@ export default function AdminStationConfigPage() {
                   onChange={(look) => setInvestigation({ ...investigation, investigationTheme: embeddedThemeOf(look), design: look.design })}
                   name={name}
                   content={investigation}
+                />
+              </FormSectionCardWide>
+            )}
+
+            {stationType === 'avatar' && (
+              <FormSectionCardWide>
+                <GameLookSection
+                  type="avatar"
+                  value={avatarLook}
+                  onChange={setAvatarLook}
+                  name={name}
+                  content={{
+                    description,
+                    descriptionAsPopup,
+                    characterName: avatarCharacterName,
+                    characterImageUrl: avatarCharacterImageUrl.trim(),
+                    characterImagePosition: avatarCharacterImagePosition,
+                  }}
                 />
               </FormSectionCardWide>
             )}
@@ -1846,6 +1870,7 @@ export default function AdminStationConfigPage() {
                     <ImagePositionPicker
                       src={avatarCharacterImageUrl.trim()}
                       value={avatarCharacterImagePosition}
+                      frameAspect={characterWindowAspect(gameLookToSave('avatar', avatarLook))}
                       onChange={setAvatarCharacterImagePosition}
                     />
                   )}

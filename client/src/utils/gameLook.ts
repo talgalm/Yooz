@@ -14,14 +14,17 @@ export interface GameLookChoice {
 }
 
 export const NEW_GAME_LOOK: GameLookChoice = { style: 'neutral', ownColors: false, design: {} };
+export const NEW_CHARACTER_LOOK: GameLookChoice = { style: 'classic', ownColors: false, design: {} };
 
 const FIRST_BACKGROUND: GameBackground = { kind: 'color', color: FIRST_BACKGROUND_COLOR };
 
 const EVERY_LOOK: readonly GameLook[] = ['classic', 'recolored', 'neutral', 'case47'];
 const REDESIGNED_LOOKS: readonly GameLook[] = ['neutral', 'case47'];
+const CHARACTER_LOOKS: readonly GameLook[] = ['classic', 'case47'];
 
 export function gameLooksFor(type: string): readonly GameLook[] {
   if (type === 'investigation') return REDESIGNED_LOOKS;
+  if (type === 'avatar') return CHARACTER_LOOKS;
   return type === 'puzzle' || isDesignableGameType(type) ? EVERY_LOOK : [];
 }
 
@@ -62,6 +65,7 @@ export function savedGameLook(type: string, settings: Record<string, unknown>): 
 
 export function gameLookToSave(type: string, choice: GameLookChoice): Record<string, unknown> {
   if (gameLooksFor(type).length === 0) return {};
+  if (type === 'avatar') return { gameStyle: choice.style };
   if (type === 'puzzle' && choice.style !== 'classic') {
     const jigsawTheme = embeddedThemeOf(choice);
     return { puzzleVariant: 'jigsaw', jigsawTheme, design: embeddedDesignToSave(jigsawTheme, choice.design) };

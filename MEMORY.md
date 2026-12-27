@@ -920,6 +920,8 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   the design's colours or "צבעים שלך". For a puzzle the look also picks the player: the two old looks are the
   classic grid, the two new ones are `puzzleVariant: 'jigsaw'` with `jigsawTheme` `activity`, `custom` or
   `case47`. New games and investigations start on חדש. Ball game and trash sort have no versions.
+  The **avatar** station uses the same card, titled "עיצוב התחנה", with two looks only: רגיל (`classic`, the
+  default for new and existing stations) and ארכיון 47.
 - **Ball Game** (`BallGameSettings`): Phaser physics quiz — `questions:{text,answers[4] one
   correct}[]`, `scoring:{timeLimitSeconds}`. `components/games/BallGame/` (Phaser assets in
   `client/public/assets/games/ballgame/`). On a screen of 768px and up the iframe keeps the size of a
@@ -1120,7 +1122,16 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   not counted; picked by tapping the answer's boxes in the editor) are given: they show the answer's
   letter from the start, filled purple, and typing skips them. Locking every box is ignored. The dots stay on their own row and the text gets a
   centered line of its own under them (until 2026-10-16 it sat in the dots' row, small and grey).
-- **avatar** — AI chat with a character (`AvatarStation` → `/api/avatar-chat`).
+- **avatar** — AI chat with a character (`AvatarStation` → `/api/avatar-chat`). `settings.gameStyle` picks the
+  look: absent or `classic` is the chat over the activity's background, `case47` is the interrogation room.
+  `AvatarStation` keeps the conversation in `avatar/useAvatarChat.ts` (messages, speech, videos) and hands it
+  to `CharacterChat` or to `avatar/InterrogationRoom.tsx`, so both looks ask, speak and save the same way.
+  The room fills the whole screen with its own background (`cells.webp`, `avatar/cellLook.ts`) under the
+  regular session header (`OverlayHeader`), whatever the activity's theme is. Every text on it comes from the
+  station (name, description, character name); the only fixed word of the theme is "מוקלט" on the window. The
+  last answer stays on the screen and scrolls when it is long, and "כל השיחה (N)" opens the whole
+  conversation at its end. From 900px wide the window and the conversation sit side by side. The room's
+  window is 5:6 and the regular one is square, so the picture picker crops by `characterWindowAspect`.
 - **avatarQuiz** — a character *asks* the participant questions and an AI grades each free-text
   answer 0-100 (`AvatarQuizStation` → `/api/avatar-quiz`). Settings: `characterName`,
   `characterImageUrl`, `characterImagePosition` (`"x% y%"` or `"x% y% zoom"`, zoom 1-3, set in admin with
