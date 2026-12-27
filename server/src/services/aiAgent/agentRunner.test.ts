@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { keepWritten, withExtraEvidence, withoutBlockingStations } from './agentRunner';
+import { aimedAt, keepWritten, withExtraEvidence, withoutBlockingStations } from './agentRunner';
 import type { DraftActivity, DraftStation, PlannedActivity, PlannedStation } from './types';
 
 test('a rewrite instruction adds the passages it found to the station, without repeating the ones it had', () => {
   const planned = { kind: 'text' as const, title: 'מהי עבודה בגובה?', teaches: '', topic: 'הגדרה', evidenceIds: ['P1'] };
-  assert.deepEqual(withExtraEvidence(planned, ['P7', 'P1', 'P9']).evidenceIds, ['P1', 'P7', 'P9']);
+  assert.deepEqual(withExtraEvidence(planned, ['P7', 'P1', 'P9', 'P7']).evidenceIds, ['P1', 'P7', 'P9']);
   assert.equal(withExtraEvidence(planned, ['P1']), planned);
   assert.equal(withExtraEvidence(planned, []), planned);
 });
@@ -22,6 +22,13 @@ test('a station that could not be written is left out of the plan and the drafts
   assert.deepEqual(kept.drafts[0].intro, 'פתיחה');
   assert.deepEqual(kept.dropped.map((s) => s.title), ['2', '4']);
   assert.deepEqual(keepWritten(plan, [[undefined, undefined, undefined], [undefined]]).drafts, []);
+});
+
+test('an off topic station is aimed at its new subject, and an order station becomes trivia unless a person chose the kinds', () => {
+  const order: PlannedStation = { ...planned('שלבי הטיפול בדליפה'), kind: 'order', teaches: 'נושא אחר' };
+  assert.deepEqual(aimedAt(order, 'Test access rules.', false), { ...order, kind: 'trivia', title: '', teaches: 'Test access rules.' });
+  assert.equal(aimedAt(order, 'Test access rules.', true).kind, 'order');
+  assert.equal(aimedAt({ ...order, kind: 'ballGame' }, 'Test access rules.', false).kind, 'ballGame');
 });
 
 const question = (text: string, sourceIds: string[]) => ({ text, answers: ['קסדה', 'כפפות', 'נעליים', 'אפוד'], correctIndex: 0, explanation: 'כך כתוב בנוהל.', sourceIds });

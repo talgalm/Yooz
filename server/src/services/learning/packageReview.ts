@@ -6,7 +6,7 @@ import { GERSHAYIM_RULE, lessonTextProblems, passageBlock, proofSourceOf, retest
 import { ITEM_LIST, retestItemsOf, stationItemTexts } from './retestStations';
 import { RETEST_KINDS, type LearningLanguage, type Lesson, type RetestKind, type RetestStation } from './types';
 
-type Item = Record<string, unknown>;
+export type Item = Record<string, unknown>;
 
 interface KindReview {
   label: string;
@@ -18,9 +18,9 @@ interface KindReview {
   details: (item: Item) => string[];
 }
 
-const TEXT = { type: 'string' };
-const TEXTS = { type: 'array', items: TEXT };
-const INDEX = { type: 'integer' };
+export const TEXT = { type: 'string' };
+export const TEXTS = { type: 'array', items: TEXT };
+export const INDEX = { type: 'integer' };
 
 const QUESTION_PROBLEMS = ['a wrong answer marked correct', 'a question with two correct answers or none', 'an answer that does not answer its question'];
 
@@ -105,7 +105,7 @@ interface ItemFix {
   changes: Item;
 }
 
-function isItem(value: unknown): value is Item {
+export function isItem(value: unknown): value is Item {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
@@ -179,7 +179,7 @@ function changesOf(before: Item, fix: Item, fields: Record<string, unknown>): It
   return changed.length > 0 ? Object.fromEntries(changed.map((key) => [key, clean[key]])) : null;
 }
 
-function addsNoProblem(before: string[], after: string[]): boolean {
+export function addsNoProblem(before: string[], after: string[]): boolean {
   return after.every((problem) => before.includes(problem));
 }
 
@@ -210,6 +210,15 @@ function stationProblems(content: WrittenPackage, stations: RetestStation[], pos
   return retestStationProblems(station.kind, station.content, retestItemsOf(station).length, content.topics, new Set(content.passages.map((p) => p.id)), seen);
 }
 
+export function applyFixes<T>(fixes: T[], accept: (fix: T) => boolean): void {
+  let waiting = fixes;
+  let tried = Infinity;
+  while (waiting.length > 0 && waiting.length < tried) {
+    tried = waiting.length;
+    waiting = waiting.filter((fix) => !accept(fix));
+  }
+}
+
 function fixedStations(content: WrittenPackage, answer: Item): RetestStation[] {
   const stations = [...content.stations];
   const accept = (fix: ItemFix): boolean => {
@@ -218,12 +227,7 @@ function fixedStations(content: WrittenPackage, answer: Item): RetestStation[] {
     stations[fix.station] = next;
     return true;
   };
-  let waiting = fixesIn(content.stations, answer);
-  let tried = Infinity;
-  while (waiting.length > 0 && waiting.length < tried) {
-    tried = waiting.length;
-    waiting = waiting.filter((fix) => !accept(fix));
-  }
+  applyFixes(fixesIn(content.stations, answer), accept);
   return stations;
 }
 

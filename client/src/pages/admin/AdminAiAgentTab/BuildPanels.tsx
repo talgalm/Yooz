@@ -28,7 +28,7 @@ import {
   StepMark,
 } from './styled';
 
-const STEP_ORDER = ['analyzing', 'searching', 'planning', 'writing', 'checking'];
+const STEP_ORDER = ['analyzing', 'searching', 'planning', 'writing', 'checking', 'images'];
 const RECENT_PASSAGES = 6;
 
 export function BuildProgress({ request }: { request: GenerationRequest }) {
@@ -44,6 +44,7 @@ export function BuildProgress({ request }: { request: GenerationRequest }) {
       ? t.stepWriteCount.replace('{current}', String(done)).replace('{total}', String(total))
       : t.stepWrite,
     t.stepCheck,
+    ...(request.progress.step === 'images' ? [t.stepImages] : []),
   ];
   return (
     <EditorCard>
