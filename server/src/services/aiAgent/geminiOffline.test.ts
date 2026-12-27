@@ -78,3 +78,27 @@ test('topics of a long document come from every part and are merged once, and a 
   assert.deepEqual(blocked.topics, []);
   assert.deepEqual(blocked.notes, ['topics_failed:SAFETY']);
 });
+
+test('a decision is one question about one text, and an answer without a number is an error', async () => {
+  const { decide } = await import('./gemini');
+  const sent: { url: string; body: { input: string; questions: Record<string, { type: string; instructions: string }> } }[] = [];
+  const reply = (data: unknown) => {
+    globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
+      sent.push({ url: String(url), body: JSON.parse(String(init?.body)) });
+      return new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }) as typeof fetch;
+  };
+  reply({ answers: { decision: { noul: 0.93 } }, usage: { total_input_tokens: 1_000_000 } });
+  assert.deepEqual(await decide('תשובה', 'Is it right?', 1000), { confidence: 0.93, costUsd: 0.1 });
+  assert.match(sent[0].url, /\/v1beta\/decisions$/);
+  assert.equal(sent[0].body.input, 'תשובה');
+  assert.equal(sent[0].body.questions.decision.instructions, 'Is it right?');
+  reply({ answers: {} });
+  await assert.rejects(decide('תשובה', 'Is it right?', 1000), /no decision/);
+});
+
+test('a search question is marked as a query for the embedding model, a stored passage stays as it is', async () => {
+  const { embeddingInput } = await import('./gemini');
+  assert.equal(embeddingInput('מי בודק את הפיגום?', 'RETRIEVAL_QUERY'), 'task: search result | query: מי בודק את הפיגום?');
+  assert.equal(embeddingInput('הפיגום נבדק כל שבוע', 'RETRIEVAL_DOCUMENT'), 'הפיגום נבדק כל שבוע');
+});

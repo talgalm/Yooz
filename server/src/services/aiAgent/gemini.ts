@@ -3,14 +3,19 @@ import { GEMINI_API_KEY } from '../../config';
 export const AGENT_MODEL = process.env.GEMINI_AGENT_MODEL || 'gemini-3.8-flash';
 export const LEARNING_MODEL = process.env.GEMINI_LEARNING_MODEL || 'gemini-3.1-flash-lite';
 export const TRANSLATION_MODEL = process.env.GEMINI_TRANSLATION_MODEL || 'gemini-3.1-flash-lite';
+export const RESEARCH_MODEL = process.env.GEMINI_RESEARCH_MODEL || 'gemini-3.1-flash-lite';
+export const CHAT_MODEL = process.env.GEMINI_CHAT_MODEL || 'gemini-3.1-flash-lite';
+export const SEARCH_MODEL = process.env.GEMINI_SEARCH_MODEL || 'gemini-3.5-flash-lite';
+export const DECISION_MODEL = process.env.GEMINI_DECISION_MODEL || 'gemini-decision-2';
 export const EMBEDDING_MODEL = process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-2';
 export const EMBEDDING_DIMENSIONS = 768;
-export const IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image';
-export const IMAGE_PRICE_USD = 0.04;
+export const IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL || 'gemini-nano-banana-3';
+export const IMAGE_PRICE_USD = 0.055;
 const IMAGE_TIMEOUT_MS = 120_000;
 export const USD_TO_ILS = 3.12;
 
-const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
+const API_ROOT = 'https://generativelanguage.googleapis.com/v1beta';
+const API_BASE = `${API_ROOT}/models`;
 const DEFAULT_TIMEOUT_MS = 90_000;
 const RETRYABLE_STATUSES = [429, 500, 502, 503, 504];
 const MAX_ATTEMPTS = 3;
@@ -18,7 +23,8 @@ const EMBED_BATCH = 100;
 
 export type ThinkingLevel = 'low' | 'medium' | 'high';
 
-export const EDITOR_CALL = { model: AGENT_MODEL, thinkingLevel: 'low', timeoutMs: 90_000, attempts: 2 } as const;
+export const LOW_THINKING = { model: AGENT_MODEL, thinkingLevel: 'low' } as const;
+export const EDITOR_CALL = { ...LOW_THINKING, timeoutMs: 90_000, attempts: 2 } as const;
 
 interface ModelPrice {
   inputPerMillion: number;
@@ -31,6 +37,7 @@ const MODEL_PRICES: Record<string, ModelPrice> = {
   'gemini-3.1-flash-lite': { inputPerMillion: 0.25, outputPerMillion: 1.5 },
   'gemini-3-flash-preview': { inputPerMillion: 0.5, outputPerMillion: 3 },
   'gemini-2.5-flash-lite': { inputPerMillion: 0.1, outputPerMillion: 0.4 },
+  'gemini-decision-2': { inputPerMillion: 0.1, outputPerMillion: 0 },
   'gemini-embedding-2': { inputPerMillion: 0.2, outputPerMillion: 0 },
   'gemini-embedding-001': { inputPerMillion: 0.15, outputPerMillion: 0 },
 };
@@ -275,7 +282,28 @@ export function parseJson<T>(text: string): T | null {
   }
 }
 
+export interface Decision {
+  confidence: number;
+  costUsd: number;
+}
+
+export async function decide(input: string, question: string, timeoutMs: number, attempts = 1): Promise<Decision> {
+  const data = await postJson<{ answers?: { decision?: { noul?: number } }; usage?: { total_input_tokens?: number } }>(
+    `${API_ROOT}/decisions`,
+    { model: DECISION_MODEL, input, questions: { decision: { type: 'noul', instructions: question } } },
+    timeoutMs,
+    attempts,
+  );
+  const confidence = data.answers?.decision?.noul;
+  if (typeof confidence !== 'number') throw new GeminiError('Gemini returned no decision', 0);
+  return { confidence, costUsd: costOf(DECISION_MODEL, { inputTokens: data.usage?.total_input_tokens ?? 0, outputTokens: 0 }) };
+}
+
 export type EmbeddingTask = 'RETRIEVAL_DOCUMENT' | 'RETRIEVAL_QUERY';
+
+export function embeddingInput(text: string, task: EmbeddingTask): string {
+  return task === 'RETRIEVAL_QUERY' ? `task: search result | query: ${text}` : text;
+}
 
 export async function embed(texts: string[], task: EmbeddingTask): Promise<{ vectors: number[][]; costUsd: number }> {
   const vectors: number[][] = [];
@@ -287,8 +315,7 @@ export async function embed(texts: string[], task: EmbeddingTask): Promise<{ vec
       {
         requests: batch.map((text) => ({
           model: `models/${EMBEDDING_MODEL}`,
-          content: { parts: [{ text }] },
-          taskType: task,
+          content: { parts: [{ text: embeddingInput(text, task) }] },
           outputDimensionality: EMBEDDING_DIMENSIONS,
         })),
       },
