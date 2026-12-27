@@ -868,8 +868,7 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   choice submits on tap. Both modes show "בחרו עד N" for multiple choice and require confirmation.
   A design background replaces the stage backdrop. Art lives in `/assets/games/trivia-stage/`.
 - **Design version** (`settings.gameStyle: 'classic' | 'neutral' | 'case47'`) for `order`, `trivia` and
-  `trueFalse`, chosen in each editor by the shared `GameStyleField` ("גרסת עיצוב": ישן / חדש / ארכיון 47).
-  New games start on `case47`. `utils/gameStyle.ts` `gameStyleOf(settings)` reads it and falls back to
+  `trueFalse`, chosen in the shared design picker described next. `utils/gameStyle.ts` `gameStyleOf(settings)` reads it and falls back to
   the earlier flags, so games saved before it keep their look: `archiveMode` or `machineMode` = `case47`,
   `triviaMode: 'stage'` = `neutral`, anything else `classic`. Trivia still saves `triviaMode`
   (`triviaModeFor`), so both new versions play On Stage. `neutral` and `case47` behave the same and
@@ -885,7 +884,18 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
     `PlayingPhase` gives the machine the full-screen layout of the jigsaw and investigation
     (`isTrueFalseMachine`), and the game sets no scene overlay of its own. The true/false player owns
     scoring, timers and reporting, and the frame signals advancement after the lift arrives.
-  - Custom or inherited backgrounds override both rooms.
+  - Custom or inherited backgrounds override the neutral room. `case47` ignores every colour, its own
+    and the activity's.
+- **Design picker** (`AdminGameConfigPage/GameLookSection.tsx`, "עיצוב המשחק"): one card, in the same place
+  (right under the general details) and with the same tiles in every editor that has versions: order,
+  trivia, true/false, puzzle and the investigation station. The four looks are ישן / ישן עם שינוי צבע / חדש /
+  ארכיון 47 (an investigation has only the last two). Each tile shows a real screenshot from
+  `client/public/images/game-looks/<type>-<look>.webp`, and `GameLookPreview` beside them runs the real
+  player on its intro screen, scaled down and `inert`. `utils/gameLook.ts` turns a choice into settings and
+  back (`savedGameLook`, `gameLookToSave`): recoloured = `classic` plus `settings.design`, new = `neutral` with
+  the design's colours or "צבעים שלך". For a puzzle the look also picks the player: the two old looks are the
+  classic grid, the two new ones are `puzzleVariant: 'jigsaw'` with `jigsawTheme` `activity`, `custom` or
+  `case47`. New games and investigations start on חדש. Ball game and trash sort have no versions.
 - **Ball Game** (`BallGameSettings`): Phaser physics quiz — `questions:{text,answers[4] one
   correct}[]`, `scoring:{timeLimitSeconds}`. `components/games/BallGame/` (Phaser assets in
   `client/public/assets/games/ballgame/`).
@@ -918,9 +928,9 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   big timer circle). Without an image the timer and a bigger statement card sit centred in that space with a
   "נכון או לא נכון?" prompt under them (`StatementStage`), since the top-aligned card left the middle empty.
   `components/games/TrueFalseGame/`.
-- **Activity-wide game design**: "עיצוב כל המשחקים בפעילות" in the activity wizard's step 1 (the same
-  `GameDesignSection`, without a game type) saves `module.gameDesign`. Each game chooses in its own design
-  section: **"השאר ברירת מחדל"** = no `settings.design` key → follows the activity, or **"עיצוב מחדש"** =
+- **Activity-wide game design**: "צבעים לכל המשחקים בפעילות" in the activity wizard's step 1
+  (`GameDesignSection`) saves `module.gameDesign`. Each game decides through its look: **ישן** or **חדש** in
+  the design's colours = no `settings.design` key → follows the activity; **ישן עם שינוי צבע** or "צבעים שלך" =
   `settings.design` is an object (even `{}`, which means the game's built-in look) → it wins outright over
   the activity design, never merged per field (`gameDesignSourceOf` / `gameDesignToSave`). The merge happens
   once, server-side, in `GET /:code/module` (`withActivityGameDesign` in `server/src/utils/gameDesign.ts`),
@@ -928,16 +938,16 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   with no copying into games. Games are templates shared across activities, so a following game looks
   different per activity. The wizard's item preview (`ItemPreviewModal`) applies the same rule with the
   client `withActivityGameDesign`. Games shown inside missions are not covered.
-- **Jigsaw and investigation design** uses the same `GameDesignSection` with a live player preview.
+- **Jigsaw and investigation design** is chosen in the same design picker, with the live player preview.
   New games use `jigsawTheme` or `investigationTheme` set to `activity`. They inherit the activity design
-  and fall back to the general style. Choosing `neutral` or `case47` keeps the selected preset and stores
-  an empty design. Choosing `custom` stores the selected background, text and button colours in `settings.design`.
+  and fall back to the general style. `case47` stores an empty design. `neutral` (always the general style) is
+  no longer offered; a saved one opens as חדש with "צבעים שלך" and no colours picked. Choosing `custom` stores the selected background, text and button colours in `settings.design`.
   Existing investigations without a theme retain Archive 47. The activity endpoint and item preview pass
   the activity design only to investigations set to inherit. A floor image takes precedence over the shared
   background. The players receive CSS variables through their same-origin configure messages.
-  The editor shows the player preview for every option, and a text edit reloads it only after a
+  A text edit reloads the preview only after a
   short pause (`useDebouncedValue`). A light text colour turns the cards dark navy so it stays readable.
-  Other station types are unchanged; the classic puzzle has the regular game screen design below.
+  Other station types are unchanged.
 - **Game screen design** (`settings.design?: GameDesign`) for the React games listed in
   `DESIGNABLE_GAME_TYPES` applies to `trueFalse`, `order` and `trivia`, and to the classic `puzzle` (not
   the jigsaw, which has its own design): the editor shows the section when
@@ -984,10 +994,10 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   in-game top bar and feedback stay. **classic puzzle**: backdrop (intro, play and finish), the intro
   and finish title, "שאלה", the question and the drag instruction take the text colour (yellow by default),
   the instructions card takes the card colour; answers, the top bar, the piece grid, the reveal and the
-  toasts stay. Admin: shared `GameDesignSection` in
-  AdminGameConfigPage (background colour **or** image, "חזרה לברירת מחדל", darken/lighten slider, text
-  colour, card colour, live `GameDesignPreview`, which starts from the game type's own default
-  backdrop via `defaultPreviewBackdrop(type)`; the text-colour hint and preview prompt are per type). Images come from the media library
+  toasts stay. Admin: `GameColorEditor` in
+  AdminGameConfigPage, shared by the design picker and the activity's `GameDesignSection` (background colour **or** image, "חזרה לברירת מחדל", darken/lighten slider, text
+  colour, card colour; the text-colour hint is per type). The activity section, which has no single game
+  to show, keeps the drawn `GameDesignPreview`. Images come from the media library
   (`MediaBrowser` opened on `yooz/game-backgrounds`) or a "+" `FileUploadButton` that uploads into that
   folder and selects the image; uploads land in the library, so other games can reuse them.
 - **Trash Sort**: sort falling items into correct bins (also embedded in Missions).
@@ -4102,8 +4112,8 @@ only when it still fits (`ShortSms.named`, else `plain`), and the `/my` link.
   badges; drag handles are CSS dot-grids, not glyphs.
 - **`AdminGameConfigPage/`** — per-type config forms: `TriviaGameConfig`, `OrderGameConfig`,
   `PuzzleGameConfig`, `TrueFalseGameConfig`, `BallGameConfig`, `TrashSortGameConfig` (+ `index`), plus
-  the shared `GameDesignSection` + `GameDesignPreview` (game screen design, shown for
-  `DESIGNABLE_GAME_TYPES`).
+  the shared design picker `GameLookSection` + `GameLookPreview` + `GameColorEditor`, and
+  `GameDesignSection` + `GameDesignPreview` for the activity-wide colours.
 - **`AdminStationConfigPage`** - station editor (all 11 types). **`AdminMissionConfigPage`** -
   mission editor. **`AdminPortalConfigPage`** — portal editor (users, Excel import, activities).
 - Dashboard tabs: **`AdminGamesTab`**, **`AdminStationsTab`**, **`AdminLibraryTab`**,

@@ -28,8 +28,6 @@ import {
   ExplanationInput,
 } from '../styled';
 import type { TriviaQuestion, TriviaAnswer, TriviaScoring, GameConfigHandle } from './types';
-import GameStyleField from './GameStyleField';
-import { gameStyleOf, triviaModeFor, type GameStyle } from '../../../utils/gameStyle';
 import SuccessPopupFields, { patchSuccessPopup, successPopupDraftFrom, successPopupToSave, type SuccessPopupDraft } from './SuccessPopupFields';
 
 const MediaUploadRow = styled(InlineRow)({
@@ -52,14 +50,12 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
       timeLimitSeconds: 10,
     });
     const [shuffleAnswers, setShuffleAnswers] = useState(true);
-    const [gameStyle, setGameStyle] = useState<GameStyle>(initialSettings ? 'classic' : 'case47');
     const [includeHelpers, setIncludeHelpers] = useState(true);
     const [multiChoice, setMultiChoice] = useState(false);
 
     useEffect(() => {
       if (!initialSettings) return;
       const s = initialSettings;
-      setGameStyle(gameStyleOf(s));
       if (Array.isArray(s.questions)) {
         setQuestions(
           (s.questions as { text: string; topic?: string; hint?: string; media?: string; successPopup?: unknown; answers: { text: string; isCorrect: boolean; explanation?: string }[] }[]).map((q) => ({
@@ -128,8 +124,6 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
             timeLimitSeconds: triviaScoring.timeLimitSeconds || undefined,
           },
           shuffleAnswers,
-          gameStyle,
-          triviaMode: triviaModeFor(gameStyle),
           includeHelpers,
           multiChoice,
         };
@@ -252,7 +246,6 @@ export default forwardRef<GameConfigHandle, TriviaGameConfigProps>(
     return (
       <>
         <div>
-          <GameStyleField value={gameStyle} onChange={setGameStyle} />
           <SectionSubHeaderRow>
             <SectionLabelNoMargin>{t.questions}</SectionLabelNoMargin>
             <SmallOutlineButton type="button" onClick={addQuestion}>

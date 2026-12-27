@@ -38,8 +38,8 @@ import PuzzleGameConfig from './PuzzleGameConfig';
 import TrueFalseGameConfig from './TrueFalseGameConfig';
 import BallGameConfig from './BallGameConfig';
 import TrashSortGameConfig from './TrashSortGameConfig';
-import GameDesignSection from './GameDesignSection';
-import { gameDesignSourceOf, gameDesignToSave, isDesignableGameType, parseGameDesign, type GameDesign, type GameDesignSource } from '../../../utils/gameDesign';
+import GameLookSection from './GameLookSection';
+import { gameLooksFor, gameLookToSave, NEW_GAME_LOOK, savedGameLook, withLook } from '../../../utils/gameLook';
 
 const HintToggleRow = styled(InlineRowGap12)({
   marginBottom: 8,
@@ -92,12 +92,11 @@ export default function AdminGameConfigPage() {
   const [initialLoading, setInitialLoading] = useState(!!id);
 
   const [initialSettings, setInitialSettings] = useState<Record<string, unknown> | undefined>(undefined);
-  const [design, setDesign] = useState<GameDesign>({});
-  const [designSource, setDesignSource] = useState<GameDesignSource>('activity');
+  const [look, setLook] = useState(NEW_GAME_LOOK);
+  const [picture, setPicture] = useState<Record<string, unknown>>({});
 
-  const [jigsawChoice, setJigsawChoice] = useState<boolean>();
-  const jigsaw = type === 'puzzle' && (jigsawChoice ?? (!initialSettings || initialSettings.puzzleVariant === 'jigsaw'));
-  const designable = isDesignableGameType(type) || (type === 'puzzle' && !jigsaw);
+  const jigsaw = type === 'puzzle' && look.style !== 'classic';
+  const hasLooks = gameLooksFor(type).length > 0;
 
   const orderRef = useRef<GameConfigHandle>(null);
   const triviaRef = useRef<GameConfigHandle>(null);
@@ -127,8 +126,7 @@ export default function AdminGameConfigPage() {
           setHintText((h.text as string) || '');
           setHintImageUrl((h.imageUrl as string) || '');
         }
-        setDesign(parseGameDesign(s.design));
-        setDesignSource(gameDesignSourceOf(s.design));
+        setLook(savedGameLook(g.type, s));
         setInitialSettings(s);
         setInitialLoading(false);
       })
@@ -159,8 +157,7 @@ export default function AdminGameConfigPage() {
       setHintText((h.text as string) || '');
       setHintImageUrl((h.imageUrl as string) || '');
     }
-    setDesign(parseGameDesign(s.design));
-    setDesignSource(gameDesignSourceOf(s.design));
+    if (lib.settings) setLook(savedGameLook(lib.type, lib.settings));
     setInitialSettings(s);
   }, []);
 
@@ -204,7 +201,7 @@ export default function AdminGameConfigPage() {
         endButtonText: endButtonText.trim() || undefined,
         ...hintConfig,
         ...gameTypeSettings,
-        ...(designable && { design: gameDesignToSave(designSource, design) }),
+        ...gameLookToSave(type, look),
       };
 
       const payload = {
@@ -250,6 +247,7 @@ export default function AdminGameConfigPage() {
       setName(t.sampleName);
       setInstructions(t.sampleIntro);
       setEndTitle(t.sampleEnd);
+      setLook(withLook(look, 'case47'));
       puzzleRef.current?.fillRandom?.();
       return;
     }
@@ -457,15 +455,14 @@ export default function AdminGameConfigPage() {
               </FormSectionCard>
             </DesktopFormGrid>
 
-            {designable && (
+            {hasLooks && (
               <FormSectionCardWide>
-                <GameDesignSection
-                  value={design}
-                  onChange={setDesign}
-                  previewTitle={name}
-                  gameType={type}
-                  source={designSource}
-                  onSourceChange={setDesignSource}
+                <GameLookSection
+                  type={type}
+                  value={look}
+                  onChange={setLook}
+                  name={name}
+                  content={{ ...initialSettings, ...(type === 'puzzle' && picture), instructions, startButtonText }}
                 />
               </FormSectionCardWide>
             )}
@@ -478,21 +475,8 @@ export default function AdminGameConfigPage() {
                 <TriviaGameConfig ref={triviaRef} t={t} initialSettings={initialSettings} />
               )}
               {type === 'puzzle' && (
-                <>
-                  <div>
-                    <SectionLabel>{t.puzzleVersion}</SectionLabel>
-                    <SelectionGroup>
-                      <SelectionButton type="button" selected={jigsaw} aria-pressed={jigsaw} onClick={() => setJigsawChoice(true)}>
-                        {t.jigsaw}
-                      </SelectionButton>
-                      <SelectionButton type="button" selected={!jigsaw} aria-pressed={!jigsaw} onClick={() => setJigsawChoice(false)}>
-                        {t.legacyPuzzle}
-                      </SelectionButton>
-                    </SelectionGroup>
-                  </div>
-                  <PuzzleGameConfig ref={puzzleRef} t={t} initialSettings={initialSettings} jigsaw={jigsaw}
-                    preview={{ name, instructions, startButtonText }} />
-                </>
+                <PuzzleGameConfig ref={puzzleRef} t={t} initialSettings={initialSettings} jigsaw={jigsaw}
+                  onPictureChange={setPicture} />
               )}
               {type === 'trueFalse' && (
                 <TrueFalseGameConfig ref={trueFalseRef} t={t} initialSettings={initialSettings} />

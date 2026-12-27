@@ -39,6 +39,8 @@ export function defaultPreviewBackdrop(gameType: string | undefined): string {
   return (gameType && DEFAULT_PREVIEW_BACKDROPS[gameType]) || GAME_DESIGN_DEFAULTS.previewBackdrop;
 }
 
+export const FIRST_BACKGROUND_COLOR = '#1f2a44';
+
 export const MAX_BACKGROUND_OVERLAY = 0.8;
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;

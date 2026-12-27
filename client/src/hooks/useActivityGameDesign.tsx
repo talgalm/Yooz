@@ -7,10 +7,12 @@ import { useRayBackdrop } from './useRayBackdrop';
 
 const ARCHIVE_ROOM = 'linear-gradient(#140c0699, #1c100626 55%, #100905ba), url("/assets/games/investigation/art/archive.webp") center / cover no-repeat';
 
+const FIXED_COLORS = {};
+
 export function useActivityGameDesign(settings: Record<string, unknown>, game: 'order' | 'trivia') {
-  const design = useGameDesign(settings);
   const gameStyle = gameStyleOf(settings);
   const isArchive = gameStyle === 'case47';
+  const design = useGameDesign(isArchive ? FIXED_COLORS : settings);
   const neutralLook = gameStyle === 'neutral' && game === 'order';
   const classicOrder = game === 'order' && gameStyle === 'classic';
   const orderRays = useRayBackdrop(ORDER_SCENE, classicOrder ? rayColorOf(settings.design) : null);

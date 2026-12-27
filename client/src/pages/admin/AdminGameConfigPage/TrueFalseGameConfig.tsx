@@ -22,8 +22,6 @@ import {
   InputMb8,
 } from '../styled';
 import type { TrueFalseStatement, TrueFalseScoring, GameConfigHandle } from './types';
-import GameStyleField from './GameStyleField';
-import { gameStyleOf, type GameStyle } from '../../../utils/gameStyle';
 
 const MediaUploadRow = styled(InlineRow)({
   marginBottom: 12,
@@ -52,14 +50,12 @@ export default forwardRef<GameConfigHandle, TrueFalseGameConfigProps>(
       wrongPenalty: 0,
       timeLimitSeconds: 10,
     });
-    const [gameStyle, setGameStyle] = useState<GameStyle>(initialSettings ? 'classic' : 'case47');
     const [showCountdown, setShowCountdown] = useState(true);
     const [feedbackDurationMs, setFeedbackDurationMs] = useState(1500);
 
     useEffect(() => {
       if (!initialSettings) return;
       const s = initialSettings;
-      setGameStyle(gameStyleOf(s));
       if (Array.isArray(s.statements)) {
         setTfStatements(
           (s.statements as { text: string; topic?: string; instruction?: string; media?: string; isTrue: boolean }[]).map((st) => ({
@@ -109,7 +105,6 @@ export default forwardRef<GameConfigHandle, TrueFalseGameConfigProps>(
             wrongPenalty: tfScoring.wrongPenalty,
             timeLimitSeconds: tfScoring.timeLimitSeconds,
           },
-          gameStyle,
           showCountdown,
           feedbackDurationMs,
         };
@@ -148,7 +143,6 @@ export default forwardRef<GameConfigHandle, TrueFalseGameConfigProps>(
     return (
       <>
         <div>
-          <GameStyleField value={gameStyle} onChange={setGameStyle} />
           <SectionSubHeaderRow>
             <SectionLabelNoMargin>{t.statements}</SectionLabelNoMargin>
             <SmallOutlineButton type="button" onClick={addTfStatement}>

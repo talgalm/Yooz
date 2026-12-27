@@ -1,8 +1,5 @@
 export const texts = {
   en: {
-    puzzleVersion: 'Puzzle style',
-    jigsaw: 'Interlocking pieces',
-    legacyPuzzle: 'Classic grid',
     puzzleMode: 'Play mode',
     withTrivia: 'With trivia',
     withoutTrivia: 'Without trivia',
@@ -168,9 +165,6 @@ export const texts = {
     noTrashSortItems: 'Add at least one item.',
   },
   he: {
-    puzzleVersion: 'סגנון הפאזל',
-    jigsaw: 'חלקים משתלבים',
-    legacyPuzzle: 'פאזל קלאסי',
     puzzleMode: 'מצב המשחק',
     withTrivia: 'עם טריוויה',
     withoutTrivia: 'בלי טריוויה',

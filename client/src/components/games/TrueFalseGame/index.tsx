@@ -170,14 +170,16 @@ function clearGameProgress(gameId: string) {
   try { sessionStorage.removeItem(getProgressKey(gameId)); } catch {}
 }
 
+const FIXED_COLORS = {};
+
 export default function TrueFalseGame({ game, onComplete }: GameProps) {
   const settings = game.settings as unknown as TrueFalseSettings;
   const t = useTranslations(texts);
   const gameHint = useGameHint(settings.hint);
   const sounds = useGameSounds();
   const { playCorrect, playWrong, playGameOver } = sounds;
-  const design = useGameDesign(game.settings);
   const gameStyle = gameStyleOf(game.settings);
+  const design = useGameDesign(gameStyle === 'case47' ? FIXED_COLORS : game.settings);
   const machine = gameStyle !== 'classic';
   const rayColor = machine ? null : rayColorOf(game.settings.design);
   const introBackdrop = useRayBackdrop(TRUE_FALSE_INTRO_SCENE, rayColor) ?? design.backdrop;
