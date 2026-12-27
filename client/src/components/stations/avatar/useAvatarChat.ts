@@ -6,6 +6,7 @@ import {
   prepareSpeech,
   preloadVideoUrl,
   primeSpeech,
+  speechText,
 } from './speech';
 
 export interface ChatMessage {
@@ -159,7 +160,7 @@ export function useAvatarChat(settings: AvatarSettings, noAnswer: string, sessio
     let speech: PreparedSpeech;
     try {
       const [s] = await Promise.all([
-        prepareSpeech(replyText, settings.voiceType || 'man'),
+        prepareSpeech(speechText(replyText), settings.voiceType || 'man'),
         videoUrl ? preloadVideoUrl(videoUrl) : Promise.resolve(),
       ]);
       speech = s;

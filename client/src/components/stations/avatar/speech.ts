@@ -214,7 +214,7 @@ export function speechText(text: string): string {
   for (const [gendered, neutral] of Object.entries(NEUTRAL_SPEECH_FORMS)) {
     out = out.split(gendered).join(neutral);
   }
-  return out.replace(/\/[א-ת]{1,2}(?![א-ת])/g, '');
+  return out.replace(/\/(?!או)[א-ת]{1,2}(?![א-ת])/g, '');
 }
 
 export function primeSpeech() {
