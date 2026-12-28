@@ -1132,6 +1132,17 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   last answer stays on the screen and scrolls when it is long, and "כל השיחה (N)" opens the whole
   conversation at its end. From 900px wide the window and the conversation sit side by side. The room's
   window is 5:6 and the regular one is square, so the picture picker crops by `characterWindowAspect`.
+  **Answers without AI** (28.12). "איך הדמות עונה" in the station form (`CharacterAnswersForm`) picks
+  `settings.answerMode`: absent or `ai` is the open chat, `ready` is a menu of questions.
+  `settings.readyAnswers` is `{question, answer}[]` (`client/src/utils/readyAnswers.ts`). In `ready` there is no text
+  box and nothing is sent to `/api/avatar-chat`: `avatar/QuestionMenu.tsx` takes the place of the box in both looks,
+  a button that opens a menu above it. A picked question slides out of the menu for good (what was asked is read from
+  the saved conversation), the menu closes, and the answer is shown and spoken. In the regular look the speech bubble
+  sits on the picture, so it does not cover the button, and stays there until the next question. Voice and videos work
+  as with AI. In the interrogation room the answer takes the height it needs and the picture gives way to it.
+  Choosing it the first time fills the list from `knowledgeGates` (`reveal` is the answer; the question is the one in
+  the description that shares its words with `trigger`, else the trigger itself). The AI fields are hidden, not deleted.
+  Questions and answers go through the content translation like the rest of the settings.
 - **avatarQuiz** — a character *asks* the participant questions and an AI grades each free-text
   answer 0-100 (`AvatarQuizStation` → `/api/avatar-quiz`). Settings: `characterName`,
   `characterImageUrl`, `characterImagePosition` (`"x% y%"` or `"x% y% zoom"`, zoom 1-3, set in admin with

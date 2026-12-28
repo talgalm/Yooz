@@ -8,6 +8,7 @@ import {
   primeSpeech,
   speechText,
 } from './speech';
+import type { AnswerMode, ReadyAnswer } from '../../../utils/readyAnswers';
 
 export interface ChatMessage {
   id: number;
@@ -27,6 +28,8 @@ export interface AvatarSettings {
   videos?: Array<{ url: string; matchingWords: string[] }>;
   descriptionAsPopup?: boolean;
   gameStyle?: string;
+  answerMode?: AnswerMode;
+  readyAnswers?: ReadyAnswer[];
 }
 
 export interface AvatarChat {
@@ -74,6 +77,10 @@ async function askAvatar(
   } catch {
     return noAnswer;
   }
+}
+
+function readyAnswerTo(asked: string, { readyAnswers = [] }: AvatarSettings, noAnswer: string): string {
+  return readyAnswers.find(({ question }) => question === asked)?.answer || noAnswer;
 }
 
 export function useAvatarChat(settings: AvatarSettings, noAnswer: string, sessionStorageKey?: string): AvatarChat {
@@ -191,7 +198,9 @@ export function useAvatarChat(settings: AvatarSettings, noAnswer: string, sessio
     setMessages((prev) => [...prev, asked]);
     setWaiting(true);
 
-    const replyText = await askAvatar(question, settings, history, noAnswer);
+    const replyText = settings.answerMode === 'ready'
+      ? readyAnswerTo(question, settings, noAnswer)
+      : await askAvatar(question, settings, history, noAnswer);
     if (!isMountedRef.current) return;
     const replyId = nextIdRef.current++;
     setMessages((prev) => [...prev, { id: replyId, role: 'character', text: replyText }]);

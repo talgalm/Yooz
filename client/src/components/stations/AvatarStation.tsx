@@ -7,6 +7,8 @@ import { texts } from './AvatarStation.i18n';
 import { useAvatarChat, type AvatarChat, type AvatarSettings } from './avatar/useAvatarChat';
 import { isCellLook } from './avatar/cellLook';
 import InterrogationRoom from './avatar/InterrogationRoom';
+import QuestionMenu from './avatar/QuestionMenu';
+import { questionsToPick } from '../../utils/readyAnswers';
 import {
   Container,
   InputWrap,
@@ -26,6 +28,7 @@ import {
   CharacterImageFrame,
   CharacterVideo,
   SpeakingBubble,
+  SpeakingCaption,
   CharacterNameBadge,
   InfoButton,
   HistoryButton,
@@ -74,6 +77,11 @@ interface CharacterChatProps extends AvatarStationProps {
 function CharacterChat({ station, onContinue, continueLabel, textColor, settings, chat }: CharacterChatProps) {
   const t = useTranslations(texts);
   const { messages, activeVideoUrl, speakingMessageId, speakingText, stopSpeaking } = chat;
+  const picksQuestions = settings.answerMode === 'ready';
+  const lastMessage = messages[messages.length - 1];
+  const lastAnswer = picksQuestions && lastMessage?.role === 'character' ? lastMessage.text : null;
+  const spoken = speakingText ?? lastAnswer;
+  const Speech = picksQuestions ? SpeakingCaption : SpeakingBubble;
   const descriptionAsPopup = !!settings.descriptionAsPopup && !!station.description;
   const [message, setMessage] = useState('');
   const [popupOpen, setPopupOpen] = useState(false);
@@ -95,7 +103,7 @@ function CharacterChat({ station, onContinue, continueLabel, textColor, settings
   };
 
   const placeholder = t.askPlaceholder(settings.characterName || '');
-  const hasAskedQuestion = messages.some((m) => m.role === 'user');
+  const asked = messages.filter((m) => m.role === 'user').map((m) => m.text);
 
   const chatInput = (
     <ChatBar onSubmit={handleSubmit}>
@@ -162,10 +170,14 @@ function CharacterChat({ station, onContinue, continueLabel, textColor, settings
             <HistoryCountBadge>{messages.length}</HistoryCountBadge>
           </HistoryButton>
         )}
-        {speakingText && <SpeakingBubble>{speakingText}</SpeakingBubble>}
+        {spoken && <Speech>{spoken}</Speech>}
       </CharacterWindow>
 
-      <InputWrap>{chatInput}</InputWrap>
+      <InputWrap>
+        {picksQuestions
+          ? <QuestionMenu look="classic" questions={questionsToPick(station.settings)} asked={asked} onAsk={chat.ask} />
+          : chatInput}
+      </InputWrap>
 
       {showPopup && (
         <>
@@ -200,12 +212,12 @@ function CharacterChat({ station, onContinue, continueLabel, textColor, settings
                 ),
               )}
             </ScrollArea>
-            {chatInput}
+            {!picksQuestions && chatInput}
           </PopupPanel>
         </>
       )}
 
-      <FixedContinue onClick={onContinue} disabled={!hasAskedQuestion}>{continueLabel}</FixedContinue>
+      <FixedContinue onClick={onContinue} disabled={asked.length === 0}>{continueLabel}</FixedContinue>
 
       {descriptionAsPopup && descriptionPopupOpen && station.description && (
         <StationDescriptionPopup

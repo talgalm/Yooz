@@ -262,6 +262,16 @@ export const SpeakingBubble = styled('div')({
   },
 });
 
+export const SpeakingCaption = styled(SpeakingBubble)({
+  top: 'auto',
+  bottom: 12,
+  insetInlineStart: 12,
+  insetInlineEnd: 76,
+  maxHeight: 'calc(100% - 72px)',
+  overflowY: 'auto',
+  '&::before': { content: 'none' },
+});
+
 export const CharacterNameBadge = styled('div')({
   position: 'absolute',
   top: 12,
