@@ -1396,8 +1396,11 @@ Shared: `StationDescriptionPopup`, floating clue button for info stations.
   from the activity theme. `activityPalette(module.theme, module.customTheme)` returns one palette: a custom
   theme's `mainColor` wins, `case47`/`ocean`/`desert`/`office` have their own, and the default park theme and
   Ganei Yehoshua keep the original purple. The popup reads it from `ActivityPaletteContext`, provided around
-  `PlayingPhase`; `FinishScreen` and `LeaderboardView` get it as a prop and spread `paletteVariables()` as
-  `--palette-*` CSS variables. `GuidelinesPopup` (the activity instructions before the start) is still purple.
+  `PlayingPhase`; `FinishScreen`, `LeaderboardView` and `GuidelinesPopup` (the activity instructions before the
+  start, on the story, spiders and map paths) get it as a prop and spread `paletteVariables()` as `--palette-*`
+  CSS variables. The help window (`HelpChatProvider`) sits above the page, so `StoryModulePage` hands it the
+  palette with `useHelpChatPalette`; its styles fall back to the admin violet when no variable is set, which is
+  the case for the default theme, the login page and `/mission`.
 - **Re-entry** (`module.items[].revisitable`): a completed item stays tappable on the roadmap and
   renders with a brighter, ringed node so it reads as still-open. A revisit is read-only —
   `revisitReturnIndex` in `StoryModulePage` holds the real progress index, and `endRevisit()`

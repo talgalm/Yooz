@@ -15,6 +15,7 @@ export interface ActivityPalette {
   frameTitle: string;
   paper: string;
   paperInk: string;
+  note: string;
 }
 
 export const DEFAULT_PALETTE: ActivityPalette = {
@@ -32,6 +33,7 @@ export const DEFAULT_PALETTE: ActivityPalette = {
   frameTitle: '#ffffff',
   paper: '#ffffff',
   paperInk: '#3F3E2F',
+  note: '#f8f9e8',
 };
 
 const BUILT_IN_PALETTES: Record<string, ActivityPalette> = {
@@ -50,6 +52,7 @@ const BUILT_IN_PALETTES: Record<string, ActivityPalette> = {
     frameTitle: '#ffe6b0',
     paper: '#f7ecd6',
     paperInk: '#2a1c10',
+    note: '#ecdcbd',
   },
   ocean: {
     pageTop: '#2a6f93',
@@ -66,6 +69,7 @@ const BUILT_IN_PALETTES: Record<string, ActivityPalette> = {
     frameTitle: '#ffffff',
     paper: '#ffffff',
     paperInk: '#16384d',
+    note: '#e6f4fa',
   },
   desert: {
     pageTop: '#93601f',
@@ -82,6 +86,7 @@ const BUILT_IN_PALETTES: Record<string, ActivityPalette> = {
     frameTitle: '#ffffff',
     paper: '#ffffff',
     paperInk: '#3d2710',
+    note: '#faf0dd',
   },
   office: {
     pageTop: '#76664f',
@@ -98,6 +103,7 @@ const BUILT_IN_PALETTES: Record<string, ActivityPalette> = {
     frameTitle: '#ffffff',
     paper: '#ffffff',
     paperInk: '#3a2e1e',
+    note: '#f4eee1',
   },
 };
 
@@ -146,6 +152,7 @@ function customPalette(mainColor: string): ActivityPalette | null {
     frameTitle: WHITE,
     paper: WHITE,
     paperInk: DEFAULT_PALETTE.paperInk,
+    note: mixHex(tokens.accent, WHITE, 0.1),
   };
 }
 
@@ -171,5 +178,6 @@ export function paletteVariables(palette: ActivityPalette): Record<string, strin
     '--palette-frame-title': palette.frameTitle,
     '--palette-paper': palette.paper,
     '--palette-paper-ink': palette.paperInk,
+    '--palette-note': palette.note,
   };
 }

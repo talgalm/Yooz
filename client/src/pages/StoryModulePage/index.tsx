@@ -1,8 +1,8 @@
 import { failedNextStep, talliesByScoreRow, tallyAnswers, testResultOf } from '../../utils/testGrade';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import ActivityLogoutButton from '../../components/ActivityLogoutButton';
-import { HelpChatHeaderButton, useHelpChat, setHelpChatActivityContext } from '../../components/HelpChat';
+import { HelpChatHeaderButton, useHelpChat, useHelpChatPalette, setHelpChatActivityContext } from '../../components/HelpChat';
 import { useAuth } from '../../context/AuthContext';
 import { ActivityPlayingHeaderProvider } from '../../context/activityPlayingHeaderContext';
 import { opensRightAfter } from '../../utils/mapChain';
@@ -287,6 +287,11 @@ export default function StoryModulePage() {
 
   useWakeLock(true);
   const { nudge: nudgeHelp } = useHelpChat();
+
+  const activityTheme = data?.module?.theme;
+  const customTheme = data?.module?.customTheme;
+  const palette = useMemo(() => activityPalette(activityTheme, customTheme), [activityTheme, customTheme]);
+  useHelpChatPalette(palette);
 
   useEffect(() => {
     if (code) rememberActivityCode(code);
@@ -1454,9 +1459,7 @@ export default function StoryModulePage() {
       }
     : {};
 
-  const activityTheme = data.module.theme;
   const transitionBg = getThemeTransitionBackground(activityTheme);
-  const palette = activityPalette(activityTheme, data.module.customTheme);
 
   const timeWarningPopup = showTimeWarning ? (
     <div style={{
@@ -1578,6 +1581,7 @@ export default function StoryModulePage() {
               learningTest={data.learningTest}
               guidelines={data.guidelines}
               customInstructions={data.customInstructions}
+              palette={palette}
               clientLogoUrl={data.clientLogoUrl}
               onDismiss={handleGuidelinesDismiss}
               t={t}
@@ -1617,6 +1621,7 @@ export default function StoryModulePage() {
               learningTest={data.learningTest}
               guidelines={data.guidelines}
               customInstructions={data.customInstructions}
+              palette={palette}
               clientLogoUrl={data.clientLogoUrl}
               onDismiss={handleGuidelinesDismiss}
               t={t}
@@ -1661,6 +1666,7 @@ export default function StoryModulePage() {
             itemCount={data.module.items.length}
             guidelines={data.guidelines}
             customInstructions={data.customInstructions}
+            palette={palette}
             clientLogoUrl={data.clientLogoUrl}
             onDismiss={handleGuidelinesDismiss}
             t={t}
@@ -1887,6 +1893,7 @@ export default function StoryModulePage() {
           itemCount={data.module.items.length}
           guidelines={data.guidelines}
           customInstructions={data.customInstructions}
+          palette={palette}
           clientLogoUrl={data.clientLogoUrl}
           onDismiss={handleGuidelinesDismiss}
           t={t}
