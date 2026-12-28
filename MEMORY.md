@@ -1398,9 +1398,20 @@ Shared: `StationDescriptionPopup`, floating clue button for info stations.
   Ganei Yehoshua keep the original purple. The popup reads it from `ActivityPaletteContext`, provided around
   `PlayingPhase`; `FinishScreen`, `LeaderboardView` and `GuidelinesPopup` (the activity instructions before the
   start, on the story, spiders and map paths) get it as a prop and spread `paletteVariables()` as `--palette-*`
-  CSS variables. The help window (`HelpChatProvider`) sits above the page, so `StoryModulePage` hands it the
-  palette with `useHelpChatPalette`; its styles fall back to the admin violet when no variable is set, which is
-  the case for the default theme, the login page and `/mission`.
+  CSS variables.
+  Everything outside those screens reads the same variables from `<html>`: `ParticipantActivityScope` sets them
+  there for `/play`, `/story` and `/mission` and removes them on leaving. That covers the login page (background,
+  buttons, "?" and language circles, group list, SMS consent), the splash, the "not open yet" screen, the loading
+  screen, the help window, the messages between stations and the riddle's letter boxes. The default theme sets no
+  variables, so each style falls back to its original purple. The buttons at the top of the activity never follow
+  the palette.
+- **Which theme, before the module loads** (`client/src/utils/activityTheme.ts`): `GET /api/activities/:code`
+  returns `theme` and, for a custom theme, `themeColor` (its `mainColor`). `PlayPage` and `StoryModulePage` call
+  `rememberActivityTheme`, which keeps the last activity's theme in `localStorage` (`yooz_activity_theme`), and
+  `useKnownActivityPalette(code)` returns `null` until it is known. In that moment, the first load of a first
+  visit, `ActivityLoadingScreen` and the "?" circle are white and grey instead of guessing purple.
+- **Error screen** (`ErrorBoundary`): sits above every provider, so it takes the language from `<html lang>` and the
+  colours from the remembered theme of the activity in the URL. Outside an activity it is white with a purple button.
 - **Re-entry** (`module.items[].revisitable`): a completed item stays tappable on the roadmap and
   renders with a brighter, ringed node so it reads as still-open. A revisit is read-only —
   `revisitReturnIndex` in `StoryModulePage` holds the real progress index, and `endRevisit()`

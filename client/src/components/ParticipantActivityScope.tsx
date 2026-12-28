@@ -1,7 +1,9 @@
-import { ReactNode, useEffect } from 'react';
+import { ReactNode, useEffect, useLayoutEffect } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { activityCodeFromPathname, rememberActivityCode } from '../utils/participantActivity';
 import { activityLanguages } from '../utils/activityLanguages';
+import { themedVariables } from '../utils/activityPalette';
+import { useKnownActivityPalette } from '../utils/activityTheme';
 import { useLang } from '../context/LanguageContext';
 import OpenInBrowserPrompt from './OpenInBrowserPrompt';
 
@@ -11,6 +13,15 @@ export default function ParticipantActivityScope({ children }: { children: React
   const { restrictToLanguages } = useLang();
 
   const code = paramCode?.trim() || activityCodeFromPathname(pathname) || undefined;
+
+  const palette = useKnownActivityPalette(code);
+
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const colours = Object.entries(themedVariables(palette));
+    colours.forEach(([name, value]) => root.style.setProperty(name, value));
+    return () => colours.forEach(([name]) => root.style.removeProperty(name));
+  }, [palette]);
 
   useEffect(() => {
     if (code) rememberActivityCode(code);

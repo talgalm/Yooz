@@ -179,5 +179,11 @@ export function paletteVariables(palette: ActivityPalette): Record<string, strin
     '--palette-paper': palette.paper,
     '--palette-paper-ink': palette.paperInk,
     '--palette-note': palette.note,
+    '--palette-accent-glow': `${palette.accent}66`,
+    '--palette-accent-soft': `${palette.accent}2e`,
   };
+}
+
+export function themedVariables(palette: ActivityPalette | null): Record<string, string> {
+  return palette && palette !== DEFAULT_PALETTE ? paletteVariables(palette) : {};
 }

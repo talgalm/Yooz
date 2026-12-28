@@ -2,7 +2,8 @@ import { failedNextStep, talliesByScoreRow, tallyAnswers, testResultOf } from '.
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import ActivityLogoutButton from '../../components/ActivityLogoutButton';
-import { HelpChatHeaderButton, useHelpChat, useHelpChatPalette, setHelpChatActivityContext } from '../../components/HelpChat';
+import { HelpChatHeaderButton, useHelpChat, setHelpChatActivityContext } from '../../components/HelpChat';
+import ActivityLoadingScreen from '../../components/ActivityLoadingScreen';
 import { useAuth } from '../../context/AuthContext';
 import { ActivityPlayingHeaderProvider } from '../../context/activityPlayingHeaderContext';
 import { opensRightAfter } from '../../utils/mapChain';
@@ -34,7 +35,7 @@ import {
   ModalOverlay,
   ModalCard,
   PRIMARY,
-  LoaderWave,
+  TEXT,
 } from '../../components/styled';
 import {
   SummaryScoresList,
@@ -62,7 +63,8 @@ import SpidersView from './SpidersView';
 import MapView from './MapView';
 import { useMapRun } from '../../hooks/useMapRun';
 import FinishScreen from './FinishScreen';
-import { activityPalette } from '../../utils/activityPalette';
+import { DEFAULT_PALETTE, activityPalette } from '../../utils/activityPalette';
+import { rememberActivityTheme } from '../../utils/activityTheme';
 import { ActivityPaletteContext } from '../../context/activityPaletteContext';
 import LeaderboardView from './LeaderboardView';
 import PlayingPhase from './PlayingPhase';
@@ -76,14 +78,6 @@ const PageShell = styled('div')<{ shellColor?: string }>(({ shellColor }) => ({
   minHeight: '100dvh',
   background: shellColor || '#9cd060',
 }));
-
-const FullScreenLoader = styled('div')({
-  minHeight: '100dvh',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-});
-
 
 const SummaryTotal = styled(Title)({
   fontSize: 36,
@@ -161,22 +155,34 @@ const PopupDismissButton = styled('button')({
   },
 });
 
+const ThemedPopupDismissButton = styled(PopupDismissButton)({
+  color: 'var(--palette-accent-ink)',
+  background: 'var(--palette-accent)',
+  borderColor: 'var(--palette-accent-deep)',
+  textShadow: 'none',
+  '&:hover': {
+    filter: 'brightness(0.97)',
+    background: 'var(--palette-accent)',
+  },
+});
+
 const PopupTitle = styled(Title)({
   fontSize: 20,
   marginBottom: 12,
+  color: `var(--palette-paper-ink, ${TEXT})`,
 });
 
 const PopupText = styled(BodyText)({
   marginBottom: 20,
   whiteSpace: 'pre-wrap',
-  color: '#444',
+  color: 'var(--palette-paper-ink, #444)',
 });
 
 const PopupParticipantName = styled(BodyText)({
   marginBottom: 10,
   fontWeight: 600,
   fontSize: 17,
-  color: '#333',
+  color: 'var(--palette-paper-ink, #333)',
 });
 
 const popupBackdropIn = keyframes`
@@ -208,6 +214,7 @@ const PopupModalOverlay = styled(ModalOverlay)({
 });
 
 const PopupModalCard = styled(ModalCard)({
+  background: 'var(--palette-paper, #fff)',
   animation: `${popupCardPop} 480ms cubic-bezier(0.34, 1.45, 0.64, 1) forwards`,
   transformOrigin: 'center center',
   '@media (prefers-reduced-motion: reduce)': {
@@ -291,7 +298,10 @@ export default function StoryModulePage() {
   const activityTheme = data?.module?.theme;
   const customTheme = data?.module?.customTheme;
   const palette = useMemo(() => activityPalette(activityTheme, customTheme), [activityTheme, customTheme]);
-  useHelpChatPalette(palette);
+
+  useEffect(() => {
+    if (data?.module) rememberActivityTheme(code, data.module.theme, data.module.customTheme?.mainColor);
+  }, [code, data?.module]);
 
   useEffect(() => {
     if (code) rememberActivityCode(code);
@@ -1410,18 +1420,7 @@ export default function StoryModulePage() {
   }, [activeThemeTopColor, activeThemeBottomColor]);
 
   if (loading) {
-    return (
-      <PageShell shellColor="#8B2FC9">
-        <FullScreenLoader>
-          <LoaderWave aria-label={t.loading}>
-            <span>Y</span>
-            <span>o</span>
-            <span>o</span>
-            <span>z</span>
-          </LoaderWave>
-        </FullScreenLoader>
-      </PageShell>
-    );
+    return <ActivityLoadingScreen code={code} label={t.loading} />;
   }
 
   if (error) {
@@ -1437,18 +1436,7 @@ export default function StoryModulePage() {
   }
 
   if (!data) {
-    return (
-      <PageShell shellColor="#8B2FC9">
-        <FullScreenLoader>
-          <LoaderWave aria-label={t.loading}>
-            <span>Y</span>
-            <span>o</span>
-            <span>o</span>
-            <span>z</span>
-          </LoaderWave>
-        </FullScreenLoader>
-      </PageShell>
-    );
+    return <ActivityLoadingScreen code={code} label={t.loading} />;
   }
 
   const bgStyle = data.module.backgroundImage
@@ -1485,6 +1473,8 @@ export default function StoryModulePage() {
       </div>
     </div>
   ) : null;
+
+  const PopupButton = palette === DEFAULT_PALETTE ? PopupDismissButton : ThemedPopupDismissButton;
 
   const popupModal = currentPopup ? (
     <PopupModalOverlay key={currentPopup._id}>
@@ -1527,9 +1517,9 @@ export default function StoryModulePage() {
             <PopupText>{currentPopup.text}</PopupText>
           </>
         )}
-        <PopupDismissButton type="button" onClick={handleDismissClick} onPointerUp={handleDismissPointerUp}>
+        <PopupButton type="button" onClick={handleDismissClick} onPointerUp={handleDismissPointerUp}>
           <span>{t.popupDismiss}</span>
-        </PopupDismissButton>
+        </PopupButton>
       </PopupModalCard>
     </PopupModalOverlay>
   ) : null;

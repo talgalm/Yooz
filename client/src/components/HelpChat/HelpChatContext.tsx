@@ -6,14 +6,13 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type ReactNode,
 } from 'react';
 import { useParams } from 'react-router-dom';
 import { useTranslations, useLang } from '../../context/LanguageContext';
 import { texts, type OrganizerContact } from './HelpChat.i18n';
 import { matchTopic } from './matcher';
-import { DEFAULT_PALETTE, paletteVariables, type ActivityPalette } from '../../utils/activityPalette';
+import { useKnownActivityPalette } from '../../utils/activityTheme';
 import {
   HelpFab,
   ChatBackdrop,
@@ -105,7 +104,6 @@ interface HelpChatContextValue {
   toggle: () => void;
   nudgeActive: boolean;
   nudge: (ms?: number) => void;
-  setPalette: (palette: ActivityPalette) => void;
 }
 
 const HelpChatContext = createContext<HelpChatContextValue | null>(null);
@@ -116,14 +114,6 @@ export function useHelpChat(): HelpChatContextValue {
     throw new Error('useHelpChat must be used within HelpChatProvider');
   }
   return ctx;
-}
-
-export function useHelpChatPalette(palette: ActivityPalette): void {
-  const { setPalette } = useHelpChat();
-  useEffect(() => {
-    setPalette(palette);
-    return () => setPalette(DEFAULT_PALETTE);
-  }, [palette, setPalette]);
 }
 
 interface HelpChatProviderProps {
@@ -138,7 +128,6 @@ export function HelpChatProvider({ variant, hideLogin = false, children }: HelpC
   const { code } = useParams<{ code?: string }>();
 
   const [open, setOpen] = useState(false);
-  const [palette, setPalette] = useState<ActivityPalette>(DEFAULT_PALETTE);
   const [hiddenForBallGame, setHiddenForBallGame] = useState(
     () => document.body.classList.contains('yooz-ballgame-active')
   );
@@ -338,20 +327,18 @@ export function HelpChatProvider({ variant, hideLogin = false, children }: HelpC
       toggle: handleToggle,
       nudgeActive,
       nudge,
-      setPalette,
     }),
     [variant, open, hiddenForBallGame, handleToggle, nudgeActive, nudge]
   );
 
   const showChrome = !hiddenForBallGame;
-  const themeStyle = palette === DEFAULT_PALETTE ? undefined : (paletteVariables(palette) as CSSProperties);
 
   return (
     <HelpChatContext.Provider value={ctxValue}>
       {children}
       {showChrome && open && <ChatBackdrop onClick={handleToggle} />}
       {showChrome && open && (
-        <ChatPanel $anchor={variant} style={themeStyle}>
+        <ChatPanel $anchor={variant}>
           <ChatHeader>
             <ChatHeaderTitle>{t.headerTitle}</ChatHeaderTitle>
             <ChatCloseButton onClick={handleToggle}>&times;</ChatCloseButton>
@@ -490,11 +477,13 @@ export function HelpChatProvider({ variant, hideLogin = false, children }: HelpC
 
 export function HelpChatFab() {
   const { open, hiddenForBallGame, toggle } = useHelpChat();
+  const { code } = useParams<{ code?: string }>();
+  const palette = useKnownActivityPalette(code);
   if (hiddenForBallGame) {
     return null;
   }
   return (
-    <HelpFab onClick={toggle}>
+    <HelpFab $plain={!palette} onClick={toggle}>
       {open ? '✕' : '?'}
     </HelpFab>
   );

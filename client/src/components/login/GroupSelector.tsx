@@ -5,6 +5,8 @@ import { texts } from './GroupSelector.i18n';
 import { styled, keyframes } from '@mui/material/styles';
 import { PRIMARY, PRIMARY_LIGHT, TEXT } from '../styled';
 
+const PICKED = `var(--palette-accent-deep, ${PRIMARY})`;
+const FOCUS_RING = '0 0 0 3px var(--palette-accent-glow, rgba(108, 92, 231, 0.45))';
 const PANEL_GAP = 8;
 const PANEL_MAX_HEIGHT = 320;
 const PANEL_MIN_HEIGHT = 160;
@@ -32,9 +34,9 @@ const Trigger = styled('button', noForward)<{ $open: boolean; $hasValue: boolean
   boxSizing: 'border-box',
   cursor: 'pointer',
   outline: 'none',
-  boxShadow: $open ? `0 0 0 3px rgba(108, 92, 231, 0.45)` : 'none',
+  boxShadow: $open ? FOCUS_RING : 'none',
   transition: 'box-shadow 0.15s ease',
-  '&:focus-visible': { boxShadow: `0 0 0 3px rgba(108, 92, 231, 0.45)` },
+  '&:focus-visible': { boxShadow: FOCUS_RING },
 }));
 
 const Chevron = styled('span', noForward)<{ $open: boolean }>(({ $open }) => ({
@@ -43,8 +45,8 @@ const Chevron = styled('span', noForward)<{ $open: boolean }>(({ $open }) => ({
   top: '50%',
   width: 8,
   height: 8,
-  borderRight: `2px solid ${$open ? PRIMARY : '#999'}`,
-  borderBottom: `2px solid ${$open ? PRIMARY : '#999'}`,
+  borderRight: `2px solid ${$open ? PICKED : '#999'}`,
+  borderBottom: `2px solid ${$open ? PICKED : '#999'}`,
   transform: $open ? 'translateY(-25%) rotate(225deg)' : 'translateY(-70%) rotate(45deg)',
   transition: 'transform 0.18s ease, border-color 0.18s ease',
   pointerEvents: 'none',
@@ -74,8 +76,8 @@ const Option = styled('li', noForward)<{ $selected: boolean; $active: boolean }>
   borderRadius: 10,
   fontSize: 16,
   fontWeight: $selected ? 700 : 500,
-  color: $selected ? PRIMARY : TEXT,
-  background: $active ? PRIMARY_LIGHT : 'transparent',
+  color: $selected ? PICKED : TEXT,
+  background: $active ? `var(--palette-note, ${PRIMARY_LIGHT})` : 'transparent',
   cursor: 'pointer',
   userSelect: 'none',
   overflowWrap: 'anywhere',
@@ -83,7 +85,7 @@ const Option = styled('li', noForward)<{ $selected: boolean; $active: boolean }>
 
 const Check = styled('span')({
   flexShrink: 0,
-  color: PRIMARY,
+  color: PICKED,
   fontWeight: 800,
   fontSize: 17,
 });

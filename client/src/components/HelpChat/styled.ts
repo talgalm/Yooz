@@ -23,6 +23,10 @@ const SOFT_EDGE = `var(--palette-accent-edge, ${PRIMARY_LIGHT})`;
 const LINE = `var(--palette-accent-edge, ${BORDER})`;
 const NOTE = `var(--palette-note, ${PRIMARY_LIGHT})`;
 
+const PLAIN = '#8d8d97';
+
+const noForward = { shouldForwardProp: (prop: PropertyKey) => !String(prop).startsWith('$') };
+
 const slideUp = keyframes`
   from { opacity: 0; transform: translateY(20px) scale(0.95); }
   to { opacity: 1; transform: translateY(0) scale(1); }
@@ -33,18 +37,19 @@ const fadeIn = keyframes`
   to { opacity: 1; }
 `;
 
-export const HelpFab = styled('button')({
+export const HelpFab = styled('button', noForward)<{ $plain?: boolean }>(({ $plain }) => ({
   position: 'fixed',
   bottom: 24,
   insetInlineEnd: 24,
   width: 52,
   height: 52,
   borderRadius: '50%',
-  background: PRIMARY,
-  color: '#fff',
-  border: 'none',
+  boxSizing: 'border-box',
+  background: $plain ? PLAIN : ACCENT,
+  color: ACCENT_INK,
+  border: '2px solid var(--palette-accent-edge, transparent)',
   cursor: 'pointer',
-  boxShadow: '0 4px 16px rgba(108, 92, 231, 0.4)',
+  boxShadow: $plain ? 'none' : '0 4px 16px var(--palette-accent-glow, rgba(108, 92, 231, 0.4))',
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
@@ -55,12 +60,12 @@ export const HelpFab = styled('button')({
   fontFamily: 'inherit',
   '&:hover': {
     transform: 'scale(1.08)',
-    boxShadow: '0 6px 20px rgba(108, 92, 231, 0.5)',
+    boxShadow: $plain ? 'none' : '0 6px 20px var(--palette-accent-glow, rgba(108, 92, 231, 0.5))',
   },
   '&:active': {
     transform: 'scale(0.95)',
   },
-});
+}));
 
 export const ChatBackdrop = styled('div')({
   position: 'fixed',

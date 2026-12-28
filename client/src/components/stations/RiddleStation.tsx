@@ -152,6 +152,10 @@ const WordGroup = styled('div')({
   gap: 5,
 });
 
+const ACCENT = 'var(--palette-accent, #6c5ce7)';
+const ACCENT_INK = 'var(--palette-accent-ink, #fff)';
+const TYPING_NOW = 'var(--palette-accent-deep, #8B2FC9)';
+
 const LetterBox = styled('div')<{ filled: string; shaking: string; active: string; fixed?: string }>(({ filled, shaking, active, fixed }) => {
   const isFixed = fixed === 'true';
   const isShaking = shaking === 'true' && !isFixed;
@@ -160,7 +164,7 @@ const LetterBox = styled('div')<{ filled: string; shaking: string; active: strin
     width: 38,
     height: 46,
     boxSizing: 'border-box',
-    border: `2.5px solid ${isFixed ? '#6c5ce7' : isShaking ? '#e74c3c' : isActive ? '#8B2FC9' : filled === 'true' ? '#6c5ce7' : '#ccc'}`,
+    border: `2.5px solid ${isFixed ? ACCENT : isShaking ? '#e74c3c' : isActive ? TYPING_NOW : filled === 'true' ? ACCENT : '#ccc'}`,
     borderRadius: 10,
     display: 'flex',
     alignItems: 'center',
@@ -169,15 +173,15 @@ const LetterBox = styled('div')<{ filled: string; shaking: string; active: strin
     fontWeight: 700,
     lineHeight: 1,
     fontVariantNumeric: 'tabular-nums',
-    color: isFixed ? '#fff' : isShaking ? '#c0392b' : '#111',
-    background: isFixed ? '#6c5ce7' : isShaking ? '#fdecea' : isActive ? '#f5f0ff' : filled === 'true' ? '#f0eefa' : '#fafafa',
+    color: isFixed ? ACCENT_INK : isShaking ? '#c0392b' : '#111',
+    background: isFixed ? ACCENT : isShaking ? '#fdecea' : isActive ? 'var(--palette-note, #f5f0ff)' : filled === 'true' ? 'var(--palette-note, #f0eefa)' : '#fafafa',
     transition: 'border-color 0.15s, background 0.15s, box-shadow 0.15s, color 0.15s',
     cursor: isFixed ? 'default' : 'text',
     userSelect: 'none',
     animation: isShaking ? `${shakeAnim} 0.45s ease` : 'none',
     boxShadow: isShaking
       ? '0 0 0 3px rgba(231,76,60,0.18)'
-      : isActive ? '0 0 0 3px rgba(139,47,201,0.18)' : 'none',
+      : isActive ? '0 0 0 3px var(--palette-accent-soft, rgba(139,47,201,0.18))' : 'none',
   };
 });
 
@@ -233,19 +237,19 @@ const InlineHintButton = styled('button')({
   gap: 8,
   padding: '11px 22px',
   borderRadius: 999,
-  border: '2px solid #5143c6',
-  background: 'linear-gradient(135deg, #8276f2 0%, #6c5ce7 100%)',
-  color: '#fff',
+  border: '2px solid var(--palette-accent-deep, #5143c6)',
+  background: 'var(--palette-accent, linear-gradient(135deg, #8276f2 0%, #6c5ce7 100%))',
+  color: ACCENT_INK,
   fontFamily: 'inherit',
   fontSize: 15,
   fontWeight: 700,
   cursor: 'pointer',
-  boxShadow: '0 4px 14px rgba(108, 92, 231, 0.4)',
+  boxShadow: '0 4px 14px var(--palette-accent-glow, rgba(108, 92, 231, 0.4))',
   WebkitTapHighlightColor: 'transparent',
   flexShrink: 0,
   '&:active': {
     transform: 'translateY(2px)',
-    boxShadow: '0 2px 8px rgba(108, 92, 231, 0.35)',
+    boxShadow: '0 2px 8px var(--palette-accent-glow, rgba(108, 92, 231, 0.35))',
   },
 });
 
@@ -613,7 +617,7 @@ export default function RiddleStation({
         </BoxesArea>
 
         {(!unlimitedAttempts || !attemptsText) && (
-          <AttemptsRow>
+          <AttemptsRow style={textColor ? { color: textColor } : undefined}>
             {!unlimitedAttempts && [0, 1, 2].map((i) => (
               <AttemptDot key={i} used={String(i < attempt)} />
             ))}

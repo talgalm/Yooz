@@ -24,6 +24,7 @@ export function useLanguageChoices(only?: string[]) {
 }
 
 const PRIMARY = '#6C5CE7';
+const PICKED = `var(--palette-accent-deep, ${PRIMARY})`;
 
 const LangFab = styled('button')({
   position: 'fixed',
@@ -32,17 +33,18 @@ const LangFab = styled('button')({
   width: 52,
   height: 52,
   borderRadius: '50%',
-  background: PRIMARY,
-  color: '#fff',
-  border: 'none',
+  background: `var(--palette-accent, ${PRIMARY})`,
+  color: 'var(--palette-accent-ink, #fff)',
+  boxSizing: 'border-box',
+  border: '2px solid var(--palette-accent-edge, transparent)',
   cursor: 'pointer',
-  boxShadow: '0 4px 16px rgba(108, 92, 231, 0.4)',
+  boxShadow: '0 4px 16px var(--palette-accent-glow, rgba(108, 92, 231, 0.4))',
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
   zIndex: 900,
   transition: 'transform 0.2s, box-shadow 0.2s',
-  '&:hover': { transform: 'scale(1.08)', boxShadow: '0 6px 20px rgba(108, 92, 231, 0.5)' },
+  '&:hover': { transform: 'scale(1.08)', boxShadow: '0 6px 20px var(--palette-accent-glow, rgba(108, 92, 231, 0.5))' },
   '&:active': { transform: 'scale(0.95)' },
 });
 
@@ -96,14 +98,14 @@ const Option = styled('button')<{ current?: boolean }>(({ current }) => ({
   width: '100%',
   padding: '15px 22px',
   border: 'none',
-  background: current ? '#f4f1ff' : 'transparent',
-  color: current ? PRIMARY : '#2d2540',
+  background: current ? 'var(--palette-note, #f4f1ff)' : 'transparent',
+  color: current ? PICKED : '#2d2540',
   fontSize: 17,
   fontWeight: current ? 800 : 600,
   fontFamily: 'inherit',
   textAlign: 'start',
   cursor: 'pointer',
-  '&:hover': { background: current ? '#efeaff' : '#f7f6fb' },
+  '&:hover': { background: current ? 'var(--palette-note, #efeaff)' : '#f7f6fb' },
 }));
 
 export default function LangDrawer({ variant = 'default', only, iconColor, onChoose, renderTrigger }: LangDrawerProps) {

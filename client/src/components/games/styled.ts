@@ -915,8 +915,8 @@ export const GameLoadingSpinner = styled('div')({
     width: 40,
     height: 40,
     borderRadius: '50%',
-    border: '4px solid rgba(108,92,231,0.18)',
-    borderTopColor: '#6c5ce7',
+    border: '4px solid var(--palette-accent-soft, rgba(108,92,231,0.18))',
+    borderTopColor: 'var(--palette-accent, #6c5ce7)',
     animation: `${_spinAnim} 0.75s linear infinite`,
   },
 });
