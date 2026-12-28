@@ -46,7 +46,7 @@ import {
   FixedContinue,
   CHARACTER_WIDTH,
 } from './avatar/styled';
-import { themedTitleInk } from '../../utils/themeInk';
+import { READABLE_ON_ANY_BACKDROP, themedTitleInk } from '../../utils/themeInk';
 
 type Verdict = 'correct' | 'partial' | 'incorrect' | 'unrelated';
 type Phase = 'intro' | 'asking' | 'answering' | 'evaluating' | 'feedback' | 'summary';
@@ -155,11 +155,14 @@ const QuizSpeakingBubble = styled(SpeakingBubble)({
 });
 
 const QuizContainer = styled(Container)({
-  minHeight: 0,
-  overflowY: 'auto',
+  paddingBottom: 140,
   overscrollBehavior: 'contain',
   scrollbarWidth: 'none',
   '&::-webkit-scrollbar': { display: 'none' },
+});
+
+const QuizCharacterWindow = styled(CharacterWindow)({
+  flexShrink: 0,
 });
 
 const QuizImageFrame = styled(CharacterImageFrame)({
@@ -233,7 +236,7 @@ const TeachingText = styled('p')({
 const LearnMoreLink = styled('a')({
   fontSize: 13.5,
   fontWeight: 700,
-  color: '#6c5ce7',
+  color: 'var(--palette-accent-deep, #6c5ce7)',
   textDecoration: 'underline',
 });
 
@@ -247,8 +250,8 @@ const RetryRow = styled('div')({
 const SmallButton = styled('button')<{ tone?: 'primary' | 'ghost' }>(({ tone }) => ({
   appearance: 'none',
   border: tone === 'ghost' ? '1.5px solid #cfd5e2' : 'none',
-  background: tone === 'ghost' ? 'transparent' : '#6c5ce7',
-  color: tone === 'ghost' ? '#4a4f66' : '#fff',
+  background: tone === 'ghost' ? 'transparent' : 'var(--palette-accent, #6c5ce7)',
+  color: tone === 'ghost' ? '#4a4f66' : 'var(--palette-accent-ink, #fff)',
   fontFamily: 'inherit',
   fontSize: 13.5,
   fontWeight: 800,
@@ -257,6 +260,13 @@ const SmallButton = styled('button')<{ tone?: 'primary' | 'ghost' }>(({ tone }) 
   cursor: 'pointer',
   '&:active': { transform: 'translateY(1px)' },
 }));
+
+const SkipButton = styled(SmallButton)({
+  ...READABLE_ON_ANY_BACKDROP,
+  border: '1.5px solid rgba(255,255,255,0.75)',
+  fontSize: 15,
+  padding: '9px 22px',
+});
 
 const InlineHintButton = styled('button')({
   appearance: 'none',
@@ -295,7 +305,7 @@ const ThinkingDots = styled('span')({
     width: 6,
     height: 6,
     borderRadius: '50%',
-    background: '#6c5ce7',
+    background: 'var(--palette-accent, #6c5ce7)',
     display: 'inline-block',
     animation: 'avatarQuizBlink 1.2s infinite ease-in-out',
   },
@@ -858,7 +868,7 @@ export default function AvatarQuizStation({
       <Container>
         <StationHeader>
           <StationTitle style={themedTitleInk(textColor)}>{station.name}</StationTitle>
-          <StationDescriptionText style={themedTitleInk(textColor)}>
+          <StationDescriptionText>
             {t.noQuestions}
           </StationDescriptionText>
         </StationHeader>
@@ -882,23 +892,24 @@ export default function AvatarQuizStation({
     phase === 'asking' || phase === 'answering' || phase === 'evaluating' ||
     (phase === 'summary' && !followUpUnavailable);
   const canSend = draft.trim().length > 0 && phase !== 'evaluating';
+  const showsDescription = Boolean(station.description) && !descriptionAsPopup;
 
   return (
     <QuizContainer>
       <StationHeader>
         <StationTitle style={themedTitleInk(textColor)}>{station.name}</StationTitle>
-        {station.description && !descriptionAsPopup && (
-          <StationDescriptionText style={themedTitleInk(textColor)}>
+        {showsDescription && (
+          <StationDescriptionText>
             {station.description}
           </StationDescriptionText>
         )}
       </StationHeader>
 
-      <CharacterWindow>
+      <QuizCharacterWindow>
         {activeVideoUrl ? (
           <CharacterVideo key={activeVideoUrl} src={activeVideoUrl} autoPlay loop muted playsInline />
         ) : settings.characterImageUrl ? (
-          <QuizImageFrame>
+          <QuizImageFrame style={showsDescription ? { maxHeight: 'min(34vh, 340px)' } : undefined}>
             <CharacterImage
               src={settings.characterImageUrl}
               alt={settings.characterName || ''}
@@ -924,7 +935,7 @@ export default function AvatarQuizStation({
             <HistoryCountBadge>{transcript.length}</HistoryCountBadge>
           </HistoryButton>
         )}
-      </CharacterWindow>
+      </QuizCharacterWindow>
 
       {phase === 'evaluating' ? (
         <QuizSpeakingBubble>
@@ -999,7 +1010,7 @@ export default function AvatarQuizStation({
           </ChatBar>
           {settings.allowSkip && phase !== 'evaluating' && (
             <ActionRow style={{ marginTop: 10 }}>
-              <SmallButton type="button" tone="ghost" onClick={handleSkip}>{t.skip}</SmallButton>
+              <SkipButton type="button" onClick={handleSkip}>{t.skip}</SkipButton>
             </ActionRow>
           )}
         </InputWrap>

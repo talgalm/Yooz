@@ -7,6 +7,7 @@ import { ModalOverlay, ModalCard } from '../styled';
 import { useTranslations } from '../../context/LanguageContext';
 import { texts } from './EnteringTextStation.i18n';
 import { themedTitleInk } from '../../utils/themeInk';
+import AttemptsMeter from './AttemptsMeter';
 import ConfettiOverlay from './ConfettiOverlay';
 
 const Wrap = styled('div')({
@@ -64,8 +65,8 @@ const ConfirmModalPrimary = styled('button')({
   padding: '12px 18px',
   borderRadius: 10,
   border: '2px solid #333',
-  background: '#7c4dff',
-  color: '#fff',
+  background: 'var(--palette-accent, #7c4dff)',
+  color: 'var(--palette-accent-ink, #fff)',
   fontWeight: 700,
   fontSize: 15,
   cursor: 'pointer',
@@ -164,8 +165,8 @@ const SecondaryActionButton = styled(StationContinueButton)({
   padding: '14px 24px',
   border: '3px solid #000',
   boxShadow: '0 3px 0 #000',
-  color: '#4c5b77',
-  background: '#98aff1',
+  color: 'var(--palette-accent-deep, #4c5b77)',
+  background: 'var(--palette-accent-edge, #98aff1)',
   '&:active': {
     transform: 'translateY(3px)',
     boxShadow: '0 0 0 #000',
@@ -187,29 +188,20 @@ const BelowCardRow = styled('div')({
   },
 });
 
-const BelowAttemptsRow = styled('div')({
-  display: 'flex',
-  alignItems: 'center',
-  gap: 5,
-  fontSize: 14,
-  color: '#fff',
-  direction: 'ltr',
-});
-
 const SmallHintButton = styled('button')({
   padding: '6px 18px',
   fontSize: 13,
   fontWeight: 700,
-  color: '#fff',
-  background: '#6c5ce7',
-  border: '2px solid #5143c6',
+  color: 'var(--palette-accent-ink, #fff)',
+  background: 'var(--palette-accent, #6c5ce7)',
+  border: '2px solid var(--palette-accent-deep, #5143c6)',
   borderRadius: 8,
   cursor: 'pointer',
-  boxShadow: '0 2px 0 #5143c6',
+  boxShadow: '0 2px 0 var(--palette-accent-deep, #5143c6)',
   fontFamily: 'inherit',
   '&:active': {
-    background: '#5b4ed6',
-    boxShadow: '0 1px 0 #5143c6',
+    background: 'var(--palette-accent, #5b4ed6)',
+    boxShadow: '0 1px 0 var(--palette-accent-deep, #5143c6)',
     transform: 'translateY(1px)',
   },
   '&:disabled': {
@@ -236,19 +228,9 @@ const HintGroup = styled('div')({
   alignItems: 'center',
 });
 
-const AttemptDot = styled('div')<{ used: string }>(({ used }) => ({
-  width: 10,
-  height: 10,
-  borderRadius: '50%',
-  background: used === 'true' ? '#6c5ce7' : 'transparent',
-  border: used === 'true' ? '2px solid #6c5ce7' : '2px solid #888',
-  boxSizing: 'border-box',
-  flexShrink: 0,
-}));
-
 const ErrorText = styled('div')({
   color: '#b91c1c',
-  fontSize: 13,
+  fontSize: 16,
   fontWeight: 600,
   marginTop: 10,
   textAlign: 'start',
@@ -290,10 +272,10 @@ const SuccessVideo = styled('video')({
 
 const SuccessContinueButton = styled(StationContinueButton)({
   width: '100%',
-  background: '#6c5ce7',
+  background: 'var(--palette-accent, #6c5ce7)',
   border: '3px solid #000',
   boxShadow: '0 3px 0 #000',
-  color: '#fff',
+  color: 'var(--palette-accent-ink, #fff)',
   fontSize: 18,
   padding: '14px 24px',
   '&:active': {
@@ -586,12 +568,11 @@ export default function EnteringTextStation({
         {error && <ErrorText>{error}</ErrorText>}
       </Card>
       <BelowCardRow>
-        <BelowAttemptsRow style={textColor ? { color: textColor } : undefined}>
-          {[...Array(maxAttempts)].map((_, i) => (
-            <AttemptDot key={i} used={String(i < attempts)} />
-          ))}
-          <span style={{ unicodeBidi: 'isolate' }}>{t.attempts}</span>
-        </BelowAttemptsRow>
+        <AttemptsMeter
+          total={maxAttempts}
+          used={attempts}
+          label={t.attemptOf(Math.min(attempts + 1, maxAttempts), maxAttempts)}
+        />
         <HintGroup>
           {showSolutionHintIcon && (
             <SolutionHintTextButton

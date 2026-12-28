@@ -49,9 +49,8 @@ const RoadmapHeaderItem = styled('div')({
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
-  flex: `0 0 ${ROADMAP_HEADER_CELL_W}px`,
-  width: ROADMAP_HEADER_CELL_W,
-  minWidth: ROADMAP_HEADER_CELL_W,
+  flex: `0 1 ${ROADMAP_HEADER_CELL_W}px`,
+  minWidth: 0,
   maxWidth: ROADMAP_HEADER_CELL_W,
   minHeight: 36,
   boxSizing: 'border-box',
@@ -99,9 +98,9 @@ const RoadmapHeaderItemPuzzle = styled(RoadmapHeaderItem)({
 });
 
 export const SessionHeaderIconPlaceholder = styled('div')({
-  width: ROADMAP_HEADER_CELL_W,
+  width: '100%',
+  maxWidth: ROADMAP_HEADER_CELL_W,
   height: 36,
-  flexShrink: 0,
   boxSizing: 'border-box',
   visibility: 'hidden',
   pointerEvents: 'none',
@@ -112,7 +111,7 @@ const RoadmapHeaderPoints = styled('div')({
   alignItems: 'center',
   justifyContent: 'center',
   gap: 6,
-  width: ROADMAP_HEADER_CELL_W,
+  width: '100%',
   height: 36,
   padding: '0 4px',
   boxSizing: 'border-box',
@@ -123,8 +122,7 @@ const RoadmapHeaderPoints = styled('div')({
   fontSize: 14,
   fontWeight: 800,
   lineHeight: 1,
-  flexShrink: 0,
-  minWidth: ROADMAP_HEADER_CELL_W,
+  minWidth: 0,
   maxWidth: ROADMAP_HEADER_CELL_W,
   '& svg': {
     width: ROADMAP_HEADER_ICON_PX,

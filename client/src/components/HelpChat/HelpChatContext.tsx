@@ -12,6 +12,7 @@ import { useParams } from 'react-router-dom';
 import { useTranslations, useLang } from '../../context/LanguageContext';
 import { texts, type OrganizerContact } from './HelpChat.i18n';
 import { matchTopic } from './matcher';
+import { useKnownActivityPalette } from '../../utils/activityTheme';
 import {
   HelpFab,
   ChatBackdrop,
@@ -476,11 +477,13 @@ export function HelpChatProvider({ variant, hideLogin = false, children }: HelpC
 
 export function HelpChatFab() {
   const { open, hiddenForBallGame, toggle } = useHelpChat();
+  const { code } = useParams<{ code?: string }>();
+  const palette = useKnownActivityPalette(code);
   if (hiddenForBallGame) {
     return null;
   }
   return (
-    <HelpFab onClick={toggle}>
+    <HelpFab $plain={!palette} onClick={toggle}>
       {open ? '✕' : '?'}
     </HelpFab>
   );

@@ -42,6 +42,8 @@ import {
 } from '../admin/styled';
 import LangDrawer from '../../components/LangDrawer';
 import { rememberActivityLanguages, takeStartLanguage } from '../../utils/activityLanguages';
+import { rememberActivityTheme } from '../../utils/activityTheme';
+import ActivityLoadingScreen from '../../components/ActivityLoadingScreen';
 import ClientLogo from '../../components/ClientLogo';
 
 type LoginField = 'email' | 'phoneNumber' | 'name';
@@ -72,6 +74,8 @@ interface ActivityConfig {
   moduleType?: string;
   languages?: string[];
   defaultLanguage?: string;
+  theme?: string;
+  themeColor?: string;
 }
 
 type GroupFlow = 'choice' | 'create' | 'join-paste' | 'join-login' | 'success';
@@ -93,7 +97,7 @@ const OpeningRetryWrap = styled('div')({
 const OpeningRetryButton = styled('button')({
   padding: '12px 24px',
   background: '#fff',
-  color: '#4c1d95',
+  color: 'var(--palette-accent-deep, #4c1d95)',
   border: 'none',
   borderRadius: 50,
   fontSize: 14,
@@ -178,21 +182,18 @@ function CustomOpeningOverlay({
   );
 }
 
-const PurpleLoadingScreen = styled('div')({
-  position: 'fixed',
-  inset: 0,
-  background: '#8B2FC9',
+const InviteLoading = styled('div')({
+  position: 'relative',
+  minHeight: 80,
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
-  zIndex: 10,
 });
-
 
 const ScheduleScreen = styled('div')({
   position: 'fixed',
   inset: 0,
-  background: '#8B2FC9',
+  background: 'linear-gradient(180deg, var(--palette-page-top, #8B2FC9), var(--palette-page-bottom, #8B2FC9))',
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'center',
@@ -330,6 +331,7 @@ export default function PlayPage() {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (cancelled) return;
+        rememberActivityTheme(code, data.theme, data.themeColor);
         setActivity(data);
         rememberActivityLanguages(data.code, data.languages);
         restrictToLanguages(data.languages ?? []);
@@ -605,11 +607,11 @@ export default function PlayPage() {
 
       if (groupFlow === 'join-login' && inviteTokenParam) {
         return (
-          <PurpleLoadingScreen style={{ position: 'relative', inset: 'auto', background: 'transparent', minHeight: 80 }}>
-            <LoaderWave aria-label={t.loading}>
+          <InviteLoading>
+            <LoaderWave aria-label={t.loading} style={{ color: '#fff' }}>
               <span>Y</span><span>o</span><span>o</span><span>z</span>
             </LoaderWave>
-          </PurpleLoadingScreen>
+          </InviteLoading>
         );
       }
     }
@@ -678,21 +680,7 @@ export default function PlayPage() {
   };
 
   if (loading) {
-    return (
-      <PurpleLoadingScreen>
-        <LoaderWave aria-label={t.loading}>
-          <span>Y</span>
-          <span>o</span>
-          <span>o</span>
-          <span>z</span>
-        </LoaderWave>
-        {slowLoad && (
-          <div style={{ position: 'absolute', bottom: 80, color: '#fff', opacity: 0.85, fontSize: 14 }}>
-            {t.stillLoading}
-          </div>
-        )}
-      </PurpleLoadingScreen>
-    );
+    return <ActivityLoadingScreen code={code} label={t.loading} note={slowLoad ? t.stillLoading : undefined} />;
   }
 
   if (loadError) {
@@ -708,8 +696,8 @@ export default function PlayPage() {
               padding: '12px 24px',
               fontSize: 16,
               fontWeight: 600,
-              color: '#fff',
-              background: '#8B2FC9',
+              color: 'var(--palette-accent-ink, #fff)',
+              background: 'var(--palette-accent, #8B2FC9)',
               border: 'none',
               borderRadius: 8,
               cursor: 'pointer',
@@ -736,23 +724,11 @@ export default function PlayPage() {
   }
 
   if (scheduleStatus === null && (activity.scheduledStart || activity.scheduledEnd)) {
-    return (
-      <PurpleLoadingScreen>
-        <LoaderWave aria-label={t.loading}>
-          <span>Y</span><span>o</span><span>o</span><span>z</span>
-        </LoaderWave>
-      </PurpleLoadingScreen>
-    );
+    return <ActivityLoadingScreen code={code} label={t.loading} />;
   }
 
   if (alreadyInThisActivity && scheduleStatus !== 'pending' && scheduleStatus !== 'expired') {
-    return (
-      <PurpleLoadingScreen>
-        <LoaderWave aria-label={t.loading}>
-          <span>Y</span><span>o</span><span>o</span><span>z</span>
-        </LoaderWave>
-      </PurpleLoadingScreen>
-    );
+    return <ActivityLoadingScreen code={code} label={t.loading} />;
   }
 
   if (scheduleStatus === 'expired') {

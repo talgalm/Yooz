@@ -1,15 +1,18 @@
 import { styled, keyframes } from '@mui/material/styles';
-import { StationContinueButton } from '../../games/styled';
+import { StationContinueButton, StationTextCard } from '../../games/styled';
 
 export const CHARACTER_WIDTH = 340;
 export const BUTTON_WIDTH = 220;
 
 export const Container = styled('div')({
   flex: 1,
+  minHeight: 0,
+  overflowX: 'hidden',
+  overflowY: 'auto',
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'center',
-  padding: '24px 20px 140px',
+  padding: '24px 20px 104px',
   gap: 28,
   textAlign: 'center',
   '@media (min-width: 768px)': {
@@ -24,6 +27,7 @@ export const InputWrap = styled('div')({
   maxWidth: 340,
   display: 'flex',
   flexDirection: 'column',
+  flexShrink: 0,
   marginTop: -10,
   '@media (min-width: 768px)': {
     maxWidth: 520,
@@ -107,8 +111,8 @@ const messageIn = keyframes`
 
 export const MessageBubble = styled('div')<{ role: 'user' | 'character' }>(({ role }) => ({
   alignSelf: role === 'user' ? 'flex-start' : 'flex-end',
-  background: role === 'user' ? '#6c5ce7' : '#ffffff',
-  color: role === 'user' ? '#fff' : '#1a1a2e',
+  background: role === 'user' ? 'var(--palette-accent, #6c5ce7)' : '#ffffff',
+  color: role === 'user' ? 'var(--palette-accent-ink, #fff)' : '#1a1a2e',
   padding: '10px 14px',
   borderRadius: 16,
   borderBottomLeftRadius: role === 'user' ? 4 : 16,
@@ -135,9 +139,9 @@ export const CharacterMessageRow = styled('div')({
 
 export const SpeakButton = styled('button')({
   appearance: 'none',
-  background: 'rgba(108,92,231,0.12)',
-  border: '1px solid rgba(108,92,231,0.25)',
-  color: '#6c5ce7',
+  background: 'var(--palette-accent-soft, rgba(108,92,231,0.12))',
+  border: '1px solid var(--palette-accent-glow, rgba(108,92,231,0.25))',
+  color: 'var(--palette-accent-deep, #6c5ce7)',
   width: 30,
   height: 30,
   borderRadius: '50%',
@@ -147,7 +151,7 @@ export const SpeakButton = styled('button')({
   cursor: 'pointer',
   flexShrink: 0,
   padding: 0,
-  '&:hover': { background: 'rgba(108,92,231,0.2)' },
+  '&:hover': { background: 'var(--palette-accent-glow, rgba(108,92,231,0.2))' },
   '&:active': { transform: 'scale(0.95)' },
 });
 
@@ -159,9 +163,6 @@ export const StationTitle = styled('h2')({
   paintOrder: 'stroke fill',
   margin: '0 0 16px',
   textAlign: 'center',
-  position: 'sticky',
-  top: 0,
-  zIndex: 10,
   paddingTop: 8,
 });
 
@@ -171,19 +172,15 @@ export const StationHeader = styled('div')({
   alignItems: 'center',
   gap: 6,
   width: '100%',
+  flexShrink: 0,
   '& > h2': { marginBottom: 0 },
 });
 
-export const StationDescriptionText = styled('p')({
-  fontSize: 15,
-  fontWeight: 700,
-  color: '#fff',
-  WebkitTextStroke: '1px #000',
-  paintOrder: 'stroke fill',
-  margin: 0,
-  textAlign: 'center',
-  lineHeight: 1.35,
-  maxWidth: 360,
+export const StationDescriptionText = styled(StationTextCard)({
+  maxWidth: CHARACTER_WIDTH,
+  marginBottom: 4,
+  padding: '9px 14px 10px',
+  fontSize: 16,
 });
 
 export const CharacterWindow = styled('div')({
@@ -191,6 +188,8 @@ export const CharacterWindow = styled('div')({
   width: '100%',
   maxWidth: CHARACTER_WIDTH,
   marginTop: -18,
+  flexShrink: 1,
+  minHeight: 200,
   '@media (min-width: 768px)': {
     maxWidth: 380,
     aspectRatio: 'auto',
@@ -200,10 +199,11 @@ export const CharacterWindow = styled('div')({
 export const CharacterImageFrame = styled('div')({
   width: '100%',
   aspectRatio: '1 / 1',
+  maxHeight: '100%',
   borderRadius: 16,
   overflow: 'hidden',
   '@media (min-width: 768px)': {
-    maxHeight: 'min(46vh, 380px)',
+    maxHeight: 'min(100%, 46vh, 380px)',
   },
 });
 
@@ -217,12 +217,13 @@ export const CharacterImage = styled('img')({
 export const CharacterVideo = styled('video')({
   width: '100%',
   aspectRatio: '1 / 1',
+  maxHeight: '100%',
   objectFit: 'cover',
   borderRadius: 16,
   display: 'block',
   background: '#000',
   '@media (min-width: 768px)': {
-    maxHeight: 'min(46vh, 380px)',
+    maxHeight: 'min(100%, 46vh, 380px)',
   },
 });
 
@@ -245,7 +246,7 @@ export const SpeakingBubble = styled('div')({
   fontWeight: 500,
   textAlign: 'start',
   boxShadow: '0 6px 20px rgba(0,0,0,0.18)',
-  border: '1.5px solid rgba(108,92,231,0.25)',
+  border: '1.5px solid var(--palette-accent-glow, rgba(108,92,231,0.25))',
   animation: `${bubblePop} 0.18s ease-out`,
   zIndex: 5,
   '&::before': {
@@ -256,8 +257,8 @@ export const SpeakingBubble = styled('div')({
     width: 14,
     height: 14,
     background: '#ffffff',
-    borderTop: '1.5px solid rgba(108,92,231,0.25)',
-    borderLeft: '1.5px solid rgba(108,92,231,0.25)',
+    borderTop: '1.5px solid var(--palette-accent-glow, rgba(108,92,231,0.25))',
+    borderLeft: '1.5px solid var(--palette-accent-glow, rgba(108,92,231,0.25))',
     transform: 'rotate(45deg)',
   },
 });
@@ -356,9 +357,9 @@ export const ChatBar = styled('form')({
 });
 
 export const ChatIconButton = styled('button')({
-  background: '#6c5ce7',
+  background: 'var(--palette-accent, #6c5ce7)',
   border: 'none',
-  color: '#ffffff',
+  color: 'var(--palette-accent-ink, #ffffff)',
   padding: '8px 12px',
   display: 'flex',
   alignItems: 'center',
@@ -370,12 +371,12 @@ export const ChatIconButton = styled('button')({
   fontWeight: 800,
   fontFamily: 'inherit',
   flexShrink: 0,
-  boxShadow: '0 2px 0 #4c3cc7',
+  boxShadow: '0 2px 0 var(--palette-accent-deep, #4c3cc7)',
   transition: 'background 0.15s, box-shadow 0.15s, transform 0.15s',
-  '&:hover': { background: '#5a4ad1' },
+  '&:hover': { background: 'var(--palette-accent, #5a4ad1)' },
   '&:active': {
     transform: 'translateY(2px)',
-    boxShadow: '0 0 0 #4c3cc7',
+    boxShadow: '0 0 0 var(--palette-accent-deep, #4c3cc7)',
   },
   '&:disabled': {
     background: '#c4c9d6',
@@ -390,6 +391,7 @@ export const ChatIconButton = styled('button')({
 
 export const ChatInput = styled('input')({
   flex: 1,
+  minWidth: 0,
   border: 'none',
   outline: 'none',
   background: 'transparent',

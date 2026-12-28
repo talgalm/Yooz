@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback } from 'react';
 import { styled } from '@mui/material/styles';
-import { DESKTOP_BREAKPOINT, DESKTOP_STATION_WIDTH } from '../games/styled';
+import { DESKTOP_BREAKPOINT, DESKTOP_STATION_WIDTH, StationContinueButton, StationTextCard } from '../games/styled';
+import { themedTitleInk } from '../../utils/themeInk';
 import type { StationItemData } from '../../pages/StoryModulePage/types';
 import { useLang, useTranslations } from '../../context/LanguageContext';
 import { texts } from './FeedbackStation.i18n';
@@ -52,13 +53,12 @@ const FeedbackContainer = styled('div')({
   },
 });
 
-const READABLE_ON_ANY_BACKGROUND = '0 1px 3px rgba(0,0,0,0.45)';
-
 const Title = styled('h2')({
   fontSize: 24,
-  fontWeight: 700,
+  fontWeight: 800,
   color: '#fff',
-  textShadow: READABLE_ON_ANY_BACKGROUND,
+  WebkitTextStroke: '1.5px #000',
+  paintOrder: 'stroke fill',
   textAlign: 'center',
   margin: '0 0 4px',
   [DESKTOP_BREAKPOINT]: {
@@ -67,21 +67,11 @@ const Title = styled('h2')({
   },
 });
 
-const IntroText = styled('p')({
-  fontSize: 18,
-  fontWeight: 500,
-  color: 'rgba(255,255,255,0.92)',
-  textShadow: READABLE_ON_ANY_BACKGROUND,
-  textAlign: 'center',
-  margin: '0 0 10px',
-  lineHeight: 1.55,
-});
-
 const QuestionCard = styled('div')<{ answered: boolean }>(({ answered }) => ({
   background: '#fff',
   borderRadius: 14,
   padding: '18px 16px 14px',
-  border: answered ? '2.5px solid #6c5ce7' : '2px solid #e8e4ef',
+  border: answered ? '2.5px solid var(--palette-accent, #6c5ce7)' : '2px solid #e8e4ef',
   boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
   transition: 'border-color 0.2s',
 }));
@@ -115,7 +105,7 @@ const SliderFill = styled('div', noForward)<{ pct: number; $rtl: boolean }>(({ p
   top: 0,
   height: '100%',
   width: `${pct}%`,
-  background: `linear-gradient(${$rtl ? 90 : 270}deg, #e74c8b, #6c5ce7)`,
+  background: `linear-gradient(${$rtl ? 90 : 270}deg, var(--palette-accent, #e74c8b), var(--palette-accent-edge, #6c5ce7))`,
   borderRadius: 2,
   transition: 'width 0.15s',
 }));
@@ -128,14 +118,14 @@ const ThumbOuter = styled('div', noForward)<{ pct: number; $rtl: boolean }>(({ p
   width: 32,
   height: 32,
   borderRadius: '50%',
-  background: '#e74c8b',
+  background: 'var(--palette-accent, #e74c8b)',
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
-  color: '#fff',
+  color: 'var(--palette-accent-ink, #fff)',
   fontSize: 14,
   fontWeight: 700,
-  boxShadow: '0 2px 8px rgba(231,76,139,0.35)',
+  boxShadow: '0 2px 8px var(--palette-accent-glow, rgba(231,76,139,0.35))',
   cursor: 'grab',
   transition: `${$rtl ? 'right' : 'left'} 0.15s`,
   zIndex: 2,
@@ -159,7 +149,7 @@ const Tick = styled('button')<{ active: boolean }>(({ active }) => ({
   cursor: 'pointer',
   fontSize: 13,
   fontWeight: active ? 700 : 500,
-  color: active ? '#6c5ce7' : '#999',
+  color: active ? 'var(--palette-accent-deep, #6c5ce7)' : '#999',
   fontFamily: 'inherit',
   width: 14,
   textAlign: 'center',
@@ -173,7 +163,7 @@ const AnswerLabel = styled('div')({
   marginTop: 10,
   fontSize: 15,
   fontWeight: 600,
-  color: '#6c5ce7',
+  color: 'var(--palette-accent-deep, #6c5ce7)',
   minHeight: 20,
 });
 
@@ -199,7 +189,7 @@ const NotesArea = styled('textarea')({
   padding: '10px 14px',
   borderRadius: 10,
   border: '1.5px solid #e0dce8',
-  background: '#faf8fe',
+  background: 'var(--palette-paper, #faf8fe)',
   color: '#333',
   fontSize: 16,
   fontFamily: 'inherit',
@@ -209,30 +199,19 @@ const NotesArea = styled('textarea')({
     color: '#aaa',
   },
   '&:focus': {
-    borderColor: '#6c5ce7',
+    borderColor: 'var(--palette-accent, #6c5ce7)',
   },
 });
 
-const SubmitButton = styled('button')<{ disabled?: boolean }>(({ disabled }) => ({
-  width: '100%',
-  padding: '16px',
-  borderRadius: 12,
-  border: 'none',
-  background: disabled ? '#b8b0e8' : '#6c5ce7',
-  color: '#fff',
-  fontSize: 18,
-  fontWeight: 700,
-  cursor: disabled ? 'default' : 'pointer',
-  fontFamily: 'inherit',
-  transition: 'background 0.2s, transform 0.1s',
+const SubmitButton = styled(StationContinueButton)({
+  alignSelf: 'center',
+  flexShrink: 0,
   marginTop: 4,
-  boxShadow: disabled ? 'none' : '0 4px 14px rgba(108,92,231,0.35)',
-  ...(!disabled && {
-    '&:active': {
-      transform: 'scale(0.98)',
-    },
-  }),
-}));
+  '&:disabled': {
+    filter: 'grayscale(0.6) brightness(0.85)',
+    cursor: 'default',
+  },
+});
 
 function SliderQuestion({
   question,
@@ -383,12 +362,10 @@ export default function FeedbackStation({ station, onContinue, textColor }: Feed
   return (
     <FeedbackContainer>
       {settings.title && (
-        <Title style={textColor ? { color: textColor } : undefined}>{settings.title}</Title>
+        <Title style={themedTitleInk(textColor)}>{settings.title}</Title>
       )}
       {settings.introText && (
-        <IntroText style={textColor ? { color: textColor, opacity: 0.85 } : undefined}>
-          {settings.introText}
-        </IntroText>
+        <StationTextCard>{settings.introText}</StationTextCard>
       )}
 
       {items.map((item, itemIndex) => (item.type === 'slider' ? (

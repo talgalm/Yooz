@@ -1067,6 +1067,12 @@ achievable max (`scoreNormalization.ts`).
 - Riddle: 3 attempts score 100% / 50% / 25%; the attempt count is kept in sessionStorage per
   activity, station and participant session (`utils/riddleAttempts.ts`), so a reload doesn't
   give fresh attempts, and a reload after the third miss ends the riddle with 0.
+- Riddle keyboard: the letter boxes are drawn over one real `<input>` whose text and caret are transparent. It must
+  never be `opacity: 0`: Safari on iPhone does not scroll to a field below 0.01 opacity until something is typed, so
+  the keyboard hid the boxes. The check button does not take the focus, so the keyboard stays open after a miss.
+- Riddle on a small screen: the station scrolls, the picture never shrinks below 120px, and the hint and check buttons
+  stay pinned to the bottom until the end is reached. When it does not all fit, the boxes do not take the focus on
+  opening (that scrolled past the clue); pressing check before the boxes are full goes to the next empty box instead.
 
 Shared game UI: `GameInstructionsScreen`, `GameCompleteScreen`, `HintButton`/`HintModals`
 (hook `useGameHint`), `MuteButton` (hook `useGameSounds`).
@@ -1396,8 +1402,35 @@ Shared: `StationDescriptionPopup`, floating clue button for info stations.
   from the activity theme. `activityPalette(module.theme, module.customTheme)` returns one palette: a custom
   theme's `mainColor` wins, `case47`/`ocean`/`desert`/`office` have their own, and the default park theme and
   Ganei Yehoshua keep the original purple. The popup reads it from `ActivityPaletteContext`, provided around
-  `PlayingPhase`; `FinishScreen` and `LeaderboardView` get it as a prop and spread `paletteVariables()` as
-  `--palette-*` CSS variables. `GuidelinesPopup` (the activity instructions before the start) is still purple.
+  `PlayingPhase`; `FinishScreen`, `LeaderboardView` and `GuidelinesPopup` (the activity instructions before the
+  start, on the story, spiders and map paths) get it as a prop and spread `paletteVariables()` as `--palette-*`
+  CSS variables.
+  Everything outside those screens reads the same variables from `<html>`: `ParticipantActivityScope` sets them
+  there for `/play`, `/story` and `/mission` and removes them on leaving. That covers the login page (background,
+  buttons, "?" and language circles, group list, SMS consent), the splash, the "not open yet" screen, the loading
+  screen, the help window, the messages between stations, and the stations themselves: riddle, feedback, free text,
+  scan, character chat and quiz, collage, the text station's frame, and the hint buttons and windows. The shared
+  `PrimaryButton` follows it too; admin pages set no variables, so there it stays purple. The default theme sets no
+  variables either, so each style falls back to its original purple. A custom theme's `mainColor` also colours the
+  active station's ring on the story map (unless `roadmapActiveNodeColor` is set), and the spiders map circles take
+  the theme's accent. Not on the palette: the buttons at the top of the activity, the games (they have their own
+  design picker), and the AR and 3D world stations. A new participant style writes
+  `var(--palette-accent, <default>)`, never a bare purple.
+  **No sentence sits straight on the backdrop.** Descriptions, clues and introductions go in `StationTextCard`
+  (`components/games/styled.ts`, the theme's paper and ink); a short control or status spreads
+  `READABLE_ON_ANY_BACKDROP` (`client/src/utils/themeInk.ts`, white on a translucent dark pill). Only the station
+  title stays on the backdrop: outlined, with a dark or light halo from `themedTitleInk`. `AttemptsMeter` is the one
+  attempts display (riddle and free text): dots on top, "attempt 1 of 3" under them, and a red "try again" in the
+  same place after a wrong riddle answer, until the next letter is typed. The feedback station uses the same white top
+  buttons and green `StationContinueButton` as every other station. Check a layout at 322x511 too (a phone with
+  enlarged display): the top buttons shrink below 378px instead of running off the edge.
+- **Which theme, before the module loads** (`client/src/utils/activityTheme.ts`): `GET /api/activities/:code`
+  returns `theme` and, for a custom theme, `themeColor` (its `mainColor`). `PlayPage` and `StoryModulePage` call
+  `rememberActivityTheme`, which keeps the last activity's theme in `localStorage` (`yooz_activity_theme`), and
+  `useKnownActivityPalette(code)` returns `null` until it is known. In that moment, the first load of a first
+  visit, `ActivityLoadingScreen` and the "?" circle are white and grey instead of guessing purple.
+- **Error screen** (`ErrorBoundary`): sits above every provider, so it takes the language from `<html lang>` and the
+  colours from the remembered theme of the activity in the URL. Outside an activity it is white with a purple button.
 - **Re-entry** (`module.items[].revisitable`): a completed item stays tappable on the roadmap and
   renders with a brighter, ringed node so it reads as still-open. A revisit is read-only —
   `revisitReturnIndex` in `StoryModulePage` holds the real progress index, and `endRevisit()`

@@ -72,6 +72,12 @@ function withReviewedTranslations<T>(built: T, source: { translations?: Record<s
 
 router.use(activityGroupsRouter);
 
+async function customThemeColour(theme: string | undefined): Promise<string | undefined> {
+  if (!theme || !mongoose.isValidObjectId(theme)) return undefined;
+  const custom = await CustomTheme.findById(theme).select('mainColor').lean();
+  return custom?.mainColor;
+}
+
 router.get('/:code', async (req: Request<{ code: string }>, res: Response<ActivityConfigResponse | { error: string }>) => {
   const { code } = req.params;
   const cached = activityConfigCache.get(code);
@@ -101,6 +107,8 @@ router.get('/:code', async (req: Request<{ code: string }>, res: Response<Activi
   }
 
   const organizerContacts = organizerContactsOf(activity);
+  const theme = activity.module?.theme;
+  const themeColor = await customThemeColour(theme);
   const data: ActivityConfigResponse = {
     code: activity.code,
     name: activity.name,
@@ -125,6 +133,8 @@ router.get('/:code', async (req: Request<{ code: string }>, res: Response<Activi
     ...(activity.helpOtherCategoryEnabled === true && { helpOtherCategoryEnabled: true }),
     ...(activity.languages?.length && { languages: activity.languages }),
     ...(activity.defaultLanguage && activity.languages?.includes(activity.defaultLanguage) && { defaultLanguage: activity.defaultLanguage }),
+    ...(theme && { theme }),
+    ...(themeColor && { themeColor }),
   };
 
   activityConfigCache.set(code, { data, expiresAt: Date.now() + ACTIVITY_CONFIG_TTL_MS });

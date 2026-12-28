@@ -11,6 +11,22 @@ import {
   BG_INPUT,
 } from '../styled';
 
+const PAPER = 'var(--palette-paper, #fff)';
+const PAPER_INK = `var(--palette-paper-ink, ${TEXT})`;
+const PAPER_INK_LIGHT = `var(--palette-paper-ink, ${TEXT_LIGHT})`;
+const HEADER = `var(--palette-frame, ${PRIMARY})`;
+const HEADER_INK = 'var(--palette-frame-title, #fff)';
+const ACCENT = `var(--palette-accent, ${PRIMARY})`;
+const ACCENT_INK = 'var(--palette-accent-ink, #fff)';
+const ACCENT_TEXT = `var(--palette-accent-deep, ${PRIMARY})`;
+const SOFT_EDGE = `var(--palette-accent-edge, ${PRIMARY_LIGHT})`;
+const LINE = `var(--palette-accent-edge, ${BORDER})`;
+const NOTE = `var(--palette-note, ${PRIMARY_LIGHT})`;
+
+const PLAIN = '#8d8d97';
+
+const noForward = { shouldForwardProp: (prop: PropertyKey) => !String(prop).startsWith('$') };
+
 const slideUp = keyframes`
   from { opacity: 0; transform: translateY(20px) scale(0.95); }
   to { opacity: 1; transform: translateY(0) scale(1); }
@@ -21,18 +37,19 @@ const fadeIn = keyframes`
   to { opacity: 1; }
 `;
 
-export const HelpFab = styled('button')({
+export const HelpFab = styled('button', noForward)<{ $plain?: boolean }>(({ $plain }) => ({
   position: 'fixed',
   bottom: 24,
   insetInlineEnd: 24,
   width: 52,
   height: 52,
   borderRadius: '50%',
-  background: PRIMARY,
-  color: '#fff',
-  border: 'none',
+  boxSizing: 'border-box',
+  background: $plain ? PLAIN : ACCENT,
+  color: ACCENT_INK,
+  border: '2px solid var(--palette-accent-edge, transparent)',
   cursor: 'pointer',
-  boxShadow: '0 4px 16px rgba(108, 92, 231, 0.4)',
+  boxShadow: $plain ? 'none' : '0 4px 16px var(--palette-accent-glow, rgba(108, 92, 231, 0.4))',
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
@@ -43,12 +60,12 @@ export const HelpFab = styled('button')({
   fontFamily: 'inherit',
   '&:hover': {
     transform: 'scale(1.08)',
-    boxShadow: '0 6px 20px rgba(108, 92, 231, 0.5)',
+    boxShadow: $plain ? 'none' : '0 6px 20px var(--palette-accent-glow, rgba(108, 92, 231, 0.5))',
   },
   '&:active': {
     transform: 'scale(0.95)',
   },
-});
+}));
 
 export const ChatBackdrop = styled('div')({
   position: 'fixed',
@@ -63,7 +80,7 @@ export const ChatPanel = styled('div', {
 })<{ $anchor?: 'fab' | 'header' }>(({ $anchor = 'fab' }) => ({
   position: 'fixed',
   width: 340,
-  background: '#fff',
+  background: PAPER,
   borderRadius: 20,
   boxShadow: '0 12px 48px rgba(0,0,0,0.15)',
   zIndex: 960,
@@ -95,8 +112,8 @@ export const ChatHeader = styled('div')({
   alignItems: 'center',
   justifyContent: 'space-between',
   padding: '16px 20px',
-  background: PRIMARY,
-  color: '#fff',
+  background: HEADER,
+  color: HEADER_INK,
 });
 
 export const ChatHeaderTitle = styled('span')({
@@ -107,7 +124,7 @@ export const ChatHeaderTitle = styled('span')({
 export const ChatCloseButton = styled('button')({
   background: 'rgba(255,255,255,0.2)',
   border: 'none',
-  color: '#fff',
+  color: HEADER_INK,
   width: 28,
   height: 28,
   borderRadius: '50%',
@@ -133,11 +150,11 @@ export const ChatBody = styled('div')({
 });
 
 export const BotMessage = styled('div')({
-  background: '#f0eefa',
+  background: NOTE,
   borderRadius: '16px 16px 16px 4px',
   padding: '12px 16px',
   fontSize: 14,
-  color: TEXT,
+  color: PAPER_INK,
   lineHeight: 1.5,
   maxWidth: '90%',
   alignSelf: 'flex-start',
@@ -149,11 +166,11 @@ export const BotMessage = styled('div')({
 });
 
 export const UserMessage = styled('div')({
-  background: PRIMARY,
+  background: ACCENT,
   borderRadius: '16px 16px 4px 16px',
   padding: '12px 16px',
   fontSize: 14,
-  color: '#fff',
+  color: ACCENT_INK,
   lineHeight: 1.5,
   maxWidth: '90%',
   alignSelf: 'flex-end',
@@ -175,9 +192,9 @@ export const OptionButton = styled('button')({
   padding: '12px 16px',
   fontSize: 14,
   fontWeight: 500,
-  color: PRIMARY,
-  background: '#fff',
-  border: `1.5px solid ${PRIMARY_LIGHT}`,
+  color: ACCENT_TEXT,
+  background: PAPER,
+  border: `1.5px solid ${SOFT_EDGE}`,
   borderRadius: 12,
   cursor: 'pointer',
   fontFamily: 'inherit',
@@ -187,8 +204,8 @@ export const OptionButton = styled('button')({
   alignItems: 'center',
   gap: 10,
   '&:hover': {
-    background: PRIMARY_LIGHT,
-    borderColor: PRIMARY,
+    background: NOTE,
+    borderColor: ACCENT,
   },
   '&:active': {
     transform: 'scale(0.98)',
@@ -226,7 +243,7 @@ export const InputArea = styled('div')({
   display: 'flex',
   gap: 8,
   padding: '12px 16px',
-  borderTop: `1px solid ${BORDER}`,
+  borderTop: `1px solid ${LINE}`,
   alignItems: 'center',
 });
 
@@ -234,19 +251,20 @@ export const ChatInput = styled('input')({
   flex: 1,
   padding: '10px 14px',
   fontSize: 14,
-  border: `1.5px solid ${BORDER}`,
+  border: `1.5px solid ${LINE}`,
   borderRadius: 20,
   outline: 'none',
-  background: BG_INPUT,
+  color: 'var(--palette-paper-ink, fieldtext)',
+  background: `var(--palette-note, ${BG_INPUT})`,
   fontFamily: 'inherit',
   textAlign: 'start',
   transition: 'border-color 0.2s',
   '&:focus': {
-    borderColor: PRIMARY,
-    background: '#fff',
+    borderColor: ACCENT,
+    background: PAPER,
   },
   '&::placeholder': {
-    color: '#bbb',
+    color: 'var(--palette-accent-deep, #bbb)',
   },
 });
 
@@ -254,8 +272,8 @@ export const SendButton = styled('button')({
   width: 36,
   height: 36,
   borderRadius: '50%',
-  background: PRIMARY,
-  color: '#fff',
+  background: ACCENT,
+  color: ACCENT_INK,
   border: 'none',
   cursor: 'pointer',
   display: 'flex',
@@ -266,7 +284,7 @@ export const SendButton = styled('button')({
   fontFamily: 'inherit',
   transition: 'background 0.2s, transform 0.1s',
   '&:hover': {
-    background: '#5a4bd1',
+    background: 'var(--palette-accent, #5a4bd1)',
   },
   '&:active': {
     transform: 'scale(0.92)',
@@ -291,7 +309,7 @@ export const TypingDots = styled('div')({
     width: 6,
     height: 6,
     borderRadius: '50%',
-    background: '#bbb',
+    background: 'var(--palette-accent-edge, #bbb)',
     display: 'block',
     animation: `${dotBounce} 1s infinite`,
     '&:nth-of-type(2)': {
@@ -306,7 +324,7 @@ export const TypingDots = styled('div')({
 export const BackButton = styled('button')({
   background: 'none',
   border: 'none',
-  color: PRIMARY,
+  color: ACCENT_TEXT,
   fontSize: 13,
   fontWeight: 600,
   cursor: 'pointer',
@@ -392,16 +410,16 @@ export const HelpTabs = styled('div')({
   display: 'flex',
   gap: 8,
   padding: '12px 16px 0',
-  background: '#fff',
+  background: PAPER,
 });
 
 export const HelpTab = styled('button', { shouldForwardProp: (prop) => prop !== '$active' })<{ $active: boolean }>(({ $active }) => ({
   flex: 1,
   padding: '9px 12px',
   borderRadius: 999,
-  border: `1.5px solid ${$active ? PRIMARY : PRIMARY_LIGHT}`,
-  background: $active ? PRIMARY : '#fff',
-  color: $active ? '#fff' : PRIMARY,
+  border: `1.5px solid ${$active ? ACCENT : SOFT_EDGE}`,
+  background: $active ? ACCENT : PAPER,
+  color: $active ? ACCENT_INK : ACCENT_TEXT,
   fontFamily: 'inherit',
   fontSize: 14,
   fontWeight: 700,
@@ -418,7 +436,7 @@ export const ContactList = styled('div')({
 export const ContactsHeading = styled('div')({
   fontSize: 13,
   fontWeight: 700,
-  color: TEXT_LIGHT,
+  color: PAPER_INK_LIGHT,
   marginTop: 6,
 });
 
@@ -428,12 +446,12 @@ export const ContactCard = styled('a')({
   gap: 12,
   padding: '12px 14px',
   borderRadius: 12,
-  border: `1.5px solid ${PRIMARY_LIGHT}`,
-  background: '#fff',
-  color: TEXT,
+  border: `1.5px solid ${SOFT_EDGE}`,
+  background: PAPER,
+  color: PAPER_INK,
   textDecoration: 'none',
   transition: 'background 0.15s',
-  '&:active': { background: '#f0eefa' },
+  '&:active': { background: NOTE },
 });
 
 export const ContactText = styled('span')({
@@ -448,12 +466,12 @@ export const ContactText = styled('span')({
 export const ContactName = styled('span')({
   fontSize: 15,
   fontWeight: 700,
-  color: TEXT,
+  color: PAPER_INK,
 });
 
 export const ContactPhone = styled('span')({
   fontSize: 14,
-  color: TEXT_LIGHT,
+  color: PAPER_INK_LIGHT,
   unicodeBidi: 'isolate',
   direction: 'ltr',
 });

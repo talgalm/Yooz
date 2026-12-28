@@ -85,7 +85,7 @@ export default function SmsConsent({ checked, onChange }: Props) {
               aria-hidden
               style={{
                 position: 'absolute',
-                color: '#632e7d',
+                color: 'var(--palette-frame, #632e7d)',
                 fontSize: 16,
                 fontWeight: 900,
                 lineHeight: 1,
@@ -147,8 +147,8 @@ export default function SmsConsent({ checked, onChange }: Props) {
               padding: '12px 18px',
               fontSize: 15,
               fontWeight: 700,
-              color: '#fff',
-              background: '#632e7d',
+              color: 'var(--palette-frame-title, #fff)',
+              background: 'var(--palette-frame, #632e7d)',
               border: 'none',
               borderRadius: 10,
               cursor: 'pointer',

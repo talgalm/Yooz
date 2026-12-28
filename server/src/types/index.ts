@@ -366,6 +366,8 @@ export interface ActivityConfigResponse {
   helpCategoriesDisabled?: string[];
   helpCategoryResponses?: Record<string, string>;
   helpOtherCategoryEnabled?: boolean;
+  theme?: string;
+  themeColor?: string;
 }
 
 export interface WorkerJwtPayload {

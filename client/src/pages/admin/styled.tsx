@@ -939,7 +939,7 @@ export const DefaultSplashOverlay = styled('div')<{ fading?: boolean }>(({ fadin
   position: 'fixed',
   inset: 0,
   zIndex: 9999,
-  background: '#8B2FC9',
+  background: 'linear-gradient(180deg, var(--palette-page-top, #8B2FC9), var(--palette-page-bottom, #8B2FC9))',
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'center',
@@ -962,7 +962,7 @@ export const SplashLogo = styled('img')({
 export const PurpleLoginPage = styled('div')<{ visible?: boolean }>(({ visible }) => ({
   position: 'fixed',
   inset: 0,
-  background: '#8B2FC9',
+  background: 'linear-gradient(180deg, var(--palette-page-top, #8B2FC9), var(--palette-page-bottom, #8B2FC9))',
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'center',

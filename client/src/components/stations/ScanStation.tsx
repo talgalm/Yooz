@@ -5,7 +5,8 @@ import { StationContinueButton, DESKTOP_BREAKPOINT, DESKTOP_STATION_WIDTH, Deskt
 import { ModalOverlay, ModalCard } from '../styled';
 import { useTranslations } from '../../context/LanguageContext';
 import { texts } from './ScanStation.i18n';
-import { themedTitleInk } from '../../utils/themeInk';
+import { ScanFrameCorners } from './ScanStation.icons';
+import { READABLE_ON_ANY_BACKDROP, themedTitleInk } from '../../utils/themeInk';
 import { participantSessionId } from '../../utils/participantActivity';
 import { matchesScanCode, scanSettingsFrom } from '../../utils/scanCode';
 import { createQrFrameReader } from '../../utils/qrFrameReader';
@@ -71,9 +72,16 @@ const Card = styled('div')({
   },
 });
 
-const Illustration = styled('img')({
+const Illustration = styled('div')({
   width: 132,
   height: 132,
+  position: 'relative',
+  '& > *': {
+    position: 'absolute',
+    inset: 0,
+    width: '100%',
+    height: '100%',
+  },
 });
 
 const Instructions = styled('p')({
@@ -167,10 +175,11 @@ const WrongNotice = styled(CameraPill)({
 
 const ManualToggle = styled('button')({
   marginTop: 14,
-  background: 'none',
+  padding: '8px 16px',
+  ...READABLE_ON_ANY_BACKDROP,
   border: 'none',
-  color: '#fff',
-  fontSize: 14,
+  borderRadius: 14,
+  fontSize: 15,
   fontWeight: 700,
   textDecoration: 'underline',
   cursor: 'pointer',
@@ -208,8 +217,8 @@ const ManualButton = styled('button')({
   padding: '10px 18px',
   fontSize: 16,
   fontWeight: 700,
-  color: '#fff',
-  background: '#6c5ce7',
+  color: 'var(--palette-accent-ink, #fff)',
+  background: 'var(--palette-accent, #6c5ce7)',
   border: '2px solid #333',
   borderRadius: 10,
   cursor: 'pointer',
@@ -221,8 +230,8 @@ const ErrorText = styled('div')({
   color: '#b91c1c',
   background: '#fff',
   borderRadius: 8,
-  padding: '6px 10px',
-  fontSize: 13,
+  padding: '8px 12px',
+  fontSize: 15,
   fontWeight: 600,
   textAlign: 'center',
   boxSizing: 'border-box',
@@ -257,8 +266,8 @@ const SecondaryActionButton = styled(StationContinueButton)({
   padding: '14px 24px',
   border: '3px solid #000',
   boxShadow: '0 3px 0 #000',
-  color: '#4c5b77',
-  background: '#98aff1',
+  color: 'var(--palette-accent-deep, #4c5b77)',
+  background: 'var(--palette-accent-edge, #98aff1)',
   '&:active': {
     transform: 'translateY(3px)',
     boxShadow: '0 0 0 #000',
@@ -303,10 +312,10 @@ const RewardVideo = styled('video')({
 
 const RewardContinueButton = styled(StationContinueButton)({
   width: '100%',
-  background: '#6c5ce7',
+  background: 'var(--palette-accent, #6c5ce7)',
   border: '3px solid #000',
   boxShadow: '0 3px 0 #000',
-  color: '#fff',
+  color: 'var(--palette-accent-ink, #fff)',
   fontSize: 18,
   padding: '14px 24px',
   '&:active': {
@@ -465,7 +474,10 @@ export default function ScanStation({ station, onContinue, code, textColor }: Sc
         </CameraFrame>
       ) : (
         <Card>
-          <Illustration src="/images/scan-qr.svg" alt="" />
+          <Illustration>
+            <img src="/images/scan-qr.svg" alt="" />
+            <ScanFrameCorners />
+          </Illustration>
           <Instructions>{settings.instructions || t.instructions}</Instructions>
           {cameraError && <ErrorText role="alert">{t.cameraError}</ErrorText>}
         </Card>

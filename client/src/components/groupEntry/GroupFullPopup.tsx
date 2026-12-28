@@ -27,7 +27,7 @@ const Card = styled('div')({
   position: 'relative',
   width: '100%',
   maxWidth: 360,
-  background: 'linear-gradient(160deg, #6a4bb0, #4a2f86)',
+  background: 'linear-gradient(160deg, var(--palette-page-top, #6a4bb0), var(--palette-page-bottom, #4a2f86))',
   borderRadius: 18,
   padding: '32px 22px 24px',
   boxShadow: '0 20px 60px rgba(0,0,0,0.4)',

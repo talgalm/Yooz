@@ -121,7 +121,7 @@ function CharacterChat({ station, onContinue, continueLabel, textColor, settings
       <StationHeader>
         <StationTitle style={themedTitleInk(textColor)}>{station.name}</StationTitle>
         {station.description && !descriptionAsPopup && (
-          <StationDescriptionText style={themedTitleInk(textColor)}>{station.description}</StationDescriptionText>
+          <StationDescriptionText>{station.description}</StationDescriptionText>
         )}
       </StationHeader>
 

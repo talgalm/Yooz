@@ -13,6 +13,10 @@ function assertReadable(palette: ActivityPalette, label: string) {
   assert.ok(contrast(palette.accentDeep, palette.star) >= 3, `${label}: score on the star badge`);
   assert.ok(contrast(palette.frameTitle, palette.frame) >= 4.5, `${label}: popup title on its frame`);
   assert.ok(contrast(palette.paperInk, palette.paper) >= 4.5, `${label}: popup text on its paper`);
+  assert.ok(contrast(palette.frame, palette.paper) >= 4.5, `${label}: popup headings on its paper`);
+  assert.ok(contrast(palette.paperInk, palette.note) >= 4.5, `${label}: text on a tinted note`);
+  assert.ok(contrast(palette.accentDeep, palette.paper) >= 4.5, `${label}: help options on their paper`);
+  assert.ok(contrast(palette.accentDeep, palette.note) >= 4.5, `${label}: help placeholder on its field`);
 }
 
 test('no theme, the default park theme and Ganei Yehoshua keep today\'s purple', () => {
