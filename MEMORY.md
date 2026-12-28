@@ -1410,6 +1410,9 @@ Shared: `StationDescriptionPopup`, floating clue button for info stations.
   the theme's accent. Not on the palette: the buttons at the top of the activity, the games (they have their own
   design picker), and the AR and 3D world stations. A new participant style writes
   `var(--palette-accent, <default>)`, never a bare purple.
+  Text that sits straight on the backdrop spreads `READABLE_ON_ANY_BACKDROP` (`client/src/utils/themeInk.ts`, white on
+  a translucent dark pill), as `AttemptsMeter` (the riddle's dots with the
+  text under them) and the character quiz's skip button do.
 - **Which theme, before the module loads** (`client/src/utils/activityTheme.ts`): `GET /api/activities/:code`
   returns `theme` and, for a custom theme, `themeColor` (its `mainColor`). `PlayPage` and `StoryModulePage` call
   `rememberActivityTheme`, which keeps the last activity's theme in `localStorage` (`yooz_activity_theme`), and

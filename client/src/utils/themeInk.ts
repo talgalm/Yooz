@@ -3,6 +3,8 @@ import type { CSSProperties } from 'react';
 const LIGHT_HALO = '0 0 2px rgba(255,255,255,0.95), 0 0 10px rgba(255,255,255,0.8)';
 const DARK_LUMINANCE = 0.4;
 
+export const READABLE_ON_ANY_BACKDROP = { color: '#fff', background: 'rgba(0,0,0,0.55)' };
+
 function hexChannels(color: string): number[] | null {
   const hex = color.trim().replace(/^#/, '');
   const full = hex.length === 3 || hex.length === 4 ? hex.slice(0, 3).split('').map((c) => c + c).join('') : hex.slice(0, 6);

@@ -8,6 +8,7 @@ import ImageZoomOverlay, { ZoomBadge, ZoomGlassIcon, useZoomBadgeOnImage } from 
 import { useLang, useTranslations } from '../../context/LanguageContext';
 import { texts } from './RiddleStation.i18n';
 import { themedTitleInk } from '../../utils/themeInk';
+import AttemptsMeter from './AttemptsMeter';
 import { participantSessionId } from '../../utils/participantActivity';
 import { RIDDLE_ATTEMPT_LIMIT, outOfRiddleAttempts, readRiddleAttempts, riddleAttemptsKey, writeRiddleAttempts } from '../../utils/riddleAttempts';
 
@@ -211,26 +212,6 @@ const WrongHint = styled('div')({
   flexShrink: 0,
 });
 
-const AttemptsRow = styled('div')({
-  display: 'flex',
-  alignItems: 'center',
-  gap: 6,
-  fontSize: 14,
-  color: '#666',
-  flexShrink: 0,
-});
-
-const BelowBoxesText = styled('div')({
-  fontSize: 15,
-  fontWeight: 600,
-  lineHeight: 1.4,
-  color: '#444',
-  textAlign: 'center',
-  maxWidth: 340,
-  whiteSpace: 'pre-wrap',
-  flexShrink: 0,
-});
-
 const InlineHintButton = styled('button')({
   display: 'inline-flex',
   alignItems: 'center',
@@ -252,14 +233,6 @@ const InlineHintButton = styled('button')({
     boxShadow: '0 2px 8px var(--palette-accent-glow, rgba(108, 92, 231, 0.35))',
   },
 });
-
-const AttemptDot = styled('div')<{ used: string }>(({ used }) => ({
-  width: 10,
-  height: 10,
-  borderRadius: '50%',
-  background: used === 'true' ? '#e74c3c' : '#ddd',
-  transition: 'background 0.2s',
-}));
 
 const SubmitButton = styled(StationContinueButton)({
   flexShrink: 0,
@@ -533,6 +506,10 @@ export default function RiddleStation({
   };
 
   const allFilled = inputs.every((c) => c !== '');
+  const attemptNumber = unlimitedAttempts ? attempt + 1 : Math.min(attempt + 1, RIDDLE_ATTEMPT_LIMIT);
+  const attemptsLabel = attemptsText
+    ? attemptsText.replace('{n}', String(attemptNumber))
+    : unlimitedAttempts ? t.attempt(attemptNumber) : t.attemptOfThree(attemptNumber);
   return (
     <>
       <Container>
@@ -616,23 +593,11 @@ export default function RiddleStation({
           />
         </BoxesArea>
 
-        {(!unlimitedAttempts || !attemptsText) && (
-          <AttemptsRow style={textColor ? { color: textColor } : undefined}>
-            {!unlimitedAttempts && [0, 1, 2].map((i) => (
-              <AttemptDot key={i} used={String(i < attempt)} />
-            ))}
-            {!attemptsText && (
-              <span style={{ marginInlineStart: 4 }}>
-                {unlimitedAttempts ? t.attempt(attempt + 1) : t.attemptOfThree(attempt + 1)}
-              </span>
-            )}
-          </AttemptsRow>
-        )}
-        {attemptsText && (
-          <BelowBoxesText style={textColor ? { color: textColor } : undefined}>
-            {attemptsText.replace('{n}', String(attempt + 1))}
-          </BelowBoxesText>
-        )}
+        <AttemptsMeter
+          total={unlimitedAttempts ? 0 : RIDDLE_ATTEMPT_LIMIT}
+          used={attempt}
+          label={attemptsLabel}
+        />
 
         <WrongHint>
           {shaking ? t.wrong : ' '}

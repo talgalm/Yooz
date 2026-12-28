@@ -46,7 +46,7 @@ import {
   FixedContinue,
   CHARACTER_WIDTH,
 } from './avatar/styled';
-import { themedTitleInk } from '../../utils/themeInk';
+import { READABLE_ON_ANY_BACKDROP, themedTitleInk } from '../../utils/themeInk';
 
 type Verdict = 'correct' | 'partial' | 'incorrect' | 'unrelated';
 type Phase = 'intro' | 'asking' | 'answering' | 'evaluating' | 'feedback' | 'summary';
@@ -257,6 +257,13 @@ const SmallButton = styled('button')<{ tone?: 'primary' | 'ghost' }>(({ tone }) 
   cursor: 'pointer',
   '&:active': { transform: 'translateY(1px)' },
 }));
+
+const SkipButton = styled(SmallButton)({
+  ...READABLE_ON_ANY_BACKDROP,
+  border: '1.5px solid rgba(255,255,255,0.75)',
+  fontSize: 15,
+  padding: '9px 22px',
+});
 
 const InlineHintButton = styled('button')({
   appearance: 'none',
@@ -999,7 +1006,7 @@ export default function AvatarQuizStation({
           </ChatBar>
           {settings.allowSkip && phase !== 'evaluating' && (
             <ActionRow style={{ marginTop: 10 }}>
-              <SmallButton type="button" tone="ghost" onClick={handleSkip}>{t.skip}</SmallButton>
+              <SkipButton type="button" onClick={handleSkip}>{t.skip}</SkipButton>
             </ActionRow>
           )}
         </InputWrap>
