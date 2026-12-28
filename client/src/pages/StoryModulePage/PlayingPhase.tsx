@@ -467,7 +467,7 @@ export default function PlayingPhase({
   const isInvestigation = currentItem.type === 'station'
     && (currentItem.stationType === 'investigation' || currentItem.stationType === 'case47');
   const isCell = isCellStation(currentItem);
-  const isTextVideoImageStation = currentItem.type === 'station' && ['text', 'video', 'image', 'riddle', 'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar', 'world', 'investigation', 'case47'].includes((currentItem as StationItemData).stationType);
+  const isTextVideoImageStation = currentItem.type === 'station' && ['text', 'video', 'image', 'narrative', 'badge', 'feedback', 'riddle', 'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar', 'world', 'investigation', 'case47'].includes((currentItem as StationItemData).stationType);
   const puzzleSessionChrome = (isPuzzleGame || isOrderGame || isBallGame || isTrueFalseMachine || isTextVideoImageStation) ? 'puzzle' : 'default';
   const useDarkChrome = isPuzzleGame || isOrderGame || isBallGame || isTrueFalseMachine || isTextVideoImageStation;
   const headerIconColor = getHeaderIconColor(theme, customTheme);

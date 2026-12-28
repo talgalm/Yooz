@@ -1070,6 +1070,9 @@ achievable max (`scoreNormalization.ts`).
 - Riddle keyboard: the letter boxes are drawn over one real `<input>` whose text and caret are transparent. It must
   never be `opacity: 0`: Safari on iPhone does not scroll to a field below 0.01 opacity until something is typed, so
   the keyboard hid the boxes. The check button does not take the focus, so the keyboard stays open after a miss.
+- Riddle on a small screen: the station scrolls, the picture never shrinks below 120px, and the hint and check buttons
+  stay pinned to the bottom until the end is reached. When it does not all fit, the boxes do not take the focus on
+  opening (that scrolled past the clue); pressing check before the boxes are full goes to the next empty box instead.
 
 Shared game UI: `GameInstructionsScreen`, `GameCompleteScreen`, `HintButton`/`HintModals`
 (hook `useGameHint`), `MuteButton` (hook `useGameSounds`).
@@ -1418,7 +1421,9 @@ Shared: `StationDescriptionPopup`, floating clue button for info stations.
   `READABLE_ON_ANY_BACKDROP` (`client/src/utils/themeInk.ts`, white on a translucent dark pill). Only the station
   title stays on the backdrop: outlined, with a dark or light halo from `themedTitleInk`. `AttemptsMeter` is the one
   attempts display (riddle and free text): dots on top, "attempt 1 of 3" under them, and a red "try again" in the
-  same place after a wrong riddle answer, until the next letter is typed.
+  same place after a wrong riddle answer, until the next letter is typed. The feedback station uses the same white top
+  buttons and green `StationContinueButton` as every other station. Check a layout at 322x511 too (a phone with
+  enlarged display): the top buttons shrink below 378px instead of running off the edge.
 - **Which theme, before the module loads** (`client/src/utils/activityTheme.ts`): `GET /api/activities/:code`
   returns `theme` and, for a custom theme, `themeColor` (its `mainColor`). `PlayPage` and `StoryModulePage` call
   `rememberActivityTheme`, which keeps the last activity's theme in `localStorage` (`yooz_activity_theme`), and

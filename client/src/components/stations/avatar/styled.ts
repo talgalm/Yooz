@@ -163,9 +163,6 @@ export const StationTitle = styled('h2')({
   paintOrder: 'stroke fill',
   margin: '0 0 16px',
   textAlign: 'center',
-  position: 'sticky',
-  top: 0,
-  zIndex: 10,
   paddingTop: 8,
 });
 
@@ -394,6 +391,7 @@ export const ChatIconButton = styled('button')({
 
 export const ChatInput = styled('input')({
   flex: 1,
+  minWidth: 0,
   border: 'none',
   outline: 'none',
   background: 'transparent',

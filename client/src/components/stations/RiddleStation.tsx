@@ -56,6 +56,8 @@ const fadeIn = keyframes`
   to   { opacity: 1; }
 `;
 
+const PINNED_ACTIONS_ROOM = 96;
+
 const Container = styled('div')({
   flex: 1,
   minHeight: 0,
@@ -66,6 +68,15 @@ const Container = styled('div')({
   gap: 12,
   overflowX: 'hidden',
   overflowY: 'auto',
+  scrollPaddingBottom: PINNED_ACTIONS_ROOM,
+  '@media (max-width: 359px)': {
+    paddingInline: 4,
+  },
+  '@media (max-height: 680px) and (max-width: 767px)': {
+    paddingTop: 8,
+    paddingBottom: 8,
+    gap: 8,
+  },
   '@media (min-width: 768px)': {
     width: 'min(840px, 90vw)',
     marginInline: 'auto',
@@ -201,6 +212,9 @@ const ActionsRow = styled('div')({
   gap: 12,
   marginTop: 4,
   flexShrink: 0,
+  position: 'sticky',
+  bottom: 0,
+  zIndex: 2,
 });
 
 const InlineHintButton = styled('button')({
@@ -228,13 +242,13 @@ const InlineHintButton = styled('button')({
 const SubmitButton = styled(StationContinueButton)({
   flexShrink: 0,
   width: 'auto',
-  padding: '14px 48px',
+  padding: '14px min(48px, 12.4vw)',
   borderRadius: 50,
   whiteSpace: 'nowrap',
   '&:active': {
     transform: 'translateY(3px)',
   },
-  '&:disabled': {
+  '&:disabled, &[aria-disabled="true"]': {
     filter: 'grayscale(0.6) brightness(0.85)',
     cursor: 'default',
   },
@@ -425,9 +439,14 @@ export default function RiddleStation({
   const [earnedScore, setEarnedScore] = useState(0);
   const [startTime] = useState(() => Date.now());
   const answerInput = useRef<HTMLInputElement | null>(null);
+  const container = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const t = setTimeout(() => answerInput.current?.focus(), 120);
+    const t = setTimeout(() => {
+      const el = container.current;
+      const everythingFits = el !== null && el.scrollHeight <= el.clientHeight;
+      if (everythingFits) answerInput.current?.focus();
+    }, 120);
     return () => clearTimeout(t);
   }, []);
 
@@ -494,6 +513,7 @@ export default function RiddleStation({
     const el = answerInput.current;
     if (!el || phase !== 'playing') return;
     el.focus();
+    el.scrollIntoView({ block: 'nearest' });
     const freePosition = freeBoxes.findIndex((box) => box >= index);
     const at = Math.min(freePosition === -1 ? totalFree : freePosition, typedChars.length);
     el.setSelectionRange(at, at < typedChars.length ? at + 1 : at);
@@ -501,13 +521,14 @@ export default function RiddleStation({
   };
 
   const allFilled = inputs.every((c) => c !== '');
+  const goToNextEmptyBox = () => focusBox(freeBoxes[typedChars.length] ?? freeBoxes[0]);
   const attemptNumber = unlimitedAttempts ? attempt + 1 : Math.min(attempt + 1, RIDDLE_ATTEMPT_LIMIT);
   const attemptsLabel = attemptsText
     ? attemptsText.replace('{n}', String(attemptNumber))
     : unlimitedAttempts ? t.attempt(attemptNumber) : t.attemptOfThree(attemptNumber);
   return (
     <>
-      <Container>
+      <Container ref={container}>
         <StationTitle style={themedTitleInk(textColor)}>{station.name}</StationTitle>
 
         {clue ? <StationTextCard>{clue}</StationTextCard> : null}
@@ -605,8 +626,9 @@ export default function RiddleStation({
           {phase !== 'success' && (
             <SubmitButton
               onMouseDown={(e) => e.preventDefault()}
-              onClick={handleCheck}
-              disabled={!allFilled || phase !== 'playing'}
+              onClick={allFilled ? handleCheck : goToNextEmptyBox}
+              disabled={phase !== 'playing'}
+              aria-disabled={!allFilled}
             >
               {checkLabel}
             </SubmitButton>

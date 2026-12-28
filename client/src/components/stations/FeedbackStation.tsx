@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback } from 'react';
 import { styled } from '@mui/material/styles';
-import { DESKTOP_BREAKPOINT, DESKTOP_STATION_WIDTH, StationTextCard } from '../games/styled';
+import { DESKTOP_BREAKPOINT, DESKTOP_STATION_WIDTH, StationContinueButton, StationTextCard } from '../games/styled';
 import { themedTitleInk } from '../../utils/themeInk';
 import type { StationItemData } from '../../pages/StoryModulePage/types';
 import { useLang, useTranslations } from '../../context/LanguageContext';
@@ -203,26 +203,15 @@ const NotesArea = styled('textarea')({
   },
 });
 
-const SubmitButton = styled('button')<{ disabled?: boolean }>(({ disabled }) => ({
-  width: '100%',
-  padding: '16px',
-  borderRadius: 12,
-  border: 'none',
-  background: disabled ? 'var(--palette-accent-edge, #b8b0e8)' : 'var(--palette-accent, #6c5ce7)',
-  color: disabled ? 'var(--palette-accent-deep, #fff)' : 'var(--palette-accent-ink, #fff)',
-  fontSize: 18,
-  fontWeight: 700,
-  cursor: disabled ? 'default' : 'pointer',
-  fontFamily: 'inherit',
-  transition: 'background 0.2s, transform 0.1s',
+const SubmitButton = styled(StationContinueButton)({
+  alignSelf: 'center',
+  flexShrink: 0,
   marginTop: 4,
-  boxShadow: disabled ? 'none' : '0 4px 14px var(--palette-accent-glow, rgba(108,92,231,0.35))',
-  ...(!disabled && {
-    '&:active': {
-      transform: 'scale(0.98)',
-    },
-  }),
-}));
+  '&:disabled': {
+    filter: 'grayscale(0.6) brightness(0.85)',
+    cursor: 'default',
+  },
+});
 
 function SliderQuestion({
   question,
