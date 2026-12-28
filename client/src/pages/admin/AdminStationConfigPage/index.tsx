@@ -15,6 +15,8 @@ import FeedbackItemsEditor, { withFeedbackKeys, type KeyedFeedbackItem } from '.
 import ScanStationForm from './ScanStationForm';
 import ArStationForm from './ArStationForm';
 import WorldStationForm from './WorldStationForm';
+import CharacterAnswersForm from './CharacterAnswersForm';
+import { characterAnswersFrom, characterAnswersToSave, isComplete, readyAnswersFromGates } from '../../../utils/readyAnswers';
 import { arSettingsFrom, arSettingsToSave, emptyArSettings, type ArStationSettings } from '../../../utils/arStation';
 import { emptyWorldSettings, worldSettingsFrom, worldSettingsToSave, type WorldStationSettings } from '../../../utils/worldStation';
 import { investigationSettings, investigationToSave, sampleInvestigation, validInvestigationRound } from '../../../utils/investigationStation';
@@ -255,6 +257,7 @@ export default function AdminStationConfigPage() {
   const [avatarKnowledgeGates, setAvatarKnowledgeGates] = useState<AvatarKnowledgeGate[]>([]);
   const [avatarHintStrategy, setAvatarHintStrategy] = useState('');
   const [avatarVoiceType, setAvatarVoiceType] = useState<'man' | 'woman'>('man');
+  const [avatarAnswers, setAvatarAnswers] = useState(() => characterAnswersFrom(undefined));
   const [quizCharacterName, setQuizCharacterName] = useState('');
   const [quizCharacterImageUrl, setQuizCharacterImageUrl] = useState('');
   const [quizCharacterImagePosition, setQuizCharacterImagePosition] = useState('');
@@ -438,6 +441,7 @@ export default function AdminStationConfigPage() {
           if (Array.isArray(settings.knowledgeGates)) setAvatarKnowledgeGates(settings.knowledgeGates as AvatarKnowledgeGate[]);
           if (settings.hintStrategy) setAvatarHintStrategy(settings.hintStrategy as string);
           if (settings.voiceType === 'man' || settings.voiceType === 'woman') setAvatarVoiceType(settings.voiceType);
+          setAvatarAnswers(characterAnswersFrom(settings));
           setDescriptionAsPopup(!!settings.descriptionAsPopup);
         }
         if (s.type === 'avatarQuiz') {
@@ -580,6 +584,7 @@ export default function AdminStationConfigPage() {
       if (Array.isArray(settings.knowledgeGates)) setAvatarKnowledgeGates(settings.knowledgeGates as AvatarKnowledgeGate[]);
       if (settings.hintStrategy) setAvatarHintStrategy(settings.hintStrategy as string);
       if (settings.voiceType === 'man' || settings.voiceType === 'woman') setAvatarVoiceType(settings.voiceType);
+      setAvatarAnswers(characterAnswersFrom(settings));
       setDescriptionAsPopup(!!settings.descriptionAsPopup);
     }
     if (lib.type === 'enteringText') {
@@ -738,6 +743,13 @@ export default function AdminStationConfigPage() {
           .filter((g) => g.trigger && g.reveal);
         settings.hintStrategy = avatarHintStrategy.trim();
         settings.voiceType = avatarVoiceType;
+        const answers = characterAnswersToSave(avatarAnswers);
+        if (answers.answerMode === 'ready' && !(answers.readyAnswers.length > 0 && answers.readyAnswers.every(isComplete))) {
+          setError(t.avatarNoReadyAnswers);
+          setLoading(false);
+          return;
+        }
+        Object.assign(settings, answers);
         settings.descriptionAsPopup = descriptionAsPopup;
       }
       if (stationType === 'avatarQuiz') {
@@ -1326,6 +1338,7 @@ export default function AdminStationConfigPage() {
                     characterName: avatarCharacterName,
                     characterImageUrl: avatarCharacterImageUrl.trim(),
                     characterImagePosition: avatarCharacterImagePosition,
+                    ...avatarAnswers,
                   }}
                 />
               </FormSectionCardWide>
@@ -1885,80 +1898,89 @@ export default function AdminStationConfigPage() {
                     </SelectionButton>
                   </InlineRow>
 
-
-                  <SectionLabel>{t.avatarDetectiveRiddle}</SectionLabel>
-                  <Input
-                    placeholder={t.avatarDetectiveRiddlePlaceholder}
-                    value={avatarDetectiveRiddle}
-                    onChange={(e) => setAvatarDetectiveRiddle(e.target.value)}
+                  <CharacterAnswersForm
+                    value={avatarAnswers}
+                    onChange={setAvatarAnswers}
+                    suggestAnswers={() => readyAnswersFromGates(avatarKnowledgeGates, description)}
                   />
 
-                  <SectionLabel>{t.avatarInstructions}</SectionLabel>
-                  <Input
-                    placeholder={t.avatarInstructionsPlaceholder}
-                    value={avatarInstructions}
-                    onChange={(e) => setAvatarInstructions(e.target.value)}
-                  />
-
-                  <SectionLabel>{t.avatarOptionalAnswers}</SectionLabel>
-                  {avatarOptionalAnswers.map((ans, i) => (
-                    <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
-                      <span style={{ fontSize: 12, fontWeight: 600, color: '#999', minWidth: 24 }}>{i + 1}</span>
+                  {avatarAnswers.answerMode === 'ai' && (
+                    <>
+                      <SectionLabel>{t.avatarDetectiveRiddle}</SectionLabel>
                       <Input
-                        placeholder={t.avatarOptionalAnswerPlaceholder}
-                        value={ans}
-                        onChange={(e) => {
-                          const updated = [...avatarOptionalAnswers];
-                          updated[i] = e.target.value;
-                          setAvatarOptionalAnswers(updated);
-                        }}
-                        style={{ flex: 1 }}
+                        placeholder={t.avatarDetectiveRiddlePlaceholder}
+                        value={avatarDetectiveRiddle}
+                        onChange={(e) => setAvatarDetectiveRiddle(e.target.value)}
                       />
-                      <SmallOutlineButton
-                        type="button"
-                        onClick={() => setAvatarOptionalAnswers(avatarOptionalAnswers.filter((_, j) => j !== i))}
-                      >
-                        {t.avatarRemove}
-                      </SmallOutlineButton>
-                    </div>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setAvatarOptionalAnswers((xs) => [...xs, ''])}
-                    style={{ background: '#eef0ff', border: '1px solid #c7ccf7', borderRadius: 8, color: '#4338ca', fontWeight: 600, fontSize: 13, padding: '8px 16px', cursor: 'pointer', fontFamily: 'inherit' }}
-                  >
-                    + {t.avatarAddOptionalAnswer}
-                  </button>
 
-                  <SectionLabel style={{ marginTop: 16 }}>{t.avatarForbiddenPhrases}</SectionLabel>
-                  {avatarForbiddenPhrases.map((phrase, i) => (
-                    <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
-                      <span style={{ fontSize: 12, fontWeight: 600, color: '#999', minWidth: 24 }}>{i + 1}</span>
+                      <SectionLabel>{t.avatarInstructions}</SectionLabel>
                       <Input
-                        placeholder={t.avatarForbiddenPhrasePlaceholder}
-                        value={phrase}
-                        onChange={(e) => {
-                          const updated = [...avatarForbiddenPhrases];
-                          updated[i] = e.target.value;
-                          setAvatarForbiddenPhrases(updated);
-                        }}
-                        style={{ flex: 1 }}
+                        placeholder={t.avatarInstructionsPlaceholder}
+                        value={avatarInstructions}
+                        onChange={(e) => setAvatarInstructions(e.target.value)}
                       />
-                      <SmallOutlineButton
+
+                      <SectionLabel>{t.avatarOptionalAnswers}</SectionLabel>
+                      {avatarOptionalAnswers.map((ans, i) => (
+                        <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+                          <span style={{ fontSize: 12, fontWeight: 600, color: '#999', minWidth: 24 }}>{i + 1}</span>
+                          <Input
+                            placeholder={t.avatarOptionalAnswerPlaceholder}
+                            value={ans}
+                            onChange={(e) => {
+                              const updated = [...avatarOptionalAnswers];
+                              updated[i] = e.target.value;
+                              setAvatarOptionalAnswers(updated);
+                            }}
+                            style={{ flex: 1 }}
+                          />
+                          <SmallOutlineButton
+                            type="button"
+                            onClick={() => setAvatarOptionalAnswers(avatarOptionalAnswers.filter((_, j) => j !== i))}
+                          >
+                            {t.avatarRemove}
+                          </SmallOutlineButton>
+                        </div>
+                      ))}
+                      <button
                         type="button"
-                        onClick={() => setAvatarForbiddenPhrases(avatarForbiddenPhrases.filter((_, j) => j !== i))}
+                        onClick={() => setAvatarOptionalAnswers((xs) => [...xs, ''])}
+                        style={{ background: '#eef0ff', border: '1px solid #c7ccf7', borderRadius: 8, color: '#4338ca', fontWeight: 600, fontSize: 13, padding: '8px 16px', cursor: 'pointer', fontFamily: 'inherit' }}
                       >
-                        {t.avatarRemove}
-                      </SmallOutlineButton>
-                    </div>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setAvatarForbiddenPhrases((xs) => [...xs, ''])}
-                    style={{ background: '#eef0ff', border: '1px solid #c7ccf7', borderRadius: 8, color: '#4338ca', fontWeight: 600, fontSize: 13, padding: '8px 16px', cursor: 'pointer', fontFamily: 'inherit' }}
-                  >
-                    + {t.avatarAddForbiddenPhrase}
-                  </button>
+                        + {t.avatarAddOptionalAnswer}
+                      </button>
+
+                      <SectionLabel style={{ marginTop: 16 }}>{t.avatarForbiddenPhrases}</SectionLabel>
+                      {avatarForbiddenPhrases.map((phrase, i) => (
+                        <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+                          <span style={{ fontSize: 12, fontWeight: 600, color: '#999', minWidth: 24 }}>{i + 1}</span>
+                          <Input
+                            placeholder={t.avatarForbiddenPhrasePlaceholder}
+                            value={phrase}
+                            onChange={(e) => {
+                              const updated = [...avatarForbiddenPhrases];
+                              updated[i] = e.target.value;
+                              setAvatarForbiddenPhrases(updated);
+                            }}
+                            style={{ flex: 1 }}
+                          />
+                          <SmallOutlineButton
+                            type="button"
+                            onClick={() => setAvatarForbiddenPhrases(avatarForbiddenPhrases.filter((_, j) => j !== i))}
+                          >
+                            {t.avatarRemove}
+                          </SmallOutlineButton>
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setAvatarForbiddenPhrases((xs) => [...xs, ''])}
+                        style={{ background: '#eef0ff', border: '1px solid #c7ccf7', borderRadius: 8, color: '#4338ca', fontWeight: 600, fontSize: 13, padding: '8px 16px', cursor: 'pointer', fontFamily: 'inherit' }}
+                      >
+                        + {t.avatarAddForbiddenPhrase}
+                      </button>
+                    </>
+                  )}
 
                   <SectionLabel style={{ marginTop: 16 }}>{t.avatarVideos}</SectionLabel>
                   {avatarVideos.map((video, vi) => (
@@ -2027,114 +2049,118 @@ export default function AdminStationConfigPage() {
                     + {t.avatarAddVideo}
                   </button>
 
-                  <SectionLabel style={{ marginTop: 16 }}>{t.avatarCharacters}</SectionLabel>
-                  {avatarCharacters.map((c, i) => (
-                    <div key={i} style={{ background: '#ffffff', border: '1px solid #e6e6f0', borderRadius: 10, padding: '12px', marginBottom: 8 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                        <SectionLabelNoMargin style={{ margin: 0 }}>#{i + 1}</SectionLabelNoMargin>
-                        <button
-                          type="button"
-                          onClick={() => setAvatarCharacters(avatarCharacters.filter((_, j) => j !== i))}
-                          style={{ background: 'none', border: 'none', color: '#c0392b', fontWeight: 600, cursor: 'pointer', fontSize: 13, padding: '2px 6px' }}
-                        >
-                          {t.avatarRemove}
-                        </button>
-                      </div>
-                      <Input
-                        placeholder={t.avatarCharacterItemName}
-                        value={c.name}
-                        onChange={(e) => setAvatarCharacters(avatarCharacters.map((x, j) => j === i ? { ...x, name: e.target.value } : x))}
-                        style={{ marginBottom: 8 }}
-                      />
-                      <TextArea
-                        placeholder={t.avatarCharacterItemDesc}
-                        value={c.description}
-                        onChange={(e) => setAvatarCharacters(avatarCharacters.map((x, j) => j === i ? { ...x, description: e.target.value } : x))}
-                      />
-                    </div>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setAvatarCharacters((xs) => [...xs, { name: '', description: '' }])}
-                    style={{ background: '#eef0ff', border: '1px solid #c7ccf7', borderRadius: 8, color: '#4338ca', fontWeight: 600, fontSize: 13, padding: '8px 16px', cursor: 'pointer', fontFamily: 'inherit' }}
-                  >
-                    + {t.avatarAddCharacter}
-                  </button>
+                  {avatarAnswers.answerMode === 'ai' && (
+                    <>
+                      <SectionLabel style={{ marginTop: 16 }}>{t.avatarCharacters}</SectionLabel>
+                      {avatarCharacters.map((c, i) => (
+                        <div key={i} style={{ background: '#ffffff', border: '1px solid #e6e6f0', borderRadius: 10, padding: '12px', marginBottom: 8 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                            <SectionLabelNoMargin style={{ margin: 0 }}>#{i + 1}</SectionLabelNoMargin>
+                            <button
+                              type="button"
+                              onClick={() => setAvatarCharacters(avatarCharacters.filter((_, j) => j !== i))}
+                              style={{ background: 'none', border: 'none', color: '#c0392b', fontWeight: 600, cursor: 'pointer', fontSize: 13, padding: '2px 6px' }}
+                            >
+                              {t.avatarRemove}
+                            </button>
+                          </div>
+                          <Input
+                            placeholder={t.avatarCharacterItemName}
+                            value={c.name}
+                            onChange={(e) => setAvatarCharacters(avatarCharacters.map((x, j) => j === i ? { ...x, name: e.target.value } : x))}
+                            style={{ marginBottom: 8 }}
+                          />
+                          <TextArea
+                            placeholder={t.avatarCharacterItemDesc}
+                            value={c.description}
+                            onChange={(e) => setAvatarCharacters(avatarCharacters.map((x, j) => j === i ? { ...x, description: e.target.value } : x))}
+                          />
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setAvatarCharacters((xs) => [...xs, { name: '', description: '' }])}
+                        style={{ background: '#eef0ff', border: '1px solid #c7ccf7', borderRadius: 8, color: '#4338ca', fontWeight: 600, fontSize: 13, padding: '8px 16px', cursor: 'pointer', fontFamily: 'inherit' }}
+                      >
+                        + {t.avatarAddCharacter}
+                      </button>
 
-                  <SectionLabel style={{ marginTop: 16 }}>{t.avatarClues}</SectionLabel>
-                  {avatarClues.map((c, i) => (
-                    <div key={i} style={{ background: '#ffffff', border: '1px solid #e6e6f0', borderRadius: 10, padding: '12px', marginBottom: 8 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                        <SectionLabelNoMargin style={{ margin: 0 }}>#{i + 1}</SectionLabelNoMargin>
-                        <button
-                          type="button"
-                          onClick={() => setAvatarClues(avatarClues.filter((_, j) => j !== i))}
-                          style={{ background: 'none', border: 'none', color: '#c0392b', fontWeight: 600, cursor: 'pointer', fontSize: 13, padding: '2px 6px' }}
-                        >
-                          {t.avatarRemove}
-                        </button>
-                      </div>
-                      <Input
-                        placeholder={t.avatarClueItemName}
-                        value={c.name}
-                        onChange={(e) => setAvatarClues(avatarClues.map((x, j) => j === i ? { ...x, name: e.target.value } : x))}
-                        style={{ marginBottom: 8 }}
-                      />
-                      <TextArea
-                        placeholder={t.avatarClueItemDesc}
-                        value={c.description}
-                        onChange={(e) => setAvatarClues(avatarClues.map((x, j) => j === i ? { ...x, description: e.target.value } : x))}
-                      />
-                    </div>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setAvatarClues((xs) => [...xs, { name: '', description: '' }])}
-                    style={{ background: '#eef0ff', border: '1px solid #c7ccf7', borderRadius: 8, color: '#4338ca', fontWeight: 600, fontSize: 13, padding: '8px 16px', cursor: 'pointer', fontFamily: 'inherit' }}
-                  >
-                    + {t.avatarAddClue}
-                  </button>
+                      <SectionLabel style={{ marginTop: 16 }}>{t.avatarClues}</SectionLabel>
+                      {avatarClues.map((c, i) => (
+                        <div key={i} style={{ background: '#ffffff', border: '1px solid #e6e6f0', borderRadius: 10, padding: '12px', marginBottom: 8 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                            <SectionLabelNoMargin style={{ margin: 0 }}>#{i + 1}</SectionLabelNoMargin>
+                            <button
+                              type="button"
+                              onClick={() => setAvatarClues(avatarClues.filter((_, j) => j !== i))}
+                              style={{ background: 'none', border: 'none', color: '#c0392b', fontWeight: 600, cursor: 'pointer', fontSize: 13, padding: '2px 6px' }}
+                            >
+                              {t.avatarRemove}
+                            </button>
+                          </div>
+                          <Input
+                            placeholder={t.avatarClueItemName}
+                            value={c.name}
+                            onChange={(e) => setAvatarClues(avatarClues.map((x, j) => j === i ? { ...x, name: e.target.value } : x))}
+                            style={{ marginBottom: 8 }}
+                          />
+                          <TextArea
+                            placeholder={t.avatarClueItemDesc}
+                            value={c.description}
+                            onChange={(e) => setAvatarClues(avatarClues.map((x, j) => j === i ? { ...x, description: e.target.value } : x))}
+                          />
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setAvatarClues((xs) => [...xs, { name: '', description: '' }])}
+                        style={{ background: '#eef0ff', border: '1px solid #c7ccf7', borderRadius: 8, color: '#4338ca', fontWeight: 600, fontSize: 13, padding: '8px 16px', cursor: 'pointer', fontFamily: 'inherit' }}
+                      >
+                        + {t.avatarAddClue}
+                      </button>
 
-                  <SectionLabel style={{ marginTop: 16 }}>{t.avatarKnowledgeGates}</SectionLabel>
-                  {avatarKnowledgeGates.map((g, i) => (
-                    <div key={i} style={{ background: '#ffffff', border: '1px solid #e6e6f0', borderRadius: 10, padding: '12px', marginBottom: 8 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                        <SectionLabelNoMargin style={{ margin: 0 }}>#{i + 1}</SectionLabelNoMargin>
-                        <button
-                          type="button"
-                          onClick={() => setAvatarKnowledgeGates(avatarKnowledgeGates.filter((_, j) => j !== i))}
-                          style={{ background: 'none', border: 'none', color: '#c0392b', fontWeight: 600, cursor: 'pointer', fontSize: 13, padding: '2px 6px' }}
-                        >
-                          {t.avatarRemove}
-                        </button>
-                      </div>
-                      <Input
-                        placeholder={t.avatarGateTrigger}
-                        value={g.trigger}
-                        onChange={(e) => setAvatarKnowledgeGates(avatarKnowledgeGates.map((x, j) => j === i ? { ...x, trigger: e.target.value } : x))}
-                        style={{ marginBottom: 8 }}
-                      />
-                      <TextArea
-                        placeholder={t.avatarGateReveal}
-                        value={g.reveal}
-                        onChange={(e) => setAvatarKnowledgeGates(avatarKnowledgeGates.map((x, j) => j === i ? { ...x, reveal: e.target.value } : x))}
-                      />
-                    </div>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setAvatarKnowledgeGates((xs) => [...xs, { trigger: '', reveal: '' }])}
-                    style={{ background: '#eef0ff', border: '1px solid #c7ccf7', borderRadius: 8, color: '#4338ca', fontWeight: 600, fontSize: 13, padding: '8px 16px', cursor: 'pointer', fontFamily: 'inherit' }}
-                  >
-                    + {t.avatarAddGate}
-                  </button>
+                      <SectionLabel style={{ marginTop: 16 }}>{t.avatarKnowledgeGates}</SectionLabel>
+                      {avatarKnowledgeGates.map((g, i) => (
+                        <div key={i} style={{ background: '#ffffff', border: '1px solid #e6e6f0', borderRadius: 10, padding: '12px', marginBottom: 8 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                            <SectionLabelNoMargin style={{ margin: 0 }}>#{i + 1}</SectionLabelNoMargin>
+                            <button
+                              type="button"
+                              onClick={() => setAvatarKnowledgeGates(avatarKnowledgeGates.filter((_, j) => j !== i))}
+                              style={{ background: 'none', border: 'none', color: '#c0392b', fontWeight: 600, cursor: 'pointer', fontSize: 13, padding: '2px 6px' }}
+                            >
+                              {t.avatarRemove}
+                            </button>
+                          </div>
+                          <Input
+                            placeholder={t.avatarGateTrigger}
+                            value={g.trigger}
+                            onChange={(e) => setAvatarKnowledgeGates(avatarKnowledgeGates.map((x, j) => j === i ? { ...x, trigger: e.target.value } : x))}
+                            style={{ marginBottom: 8 }}
+                          />
+                          <TextArea
+                            placeholder={t.avatarGateReveal}
+                            value={g.reveal}
+                            onChange={(e) => setAvatarKnowledgeGates(avatarKnowledgeGates.map((x, j) => j === i ? { ...x, reveal: e.target.value } : x))}
+                          />
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setAvatarKnowledgeGates((xs) => [...xs, { trigger: '', reveal: '' }])}
+                        style={{ background: '#eef0ff', border: '1px solid #c7ccf7', borderRadius: 8, color: '#4338ca', fontWeight: 600, fontSize: 13, padding: '8px 16px', cursor: 'pointer', fontFamily: 'inherit' }}
+                      >
+                        + {t.avatarAddGate}
+                      </button>
 
-                  <SectionLabel style={{ marginTop: 16 }}>{t.avatarHintStrategy}</SectionLabel>
-                  <TextArea
-                    placeholder={t.avatarHintStrategyPlaceholder}
-                    value={avatarHintStrategy}
-                    onChange={(e) => setAvatarHintStrategy(e.target.value)}
-                  />
+                      <SectionLabel style={{ marginTop: 16 }}>{t.avatarHintStrategy}</SectionLabel>
+                      <TextArea
+                        placeholder={t.avatarHintStrategyPlaceholder}
+                        value={avatarHintStrategy}
+                        onChange={(e) => setAvatarHintStrategy(e.target.value)}
+                      />
+                    </>
+                  )}
                 </VerticalStack>
               )}
               {stationType === 'avatarQuiz' && (

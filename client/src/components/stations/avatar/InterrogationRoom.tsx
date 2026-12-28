@@ -4,7 +4,9 @@ import { useStageTopInset } from '../../../context/stageTopInsetContext';
 import { imageCropStyle } from '../../imagePosition';
 import { CloseIcon, InfoIcon, PersonSilhouette, SendIcon, StopReadingIcon } from './InterrogationRoom.icons';
 import { texts } from './InterrogationRoom.i18n';
+import QuestionMenu from './QuestionMenu';
 import type { AvatarChat, AvatarSettings, ChatMessage } from './useAvatarChat';
+import { questionsToPick } from '../../../utils/readyAnswers';
 import {
   Answer,
   AskBar,
@@ -90,10 +92,16 @@ export default function InterrogationRoom({ title, description, settings, chat, 
   const lastMessage: ChatMessage | undefined = messages[messages.length - 1];
   const lastAnswer = lastMessage?.role === 'character' ? lastMessage : undefined;
   const speaking = chat.speakingMessageId !== null;
+  const picksQuestions = settings.answerMode === 'ready';
 
   useEffect(() => {
     if (talkOpen) wholeTalkRef.current?.scrollTo({ top: wholeTalkRef.current.scrollHeight });
   }, [talkOpen, messages.length]);
+
+  const pick = (ready: string) => {
+    chat.stopSpeaking();
+    chat.ask(ready);
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -154,20 +162,24 @@ export default function InterrogationRoom({ title, description, settings, chat, 
               {waiting && <WaitingDots role="status" aria-label={t.waiting}><i /><i /><i /></WaitingDots>}
             </>
           ) : (
-            <StartHint>{t.start}</StartHint>
+            <StartHint>{picksQuestions ? t.pick : t.start}</StartHint>
           )}
         </Talk>
 
-        <AskBar onSubmit={submit}>
-          <AskInput
-            value={question}
-            placeholder={name ? t.askCharacter(name) : t.askAnyone}
-            aria-label={name ? t.askCharacter(name) : t.askAnyone}
-            enterKeyHint="send"
-            onChange={(e) => setQuestion(e.target.value)}
-          />
-          <AskButton type="submit" aria-label={t.send} disabled={!question.trim() || waiting}><SendIcon /></AskButton>
-        </AskBar>
+        {picksQuestions ? (
+          <QuestionMenu look="room" questions={questionsToPick({ ...settings })} asked={questions.map((m) => m.text)} onAsk={pick} />
+        ) : (
+          <AskBar onSubmit={submit}>
+            <AskInput
+              value={question}
+              placeholder={name ? t.askCharacter(name) : t.askAnyone}
+              aria-label={name ? t.askCharacter(name) : t.askAnyone}
+              enterKeyHint="send"
+              onChange={(e) => setQuestion(e.target.value)}
+            />
+            <AskButton type="submit" aria-label={t.send} disabled={!question.trim() || waiting}><SendIcon /></AskButton>
+          </AskBar>
+        )}
         <PaperButton type="button" onClick={onContinue} disabled={!lastQuestion}>{continueLabel}</PaperButton>
       </Scene>
 

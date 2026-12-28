@@ -223,7 +223,7 @@ export const VoiceBars = styled('i')({
 });
 
 export const Talk = styled('div')({
-  flex: '1 1 152px',
+  flex: '1 0.1 auto',
   minHeight: 126,
   width: '100%',
   maxWidth: 560,
@@ -271,7 +271,7 @@ const answerIn = keyframes`
 const ANSWER_FADE = 22;
 
 export const Answer = styled('p')({
-  flex: '1 1 0',
+  flex: '0 1 auto',
   minHeight: 58,
   overflowY: 'auto',
   margin: 0,
