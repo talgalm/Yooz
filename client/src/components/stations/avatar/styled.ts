@@ -107,8 +107,8 @@ const messageIn = keyframes`
 
 export const MessageBubble = styled('div')<{ role: 'user' | 'character' }>(({ role }) => ({
   alignSelf: role === 'user' ? 'flex-start' : 'flex-end',
-  background: role === 'user' ? '#6c5ce7' : '#ffffff',
-  color: role === 'user' ? '#fff' : '#1a1a2e',
+  background: role === 'user' ? 'var(--palette-accent, #6c5ce7)' : '#ffffff',
+  color: role === 'user' ? 'var(--palette-accent-ink, #fff)' : '#1a1a2e',
   padding: '10px 14px',
   borderRadius: 16,
   borderBottomLeftRadius: role === 'user' ? 4 : 16,
@@ -135,9 +135,9 @@ export const CharacterMessageRow = styled('div')({
 
 export const SpeakButton = styled('button')({
   appearance: 'none',
-  background: 'rgba(108,92,231,0.12)',
-  border: '1px solid rgba(108,92,231,0.25)',
-  color: '#6c5ce7',
+  background: 'var(--palette-accent-soft, rgba(108,92,231,0.12))',
+  border: '1px solid var(--palette-accent-glow, rgba(108,92,231,0.25))',
+  color: 'var(--palette-accent-deep, #6c5ce7)',
   width: 30,
   height: 30,
   borderRadius: '50%',
@@ -147,7 +147,7 @@ export const SpeakButton = styled('button')({
   cursor: 'pointer',
   flexShrink: 0,
   padding: 0,
-  '&:hover': { background: 'rgba(108,92,231,0.2)' },
+  '&:hover': { background: 'var(--palette-accent-glow, rgba(108,92,231,0.2))' },
   '&:active': { transform: 'scale(0.95)' },
 });
 
@@ -245,7 +245,7 @@ export const SpeakingBubble = styled('div')({
   fontWeight: 500,
   textAlign: 'start',
   boxShadow: '0 6px 20px rgba(0,0,0,0.18)',
-  border: '1.5px solid rgba(108,92,231,0.25)',
+  border: '1.5px solid var(--palette-accent-glow, rgba(108,92,231,0.25))',
   animation: `${bubblePop} 0.18s ease-out`,
   zIndex: 5,
   '&::before': {
@@ -256,8 +256,8 @@ export const SpeakingBubble = styled('div')({
     width: 14,
     height: 14,
     background: '#ffffff',
-    borderTop: '1.5px solid rgba(108,92,231,0.25)',
-    borderLeft: '1.5px solid rgba(108,92,231,0.25)',
+    borderTop: '1.5px solid var(--palette-accent-glow, rgba(108,92,231,0.25))',
+    borderLeft: '1.5px solid var(--palette-accent-glow, rgba(108,92,231,0.25))',
     transform: 'rotate(45deg)',
   },
 });
@@ -356,9 +356,9 @@ export const ChatBar = styled('form')({
 });
 
 export const ChatIconButton = styled('button')({
-  background: '#6c5ce7',
+  background: 'var(--palette-accent, #6c5ce7)',
   border: 'none',
-  color: '#ffffff',
+  color: 'var(--palette-accent-ink, #ffffff)',
   padding: '8px 12px',
   display: 'flex',
   alignItems: 'center',
@@ -370,12 +370,12 @@ export const ChatIconButton = styled('button')({
   fontWeight: 800,
   fontFamily: 'inherit',
   flexShrink: 0,
-  boxShadow: '0 2px 0 #4c3cc7',
+  boxShadow: '0 2px 0 var(--palette-accent-deep, #4c3cc7)',
   transition: 'background 0.15s, box-shadow 0.15s, transform 0.15s',
-  '&:hover': { background: '#5a4ad1' },
+  '&:hover': { background: 'var(--palette-accent, #5a4ad1)' },
   '&:active': {
     transform: 'translateY(2px)',
-    boxShadow: '0 0 0 #4c3cc7',
+    boxShadow: '0 0 0 var(--palette-accent-deep, #4c3cc7)',
   },
   '&:disabled': {
     background: '#c4c9d6',

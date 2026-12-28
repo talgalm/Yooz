@@ -1402,9 +1402,14 @@ Shared: `StationDescriptionPopup`, floating clue button for info stations.
   Everything outside those screens reads the same variables from `<html>`: `ParticipantActivityScope` sets them
   there for `/play`, `/story` and `/mission` and removes them on leaving. That covers the login page (background,
   buttons, "?" and language circles, group list, SMS consent), the splash, the "not open yet" screen, the loading
-  screen, the help window, the messages between stations and the riddle's letter boxes. The default theme sets no
-  variables, so each style falls back to its original purple. The buttons at the top of the activity never follow
-  the palette.
+  screen, the help window, the messages between stations, and the stations themselves: riddle, feedback, free text,
+  scan, character chat and quiz, collage, the text station's frame, and the hint buttons and windows. The shared
+  `PrimaryButton` follows it too; admin pages set no variables, so there it stays purple. The default theme sets no
+  variables either, so each style falls back to its original purple. A custom theme's `mainColor` also colours the
+  active station's ring on the story map (unless `roadmapActiveNodeColor` is set), and the spiders map circles take
+  the theme's accent. Not on the palette: the buttons at the top of the activity, the games (they have their own
+  design picker), and the AR and 3D world stations. A new participant style writes
+  `var(--palette-accent, <default>)`, never a bare purple.
 - **Which theme, before the module loads** (`client/src/utils/activityTheme.ts`): `GET /api/activities/:code`
   returns `theme` and, for a custom theme, `themeColor` (its `mainColor`). `PlayPage` and `StoryModulePage` call
   `rememberActivityTheme`, which keeps the last activity's theme in `localStorage` (`yooz_activity_theme`), and

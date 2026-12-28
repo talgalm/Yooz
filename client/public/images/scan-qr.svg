@@ -27,11 +27,5 @@
     <rect x="100" y="108" width="8" height="8"/>
     <rect x="76" y="108" width="8" height="8"/>
   </g>
-  <g fill="none" stroke="#6c5ce7" stroke-width="7" stroke-linecap="round">
-    <path d="M12 40V20a8 8 0 0 1 8-8h20"/>
-    <path d="M120 12h20a8 8 0 0 1 8 8v20"/>
-    <path d="M148 120v20a8 8 0 0 1-8 8h-20"/>
-    <path d="M40 148H20a8 8 0 0 1-8-8v-20"/>
-  </g>
   <rect x="18" y="77" width="124" height="5" rx="2.5" fill="#ff4d3d"/>
 </svg>

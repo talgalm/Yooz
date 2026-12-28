@@ -8,6 +8,7 @@ import storySideWaveBlue from '../../assets/story-side-wave-blue.svg';
 import storySideWaveDesert from '../../assets/story-side-wave-desert.svg';
 import { ROADMAP_DECORATIONS } from './roadmapTrees';
 import { getThemeKit, getHeaderIconColor, type RoadmapThemeKit } from '../../utils/roadmapThemes';
+import { DEFAULT_PALETTE, activityPalette } from '../../utils/activityPalette';
 import { OCEAN_DECORATIONS, DESERT_DECORATIONS } from './roadmapThemes';
 
 const NODE_SIZE = 90;
@@ -699,7 +700,8 @@ export default function SpidersView({
     ? { backgroundImage: `url(${customTheme.roadmapImage})`, backgroundSize: 'cover', backgroundPosition: 'center' }
     : { background: kit.containerBg };
 
-  const nodeColor = customTheme?.mainColor || '#6c5ce7';
+  const palette = activityPalette(theme, customTheme);
+  const nodeColor = customTheme?.mainColor || (palette === DEFAULT_PALETTE ? '#6c5ce7' : palette.accent);
   const waveImg = theme === 'ocean' ? storySideWaveBlue : theme === 'desert' ? storySideWaveDesert : storySideWave;
   const canvasH = canvasSize?.h ?? 600;
   const canvasW = canvasSize?.w ?? 0;

@@ -1390,7 +1390,7 @@ export default function RoadmapView({
       '--session-divider': kit.headerBorder,
       '--roadmap-title': kit.headerIconColor,
     }),
-    '--node-active-border': customTheme?.roadmapActiveNodeColor || kit.nodeActiveBorder,
+    '--node-active-border': customTheme?.roadmapActiveNodeColor || customTheme?.mainColor || kit.nodeActiveBorder,
     '--node-active-bg': activeNodeColor,
     '--node-completed-border': kit.nodeCompletedBorder,
     '--node-completed-bg': kit.nodeCompletedBg,

@@ -115,8 +115,8 @@ export const PrimaryButton = styled('button')({
   padding: 14,
   fontSize: 18,
   fontWeight: 700,
-  color: '#fff',
-  background: PRIMARY,
+  color: 'var(--palette-accent-ink, #fff)',
+  background: `var(--palette-accent, ${PRIMARY})`,
   border: 'none',
   borderRadius: 12,
   cursor: 'pointer',
@@ -128,7 +128,8 @@ export const PrimaryButton = styled('button')({
     transform: 'scale(0.98)',
   },
   '&:disabled': {
-    background: PRIMARY_DISABLED,
+    background: `var(--palette-accent-edge, ${PRIMARY_DISABLED})`,
+    color: 'var(--palette-accent-deep, #fff)',
     cursor: 'not-allowed',
   },
 });

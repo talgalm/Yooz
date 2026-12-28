@@ -233,7 +233,7 @@ const TeachingText = styled('p')({
 const LearnMoreLink = styled('a')({
   fontSize: 13.5,
   fontWeight: 700,
-  color: '#6c5ce7',
+  color: 'var(--palette-accent-deep, #6c5ce7)',
   textDecoration: 'underline',
 });
 
@@ -247,8 +247,8 @@ const RetryRow = styled('div')({
 const SmallButton = styled('button')<{ tone?: 'primary' | 'ghost' }>(({ tone }) => ({
   appearance: 'none',
   border: tone === 'ghost' ? '1.5px solid #cfd5e2' : 'none',
-  background: tone === 'ghost' ? 'transparent' : '#6c5ce7',
-  color: tone === 'ghost' ? '#4a4f66' : '#fff',
+  background: tone === 'ghost' ? 'transparent' : 'var(--palette-accent, #6c5ce7)',
+  color: tone === 'ghost' ? '#4a4f66' : 'var(--palette-accent-ink, #fff)',
   fontFamily: 'inherit',
   fontSize: 13.5,
   fontWeight: 800,
@@ -295,7 +295,7 @@ const ThinkingDots = styled('span')({
     width: 6,
     height: 6,
     borderRadius: '50%',
-    background: '#6c5ce7',
+    background: 'var(--palette-accent, #6c5ce7)',
     display: 'inline-block',
     animation: 'avatarQuizBlink 1.2s infinite ease-in-out',
   },

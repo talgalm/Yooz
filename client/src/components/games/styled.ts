@@ -782,8 +782,8 @@ export const STATION_PURPLE_DARK = '#9248a3';
 export const StationWindow = styled('div', {
   shouldForwardProp: (prop) => prop !== 'isDynamic',
 })<{ isDynamic?: boolean }>(({ isDynamic }) => ({
-  background: isDynamic ? 'transparent' : STATION_PURPLE,
-  border: isDynamic ? 'transparent' :  `2px solid ${STATION_PURPLE_DARK}`,
+  background: isDynamic ? 'transparent' : `var(--palette-frame, ${STATION_PURPLE})`,
+  border: isDynamic ? 'transparent' : `2px solid var(--palette-frame-glow, ${STATION_PURPLE_DARK})`,
   borderRadius: 16,
   padding: isDynamic ? '24px 0px' : '20px 24px',
   width: '100%',
@@ -915,8 +915,8 @@ export const GameLoadingSpinner = styled('div')({
     width: 40,
     height: 40,
     borderRadius: '50%',
-    border: '4px solid var(--palette-accent-soft, rgba(108,92,231,0.18))',
-    borderTopColor: 'var(--palette-accent, #6c5ce7)',
+    border: '4px solid var(--palette-accent-glow, rgba(108,92,231,0.18))',
+    borderTopColor: 'var(--palette-accent-edge, #6c5ce7)',
     animation: `${_spinAnim} 0.75s linear infinite`,
   },
 });

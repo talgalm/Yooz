@@ -5,13 +5,13 @@ import { styled } from '@mui/material/styles';
 const SmallHintButton = styled(OutlineButton)({
   padding: '4px 16px',
   fontSize: 12,
-  color: '#fff',
-  background: '#6c5ce7',
-  border: '2px solid #5143c6',
-  boxShadow: '0 2px 0 #5143c6',
+  color: 'var(--palette-accent-ink, #fff)',
+  background: 'var(--palette-accent, #6c5ce7)',
+  border: '2px solid var(--palette-accent-deep, #5143c6)',
+  boxShadow: '0 2px 0 var(--palette-accent-deep, #5143c6)',
   '&:active': {
-    background: '#5b4ed6',
-    boxShadow: '0 1px 0 #5143c6',
+    background: 'var(--palette-accent, #5b4ed6)',
+    boxShadow: '0 1px 0 var(--palette-accent-deep, #5143c6)',
     transform: 'translateY(1px)',
   },
 });

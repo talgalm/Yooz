@@ -262,23 +262,23 @@ const StationClueButton = styled('button')({
   gap: 8,
   padding: '11px 22px',
   borderRadius: 999,
-  border: '2px solid #5143c6',
-  background: 'linear-gradient(135deg, #8276f2 0%, #6c5ce7 100%)',
-  color: '#fff',
+  border: '2px solid var(--palette-accent-deep, #5143c6)',
+  background: 'var(--palette-accent, linear-gradient(135deg, #8276f2 0%, #6c5ce7 100%))',
+  color: 'var(--palette-accent-ink, #fff)',
   fontFamily: 'inherit',
   fontSize: 15,
   fontWeight: 700,
   lineHeight: 1.2,
   cursor: 'pointer',
-  boxShadow: '0 4px 14px rgba(108, 92, 231, 0.4)',
+  boxShadow: '0 4px 14px var(--palette-accent-glow, rgba(108, 92, 231, 0.4))',
   WebkitTapHighlightColor: 'transparent',
   transition: 'box-shadow 0.15s ease, background 0.15s ease',
   '&:hover': {
-    background: 'linear-gradient(135deg, #8e83f5 0%, #5f4fe0 100%)',
+    background: 'var(--palette-accent, linear-gradient(135deg, #8e83f5 0%, #5f4fe0 100%))',
   },
   '&:active': {
     transform: 'translateX(-50%) translateY(2px)',
-    boxShadow: '0 2px 8px rgba(108, 92, 231, 0.35)',
+    boxShadow: '0 2px 8px var(--palette-accent-glow, rgba(108, 92, 231, 0.35))',
   },
   [DESKTOP_BREAKPOINT]: {
     bottom: 108,
@@ -289,7 +289,7 @@ function ClueLightbulbIcon() {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden>
       <path
-        fill="#fff"
+        fill="currentColor"
         d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z"
       />
     </svg>

@@ -50,14 +50,14 @@ const ModalActionButton = styled(PrimaryButton)({
   width: '100%',
   padding: '12px 20px',
   fontSize: 16,
-  boxShadow: '0 4px 14px rgba(108, 92, 231, 0.35)',
+  boxShadow: '0 4px 14px var(--palette-accent-glow, rgba(108, 92, 231, 0.35))',
 });
 
 const ModalCloseButton = styled(PrimaryButton)({
   width: '100%',
   padding: '12px 24px',
   fontSize: 16,
-  boxShadow: '0 4px 14px rgba(108, 92, 231, 0.35)',
+  boxShadow: '0 4px 14px var(--palette-accent-glow, rgba(108, 92, 231, 0.35))',
 });
 
 interface HintTranslations {

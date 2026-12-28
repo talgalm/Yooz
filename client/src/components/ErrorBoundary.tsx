@@ -1,6 +1,6 @@
 import { Component, CSSProperties, ErrorInfo, ReactNode } from 'react';
 import { styled } from '@mui/material/styles';
-import { PRIMARY, PrimaryButton, TEXT, TEXT_LIGHT, Title, PageContainer, CenteredContent } from './styled';
+import { PrimaryButton, TEXT, TEXT_LIGHT, Title, PageContainer, CenteredContent } from './styled';
 import { translate } from '../context/LanguageContext';
 import { languageOf } from '../utils/languages';
 import { activityCodeFromPathname } from '../utils/participantActivity';
@@ -26,8 +26,6 @@ const ErrorMessage = styled('p')({
 
 const RetryButton = styled(PrimaryButton)({
   maxWidth: 200,
-  background: `var(--palette-accent, ${PRIMARY})`,
-  color: 'var(--palette-accent-ink, #fff)',
 });
 
 function ErrorScreen({ onRetry }: { onRetry: () => void }) {

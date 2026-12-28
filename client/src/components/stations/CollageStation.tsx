@@ -66,7 +66,7 @@ const Wrap = styled('div')({
   zIndex: 200,
   display: 'flex',
   flexDirection: 'column',
-  background: 'linear-gradient(160deg,#12122a 0%,#1e1640 60%,#2a1045 100%)',
+  background: 'linear-gradient(160deg, var(--palette-page-top, #12122a) 0%, var(--palette-page-bottom, #1e1640) 60%, var(--palette-page-bottom, #2a1045) 100%)',
   color: '#fff',
   fontFamily: 'inherit',
   overflow: 'hidden',
@@ -156,9 +156,9 @@ const MissionCard = styled('div')({
 });
 const MissionNum = styled('div')({
   width: 36, height: 36, borderRadius: '50%',
-  background: 'linear-gradient(135deg,#8b5cf6,#ec4899)',
+  background: 'linear-gradient(135deg, var(--palette-accent, #8b5cf6), var(--palette-accent, #ec4899))',
   display: 'flex', alignItems: 'center', justifyContent: 'center',
-  fontWeight: 800, fontSize: 16, flexShrink: 0, color: '#fff',
+  fontWeight: 800, fontSize: 16, flexShrink: 0, color: 'var(--palette-accent-ink, #fff)',
 });
 const MissionInfo = styled('div')({ flex: 1, textAlign: 'start' });
 const MissionTitle = styled('div')({ fontWeight: 800, fontSize: 19, color: '#fff' });
@@ -257,7 +257,7 @@ const ProgressTrack = styled('div')({
 });
 const ProgressFill = styled('div')<{ pct: number }>(({ pct }) => ({
   height: '100%', width: `${pct}%`,
-  background: 'linear-gradient(90deg,#8b5cf6,#ec4899)',
+  background: 'linear-gradient(90deg, var(--palette-accent, #8b5cf6), var(--palette-accent, #ec4899))',
   borderRadius: 999, transition: 'width 0.35s ease',
 }));
 const ProgressLabel = styled('p')({ fontSize: 16, fontWeight: 700, color: '#fff', margin: 0 });
