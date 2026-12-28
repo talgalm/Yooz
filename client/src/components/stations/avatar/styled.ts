@@ -1,15 +1,18 @@
 import { styled, keyframes } from '@mui/material/styles';
-import { StationContinueButton } from '../../games/styled';
+import { StationContinueButton, StationTextCard } from '../../games/styled';
 
 export const CHARACTER_WIDTH = 340;
 export const BUTTON_WIDTH = 220;
 
 export const Container = styled('div')({
   flex: 1,
+  minHeight: 0,
+  overflowX: 'hidden',
+  overflowY: 'auto',
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'center',
-  padding: '24px 20px 140px',
+  padding: '24px 20px 104px',
   gap: 28,
   textAlign: 'center',
   '@media (min-width: 768px)': {
@@ -24,6 +27,7 @@ export const InputWrap = styled('div')({
   maxWidth: 340,
   display: 'flex',
   flexDirection: 'column',
+  flexShrink: 0,
   marginTop: -10,
   '@media (min-width: 768px)': {
     maxWidth: 520,
@@ -171,19 +175,15 @@ export const StationHeader = styled('div')({
   alignItems: 'center',
   gap: 6,
   width: '100%',
+  flexShrink: 0,
   '& > h2': { marginBottom: 0 },
 });
 
-export const StationDescriptionText = styled('p')({
-  fontSize: 15,
-  fontWeight: 700,
-  color: '#fff',
-  WebkitTextStroke: '1px #000',
-  paintOrder: 'stroke fill',
-  margin: 0,
-  textAlign: 'center',
-  lineHeight: 1.35,
-  maxWidth: 360,
+export const StationDescriptionText = styled(StationTextCard)({
+  maxWidth: CHARACTER_WIDTH,
+  marginBottom: 4,
+  padding: '9px 14px 10px',
+  fontSize: 16,
 });
 
 export const CharacterWindow = styled('div')({
@@ -191,6 +191,8 @@ export const CharacterWindow = styled('div')({
   width: '100%',
   maxWidth: CHARACTER_WIDTH,
   marginTop: -18,
+  flexShrink: 1,
+  minHeight: 200,
   '@media (min-width: 768px)': {
     maxWidth: 380,
     aspectRatio: 'auto',
@@ -200,10 +202,11 @@ export const CharacterWindow = styled('div')({
 export const CharacterImageFrame = styled('div')({
   width: '100%',
   aspectRatio: '1 / 1',
+  maxHeight: '100%',
   borderRadius: 16,
   overflow: 'hidden',
   '@media (min-width: 768px)': {
-    maxHeight: 'min(46vh, 380px)',
+    maxHeight: 'min(100%, 46vh, 380px)',
   },
 });
 
@@ -217,12 +220,13 @@ export const CharacterImage = styled('img')({
 export const CharacterVideo = styled('video')({
   width: '100%',
   aspectRatio: '1 / 1',
+  maxHeight: '100%',
   objectFit: 'cover',
   borderRadius: 16,
   display: 'block',
   background: '#000',
   '@media (min-width: 768px)': {
-    maxHeight: 'min(46vh, 380px)',
+    maxHeight: 'min(100%, 46vh, 380px)',
   },
 });
 

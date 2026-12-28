@@ -1067,6 +1067,9 @@ achievable max (`scoreNormalization.ts`).
 - Riddle: 3 attempts score 100% / 50% / 25%; the attempt count is kept in sessionStorage per
   activity, station and participant session (`utils/riddleAttempts.ts`), so a reload doesn't
   give fresh attempts, and a reload after the third miss ends the riddle with 0.
+- Riddle keyboard: the letter boxes are drawn over one real `<input>` whose text and caret are transparent. It must
+  never be `opacity: 0`: Safari on iPhone does not scroll to a field below 0.01 opacity until something is typed, so
+  the keyboard hid the boxes. The check button does not take the focus, so the keyboard stays open after a miss.
 
 Shared game UI: `GameInstructionsScreen`, `GameCompleteScreen`, `HintButton`/`HintModals`
 (hook `useGameHint`), `MuteButton` (hook `useGameSounds`).
@@ -1410,9 +1413,12 @@ Shared: `StationDescriptionPopup`, floating clue button for info stations.
   the theme's accent. Not on the palette: the buttons at the top of the activity, the games (they have their own
   design picker), and the AR and 3D world stations. A new participant style writes
   `var(--palette-accent, <default>)`, never a bare purple.
-  Text that sits straight on the backdrop spreads `READABLE_ON_ANY_BACKDROP` (`client/src/utils/themeInk.ts`, white on
-  a translucent dark pill), as `AttemptsMeter` (the riddle's dots with the
-  text under them) and the character quiz's skip button do.
+  **No sentence sits straight on the backdrop.** Descriptions, clues and introductions go in `StationTextCard`
+  (`components/games/styled.ts`, the theme's paper and ink); a short control or status spreads
+  `READABLE_ON_ANY_BACKDROP` (`client/src/utils/themeInk.ts`, white on a translucent dark pill). Only the station
+  title stays on the backdrop: outlined, with a dark or light halo from `themedTitleInk`. `AttemptsMeter` is the one
+  attempts display (riddle and free text): dots on top, "attempt 1 of 3" under them, and a red "try again" in the
+  same place after a wrong riddle answer, until the next letter is typed.
 - **Which theme, before the module loads** (`client/src/utils/activityTheme.ts`): `GET /api/activities/:code`
   returns `theme` and, for a custom theme, `themeColor` (its `mainColor`). `PlayPage` and `StoryModulePage` call
   `rememberActivityTheme`, which keeps the last activity's theme in `localStorage` (`yooz_activity_theme`), and

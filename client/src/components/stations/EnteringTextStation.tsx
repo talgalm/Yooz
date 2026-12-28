@@ -7,6 +7,7 @@ import { ModalOverlay, ModalCard } from '../styled';
 import { useTranslations } from '../../context/LanguageContext';
 import { texts } from './EnteringTextStation.i18n';
 import { themedTitleInk } from '../../utils/themeInk';
+import AttemptsMeter from './AttemptsMeter';
 import ConfettiOverlay from './ConfettiOverlay';
 
 const Wrap = styled('div')({
@@ -187,15 +188,6 @@ const BelowCardRow = styled('div')({
   },
 });
 
-const BelowAttemptsRow = styled('div')({
-  display: 'flex',
-  alignItems: 'center',
-  gap: 5,
-  fontSize: 14,
-  color: '#fff',
-  direction: 'ltr',
-});
-
 const SmallHintButton = styled('button')({
   padding: '6px 18px',
   fontSize: 13,
@@ -236,19 +228,9 @@ const HintGroup = styled('div')({
   alignItems: 'center',
 });
 
-const AttemptDot = styled('div')<{ used: string }>(({ used }) => ({
-  width: 10,
-  height: 10,
-  borderRadius: '50%',
-  background: used === 'true' ? 'var(--palette-accent, #6c5ce7)' : 'transparent',
-  border: used === 'true' ? '2px solid var(--palette-accent, #6c5ce7)' : '2px solid #888',
-  boxSizing: 'border-box',
-  flexShrink: 0,
-}));
-
 const ErrorText = styled('div')({
   color: '#b91c1c',
-  fontSize: 13,
+  fontSize: 16,
   fontWeight: 600,
   marginTop: 10,
   textAlign: 'start',
@@ -586,12 +568,11 @@ export default function EnteringTextStation({
         {error && <ErrorText>{error}</ErrorText>}
       </Card>
       <BelowCardRow>
-        <BelowAttemptsRow style={textColor ? { color: textColor } : undefined}>
-          {[...Array(maxAttempts)].map((_, i) => (
-            <AttemptDot key={i} used={String(i < attempts)} />
-          ))}
-          <span style={{ unicodeBidi: 'isolate' }}>{t.attempts}</span>
-        </BelowAttemptsRow>
+        <AttemptsMeter
+          total={maxAttempts}
+          used={attempts}
+          label={t.attemptOf(Math.min(attempts + 1, maxAttempts), maxAttempts)}
+        />
         <HintGroup>
           {showSolutionHintIcon && (
             <SolutionHintTextButton

@@ -155,11 +155,14 @@ const QuizSpeakingBubble = styled(SpeakingBubble)({
 });
 
 const QuizContainer = styled(Container)({
-  minHeight: 0,
-  overflowY: 'auto',
+  paddingBottom: 140,
   overscrollBehavior: 'contain',
   scrollbarWidth: 'none',
   '&::-webkit-scrollbar': { display: 'none' },
+});
+
+const QuizCharacterWindow = styled(CharacterWindow)({
+  flexShrink: 0,
 });
 
 const QuizImageFrame = styled(CharacterImageFrame)({
@@ -865,7 +868,7 @@ export default function AvatarQuizStation({
       <Container>
         <StationHeader>
           <StationTitle style={themedTitleInk(textColor)}>{station.name}</StationTitle>
-          <StationDescriptionText style={themedTitleInk(textColor)}>
+          <StationDescriptionText>
             {t.noQuestions}
           </StationDescriptionText>
         </StationHeader>
@@ -889,23 +892,24 @@ export default function AvatarQuizStation({
     phase === 'asking' || phase === 'answering' || phase === 'evaluating' ||
     (phase === 'summary' && !followUpUnavailable);
   const canSend = draft.trim().length > 0 && phase !== 'evaluating';
+  const showsDescription = Boolean(station.description) && !descriptionAsPopup;
 
   return (
     <QuizContainer>
       <StationHeader>
         <StationTitle style={themedTitleInk(textColor)}>{station.name}</StationTitle>
-        {station.description && !descriptionAsPopup && (
-          <StationDescriptionText style={themedTitleInk(textColor)}>
+        {showsDescription && (
+          <StationDescriptionText>
             {station.description}
           </StationDescriptionText>
         )}
       </StationHeader>
 
-      <CharacterWindow>
+      <QuizCharacterWindow>
         {activeVideoUrl ? (
           <CharacterVideo key={activeVideoUrl} src={activeVideoUrl} autoPlay loop muted playsInline />
         ) : settings.characterImageUrl ? (
-          <QuizImageFrame>
+          <QuizImageFrame style={showsDescription ? { maxHeight: 'min(34vh, 340px)' } : undefined}>
             <CharacterImage
               src={settings.characterImageUrl}
               alt={settings.characterName || ''}
@@ -931,7 +935,7 @@ export default function AvatarQuizStation({
             <HistoryCountBadge>{transcript.length}</HistoryCountBadge>
           </HistoryButton>
         )}
-      </CharacterWindow>
+      </QuizCharacterWindow>
 
       {phase === 'evaluating' ? (
         <QuizSpeakingBubble>

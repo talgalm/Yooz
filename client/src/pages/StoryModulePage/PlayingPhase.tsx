@@ -48,7 +48,7 @@ import {
   ModalBody,
   ModalButtonRow,
   StationWindow,
-  StationHeadline,
+  StationTextCard,
   StationBodyText,
   StationImage,
   StationContinueButton,
@@ -164,19 +164,6 @@ const StationTitleText = styled('h2')({
   },
 });
 
-const StationDescriptionText = styled(StationHeadline)({
-  color: '#111',
-  marginBottom: 0,
-  marginTop: 8,
-  [DESKTOP_BREAKPOINT]: {
-    color: '#111',
-    fontSize: 22,
-    fontWeight: 400,
-    margin: 0,
-    WebkitTextStroke: '0',
-  },
-});
-
 const StationTopLayout = styled('div')({
   flex: 1,
   minHeight: 0,
@@ -224,9 +211,10 @@ const MediaStationTitleText = styled(StationTitleText)({
   },
 });
 
-const MediaStationDescriptionText = styled(StationDescriptionText)({
+const MediaTextCard = styled(StationTextCard)({
   [DESKTOP_BREAKPOINT]: {
-    fontSize: 15,
+    padding: '10px 18px 11px',
+    fontSize: 17,
   },
 });
 
@@ -313,25 +301,20 @@ function StationHeaderBlock({
 }) {
   const HeaderBand = compactDesktop ? MediaStationHeaderBand : DesktopStationHeaderBand;
   const TitleText = compactDesktop ? MediaStationTitleText : StationTitleText;
-  const DescriptionText = compactDesktop ? MediaStationDescriptionText : StationDescriptionText;
+  const TextCard = compactDesktop ? MediaTextCard : StationTextCard;
 
   const titleEl = (
     <TitleText style={themedTitleInk(textColor)}>{title}</TitleText>
   );
-  const descEl = description ? (
-    <DescriptionText style={themedTitleInk(textColor)}>
-      {description}
-    </DescriptionText>
-  ) : null;
 
   return (
     <>
       <HeaderBand>
         {titleEl}
-        {!descAfter && descEl}
+        {description && !descAfter && <TextCard>{description}</TextCard>}
       </HeaderBand>
       {children}
-      {descAfter && descEl}
+      {description && descAfter && <TextCard>{description}</TextCard>}
     </>
   );
 }

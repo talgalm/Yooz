@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback } from 'react';
 import { styled } from '@mui/material/styles';
-import { DESKTOP_BREAKPOINT, DESKTOP_STATION_WIDTH } from '../games/styled';
+import { DESKTOP_BREAKPOINT, DESKTOP_STATION_WIDTH, StationTextCard } from '../games/styled';
+import { themedTitleInk } from '../../utils/themeInk';
 import type { StationItemData } from '../../pages/StoryModulePage/types';
 import { useLang, useTranslations } from '../../context/LanguageContext';
 import { texts } from './FeedbackStation.i18n';
@@ -52,29 +53,18 @@ const FeedbackContainer = styled('div')({
   },
 });
 
-const READABLE_ON_ANY_BACKGROUND = '0 1px 3px rgba(0,0,0,0.45)';
-
 const Title = styled('h2')({
   fontSize: 24,
-  fontWeight: 700,
+  fontWeight: 800,
   color: '#fff',
-  textShadow: READABLE_ON_ANY_BACKGROUND,
+  WebkitTextStroke: '1.5px #000',
+  paintOrder: 'stroke fill',
   textAlign: 'center',
   margin: '0 0 4px',
   [DESKTOP_BREAKPOINT]: {
     fontSize: 32,
     marginBottom: 8,
   },
-});
-
-const IntroText = styled('p')({
-  fontSize: 18,
-  fontWeight: 500,
-  color: 'rgba(255,255,255,0.92)',
-  textShadow: READABLE_ON_ANY_BACKGROUND,
-  textAlign: 'center',
-  margin: '0 0 10px',
-  lineHeight: 1.55,
 });
 
 const QuestionCard = styled('div')<{ answered: boolean }>(({ answered }) => ({
@@ -383,12 +373,10 @@ export default function FeedbackStation({ station, onContinue, textColor }: Feed
   return (
     <FeedbackContainer>
       {settings.title && (
-        <Title style={textColor ? { color: textColor } : undefined}>{settings.title}</Title>
+        <Title style={themedTitleInk(textColor)}>{settings.title}</Title>
       )}
       {settings.introText && (
-        <IntroText style={textColor ? { color: textColor, opacity: 0.85 } : undefined}>
-          {settings.introText}
-        </IntroText>
+        <StationTextCard>{settings.introText}</StationTextCard>
       )}
 
       {items.map((item, itemIndex) => (item.type === 'slider' ? (

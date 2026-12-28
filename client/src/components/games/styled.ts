@@ -801,8 +801,33 @@ export const StationHeadline = styled('h2')({
   fontSize: 22,
   margin: '0 0 16px',
   textAlign: 'center',
+  WebkitTextStroke: '1.5px #000',
+  paintOrder: 'stroke fill',
   '@media (min-width: 768px)': {
     fontSize: 28,
+  },
+});
+
+export const StationTextCard = styled('p')({
+  width: '100%',
+  maxWidth: 400,
+  margin: 0,
+  marginInline: 'auto',
+  padding: '11px 16px 12px',
+  borderRadius: 16,
+  boxSizing: 'border-box',
+  background: 'var(--palette-paper, #fff)',
+  color: 'var(--palette-paper-ink, #1d1b26)',
+  boxShadow: '0 4px 14px rgba(0,0,0,0.25)',
+  fontSize: 17,
+  fontWeight: 600,
+  lineHeight: 1.4,
+  textAlign: 'center',
+  flexShrink: 0,
+  [DESKTOP_BREAKPOINT]: {
+    maxWidth: DESKTOP_STATION_WIDTH,
+    padding: '16px 28px 18px',
+    fontSize: 22,
   },
 });
 

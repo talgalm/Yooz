@@ -1,7 +1,9 @@
 import { styled } from '@mui/material/styles';
 import { READABLE_ON_ANY_BACKDROP } from '../../utils/themeInk';
 
-const Meter = styled('div')({
+const WRONG_ANSWER_RED = '#b3261e';
+
+const Meter = styled('div')<{ alerting: string }>(({ alerting }) => ({
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'center',
@@ -16,36 +18,44 @@ const Meter = styled('div')({
   whiteSpace: 'pre-wrap',
   flexShrink: 0,
   ...READABLE_ON_ANY_BACKDROP,
-});
+  ...(alerting === 'true' && { background: WRONG_ANSWER_RED }),
+  transition: 'background 0.2s',
+}));
 
 const Dots = styled('div')({
   display: 'flex',
+  flexWrap: 'wrap',
+  justifyContent: 'center',
   gap: 7,
 });
 
 const Dot = styled('div')<{ used: string }>(({ used }) => ({
-  width: 11,
-  height: 11,
+  width: 12,
+  height: 12,
+  boxSizing: 'border-box',
   borderRadius: '50%',
-  background: used === 'true' ? '#ff6b5b' : '#fff',
-  transition: 'background 0.2s',
+  border: '2px solid #fff',
+  background: used === 'true' ? 'transparent' : '#fff',
+  opacity: used === 'true' ? 0.6 : 1,
+  transition: 'background 0.2s, opacity 0.2s',
 }));
 
 interface AttemptsMeterProps {
   total: number;
   used: number;
   label: string;
+  alert?: string;
 }
 
-export default function AttemptsMeter({ total, used, label }: AttemptsMeterProps) {
+export default function AttemptsMeter({ total, used, label, alert }: AttemptsMeterProps) {
   return (
-    <Meter>
+    <Meter role="status" alerting={String(Boolean(alert))}>
       {total > 0 && (
         <Dots aria-hidden="true">
           {Array.from({ length: total }, (_, i) => <Dot key={i} used={String(i < used)} />)}
         </Dots>
       )}
-      <span>{label}</span>
+      <span>{alert ?? label}</span>
     </Meter>
   );
 }

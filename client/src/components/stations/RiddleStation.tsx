@@ -3,7 +3,7 @@ import { styled, keyframes } from '@mui/material/styles';
 import type { StationItemData } from '../../pages/StoryModulePage/types';
 import type { GameResult } from '../games/types';
 import { resolveVideoSource } from '../../utils/videoSource';
-import { StationContinueButton } from '../games/styled';
+import { StationContinueButton, StationTextCard } from '../games/styled';
 import ImageZoomOverlay, { ZoomBadge, ZoomGlassIcon, useZoomBadgeOnImage } from '../ImageZoomOverlay';
 import { useLang, useTranslations } from '../../context/LanguageContext';
 import { texts } from './RiddleStation.i18n';
@@ -64,7 +64,8 @@ const Container = styled('div')({
   alignItems: 'center',
   padding: '16px 20px 20px',
   gap: 12,
-  overflow: 'hidden',
+  overflowX: 'hidden',
+  overflowY: 'auto',
   '@media (min-width: 768px)': {
     width: 'min(840px, 90vw)',
     marginInline: 'auto',
@@ -87,28 +88,11 @@ const StationTitle = styled('h2')({
   },
 });
 
-const ClueText = styled('p')({
-  fontSize: 20,
-  fontWeight: 800,
-  color: '#111',
-  textAlign: 'center',
-  margin: 0,
-  lineHeight: 1.35,
-  flexShrink: 0,
-  '@media (min-width: 768px)': {
-    fontSize: 28,
-    maxWidth: 'min(640px, 80vw)',
-  },
-});
-
 const MediaSlot = styled('div')({
   position: 'relative',
-  flex: '1 1 0',
-  minHeight: 0,
+  flex: '0 1 auto',
+  minHeight: 120,
   width: '100%',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
 });
 
 const MediaWrapper = styled('div')({
@@ -125,7 +109,9 @@ const MediaWrapper = styled('div')({
 });
 
 const RiddleMediaImage = styled('img')({
-  display: 'block',
+  position: 'absolute',
+  inset: 0,
+  margin: 'auto',
   maxWidth: '100%',
   maxHeight: '100%',
   objectFit: 'contain',
@@ -194,21 +180,26 @@ const AnswerInput = styled('input')({
   margin: 0,
   padding: 0,
   border: 0,
-  opacity: 0,
+  outline: 'none',
+  appearance: 'none',
   fontSize: 16,
   color: 'transparent',
   background: 'transparent',
   caretColor: 'transparent',
   pointerEvents: 'none',
+  '&::selection': {
+    color: 'transparent',
+    background: 'transparent',
+  },
 });
 
-const WrongHint = styled('div')({
-  fontSize: 15,
-  fontWeight: 800,
-  color: '#c0392b',
-  textAlign: 'center',
-  minHeight: 20,
-  animation: `${fadeIn} 0.15s ease`,
+const ActionsRow = styled('div')({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 12,
+  marginTop: 4,
   flexShrink: 0,
 });
 
@@ -384,6 +375,7 @@ export default function RiddleStation({
   hintLabel,
 }: RiddleStationProps) {
   const [imageFullscreen, setImageFullscreen] = useState(false);
+  const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(null);
   const mediaImage = useRef<HTMLImageElement | null>(null);
   const t = useTranslations(texts);
   const { dir } = useLang();
@@ -427,6 +419,7 @@ export default function RiddleStation({
   const attemptsKey = riddleAttemptsKey(code, station._id, participantSessionId());
   const [attempt, setAttempt] = useState(() => readRiddleAttempts(sessionStore(), attemptsKey));
   const [shaking, setShaking] = useState(false);
+  const [justMissed, setJustMissed] = useState(false);
   const [outOfAttemptsOnLoad] = useState(() => outOfRiddleAttempts(attempt, unlimitedAttempts));
   const [phase, setPhase] = useState<'playing' | 'success' | 'failure'>(outOfAttemptsOnLoad ? 'failure' : 'playing');
   const [earnedScore, setEarnedScore] = useState(0);
@@ -462,6 +455,7 @@ export default function RiddleStation({
     } else {
       const nextAttempt = attempt + 1;
       setShaking(true);
+      setJustMissed(true);
       setTimeout(() => setShaking(false), 500);
       if (outOfRiddleAttempts(nextAttempt, unlimitedAttempts)) {
         setAttempt(nextAttempt);
@@ -485,6 +479,7 @@ export default function RiddleStation({
   };
 
   const handleAnswerChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setJustMissed(false);
     setTyped(Array.from(e.target.value.replace(/\s/g, '')).slice(0, totalFree).join(''));
     followCaret(e.target);
   };
@@ -515,14 +510,15 @@ export default function RiddleStation({
       <Container>
         <StationTitle style={themedTitleInk(textColor)}>{station.name}</StationTitle>
 
-        {clue ? <ClueText style={textColor ? { color: textColor } : undefined}>{clue}</ClueText> : null}
+        {clue ? <StationTextCard>{clue}</StationTextCard> : null}
 
         {settings.mediaUrl && settings.mediaType === 'image' && (
-          <MediaSlot>
+          <MediaSlot style={imageSize ? { aspectRatio: `${imageSize.width} / ${imageSize.height}`, maxHeight: imageSize.height } : undefined}>
             <RiddleMediaImage
               ref={mediaImage}
               src={settings.mediaUrl}
               alt=""
+              onLoad={(e) => setImageSize({ width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })}
               onClick={() => setImageFullscreen(true)}
               onTouchStart={(e) => { if (e.touches.length >= 2) setImageFullscreen(true); }}
             />
@@ -597,26 +593,25 @@ export default function RiddleStation({
           total={unlimitedAttempts ? 0 : RIDDLE_ATTEMPT_LIMIT}
           used={attempt}
           label={attemptsLabel}
+          alert={justMissed ? t.wrong : undefined}
         />
 
-        <WrongHint>
-          {shaking ? t.wrong : ' '}
-        </WrongHint>
-
-        {(stationHintText || stationHintImageUrl) && onStationHintClick && phase === 'playing' && (
-          <InlineHintButton type="button" onClick={onStationHintClick}>
-            💡 {hintLabel || t.hint}
-          </InlineHintButton>
-        )}
-
-        {phase !== 'success' && (
-          <SubmitButton
-            onClick={handleCheck}
-            disabled={!allFilled || phase !== 'playing'}
-          >
-            {checkLabel}
-          </SubmitButton>
-        )}
+        <ActionsRow>
+          {(stationHintText || stationHintImageUrl) && onStationHintClick && phase === 'playing' && (
+            <InlineHintButton type="button" onClick={onStationHintClick}>
+              💡 {hintLabel || t.hint}
+            </InlineHintButton>
+          )}
+          {phase !== 'success' && (
+            <SubmitButton
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={handleCheck}
+              disabled={!allFilled || phase !== 'playing'}
+            >
+              {checkLabel}
+            </SubmitButton>
+          )}
+        </ActionsRow>
       </Container>
 
       {imageFullscreen && settings.mediaUrl && settings.mediaType === 'image' && (

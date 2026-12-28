@@ -6,7 +6,7 @@ import { ModalOverlay, ModalCard } from '../styled';
 import { useTranslations } from '../../context/LanguageContext';
 import { texts } from './ScanStation.i18n';
 import { ScanFrameCorners } from './ScanStation.icons';
-import { themedTitleInk } from '../../utils/themeInk';
+import { READABLE_ON_ANY_BACKDROP, themedTitleInk } from '../../utils/themeInk';
 import { participantSessionId } from '../../utils/participantActivity';
 import { matchesScanCode, scanSettingsFrom } from '../../utils/scanCode';
 import { createQrFrameReader } from '../../utils/qrFrameReader';
@@ -175,10 +175,11 @@ const WrongNotice = styled(CameraPill)({
 
 const ManualToggle = styled('button')({
   marginTop: 14,
-  background: 'none',
+  padding: '8px 16px',
+  ...READABLE_ON_ANY_BACKDROP,
   border: 'none',
-  color: '#fff',
-  fontSize: 14,
+  borderRadius: 14,
+  fontSize: 15,
   fontWeight: 700,
   textDecoration: 'underline',
   cursor: 'pointer',
@@ -229,8 +230,8 @@ const ErrorText = styled('div')({
   color: '#b91c1c',
   background: '#fff',
   borderRadius: 8,
-  padding: '6px 10px',
-  fontSize: 13,
+  padding: '8px 12px',
+  fontSize: 15,
   fontWeight: 600,
   textAlign: 'center',
   boxSizing: 'border-box',
