@@ -26,42 +26,72 @@ function makeKey(activityCode: string, splitGroupId: string): string {
   return `${activityCode}::${splitGroupId}`;
 }
 
+async function read<T>(key: string): Promise<T | undefined> {
+  const db = await openDb();
+  try {
+    return await new Promise<T | undefined>((resolve, reject) => {
+      const req = db.transaction(STORE, 'readonly').objectStore(STORE).get(key);
+      req.onsuccess = () => resolve(req.result as T | undefined);
+      req.onerror = () => reject(req.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function write(key: string, value: unknown): Promise<void> {
+  const db = await openDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+      tx.objectStore(STORE).put(value, key);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+type AsBytes<P extends { blob: Blob }> = Omit<P, 'blob'> & { bytes: ArrayBuffer; type: string };
+
+async function photoAsBytes<P extends { blob: Blob }>({ blob, ...rest }: P): Promise<AsBytes<P>> {
+  return { ...rest, bytes: await blob.arrayBuffer(), type: blob.type };
+}
+
+function photoAsBlob<P extends { blob: Blob }>(kept: P | AsBytes<P>): P {
+  if (!('bytes' in kept)) return kept as P;
+  const { bytes, type, ...rest } = kept as AsBytes<P>;
+  return { ...rest, blob: new Blob([bytes], { type }) } as unknown as P;
+}
+
 export async function saveCollagePart(
   activityCode: string,
   splitGroupId: string,
   part: StoredCollagePart,
 ): Promise<void> {
-  const db = await openDb();
-  const existing = await new Promise<StoredCollagePart[]>((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readonly');
-    const req = tx.objectStore(STORE).get(makeKey(activityCode, splitGroupId));
-    req.onsuccess = () => resolve((req.result as StoredCollagePart[] | undefined) ?? []);
-    req.onerror = () => reject(req.error);
-  });
-  const next = existing.filter((p) => p.partIndex !== part.partIndex).concat(part)
-    .sort((a, b) => a.partIndex - b.partIndex);
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).put(next, makeKey(activityCode, splitGroupId));
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-  db.close();
+  const key = makeKey(activityCode, splitGroupId);
+  const otherParts = (await loadCollageParts(activityCode, splitGroupId)).filter((p) => p.partIndex !== part.partIndex);
+  const next = [...otherParts, part].sort((a, b) => a.partIndex - b.partIndex);
+  try {
+    await write(key, next);
+  } catch {
+    await write(key, await Promise.all(next.map(async (p) => ({
+      ...p,
+      photos: await Promise.all(p.photos.map(photoAsBytes)),
+    }))));
+  }
 }
 
 export async function loadCollageParts(
   activityCode: string,
   splitGroupId: string,
 ): Promise<StoredCollagePart[]> {
-  const db = await openDb();
-  const result = await new Promise<StoredCollagePart[]>((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readonly');
-    const req = tx.objectStore(STORE).get(makeKey(activityCode, splitGroupId));
-    req.onsuccess = () => resolve((req.result as StoredCollagePart[] | undefined) ?? []);
-    req.onerror = () => reject(req.error);
-  });
-  db.close();
-  return result.sort((a, b) => a.partIndex - b.partIndex);
+  const kept = (await read<StoredCollagePart[]>(makeKey(activityCode, splitGroupId))) ?? [];
+  return kept
+    .map((part) => ({ ...part, photos: part.photos.map(photoAsBlob) }))
+    .sort((a, b) => a.partIndex - b.partIndex);
 }
 
 export interface CollageDraftPhoto {
@@ -73,26 +103,15 @@ export interface CollageDraftPhoto {
 const draftKey = (activityCode: string, key: string) => `draft::${activityCode}::${key}`;
 
 export async function saveCollageDraft(activityCode: string, key: string, photos: CollageDraftPhoto[]): Promise<void> {
-  const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).put(photos, draftKey(activityCode, key));
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-  db.close();
+  try {
+    await write(draftKey(activityCode, key), photos);
+  } catch {
+    await write(draftKey(activityCode, key), await Promise.all(photos.map(photoAsBytes)));
+  }
 }
 
 export async function loadCollageDraft(activityCode: string, key: string): Promise<CollageDraftPhoto[]> {
-  const db = await openDb();
-  const result = await new Promise<CollageDraftPhoto[]>((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readonly');
-    const req = tx.objectStore(STORE).get(draftKey(activityCode, key));
-    req.onsuccess = () => resolve((req.result as CollageDraftPhoto[] | undefined) ?? []);
-    req.onerror = () => reject(req.error);
-  });
-  db.close();
-  return result;
+  return ((await read<CollageDraftPhoto[]>(draftKey(activityCode, key))) ?? []).map(photoAsBlob);
 }
 
 export async function clearCollageDraft(activityCode: string, key: string): Promise<void> {

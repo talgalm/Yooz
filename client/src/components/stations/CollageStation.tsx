@@ -570,28 +570,26 @@ export default function CollageStation({ station, onContinue, code, smsForCollag
       forgetPhotos();
       const activityCode = code ?? '';
       if (activityCode && splitMeta) {
-        try {
-          await saveCollagePart(activityCode, splitGroupId, {
-            partIndex,
-            photos: photosForStorage(localPhotos),
-          });
-          uploadSplitPhotosInBackground(
-            activityCode,
-            splitGroupId,
-            localPhotos.map((p) => ({
-              globalIndex: videoSlotOf(partStartIndex + p.missionIndex),
-              blob: p.blob,
-            })),
-            {
-              template,
-              logoUrl,
-              logoRightUrl,
-              requiredImages: totalImages,
-              stationId: station._id,
-            },
-            '',
-          );
-        } catch { }
+        uploadSplitPhotosInBackground(
+          activityCode,
+          splitGroupId,
+          localPhotos.map((p) => ({
+            globalIndex: videoSlotOf(partStartIndex + p.missionIndex),
+            blob: p.blob,
+          })),
+          {
+            template,
+            logoUrl,
+            logoRightUrl,
+            requiredImages: totalImages,
+            stationId: station._id,
+          },
+          '',
+        );
+        await saveCollagePart(activityCode, splitGroupId, {
+          partIndex,
+          photos: photosForStorage(localPhotos),
+        }).catch(() => undefined);
       }
       onContinue();
       return;
@@ -1229,8 +1227,8 @@ export default function CollageStation({ station, onContinue, code, smsForCollag
       <Wrap>
         <Content>
           <TopLabel>{t.collageStation}</TopLabel>
-          <BigTitle>{t.weHaveN(photos.length)}</BigTitle>
-          <SubText>{t.canCreateLater}</SubText>
+          <BigTitle>{photos.length < totalImages ? t.photosMissing : t.weHaveN(photos.length)}</BigTitle>
+          {photos.length >= totalImages && <SubText>{t.canCreateLater}</SubText>}
           {disclaimer && <CompactDisclaimer>{disclaimer}</CompactDisclaimer>}
 
           <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.48)', marginBottom: 6 }}>{t.videoTitleLabel}</p>

@@ -1437,7 +1437,12 @@ delivery of the finished video (`smsForCollage*`, polled every 15s). Client:
 that is not finished yet are kept on the phone as they are confirmed (`saveCollageDraft`, key
 `draft::<code>::<splitGroupId>::<partIndex>`, cleared when the part is saved or the video starts) and
 restored when the station opens, so a page the browser killed while the camera was open comes back
-at the next photo. A single collage already kept its photos (the `singleGroupId` part). The text under the finished
+at the next photo. A single collage already kept its photos (the `singleGroupId` part). Sending the
+photos of a finished part never waits for that local copy: `finishLocalPart` starts the upload first,
+so a phone that cannot store them (a full disk, a private window) still gets its video from the
+server. Private browsing in Safari refuses blobs in IndexedDB, so `collageSplitStorage` then stores
+the photo's bytes and type instead. A last station with photos missing says "חסרות תמונות לסרטון".
+The text under the finished
 video, which is also the share text, is `settings.shareText` ("טקסט מתחת לסרטון המוכן ובשיתוף"),
 else the neutral `videoShareText` ("ככה נראים רגעי השיא שלי בפעילות 🎬"); the shared file is named
 after the collage. Until 2026-10-16 every collage showed the Ganei Yehoshua "Secret Suitcase" line

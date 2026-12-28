@@ -42,6 +42,7 @@ export const texts = {
     confirmPhotoAndContinue: 'Confirm the photo and continue',
 
     weHaveN: (n: number) => `We have ${n} photos 🎉`,
+    photosMissing: 'Photos are missing for the video',
     canCreateLater: 'You can turn them into a video later in the activity!',
     videoTitleLabel: 'Video title (optional)',
     videoTitlePlaceholder: 'Our moments together',
@@ -106,6 +107,7 @@ export const texts = {
     confirmPhotoAndContinue: 'אישור תמונה והמשך',
 
     weHaveN: (n: number) => `יש לנו ${n} תמונות 🎉`,
+    photosMissing: 'חסרות תמונות לסרטון',
     canCreateLater: 'תוכלו ליצור סרטון מהתמונות בהמשך הפעילות!',
     videoTitleLabel: 'כותרת לסרטון (אופציונלי)',
     videoTitlePlaceholder: 'הרגעים שלנו יחד',
