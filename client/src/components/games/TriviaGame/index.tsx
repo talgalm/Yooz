@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useActivityGameDesign } from '../../../hooks/useActivityGameDesign';
-import { StageBackdrop, StageContainer, StageScroll, StageQuestion, StageAnswers, Choice, GoldButton } from './stageStyled';
+import { StageBackdrop, StageContainer, StageScroll, StageQuestion, StageAnswers, HelpersInButtonPlace, Choice, GoldButton } from './stageStyled';
 import { StageHud, StageWelcome } from './Stage';
 import GameBackdrop from '../GameBackdrop';
 import { rayColorOf, RAYS_PLAY_SCENE, TRIVIA_INTRO_SCENE } from '../../../utils/sceneRays';
@@ -26,6 +26,7 @@ import { useThemedSceneOverlaySetter } from '../../../context/themedSceneOverlay
 import { GameIntroHeaderBar, GameHeaderMuteButton } from '../styled';
 import FitToSpace, { FIT_SCROLLER } from '../../FitToSpace';
 import { correctAnswerCount, toggleCapped, triviaQuestionMax } from './triviaScoring';
+import { fitSideBySide } from './answerLayout';
 import {
   IntroContainer,
   IntroContent,
@@ -698,6 +699,34 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
   const visibleAnswers = question.answers.map((answer, index) => ({ answer, index }))
     .filter(({ index }) => checked || !eliminatedIndices.has(index));
 
+  const helpersBelow = stage && !isMultiChoice;
+  const helpersLeft = settings.includeHelpers !== false && question.answers.length >= 4 && (!helperHalfUsed || !helperThreeQuartersUsed);
+  const helpers = (
+    <>
+      <HelperLifelineRow>
+        <HelperLifelineButton
+          className="archive-helper"
+          type="button"
+          kind="threeQuarters"
+          disabled={helperThreeQuartersUsed || !canApplyLifeline(question.answers, eliminatedIndices, 3)}
+          onClick={() => applyLifeline(3, 'threeQuarters')}
+        >
+          {t.helperThreeQuarters}
+        </HelperLifelineButton>
+        <HelperLifelineButton
+          className="archive-helper"
+          type="button"
+          kind="half"
+          disabled={helperHalfUsed || !canApplyLifeline(question.answers, eliminatedIndices, 2)}
+          onClick={() => applyLifeline(2, 'half')}
+        >
+          {t.helperHalf}
+        </HelperLifelineButton>
+      </HelperLifelineRow>
+      <HelperLifelineCaption className="archive-caption">{t.helperCaption}</HelperLifelineCaption>
+    </>
+  );
+
   return (
     <Container className={design.className} style={design.style}>
       {design.styles}
@@ -731,7 +760,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
 
       <TriviaScrollArea>
       <FitToSpace contentKey={currentQuestion} frozen={checked} whenTooLong="fullSize">
-      <Scroll {...FIT_SCROLLER} ref={mainScrollRef} fadeBottom={canScrollDown}>
+      <Scroll {...FIT_SCROLLER} ref={mainScrollRef} fadeBottom={canScrollDown} data-with-picture={Boolean(question.media)}>
       <Prompt className="archive-paper archive-question" key={currentQuestion}>
         <QuestionContent>{question.text}</QuestionContent>
         {question.hint && (
@@ -767,7 +796,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
         )
       )}
 
-      <Answers answerCount={question.answers.length}>
+      <Answers answerCount={question.answers.length} data-side-by-side={Boolean(question.media) && fitSideBySide(question.answers.map((a) => a.text))}>
         {visibleAnswers.map(({ answer, index }, position) => {
           if (stage) {
             const selected = selectedAnswers.has(index);
@@ -812,35 +841,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
           </TriviaExplanationList>
         )}
 
-      {settings.includeHelpers !== false && question.answers.length >= 4 && (!helperHalfUsed || !helperThreeQuartersUsed) && (
-        checked ? (
-          <HelperLifelineSpacer aria-hidden />
-        ) : (
-          <>
-            <HelperLifelineRow>
-              <HelperLifelineButton
-                className="archive-helper"
-                type="button"
-                kind="threeQuarters"
-                disabled={helperThreeQuartersUsed || !canApplyLifeline(question.answers, eliminatedIndices, 3)}
-                onClick={() => applyLifeline(3, 'threeQuarters')}
-              >
-                {t.helperThreeQuarters}
-              </HelperLifelineButton>
-              <HelperLifelineButton
-                className="archive-helper"
-                type="button"
-                kind="half"
-                disabled={helperHalfUsed || !canApplyLifeline(question.answers, eliminatedIndices, 2)}
-                onClick={() => applyLifeline(2, 'half')}
-              >
-                {t.helperHalf}
-              </HelperLifelineButton>
-            </HelperLifelineRow>
-            <HelperLifelineCaption className="archive-caption">{t.helperCaption}</HelperLifelineCaption>
-          </>
-        )
-      )}
+      {!helpersBelow && helpersLeft && (checked ? <HelperLifelineSpacer aria-hidden /> : helpers)}
 
       </Scroll>
       {canScrollDown && (
@@ -853,9 +854,11 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
       </FitToSpace>
       </TriviaScrollArea>
 
-      <TriviaBottomBar style={stage && !isMultiChoice && !checked ? { visibility: 'hidden' } : undefined}>
+      <TriviaBottomBar>
+        {helpersBelow && helpersLeft && !checked && <HelpersInButtonPlace>{helpers}</HelpersInButtonPlace>}
         <Submit
           className="archive-action"
+          style={helpersBelow && !checked ? { visibility: 'hidden' } : undefined}
           onClick={!checked ? () => handleCheck() : handleNext}
           disabled={!checked && (selectedAnswers.size === 0 || timeLeft === 0)}
         >

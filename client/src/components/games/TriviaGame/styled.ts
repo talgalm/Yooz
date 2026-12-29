@@ -242,7 +242,7 @@ export const TriviaMainScroll = styled('div', { shouldForwardProp: (prop) => pro
     flexDirection: 'column',
     alignItems: 'center',
     gap: 4,
-    paddingBottom: 10,
+    paddingBottom: 6,
     boxSizing: 'border-box',
     scrollbarWidth: 'none' as const,
     msOverflowStyle: 'none',
@@ -289,6 +289,7 @@ export const ScrollMoreHint = styled('div')({
 });
 
 export const TriviaBottomBar = styled('div')({
+  position: 'relative',
   width: '100%',
   maxWidth: '100%',
   flexShrink: 0,
@@ -420,7 +421,7 @@ export const HelperLifelineRow = styled('div')({
   alignItems: 'stretch',
   width: '100%',
   flexShrink: 0,
-  marginTop: 20,
+  marginTop: 10,
   marginBottom: 2,
   boxSizing: 'border-box',
 });
@@ -688,6 +689,7 @@ export const TriviaExplanationList = styled('div')({
   flexDirection: 'column',
   gap: 8,
   marginTop: 10,
+  scrollMarginBottom: 40,
   flexShrink: 0,
 });
 
@@ -742,7 +744,7 @@ export const NatureMediaImage = styled('img')({
   width: 'auto',
   height: 'auto',
   maxWidth: '100%',
-  maxHeight: 'min(38vh, 300px)',
+  maxHeight: 'clamp(130px, calc(100svh - 534px), 300px)',
   objectFit: 'contain',
   borderRadius: 10,
   boxSizing: 'border-box',

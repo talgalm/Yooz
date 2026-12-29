@@ -1424,6 +1424,10 @@ Shared: `StationDescriptionPopup`, floating clue button for info stations.
   between the title and the button, with an arrow while there is more below; the handle still drags and the rest of the
   card scrolls. Trivia goes back to full size and scrolls as before. A round title over 60 characters gets smaller
   letters (`OrderGame/roundTitle.ts`).
+  A trivia question with a picture leaves room for its answers: the picture takes what is left of the screen height
+  (it opens in full on a tap), and in the redesigned versions 3+ short answers sit two in a row
+  (`TriviaGame/answerLayout.ts`). There the 3/4 and 1/2 buttons sit in the place of the "next question" button until
+  the question is answered; a question with several right answers keeps them under the answers, next to its check button.
 - **Activity palette** (`client/src/utils/activityPalette.ts`): the station instructions popup
   (`StationDescriptionPopup`), the finish screen, the leaderboard and the summary screen take their colours
   from the activity theme. `activityPalette(module.theme, module.customTheme)` returns one palette: a custom
