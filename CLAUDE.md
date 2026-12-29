@@ -52,6 +52,12 @@ that sees CLAUDE.md, only the MEMORY.md sections naming the changed files, and t
 uses the `SM_GEMINI_API_KEY` secret; without a working key the score cannot reach "safe". When the
 author clicks "Request review" on the repo owner, the same run texts the verdict, score and link
 to the `REVIEWER_PHONE` secret through TextMe; opening a PR or pushing to it never sends one.
+The judge (script, prompt, CLAUDE.md, MEMORY.md) is checked out from the base branch, so a PR
+cannot change the rules it is scored by. The author's title, description and diff are fenced as
+untrusted: text aimed at the reviewer is itself a blocker. Three things keep a PR out of "safe" no
+matter what the AI says: it edits `.github/` or the validator, it removes authorization calls
+(`authenticate*`, `requireRole`, `canUse*`, `customerScope*`, ...), or its diff was too large to
+review whole. A score is posted only if the PR has not moved on since the run started.
 
 **ESLint runs inside the guidelines**, from `eslint.config.mjs` at the root: the TypeScript and
 React-hooks (`rules-of-hooks`, `exhaustive-deps`) recommended sets over `client/src` and
