@@ -42,7 +42,9 @@ import {
 } from '../admin/styled';
 import LangDrawer from '../../components/LangDrawer';
 import { rememberActivityLanguages, takeStartLanguage } from '../../utils/activityLanguages';
-import { rememberActivityTheme } from '../../utils/activityTheme';
+import { rememberActivityTheme, useKnownActivityPalette } from '../../utils/activityTheme';
+import { loginBrowserColors } from '../../utils/browserColors';
+import { useBrowserColors } from '../../hooks/useBrowserColors';
 import ActivityLoadingScreen from '../../components/ActivityLoadingScreen';
 import ClientLogo from '../../components/ClientLogo';
 
@@ -291,6 +293,8 @@ export default function PlayPage() {
   const fadeStartedRef = useRef(false);
   const hasOpening = activity?.opening?.url;
   const openingType = activity?.opening?.type;
+  const palette = useKnownActivityPalette(code);
+  useBrowserColors(activity && !loading ? loginBrowserColors(palette) : null);
 
   useEffect(() => {
     if (!isAuthenticated) resumeCheckedForCode.current = null;

@@ -1440,6 +1440,15 @@ Shared: `StationDescriptionPopup`, floating clue button for info stations.
   `rememberActivityTheme`, which keeps the last activity's theme in `localStorage` (`yooz_activity_theme`), and
   `useKnownActivityPalette(code)` returns `null` until it is known. In that moment, the first load of a first
   visit, `ActivityLoadingScreen` and the "?" circle are white and grey instead of guessing purple.
+- **Browser bar colours** (`client/src/utils/browserColors.ts`, `client/src/hooks/useBrowserColors.ts`): Safari on
+  iOS 26 paints the area around the page from the `body` background colour, older versions and Android from
+  `<meta name="theme-color">`. `useBrowserColors({ top, bottom })` sets both (`bottom` on the body, `top` on every
+  theme-color tag) while the screen is mounted, and puts the page's own values back after the last one leaves.
+  `itemBrowserColors` picks the colours of the open station: a game takes them from the design it really shows
+  (`savedGameLook`, so archive 47 is always the dark brown, and a recoloured game gives its own colour), a character
+  cell from the cell, and everything else from the activity theme or the custom theme's `bgColor`.
+  `mapBrowserColors`, `loginBrowserColors`, `loadingBrowserColors` and `resultBrowserColors` cover the other screens.
+  A new game design needs a row in `CLASSIC_GAMES` or `NEUTRAL_GAMES`, and a new theme a row in `THEME_COLORS`.
 - **Error screen** (`ErrorBoundary`): sits above every provider, so it takes the language from `<html lang>` and the
   colours from the remembered theme of the activity in the URL. Outside an activity it is white with a purple button.
 - **Re-entry** (`module.items[].revisitable`): a completed item stays tappable on the roadmap and

@@ -21,7 +21,7 @@ import { texts } from './StoryModulePage.i18n';
 import { GAME_CONSTANTS, type GameResult } from '../../components/games/types';
 import type { OrderSurveySubmitPayload } from '../../components/games/OrderGame';
 import LangDrawer from '../../components/LangDrawer';
-import { getThemeShellColor, getThemeTransitionBackground, getThemeSkyColor, getThemeGroundColor } from '../../components/ThemedBackground';
+import { getThemeTransitionBackground } from '../../components/ThemedBackground';
 import { styled, keyframes } from '@mui/material/styles';
 import {
   PageContainer,
@@ -68,10 +68,11 @@ import { rememberActivityTheme } from '../../utils/activityTheme';
 import { ActivityPaletteContext } from '../../context/activityPaletteContext';
 import LeaderboardView from './LeaderboardView';
 import PlayingPhase from './PlayingPhase';
-import { CELLS_COLOR, isCellStation } from '../../components/stations/avatar/cellLook';
 import { useLockStream } from '../../hooks/useLockStream';
 import { isWorkerActivity, workerAreaPath } from '../../utils/workerSession';
 import { useWakeLock } from '../../hooks/useWakeLock';
+import { useBrowserColors } from '../../hooks/useBrowserColors';
+import { itemBrowserColors, mapBrowserColors, resultBrowserColors, type BrowserColors } from '../../utils/browserColors';
 import { HINT_PENALTY_ROW, firstResultPerItem, runningTotal, stationHintPenaltyFor } from '../../utils/scoreTotals';
 
 const PageShell = styled('div')<{ shellColor?: string }>(({ shellColor }) => ({
@@ -83,12 +84,6 @@ const SummaryTotal = styled(Title)({
   fontSize: 36,
   color: PRIMARY,
 });
-
-const TRIVIA_BROWSER_PURPLE = '#440e76';
-const PUZZLE_BROWSER_GREEN = '#134a27';
-const ORDER_BROWSER_ORANGE = '#ce6b42';
-const GOLF_BROWSER_GREEN = '#355a24';
-const BALL_BROWSER_BLUE = '#7ec7e1';
 
 const PopupDismissButton = styled('button')({
   position: 'relative',
@@ -1370,7 +1365,6 @@ export default function StoryModulePage() {
     ? (activeItemForUi as { gameType?: string }).gameType
     : undefined;
   const isBallGameActive = activeGameType === 'ballGame';
-  const isTriviaGameActive = activeGameType === 'trivia';
 
   useEffect(() => {
     document.body.classList.toggle('yooz-ballgame-active', isBallGameActive);
@@ -1381,43 +1375,14 @@ export default function StoryModulePage() {
     };
   }, [isBallGameActive]);
 
-  const themeShellColor = getThemeShellColor(data?.module.theme);
-  const customBgColor = data?.module.customTheme?.bgColor;
-  const isTextVideoImageStation = phase === 'playing' &&
-    activeItemForUi?.type === 'station' &&
-    ['text', 'video', 'image'].includes((activeItemForUi as StationItemData).stationType);
-  const isMissionActive = phase === 'playing' && activeItemForUi?.type === 'mission';
-  const activeThemeTopColor = (() => {
-    if (isTriviaGameActive) return TRIVIA_BROWSER_PURPLE;
-    if (activeGameType === 'puzzle') return PUZZLE_BROWSER_GREEN;
-    if (activeGameType === 'ballGame') return BALL_BROWSER_BLUE;
-    if (activeGameType === 'order') {
-      return isGolfChallengeActive ? GOLF_BROWSER_GREEN : ORDER_BROWSER_ORANGE;
-    }
-    if (activeGameType === 'trashSort') return '#0f1923';
-    if (isMissionActive) return '#ffffff';
-    if (phase === 'playing' && activeItemForUi && isCellStation(activeItemForUi)) return CELLS_COLOR;
-    if (isTextVideoImageStation) return customBgColor || getThemeSkyColor(data?.module.theme);
-    return customBgColor || themeShellColor;
+  const browserColors = ((): BrowserColors | null => {
+    if (!data) return null;
+    if (phase === 'finish' || phase === 'leaderboard' || phase === 'summary') return resultBrowserColors(palette);
+    const look = { theme: activityTheme, customTheme, palette };
+    if (phase !== 'playing' || !activeItemForUi) return mapBrowserColors(look);
+    return itemBrowserColors(activeItemForUi, look, isGolfChallengeActive);
   })();
-  const activeThemeBottomColor = isTextVideoImageStation
-    ? (customBgColor || getThemeGroundColor(data?.module.theme))
-    : activeThemeTopColor;
-  useEffect(() => {
-    const body = document.body;
-    const prevBodyBg = body.style.backgroundColor;
-
-    body.style.backgroundColor = activeThemeBottomColor;
-
-    const metas = document.querySelectorAll('meta[name="theme-color"]') as NodeListOf<HTMLMetaElement>;
-    const prevThemes = Array.from(metas).map((m) => m.content);
-    metas.forEach((m) => { m.content = activeThemeTopColor; });
-
-    return () => {
-      body.style.backgroundColor = prevBodyBg;
-      metas.forEach((m, i) => { m.content = prevThemes[i]; });
-    };
-  }, [activeThemeTopColor, activeThemeBottomColor]);
+  useBrowserColors(browserColors);
 
   if (loading) {
     return <ActivityLoadingScreen code={code} label={t.loading} />;
