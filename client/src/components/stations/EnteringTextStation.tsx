@@ -182,6 +182,7 @@ const BelowCardRow = styled('div')({
   alignItems: 'center',
   justifyContent: 'space-between',
   gap: 12,
+  '& > :only-child': { marginInline: 'auto' },
   [DESKTOP_BREAKPOINT]: {
     maxWidth: DESKTOP_STATION_WIDTH,
     marginTop: 20,
@@ -409,6 +410,7 @@ export default function EnteringTextStation({
   const handleSuccessContinue = isLastStep && onFinishActivity ? onFinishActivity : onContinue;
   const solutionHintConfig = station.settings?.solutionHint as { enabled?: boolean } | undefined;
   const solutionHintEnabled = !!solutionHintConfig?.enabled;
+  const hasStationHint = Boolean(stationHintText && onStationHintClick);
   const showSolutionHintIcon =
     solutionHintEnabled && failedRoundCount >= 1 && !!stationHintUsed && !solutionHintUsed;
 
@@ -573,27 +575,29 @@ export default function EnteringTextStation({
           used={attempts}
           label={t.attemptOf(Math.min(attempts + 1, maxAttempts), maxAttempts)}
         />
-        <HintGroup>
-          {showSolutionHintIcon && (
-            <SolutionHintTextButton
-              type="button"
-              onClick={handleSolutionHintClick}
-              aria-label={solutionHintLabel || t.showSolution}
-              title={solutionHintLabel || t.showSolution}
-            >
-              {solutionHintLabel || t.showSolution}
-            </SolutionHintTextButton>
-          )}
-          {stationHintText && onStationHintClick && (
-            <SmallHintButton
-              type="button"
-              onClick={onStationHintClick}
-              aria-label={hintLabel || t.hint}
-            >
-              {hintLabel || t.hint}
-            </SmallHintButton>
-          )}
-        </HintGroup>
+        {(showSolutionHintIcon || hasStationHint) && (
+          <HintGroup>
+            {showSolutionHintIcon && (
+              <SolutionHintTextButton
+                type="button"
+                onClick={handleSolutionHintClick}
+                aria-label={solutionHintLabel || t.showSolution}
+                title={solutionHintLabel || t.showSolution}
+              >
+                {solutionHintLabel || t.showSolution}
+              </SolutionHintTextButton>
+            )}
+            {hasStationHint && (
+              <SmallHintButton
+                type="button"
+                onClick={onStationHintClick}
+                aria-label={hintLabel || t.hint}
+              >
+                {hintLabel || t.hint}
+              </SmallHintButton>
+            )}
+          </HintGroup>
+        )}
       </BelowCardRow>
       <Row>
         <PrimaryActionButton

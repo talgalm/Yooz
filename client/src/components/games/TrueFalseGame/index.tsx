@@ -39,6 +39,7 @@ import {
   NatureButtonRow,
   WrongButton,
   CorrectButton,
+  FeedbackAboveButtons,
   FeedbackOverlayRoot,
   FeedbackOverlayCard,
   FeedbackExplanation,
@@ -647,6 +648,12 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
 
   const explanation = statement.explanation?.trim();
   const timerCritical = timeLeft <= GAME_CONSTANTS.TIMER_CRITICAL_SECONDS;
+  const feedbackVariant = userAnswer === null ? 'timeout' : isCorrect ? 'correct' : 'incorrect';
+  const feedbackText = userAnswer === null
+    ? t.timeUp
+    : isCorrect
+      ? `${t.correct} +${scoring.correctPoints} ${t.points}`
+      : t.incorrect;
 
   return (
     <PlayPhaseRoot $inlineBackdrop={playPhaseInlineBackdrop} style={playStyle}>
@@ -758,31 +765,24 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
         </div>
       )}
 
-      {showFeedback &&
-        typeof document !== 'undefined' &&
+      {showFeedback && explanation &&
         createPortal(
-          <FeedbackOverlayRoot aria-live="polite" $interactive={Boolean(explanation)}>
-            <FeedbackOverlayCard
-              $withExplanation={Boolean(explanation)}
-              variant={userAnswer === null ? 'timeout' : isCorrect ? 'correct' : 'incorrect'}
-            >
-              {userAnswer === null
-                ? t.timeUp
-                : isCorrect
-                  ? `${t.correct} +${scoring.correctPoints} ${t.points}`
-                  : t.incorrect}
-              {explanation && (
-                <>
-                  <FeedbackExplanation dir="auto">{explanation}</FeedbackExplanation>
-                  <FeedbackNextButton type="button" onClick={advanceQuestion}>{t.continue}</FeedbackNextButton>
-                </>
-              )}
+          <FeedbackOverlayRoot aria-live="polite">
+            <FeedbackOverlayCard $withExplanation variant={feedbackVariant}>
+              {feedbackText}
+              <FeedbackExplanation dir="auto">{explanation}</FeedbackExplanation>
+              <FeedbackNextButton type="button" onClick={advanceQuestion}>{t.continue}</FeedbackNextButton>
             </FeedbackOverlayCard>
           </FeedbackOverlayRoot>,
           document.body
         )}
 
       <NatureButtonRow>
+        {showFeedback && !explanation && (
+          <FeedbackAboveButtons aria-live="polite">
+            <FeedbackOverlayCard variant={feedbackVariant}>{feedbackText}</FeedbackOverlayCard>
+          </FeedbackAboveButtons>
+        )}
         <WrongButton
           answered={answered}
           isCorrectAnswer={answered && !statement.isTrue}

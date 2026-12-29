@@ -54,22 +54,24 @@ export const HeroTop = styled('div')({
   alignItems: 'center',
   justifyContent: 'space-between',
   gap: 12,
+  '@media (max-width: 359px)': { gap: 6 },
+  '& > :first-of-type': { minWidth: 0, overflowWrap: 'anywhere' },
 });
 
-export const Hi = styled('div')({ font: `700 18px/1.2 ${font.sans}` });
+export const Hi = styled('div')({ font: `700 clamp(15px, 4.6vw, 18px)/1.2 ${font.sans}` });
 
 export const OrgLine = styled('div')({ marginTop: 2, color: 'var(--tint)', fontSize: 14 });
 
 export const AccountWrap = styled('div')({ position: 'relative', flex: 'none' });
 
-export const HeaderActions = styled('div')({ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' });
+export const HeaderActions = styled('div')({ display: 'flex', alignItems: 'center', gap: 8, flex: 'none', '@media (max-width: 359px)': { gap: 5 } });
 
 export const LanguageButton = styled('button')({
   display: 'inline-flex',
   alignItems: 'center',
   gap: 6,
   height: 48,
-  padding: '0 14px',
+  padding: '0 clamp(8px, 3.2vw, 14px)',
   border: '1px solid var(--me-line)',
   borderRadius: 999,
   background: 'var(--me-bg)',

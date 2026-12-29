@@ -465,14 +465,15 @@ export default function PlayingPhase({
   const showStationClock = progress != null && (!leaderboardMode || leaderboardMode === 'points');
   const isOrderGame = isGameStep && (currentItem as GameItemData).gameType === 'order';
   const isBallGame = isGameStep && (currentItem as GameItemData).gameType === 'ballGame';
+  const isTrashSort = isGameStep && (currentItem as GameItemData).gameType === 'trashSort';
   const isTrueFalseMachine = isGameStep && (currentItem as GameItemData).gameType === 'trueFalse'
     && gameStyleOf((currentItem as GameItemData).settings) !== 'classic';
   const isInvestigation = currentItem.type === 'station'
     && (currentItem.stationType === 'investigation' || currentItem.stationType === 'case47');
   const isCell = isCellStation(currentItem);
   const isTextVideoImageStation = currentItem.type === 'station' && ['text', 'video', 'image', 'narrative', 'badge', 'feedback', 'riddle', 'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar', 'world', 'investigation', 'case47'].includes((currentItem as StationItemData).stationType);
-  const puzzleSessionChrome = (isPuzzleGame || isOrderGame || isBallGame || isTrueFalseMachine || isTextVideoImageStation) ? 'puzzle' : 'default';
-  const useDarkChrome = isPuzzleGame || isOrderGame || isBallGame || isTrueFalseMachine || isTextVideoImageStation;
+  const puzzleSessionChrome = (isPuzzleGame || isOrderGame || isBallGame || isTrashSort || isTrueFalseMachine || isTextVideoImageStation) ? 'puzzle' : 'default';
+  const useDarkChrome = isPuzzleGame || isOrderGame || isBallGame || isTrashSort || isTrueFalseMachine || isTextVideoImageStation;
   const headerIconColor = getHeaderIconColor(theme, customTheme);
   const SessionHeaderIconButton = useDarkChrome ? PuzzleDarkHeaderActionIconButton : DarkHeaderActionIconButton;
   useActivityGameHeaderFallbackWhenNeeded(isGameStep, currentItem._id);

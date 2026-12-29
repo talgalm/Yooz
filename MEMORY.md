@@ -1073,6 +1073,8 @@ achievable max (`scoreNormalization.ts`).
 - Riddle on a small screen: the station scrolls, the picture never shrinks below 120px, and the hint and check buttons
   stay pinned to the bottom until the end is reached. When it does not all fit, the boxes do not take the focus on
   opening (that scrolled past the clue); pressing check before the boxes are full goes to the next empty box instead.
+- Riddle boxes: the letters stay together in one centered row whenever they fit. `letterBoxWidth` (`utils/riddleBoxes.ts`)
+  sizes them from the width of the row, and a word never breaks in the middle.
 
 Shared game UI: `GameInstructionsScreen`, `GameCompleteScreen`, `HintButton`/`HintModals`
 (hook `useGameHint`), `MuteButton` (hook `useGameSounds`).
