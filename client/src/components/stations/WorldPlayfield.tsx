@@ -29,6 +29,7 @@ import {
   START,
   distanceBetween,
   movementScale,
+  randomDrawer,
   stepToward,
   type FloorSpot,
 } from '../../utils/worldLayout';
@@ -55,12 +56,14 @@ const ALIGN_BUZZ_MS = 18;
 const BUZZ_REARM_S = 1.2;
 const BUZZ_COOLDOWN_S = 3;
 const DRAWER_BUZZ = [12, 70, 12];
-const DRAWER_SETTLE_S = 0.9;
+const DRAWER_SETTLE_S = 0.6;
+const WRONG_DRAWER_OPEN_S = 2.6;
 const FOUND_BUZZ_MS = 40;
 const LOOK_HINT_AFTER_MOVE_S = 4;
 const NO_SENSORS_AFTER_S = 1.5;
 const CABINET_NUDGE_S = 25;
-const PULL_NUDGE_S = 7;
+const PULL_NUDGE_S = 5;
+const OPEN_NUDGE_S = 9;
 const TOAST_MS = 2400;
 const FONT_WAIT_MS = 1500;
 const CABINET_FRONT: FloorSpot = { x: CABINET_CENTER_X, z: CABINET_FRONT_Z };
@@ -76,7 +79,7 @@ const WALK_KEYS: Record<string, { walk: number; turn: number }> = {
 };
 
 type Phase = 'explore' | 'cabinet' | 'reveal';
-type Coach = 'look' | 'keys' | 'cabinet' | 'aim' | 'pull' | null;
+type Coach = 'look' | 'keys' | 'cabinet' | 'aim' | 'open' | 'pull' | null;
 
 const fadeIn = keyframes`
   0% { opacity: 0; }
@@ -264,6 +267,7 @@ export default function WorldPlayfield({ labels, walkMeters, overlayRoot, sound,
     const canvas = canvasRef.current;
     if (!stage || !canvas) return;
     const scale = movementScale(walkMetersRef.current);
+    const hiddenDrawer = randomDrawer();
     let scene: WorldScene | null = null;
     let disposed = false;
     let raf = 0;
@@ -280,7 +284,9 @@ export default function WorldPlayfield({ labels, walkMeters, overlayRoot, sound,
     let calibrationFrom: Quat | null = null;
     let framesShown = 0;
     let phase: Phase = 'explore';
-    let cabinetSince = 0;
+    let openDrawer = -1;
+    let openedAt = -1;
+    let idleSince = 0;
     let folderSeenAt = -1;
     let shownCoach: Coach = 'look';
     let exploreSince = performance.now() / 1000;
@@ -314,11 +320,22 @@ export default function WorldPlayfield({ labels, walkMeters, overlayRoot, sound,
 
     const arriveAtCabinet = (time: number) => {
       phase = 'cabinet';
-      cabinetSince = time;
-      folderSeenAt = -1;
+      idleSince = time;
       walkBudget.clear();
       target = { ...CABINET_STAND };
-      scene?.openDrawer(time);
+    };
+
+    const closeDrawer = (time: number) => {
+      scene?.closeDrawers();
+      openDrawer = -1;
+      idleSince = time;
+    };
+
+    const search = (drawer: number, time: number) => {
+      scene?.openDrawer(drawer);
+      openDrawer = drawer;
+      openedAt = time;
+      setToast(null);
     };
 
     const pull = () => {
@@ -334,14 +351,25 @@ export default function WorldPlayfield({ labels, walkMeters, overlayRoot, sound,
       if (!scene || phase === 'reveal') return;
       const hit = scene.pick(x, y);
       if (!hit || hit.kind === 'floor') return;
-      if (hit.kind === 'folder' && phase === 'cabinet') {
-        pull();
+      if (hit.kind === 'fallen') {
+        setToast(callbacksRef.current.t.fallenCabinet);
         return;
       }
       if (phase !== 'cabinet') {
         const meters = Math.max(0.1, (distanceBetween(player, CABINET_STAND) - CABINET_ARRIVE_M) / scale);
         setToast(callbacksRef.current.t.tooFar(meters.toFixed(1)));
+        return;
       }
+      const time = nowSeconds();
+      const touched = hit.kind === 'drawer' ? hit.drawer : -1;
+      if (openDrawer === hiddenDrawer) {
+        const settled = time - openedAt > DRAWER_SETTLE_S;
+        if (settled && (hit.kind === 'folder' || touched === hiddenDrawer)) pull();
+        return;
+      }
+      if (touched < 0) return;
+      if (touched === openDrawer) closeDrawer(time);
+      else search(touched, time);
     };
 
     const onOrientation = (event: DeviceOrientationEvent) => {
@@ -450,6 +478,8 @@ export default function WorldPlayfield({ labels, walkMeters, overlayRoot, sound,
         phase = 'explore';
         exploreSince = time;
       }
+      const wrongDrawerOpen = openDrawer >= 0 && openDrawer !== hiddenDrawer;
+      if (wrongDrawerOpen && time - openedAt > WRONG_DRAWER_OPEN_S) closeDrawer(time);
       wasNearStand = nearStand;
 
       const bob = Math.sin(player.walked * BOB_FREQUENCY) * BOB_AMPLITUDE_M;
@@ -491,20 +521,24 @@ export default function WorldPlayfield({ labels, walkMeters, overlayRoot, sound,
         if (alignLostAt < 0) alignLostAt = time;
         if (time - alignLostAt > BUZZ_REARM_S) alignArmed = true;
       }
-      if (phase === 'cabinet' && !drawerBuzzed && time - cabinetSince > DRAWER_SETTLE_S) {
+      const fileInSight = phase === 'cabinet' && openDrawer === hiddenDrawer && time - openedAt > DRAWER_SETTLE_S;
+      if (fileInSight && !drawerBuzzed) {
         drawerBuzzed = true;
         buzz(DRAWER_BUZZ);
       }
-      const folderSpot = phase === 'cabinet' ? scene.screenOf('folder') : null;
+      const folderSpot = fileInSight ? scene.screenOf('folder') : null;
       if (folderSpot?.visible && folderSeenAt < 0) folderSeenAt = time;
 
       let nextCoach: Coach = null;
       if (phase === 'explore') {
         if (movedAt < 0 || time - movedAt < LOOK_HINT_AFTER_MOVE_S) nextCoach = !reading && time - readyAt > NO_SENSORS_AFTER_S ? 'keys' : 'look';
         else if (time - exploreSince > CABINET_NUDGE_S) nextCoach = 'cabinet';
-      } else if (phase === 'cabinet' && time - cabinetSince > DRAWER_SETTLE_S) {
+      } else if (fileInSight) {
         if (!folderSpot?.visible && folderSeenAt < 0) nextCoach = 'aim';
-        else if (time - cabinetSince > PULL_NUDGE_S) nextCoach = 'pull';
+        else if (time - openedAt > PULL_NUDGE_S) nextCoach = 'pull';
+      } else if (phase === 'cabinet' && openDrawer < 0) {
+        if (!scene.screenOf('drawers')?.visible) nextCoach = 'aim';
+        else if (openedAt < 0 || time - idleSince > OPEN_NUDGE_S) nextCoach = 'open';
       }
       if (nextCoach !== shownCoach) {
         shownCoach = nextCoach;
@@ -515,7 +549,7 @@ export default function WorldPlayfield({ labels, walkMeters, overlayRoot, sound,
     const begin = () => {
       if (disposed) return;
       try {
-        scene = createWorldScene(canvas, labelsRef.current);
+        scene = createWorldScene(canvas, labelsRef.current, hiddenDrawer);
       } catch {
         callbacksRef.current.onFound();
         return;
@@ -561,6 +595,7 @@ export default function WorldPlayfield({ labels, walkMeters, overlayRoot, sound,
     keys: t.coachKeys,
     cabinet: t.coachCabinet,
     aim: t.coachAim,
+    open: t.coachOpen,
     pull: t.coachPull,
   };
 

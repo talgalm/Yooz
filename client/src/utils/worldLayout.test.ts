@@ -1,10 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  CABINETS,
   CABINET_ARRIVE_M,
+  CABINET_CENTER_X,
   CABINET_STAND,
   CELL,
   COUNTER,
+  DRAWER_COUNT,
+  FALLEN_CABINET,
+  FALLEN_CABINET_SPOT,
   OBSTACLES,
   START,
   WALK_DISTANCE_M,
@@ -12,6 +17,7 @@ import {
   isWalkable,
   lineIsClear,
   movementScale,
+  randomDrawer,
   stepToward,
   yawToward,
 } from './worldLayout';
@@ -33,6 +39,19 @@ test('furniture and the cell are not walkable', () => {
   assert.equal(isWalkable({ x: (CELL.minX + CELL.maxX) / 2, z: -8 }), false);
   assert.equal(isWalkable({ x: 9, z: -20 }), false);
   assert.ok(COUNTER.minX > CABINET_STAND.x);
+});
+
+test('the file can hide in every one of the six drawers, evenly', () => {
+  assert.equal(DRAWER_COUNT, 6);
+  const picked = Array.from({ length: 600 }, (_, i) => randomDrawer(() => i / 600));
+  for (let drawer = 0; drawer < DRAWER_COUNT; drawer += 1) assert.equal(picked.filter((d) => d === drawer).length, 100);
+  assert.equal(randomDrawer(() => 1), DRAWER_COUNT - 1);
+});
+
+test('the two standing cabinets face the stand and the fallen one is out of the way', () => {
+  assert.ok(Math.abs((CABINETS.minX + CABINETS.maxX) / 2 - CABINET_CENTER_X) < 1e-9);
+  assert.equal(isWalkable(FALLEN_CABINET_SPOT), false);
+  assert.ok(FALLEN_CABINET.maxX < CABINETS.minX);
 });
 
 test('walking into furniture slides along it and never enters it', () => {

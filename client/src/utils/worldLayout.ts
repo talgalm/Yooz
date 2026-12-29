@@ -19,18 +19,27 @@ export const START: FloorSpot & { yaw: number } = { x: 1.4, z: -1, yaw: 0 };
 export const COUNTER: FloorRect = { minX: 3, maxX: 3.6, minZ: -5.1, maxZ: -1.3 };
 export const DESK: FloorRect = { minX: 2.3, maxX: 3.9, minZ: -7.3, maxZ: -6.5 };
 export const CELL: FloorRect = { minX: -4, maxX: -2.2, minZ: -10, maxZ: -6 };
-export const CABINETS: FloorRect = { minX: 0.56, maxX: 2.24, minZ: -10, maxZ: -9.36 };
+export const CABINETS: FloorRect = { minX: 0.84, maxX: 1.96, minZ: -10, maxZ: -9.36 };
+export const FALLEN_CABINET_SPOT: FloorSpot & { yaw: number } = { x: 0.05, z: -9, yaw: 0.25 };
+export const FALLEN_CABINET: FloorRect = { minX: -0.7, maxX: 0.68, minZ: -9.8, maxZ: -8.4 };
 export const BOXES: FloorRect = { minX: 2.5, maxX: 4, minZ: -10, maxZ: -9.2 };
 
 export const CABINET_CENTER_X = 1.4;
 export const CABINET_FRONT_Z = CABINETS.maxZ;
-export const CABINET_HEIGHT_M = 1.35;
+export const CABINET_HEIGHT_M = 1.15;
+export const CABINET_COUNT = 2;
+export const DRAWERS_PER_CABINET = 3;
+export const DRAWER_COUNT = CABINET_COUNT * DRAWERS_PER_CABINET;
 export const CABINET_STAND: FloorSpot = { x: CABINET_CENTER_X, z: -7.9 };
 export const CABINET_NEAR_M = 6;
 export const CABINET_ARRIVE_M = 1.3;
 export const WALK_DISTANCE_M = Math.hypot(CABINET_STAND.x - START.x, CABINET_STAND.z - START.z);
 
-export const OBSTACLES: FloorRect[] = [COUNTER, DESK, CELL, CABINETS, BOXES];
+export const OBSTACLES: FloorRect[] = [COUNTER, DESK, CELL, CABINETS, FALLEN_CABINET, BOXES];
+
+export function randomDrawer(random: () => number = Math.random): number {
+  return Math.min(DRAWER_COUNT - 1, Math.floor(random() * DRAWER_COUNT));
+}
 
 function insideRect(spot: FloorSpot, rect: FloorRect, margin: number): boolean {
   return spot.x > rect.minX - margin && spot.x < rect.maxX + margin && spot.z > rect.minZ - margin && spot.z < rect.maxZ + margin;

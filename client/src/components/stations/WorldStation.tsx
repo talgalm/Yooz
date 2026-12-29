@@ -235,6 +235,7 @@ const ResultOverlay = styled('div')({
   boxSizing: 'border-box',
   overflowY: 'auto',
   background: 'radial-gradient(ellipse at top, rgba(40, 52, 84, 0.92) 0%, rgba(11, 14, 21, 0.96) 70%)',
+  '&::before, &::after': { content: '""', margin: 'auto' },
 });
 
 const CelebrationScene = styled('div')({
