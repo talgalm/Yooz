@@ -123,11 +123,72 @@ test('an off topic station is sent to rewriting without its fixes, and a feedbac
     fixes: [fix(1, 1, { text: 'שאלה שתיכתב מחדש ממילא?' }), fix(3, 1, { text: 'כמה למדתם?' })],
   };
   const checked = applyCheck(source, answer);
-  assert.deepEqual(checked.offTopic, [{ position: 0, reason: 'נושא אחר', instruction: 'Test locking.' }]);
+  assert.deepEqual(checked.rewrites, [{ position: 0, reason: 'נושא אחר', instruction: 'Test locking.' }]);
   assert.deepEqual(checked.fixed, ['3.1 בעיה 3.1']);
   const second = applyCheck({ ...source, rewritten: [0] }, answer);
-  assert.deepEqual(second.offTopic, []);
+  assert.deepEqual(second.rewrites, []);
   assert.deepEqual(second.fixed, ['1.1 בעיה 1.1']);
+});
+
+const round = (n: number, ...cards: string[]) => ({ ...base, title: `סדרו את השלבים ${n}`, cards });
+const RULES = ['לא נועלים בשביל אחר', 'לא משאילים מפתח', 'לא עוקפים מנעול'];
+const orderInput = (extra: Partial<CheckInput> = {}, ...rounds: object[]) => {
+  const source = input(['trivia', 'order'], extra);
+  source.draft.stations[1].content = { rounds };
+  return source;
+};
+const REAL = round(1, 'לעצור', 'לנתק', 'לנעול');
+const FALSE = round(2, ...RULES);
+
+test('an ordering round without a real order is taken out while another round stays, and its fix is ignored', () => {
+  for (const extra of [{}, { planApproved: true }, { kindsChosen: true }]) {
+    const source = orderInput(extra, FALSE, REAL);
+    const checked = applyCheck(source, {
+      noOrder: [{ station: 2, item: 1 }, { station: 2, item: 7 }, { station: 1, item: 1 }, { station: 9, item: 1 }, null],
+      fixes: [fix(2, 1, { title: 'סדרו את הכללים' }), fix(2, 2, { title: 'סדרו את הנעילה' })],
+    });
+    assert.deepEqual(checked.draft.stations[1].content.rounds, [{ ...REAL, title: 'סדרו את הנעילה' }]);
+    assert.deepEqual(checked.draft.stations[1].problems, []);
+    assert.deepEqual(checked.draft.stations[0], source.draft.stations[0]);
+    assert.deepEqual(checked.fixed, ['2.2 בעיה 2.2', '2.1 אין סדר אמיתי בין הכרטיסים, והסבב הוסר']);
+    assert.deepEqual(checked.rewrites, []);
+  }
+});
+
+test('a station with no real order at all is written again as questions about its cards', () => {
+  const source = orderInput({}, FALSE);
+  const noOrder = [{ station: 2, item: 1 }];
+  const { rewrites, draft, fixed } = applyCheck(source, { noOrder, fixes: [] });
+  assert.deepEqual(rewrites, [{ position: 1, reason: 'אין סדר אמיתי בין הכרטיסים', instruction: `Ask about these rules, which have no fixed order: ${RULES.join('; ')}` }]);
+  assert.deepEqual(draft.stations[1].content, source.draft.stations[1].content);
+  assert.match(draft.stations[1].problems.join(), /no real order/);
+  assert.deepEqual(fixed, []);
+  const offTopicToo = applyCheck(source, { noOrder, offTopic: [{ station: 2, reason: 'נושא אחר', instruction: 'Test locking.' }], fixes: [] });
+  assert.deepEqual(offTopicToo.rewrites.map(({ instruction }) => instruction), ['Test locking.']);
+});
+
+test('a station a person chose or approved is never replaced, only marked for the person to see', () => {
+  for (const extra of [{ planApproved: true }, { kindsChosen: true }, { rewritten: [1] }]) {
+    const source = orderInput(extra, FALSE);
+    const { rewrites, draft } = applyCheck(source, { noOrder: [{ station: 2, item: 1 }], fixes: [] });
+    assert.deepEqual(rewrites, []);
+    assert.deepEqual(draft.stations[1].content, source.draft.stations[1].content);
+    assert.deepEqual(draft.stations[1].problems, ['order: the material gives no real order for these cards']);
+  }
+});
+
+test('the check is told about the mistakes seen before, only for the kinds it has, and about items that look alike', () => {
+  const withOrder = checkPrompt(input(['trivia', 'order']));
+  assert.match(withOrder, /Two right answers/);
+  assert.match(withOrder, /false order[\s\S]*in noOrder/);
+  assert.match(withOrder, /The same fact asked twice/);
+  const riddle = checkPrompt(input(['riddle']));
+  assert.doesNotMatch(riddle, /Two right answers|noOrder|The same fact asked twice|share many words/);
+  assert.match(riddle, /A rule that lost its condition/);
+  assert.deepEqual([true, false].map((order) => 'noOrder' in (checkSchema(true, order).properties as object)), [true, false]);
+  const source = input(['trivia', 'enteringText']);
+  source.draft.stations[1].content = { title: 'השלימו', fields: [{ ...base, statement: 'מה עושים בשלב מספר 2?', rightAnswer: 'נועלים', keywords: ['נועלים'] }] };
+  assert.match(checkPrompt(source), /check first whether they ask about the same fact: .*1\.2 and 2\.1/);
 });
 
 test('the title, intro and outro change only when the check says they were wrong', () => {

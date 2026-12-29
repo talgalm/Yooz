@@ -1,3 +1,4 @@
+import { correctHebrewSpelling } from '../../utils/hebrewSpelling';
 import { plainDashes } from '../../utils/plainDashes';
 import { SOURCELESS_KINDS, type StationKind } from './types';
 
@@ -52,7 +53,7 @@ export const LIMITS = {
 const SOURCE_IDS = { type: 'array', items: { type: 'string' }, description: 'Ids of the passages this item is based on, e.g. ["P3"].' };
 
 export function cleanText(value: string): string {
-  return plainDashes(value
+  return correctHebrewSpelling(plainDashes(value
     .replace(/<\s*br\s*\/?>/gi, '\n')
     .replace(/<\/\s*(p|div|li|h[1-6])\s*>/gi, '\n\n')
     .replace(/<\/?[a-z][^>]*>/gi, '')
@@ -61,7 +62,7 @@ export function cleanText(value: string): string {
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
-    .trim());
+    .trim()));
 }
 
 export function cleanContent<T>(value: T): T {
@@ -87,6 +88,19 @@ function strings(value: unknown): string[] {
 
 export function normalizeForCompare(text: string): string {
   return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+const STEP_NUMBER = /^\s*(?:(?:שלב|צעד|step|stage)\s*)?(\d+)\s*(?:[.):](?!\d)|-(?=\s))\s*/i;
+
+export function withoutStepNumbers(cards: string[]): string[] {
+  const bare = cards.map((card) => card.replace(STEP_NUMBER, ''));
+  const numbered = cards.every((card, i) => Number(STEP_NUMBER.exec(card)?.[1]) === i + 1 && bare[i].trim());
+  return numbered ? bare : cards;
+}
+
+export function tidyStation(kind: StationKind, content: Record<string, unknown>): Record<string, unknown> {
+  if (kind !== 'order') return content;
+  return { ...content, rounds: list(content.rounds).map((round) => ({ ...round, cards: withoutStepNumbers(strings(round.cards)) })) };
 }
 
 function checkCount(items: unknown[], range: Range, problems: Problem[]): void {

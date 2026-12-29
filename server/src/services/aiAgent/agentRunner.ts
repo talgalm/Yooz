@@ -5,7 +5,7 @@ import { pretranslateActivity } from '../activityPretranslate';
 import { freeLease, keepLeased, leaseEnd, leaseExpired } from '../leases';
 import { putMedia } from '../mediaStore';
 import { illustrates, imagePrompt, seriesTitles } from './illustrations';
-import { checkActivity, checkNote, type OffTopicStation } from './activityCheck';
+import { checkActivity, checkNote, type StationRewrite } from './activityCheck';
 import {
   ANALYZE_SCHEMA,
   PLAN_SCHEMA,
@@ -25,7 +25,7 @@ import { generate, generateImage, IMAGE_PRICE_USD, IncompleteAnswer, LOW_THINKIN
 import { readyDocuments, WHOLE_BANK_WORD_LIMIT } from './knowledgeBank';
 import { resultGaps } from './resultGaps';
 import { htmlToText, publicUrl, readPublicSite } from './siteReader';
-import { cleanContent, crossStationDuplicates, describeProblems, needsSources, sourcedContent, validateStation, type Problem } from './stationFormats';
+import { cleanContent, crossStationDuplicates, describeProblems, needsSources, sourcedContent, tidyStation, validateStation, type Problem } from './stationFormats';
 import { decodeText } from './textDecoding';
 import {
   RUNNING_STATUSES,
@@ -559,7 +559,8 @@ export async function writeStation(ctx: RunContext, activityTitle: string, stati
       temperature: 0.6,
     });
     const parsed = cleanContent(parseJson<Record<string, unknown>>(result.text) ?? {});
-    const { [STATION_TITLE_FIELD]: title, [STATION_DESCRIPTION_FIELD]: description, ...content } = parsed;
+    const { [STATION_TITLE_FIELD]: title, [STATION_DESCRIPTION_FIELD]: description, ...fields } = parsed;
+    const content = Object.keys(fields).length === 0 ? fields : tidyStation(station.kind, fields);
     const problems: Problem[] = Object.keys(content).length === 0 ? [{ code: 'empty' }] : validateStation(station.kind, content, allowed);
     const draft: DraftStation = {
       kind: station.kind,
@@ -645,20 +646,20 @@ async function writeAll(ctx: RunContext): Promise<void> {
   if (limit) throw limit;
 }
 
-async function checkStations(ctx: RunContext, activityIndex: number, rewritten?: number[]): Promise<OffTopicStation[]> {
+async function checkStations(ctx: RunContext, activityIndex: number, rewritten?: number[]): Promise<StationRewrite[]> {
   const { req } = ctx;
   const draft = req.drafts[activityIndex];
   if (ctx.remainingActions() <= 0 || ctx.overBudget(0)) {
     await ctx.record('check_skipped', `הגענו למגבלה, והפעילות לא נבדקה עם AI: ${draft.title}`, 0, false);
     return [];
   }
-  const { checked, costUsd } = await checkActivity({ prompt: req.prompt, topics: req.topics, language: req.settings.language, evidence: req.evidence, draft, planApproved: req.settings.approvePlan, rewritten });
+  const { checked, costUsd } = await checkActivity({ prompt: req.prompt, topics: req.topics, language: req.settings.language, evidence: req.evidence, draft, planApproved: req.settings.approvePlan, kindsChosen: req.mode === 'manual', rewritten });
   if (checked) {
     req.drafts[activityIndex] = checked.draft;
     req.markModified('drafts');
   }
   await ctx.record(checked ? 'check' : 'check_failed', `${draft.title}: ${checkNote(checked)}`, costUsd);
-  return checked?.offTopic ?? [];
+  return checked?.rewrites ?? [];
 }
 
 export function aimedAt(station: PlannedStation, instruction: string, kindsChosen: boolean): PlannedStation {
@@ -666,26 +667,26 @@ export function aimedAt(station: PlannedStation, instruction: string, kindsChose
   return { ...station, kind, title: '', teaches: instruction };
 }
 
-async function rewriteOffTopic(ctx: RunContext, activityIndex: number, offTopic: OffTopicStation[]): Promise<number[]> {
+async function rewriteStations(ctx: RunContext, activityIndex: number, rewrites: StationRewrite[]): Promise<number[]> {
   const { req } = ctx;
   const { stations } = req.drafts[activityIndex];
   const planned = req.plan?.activities[activityIndex].stations ?? [];
   const kindsChosen = req.mode === 'manual';
-  for (const { position, instruction } of offTopic) planned[position] = aimedAt(planned[position], instruction, kindsChosen);
+  for (const { position, instruction } of rewrites) planned[position] = aimedAt(planned[position], instruction, kindsChosen);
   req.markModified('plan');
-  const rewritten = await Promise.all(offTopic.map(async ({ position, instruction }) => {
+  const rewritten = await Promise.all(rewrites.map(async ({ position, instruction }) => {
     try {
       const station = await rewriteStation(ctx, activityIndex, position, `Write this station about the requested topic of the activity. ${instruction}`);
       if (isBlocked(station, new Set(station.evidenceIds))) return [];
       stations[position] = station;
       return [position];
     } catch (err) {
-      console.error('[aiAgent] an off topic station stays as written', String(req._id), err);
+      console.error('[aiAgent] a station that needs a rewrite stays as written', String(req._id), err);
       return [];
     }
   }));
   req.markModified('drafts');
-  await ctx.record('check_rewrite', `תחנות שיצאו מהנושא ונכתבו מחדש: ${rewritten.flat().length} מתוך ${offTopic.length}`, 0, false);
+  await ctx.record('check_rewrite', `תחנות שנכתבו מחדש אחרי הבדיקה: ${rewritten.flat().length} מתוך ${rewrites.length}`, 0, false);
   return rewritten.flat();
 }
 
@@ -694,8 +695,8 @@ async function checkAll(ctx: RunContext): Promise<void> {
   req.status = 'checking';
   await ctx.progress('checking');
   await Promise.all(req.drafts.map(async (_, index) => {
-    const offTopic = await checkStations(ctx, index);
-    const rewritten = offTopic.length > 0 ? await rewriteOffTopic(ctx, index, offTopic) : [];
+    const rewrites = await checkStations(ctx, index);
+    const rewritten = rewrites.length > 0 ? await rewriteStations(ctx, index, rewrites) : [];
     if (rewritten.length > 0) await checkStations(ctx, index, rewritten);
   }));
   for (const draft of req.drafts) {

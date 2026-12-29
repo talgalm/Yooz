@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanContent, cleanText, crossStationDuplicates, STATION_FORMATS, validateStation } from './stationFormats';
+import { cleanContent, cleanText, crossStationDuplicates, STATION_FORMATS, tidyStation, validateStation, withoutStepNumbers } from './stationFormats';
 import { blockingProblems, coverageFrom, limitsFor, sanitizePlan, webTargets, writingReserve } from './agentRunner';
 import { evidenceFull, writeSchema } from './agentPrompts';
 import { CHUNK_WORDS } from './chunking';
@@ -188,4 +188,14 @@ test('the station name and description never take the place of a format field', 
 test('a full bank passage reaches the model uncut', () => {
   const text = Array.from({ length: CHUNK_WORDS }, () => 'מילהארוכה').join(' ');
   assert.ok(evidenceFull({ id: 'P1', kind: 'bank', text }).endsWith(text));
+});
+
+test('cards that say their own place lose the number, and only when all of them do', () => {
+  const bare = ['עוצרים', 'מנתקים', 'נועלים'];
+  for (const numbered of [['1. עוצרים', '2. מנתקים', '3. נועלים'], ['1) עוצרים', '2) מנתקים', '3) נועלים'], ['1 - עוצרים', '2 - מנתקים', '3 - נועלים'], ['שלב 1: עוצרים', 'שלב 2: מנתקים', 'שלב 3: נועלים']]) assert.deepEqual(withoutStepNumbers(numbered), bare);
+  assert.deepEqual(withoutStepNumbers(['Step 1: stop', 'Step 2: lock']), ['stop', 'lock']);
+  for (const kept of [bare, ['2. עוצרים', '1. מנתקים', '3. נועלים'], ['1. עוצרים', 'מנתקים', '3. נועלים'], ['1.5 מטר', '2.5 מטר', '3.5 מטר'], ['1', '2', '3'], ['1.', '2.', '3.'], ['1-3 דקות', '2-4 דקות', '3-5 דקות']]) assert.deepEqual(withoutStepNumbers(kept), kept);
+  assert.deepEqual(tidyStation('order', { rounds: [{ title: 'סדרו', cards: ['1. עוצרים', '2. נועלים'], sourceIds: ['P1'] }] }), { rounds: [{ title: 'סדרו', cards: ['עוצרים', 'נועלים'], sourceIds: ['P1'] }] });
+  const trivia = { questions: [triviaQuestion('1. מה מגן על הראש?')] };
+  assert.equal(tidyStation('trivia', trivia), trivia);
 });

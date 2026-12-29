@@ -165,7 +165,7 @@ test('a check that fails, is cut or returns junk leaves the content as written a
     let spent = 0;
     globalThis.fetch = reply as typeof fetch;
     const reviewed = await reviewPackage(content, { add: (usd) => { spent += usd; } });
-    assert.deepEqual(reviewed, { lesson: content.lesson, stations: content.stations, completed: false, lessonFixed: false, itemsFixed: 0 }, name);
+    assert.deepEqual(reviewed, { lesson: content.lesson, stations: content.stations, completed: false, lessonFixed: false, itemsFixed: 0, roundsRemoved: 0, unordered: [] }, name);
     assert.equal(spent > 0, billed, name);
     assert.match(reviewNote(reviewed), /לא הושלמה/);
   }
@@ -206,15 +206,56 @@ test('when an item cannot go back beside the other fixes, its whole station retu
   const content = packageOf(['trueFalse']);
   const marked = (marks: boolean[]): RetestStation => ({ ...content.stations[0], content: { statements: marks.map((isTrue, i) => statement(i + 1, isTrue)) } });
   globalThis.fetch = (async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"answers": [[1], [1], [1], [1]]}' }] }, finishReason: 'STOP' }] }), { status: 200 })) as typeof fetch;
-  const reviewed = await withoutFailedFixes(content, { lesson, stations: [marked([false, true, true, true])], completed: true, lessonFixed: false, itemsFixed: 2 }, { add: () => undefined });
+  const reviewed = await withoutFailedFixes(content, { lesson, stations: [marked([false, true, true, true])], completed: true, lessonFixed: false, itemsFixed: 2, roundsRemoved: 0, unordered: [] }, { add: () => undefined });
   assert.deepEqual(reviewed.stations, content.stations);
   assert.equal(reviewed.itemsFixed, 0);
 });
 
 test('the log says what the check fixed, and nothing when it fixed nothing', async () => {
   const { reviewNote } = await import('./packageReview');
-  const reviewed = { lesson, stations: [], completed: true, lessonFixed: false, itemsFixed: 0 };
+  const reviewed = { lesson, stations: [], completed: true, lessonFixed: false, itemsFixed: 0, roundsRemoved: 0, unordered: [] };
   assert.equal(reviewNote(reviewed), '');
   assert.equal(reviewNote({ ...reviewed, itemsFixed: 1 }), 'בדיקת התוכן עם AI תיקנה פריט אחד');
   assert.equal(reviewNote({ ...reviewed, lessonFixed: true, itemsFixed: 3 }), 'בדיקת התוכן עם AI תיקנה את קטע הלימוד ועוד 3 פריטים');
+  assert.equal(reviewNote({ ...reviewed, roundsRemoved: 1 }), 'בדיקת התוכן עם AI הסירה סבב סידור אחד בלי סדר אמיתי');
+  assert.equal(reviewNote({ ...reviewed, itemsFixed: 2, roundsRemoved: 2 }), 'בדיקת התוכן עם AI תיקנה 2 פריטים, והסירה 2 סבבי סידור בלי סדר אמיתי');
+});
+
+test('the check is told about the mistakes seen before, only those that fit the package', async () => {
+  const { reviewPrompt, reviewSchema } = await import('./packageReview');
+  const full = reviewPrompt(packageOf(ALL_KINDS));
+  for (const told of [/Two right answers/, /A rule that lost its condition/, /that the lesson never gives/, /Hebrew that a worker stumbles on/, /false order[\s\S]*in noOrder/]) assert.match(full, told);
+  assert.doesNotMatch(full, /The same fact asked twice/);
+  const quiz = reviewPrompt(packageOf(['trueFalse'], { lesson: null, language: 'en' }));
+  assert.doesNotMatch(quiz, /Two right answers|noOrder|that the lesson never gives|Hebrew that a worker/);
+  assert.match(quiz, /A statement that claims nothing/);
+  assert.ok((reviewSchema(packageOf(['order'])).required as string[]).includes('noOrder'));
+  assert.ok(!(reviewSchema(packageOf(['trivia'])).required as string[]).includes('noOrder'));
+});
+
+test('ordering rounds without a real order are taken out, and a station left with none is reported for replacing', async () => {
+  const { withoutFalseOrder } = await import('./packageReview');
+  const two: RetestStation = { kind: 'order', title: 'שני סבבים', content: { rounds: [round(1), round(2)] } };
+  const one: RetestStation = { kind: 'order', title: 'סבב אחד', content: { rounds: [round(3)] } };
+  const reviewed = { lesson, stations: [two, STATIONS.trivia(), one], completed: true, lessonFixed: false, itemsFixed: 0, roundsRemoved: 0, unordered: [] };
+  const checked = withoutFalseOrder(reviewed, [1, 3, 3, 9, 'x']);
+  assert.deepEqual(checked.stations, [{ ...two, content: { rounds: [round(2)] } }, STATIONS.trivia(), one]);
+  assert.deepEqual([checked.roundsRemoved, checked.unordered], [1, [2]]);
+  for (const none of [undefined, null, 'none', []]) assert.deepEqual(withoutFalseOrder(reviewed, none), reviewed);
+});
+
+test('a station without a real order is replaced, and when that fails it goes only if another station is left', async () => {
+  const { replaceUnordered } = await import('./packageReview');
+  const [order, trivia] = [STATIONS.order(), STATIONS.trivia()];
+  const seen: RetestStation[][] = [];
+  const replaced = await replaceUnordered({ stations: [order, trivia], unordered: [0] }, async (others) => {
+    seen.push(others);
+    return STATIONS.trueFalse();
+  });
+  assert.deepEqual(replaced, [STATIONS.trueFalse(), trivia]);
+  assert.deepEqual(seen, [[trivia]]);
+  const refuse = async () => { throw new Error('offline'); };
+  assert.deepEqual(await replaceUnordered({ stations: [order, trivia], unordered: [0] }, refuse), [trivia]);
+  assert.deepEqual(await replaceUnordered({ stations: [order], unordered: [0] }, refuse), [order]);
+  assert.deepEqual(await replaceUnordered({ stations: [order, order], unordered: [0, 1] }, refuse), [order]);
 });

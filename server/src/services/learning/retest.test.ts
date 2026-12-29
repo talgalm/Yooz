@@ -18,6 +18,8 @@ test('a topic with an en dash, an em dash or other quotes still matches after th
   assert.equal(topicKey(`Hot work${EM_DASH}permits`), topicKey('Hot work - permits'));
   assert.equal(topicKey('כיבוי ״מים״'), topicKey('כיבוי "מים"'));
   assert.equal(topicKey(`Range 1${EN_DASH}3`), topicKey(cleanContent(`Range 1${EN_DASH}3`)));
+  const misspelled = 'זיהוי נסיונות התחזות';
+  assert.equal(matchTopic([FIRE, misspelled], cleanContent(misspelled)), misspelled);
   assert.equal(matchTopic([FIRE], 'נושא אחר'), undefined);
   assert.equal(matchTopic([FIRE], ''), undefined);
 });
