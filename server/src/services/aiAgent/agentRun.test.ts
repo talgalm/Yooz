@@ -156,6 +156,29 @@ test('the check fixes items, has an off topic station written again and checks i
   assert.doesNotMatch(checks[1], /STATION 1|offTopic/);
 });
 
+test('an ordering station without a real order becomes questions, or stays marked when its rewrite fails', async () => {
+  const cards = ['לא משאילים מפתח', 'לא עוקפים מנעול', 'לא נועלים בשביל אחר'];
+  const order = { stationTitle: 'סדר', stationDescription: 'תיאור', rounds: [{ title: 'סדרו את הכללים', cards: cards.map((card, i) => `${i + 1}. ${card}`), sourceIds: ['P1'] }] };
+  const question = (n: number) => ({ text: `מה אסור לעשות עם מפתח מספר ${n}?`, answers: [`להשאיל ${n}`, `לשמור ${n}`, `לסמן ${n}`, `לרשום ${n}`], correctIndex: 0, explanation: 'לא משאילים מפתח.', sourceIds: ['P1'] });
+  const questions = { stationTitle: 'כללי המפתח', stationDescription: 'תיאור', questions: [1, 2, 3].map(question) };
+  const rewritesTo = (rewrite: Answer) => run({
+    plan: () => ({ json: planOf(1, 'order') }),
+    write: ({ prompt }) => (prompt.includes('which have no fixed order') ? rewrite : { json: { ...order, stationTitle: /Title idea: ([^.]+)\./.exec(prompt)?.[1] ?? '' } }),
+    check: (_call, turn) => ({ json: turn === 1 ? { ...clean, noOrder: [{ station: 2, item: 1 }] } : clean }),
+  });
+
+  const replaced = await rewritesTo({ json: questions });
+  assert.deepEqual(replaced.req.drafts[0].stations.map((station) => station.kind), ['order', 'trivia']);
+  assert.deepEqual((replaced.req.drafts[0].stations[0].content.rounds as { cards: string[] }[])[0].cards, cards);
+  assert.ok(replaced.of('write').some(({ prompt }) => prompt.includes(`no fixed order: ${cards.join('; ')}`)));
+  assert.equal(replaced.of('check').length, 2);
+
+  const failed = await rewritesTo({ status: 400 });
+  assert.equal(failed.req.status, 'ready');
+  assert.deepEqual(failed.req.drafts[0].stations.map((station) => station.kind), ['order', 'order']);
+  assert.ok(failed.req.drafts[0].stations[1].problems.some((problem) => problem.includes('no real order')));
+});
+
 test('after a person approved the plan the check fixes items, but never replaces a station', async () => {
   const { req, of } = await run(fixAndRewrite, { approvePlan: true });
   assert.equal(req.status, 'ready');

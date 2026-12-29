@@ -1,7 +1,9 @@
 import { languageOf } from '../../utils/languages';
+import { falseOrderLine, knownMistakeLines } from '../knownMistakes';
 import { addsNoProblem, applyFixes, INDEX, isItem, TEXT, TEXTS, type Item } from '../learning/packageReview';
 import { evidenceFull } from './agentPrompts';
 import { EDITOR_CALL, generate, IncompleteAnswer, parseJson } from './gemini';
+import { similarItems } from './similarItems';
 import { cleanContent, describeProblems, needsSources, validateStation, type Problem } from './stationFormats';
 import type { DraftActivity, DraftStation, Evidence, Language, StationKind } from './types';
 
@@ -65,10 +67,11 @@ export interface CheckInput {
   evidence: Evidence[];
   draft: DraftActivity;
   planApproved?: boolean;
+  kindsChosen?: boolean;
   rewritten?: number[];
 }
 
-export interface OffTopicStation {
+export interface StationRewrite {
   position: number;
   reason: string;
   instruction: string;
@@ -77,7 +80,7 @@ export interface OffTopicStation {
 export interface CheckedActivity {
   draft: DraftActivity;
   fixed: string[];
-  offTopic: OffTopicStation[];
+  rewrites: StationRewrite[];
 }
 
 function checksTopic({ planApproved, rewritten }: CheckInput): boolean {
@@ -86,6 +89,15 @@ function checksTopic({ planApproved, rewritten }: CheckInput): boolean {
 
 function checkedPositions({ draft, rewritten }: CheckInput): number[] {
   return rewritten ?? draft.stations.map((_, position) => position);
+}
+
+function checkedKinds(input: CheckInput): StationKind[] {
+  return [...new Set(checkedPositions(input).map((position) => input.draft.stations[position].kind))];
+}
+
+function similarItemsLine(input: CheckInput): string[] {
+  const pairs = similarItems(input.draft.stations, checkedPositions(input));
+  return pairs.length > 0 ? [`These pairs of items (station.item) share many words, so check first whether they ask about the same fact: ${pairs.map((pair) => pair.join(' and ')).join('; ')}.`] : [];
 }
 
 function itemsOf(station: DraftStation): Item[] {
@@ -106,17 +118,23 @@ function stationLines(station: DraftStation, position: number): string[] {
   ];
 }
 
-const TOPIC_RULE = 'Also check that every station is about the requested topic. The topic is what the request asks the activity to be about; when the request lists the other subjects of its source file (after "שעוסק גם ב:" or "which also covers:"), those subjects are context, not the topic. A station that mainly tests one of those other subjects, or anything outside the topic, goes in offTopic with its number, the reason, and a one sentence instruction in English for rewriting it about the requested topic (which part of the topic it should test). Do not fix the items of an off-topic station. A request without such a list asks for everything it names.';
+const NO_ORDER_PROBLEM = 'order: the material gives no real order for these cards';
+
+const TOPIC_RULE = 'Also check that every station is about the requested topic. The topic is what the request asks the activity to be about; when the request lists the other subjects of its source file (after "שעוסק גם ב:" or "which also covers:"), those subjects are context, not the topic. Judge a station by what its items test, not by its title. A station that mainly tests one of those other subjects, or anything outside the topic, goes in offTopic with its number, the reason, and a one sentence instruction in English for rewriting it about the requested topic (which part of the topic it should test). Do not fix the items of an off-topic station. A request without such a list asks for everything it names.';
 
 export function checkPrompt(input: CheckInput): string {
   const { draft, evidence } = input;
   const language = languageOf(input.language).name;
   const positions = checkedPositions(input);
+  const kinds = checkedKinds(input);
   const cited = new Set(positions.flatMap((position) => draft.stations[position].evidenceIds));
   return [
     `You are the senior editor of game based workplace training in ${language}. The activity below was built from the company documents: stations of multiple choice questions (trivia), true/false statements (trueFalse), ordering cards (order), a ball game with short answers (ballGame), typed short answers (enteringText), a riddle, short text screens and a feedback form. Check it against the source material and fix only what is wrong.`,
-    `A problem is: a fact, number or rule that the material contradicts or does not support; a wrong answer marked correct, or a TRUE/FALSE mark that is wrong (check each statement: does it describe what the material says is right? then it is TRUE); a question with two correct answers or none; an answer that does not answer its question; ordering cards that are not in the order the material gives; a riddle or typed answer that is wrong, or that the clue does not lead to; a spelling, grammar or gender agreement mistake, a garbled word, or a word in another alphabet where ${language} is needed.`,
+    `A problem is: a fact, number or rule that the material contradicts or does not support; a wrong answer marked correct, or a TRUE/FALSE mark that is wrong (check each statement: does it describe what the material says is right? then it is TRUE); a question with two correct answers or none; an answer that does not answer its question; ordering cards of a real sequence that are listed in the wrong order; a riddle or typed answer that is wrong, or that the clue does not lead to; a spelling, grammar or gender agreement mistake, a garbled word, or a word in another alphabet where ${language} is needed.`,
     'For each item with a problem, return its station number and item number (item counted from 1) and the corrected fields of that item, with the same field names as shown, plus problem: one short sentence on what was wrong. Change as little as needed and keep the item testing the same point. A trivia question keeps exactly 4 answers and correctIndex counts from 0. A ballGame question keeps one correct answer and exactly 3 wrong ones, 1-3 words each. Order cards are listed in the correct order. Item 0 is the station itself: its title, its description and, for text, riddle and form stations, their own fields. Leave correct items out of the list.',
+    ...knownMistakeLines({ place: 'activity', kinds, language: input.language }),
+    ...similarItemsLine(input),
+    ...falseOrderLine(kinds, 'Put the station and the item of such a round in noOrder, and do not fix it.'),
     ...(checksTopic(input) ? [TOPIC_RULE] : []),
     'For the activity title, intro and outro, set changed to true only if they have a factual or language mistake, and then return all three with the smallest change. Otherwise set changed to false and return them as is.',
     `Write in natural ${language}, plain hyphens only. Do not mention the material, documents or ids in the text.`,
@@ -136,10 +154,11 @@ export function checkPrompt(input: CheckInput): string {
   ].join('\n');
 }
 
-export function checkSchema(withTopic: boolean): Record<string, unknown> {
+export function checkSchema(withTopic: boolean, withOrder = false): Record<string, unknown> {
   const objectOf = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties) });
   return objectOf({
     ...(withTopic && { offTopic: { type: 'array', items: objectOf({ station: INDEX, reason: TEXT, instruction: TEXT }) } }),
+    ...(withOrder && { noOrder: { type: 'array', items: objectOf({ station: INDEX, item: INDEX }) } }),
     activity: objectOf({ changed: { type: 'boolean' }, problem: TEXT, title: TEXT, intro: TEXT, outro: TEXT }),
     fixes: { type: 'array', items: FIX_SCHEMA },
   });
@@ -173,8 +192,8 @@ function problemKeys(problems: Problem[]): string[] {
   return problems.map(({ code, item }) => `${code} ${item ?? ''}`);
 }
 
-function offTopicIn(answer: Item, input: CheckInput): OffTopicStation[] {
-  const found = new Map<number, OffTopicStation>();
+function offTopicIn(answer: Item, input: CheckInput): StationRewrite[] {
+  const found = new Map<number, StationRewrite>();
   for (const each of Array.isArray(answer.offTopic) ? answer.offTopic.filter(isItem) : []) {
     const position = Number(each.station) - 1;
     const station = input.draft.stations[position];
@@ -183,15 +202,41 @@ function offTopicIn(answer: Item, input: CheckInput): OffTopicStation[] {
   return [...found.values()];
 }
 
+function falseOrdersIn(answer: Item, input: CheckInput): Map<number, Set<number>> {
+  const found = new Map<number, Set<number>>();
+  const checked = checkedPositions(input);
+  for (const each of Array.isArray(answer.noOrder) ? answer.noOrder.filter(isItem) : []) {
+    const position = Number(each.station) - 1;
+    const round = Number(each.item) - 1;
+    const station = checked.includes(position) ? input.draft.stations[position] : undefined;
+    if (station?.kind === 'order' && itemsOf(station)[round]) found.set(position, (found.get(position) ?? new Set()).add(round));
+  }
+  return found;
+}
+
+function withoutRounds(station: DraftStation, dropped: Set<number>): DraftStation {
+  const content = { ...station.content, rounds: itemsOf(station).filter((_, round) => !dropped.has(round)) };
+  return { ...station, content, problems: problemsOf({ ...station, content }).map((p) => describeProblems([p])) };
+}
+
+function unorderedRewrite(station: DraftStation, position: number): StationRewrite {
+  const cards = itemsOf(station).flatMap((round) => (Array.isArray(round.cards) ? round.cards : []));
+  return { position, reason: 'אין סדר אמיתי בין הכרטיסים', instruction: `Ask about these rules, which have no fixed order: ${cards.join('; ')}` };
+}
+
 export function applyCheck(input: CheckInput, answer: Item & { fixes: unknown[] }): CheckedActivity {
   const { draft } = input;
   const offTopic = checksTopic(input) ? offTopicIn(answer, input) : [];
-  const open = new Set(checkedPositions(input).filter((position) => !offTopic.some((each) => each.position === position)));
+  const falseOrders = falseOrdersIn(answer, input);
+  const unordered = [...falseOrders].filter(([position, rounds]) => rounds.size === itemsOf(draft.stations[position]).length).map(([position]) => position);
+  const replaced = checksTopic(input) && !input.kindsChosen ? unordered.filter((position) => !offTopic.some((each) => each.position === position)) : [];
+  const rewrites = [...offTopic, ...replaced.map((position) => unorderedRewrite(draft.stations[position], position))];
+  const open = new Set(checkedPositions(input).filter((position) => !rewrites.some((each) => each.position === position)));
   const stations = [...draft.stations];
   const fixed: string[] = [];
   const accept = (fix: Item): boolean => {
     const position = Number(fix.station) - 1;
-    if (!open.has(position)) return false;
+    if (!open.has(position) || falseOrders.get(position)?.has(Number(fix.item) - 1)) return false;
     const before = stations[position];
     const after = withFix(before, fix);
     const problems = problemsOf(after);
@@ -201,9 +246,17 @@ export function applyCheck(input: CheckInput, answer: Item & { fixes: unknown[] 
     return true;
   };
   applyFixes(answer.fixes.filter(isItem), accept);
+  for (const [position, rounds] of falseOrders) {
+    if (unordered.includes(position)) {
+      stations[position] = { ...stations[position], problems: [...stations[position].problems, NO_ORDER_PROBLEM] };
+    } else if (open.has(position)) {
+      stations[position] = withoutRounds(stations[position], rounds);
+      fixed.push(...[...rounds].map((round) => `${position + 1}.${round + 1} אין סדר אמיתי בין הכרטיסים, והסבב הוסר`));
+    }
+  }
   const { activity } = answer;
-  if (!isItem(activity) || activity.changed !== true) return { draft: { ...draft, stations }, fixed, offTopic };
-  return { draft: { ...withFields(draft, activity, ACTIVITY_NAMES), stations }, fixed: [...fixed, String(activity.problem)], offTopic };
+  if (!isItem(activity) || activity.changed !== true) return { draft: { ...draft, stations }, fixed, rewrites };
+  return { draft: { ...withFields(draft, activity, ACTIVITY_NAMES), stations }, fixed: [...fixed, String(activity.problem)], rewrites };
 }
 
 function isCheckAnswer(answer: unknown): answer is Item & { fixes: unknown[] } {
@@ -215,7 +268,7 @@ export async function checkActivity(input: CheckInput): Promise<{ checked: Check
     const response = await generate({
       ...EDITOR_CALL,
       contents: [{ role: 'user', parts: [{ text: checkPrompt(input) }] }],
-      jsonSchema: checkSchema(checksTopic(input)),
+      jsonSchema: checkSchema(checksTopic(input), checkedKinds(input).includes('order')),
       temperature: 0,
     });
     const answer = parseJson<unknown>(response.text);
@@ -232,7 +285,7 @@ export function checkNote(checked: CheckedActivity | null): string {
   if (!checked) return 'בדיקת התוכן עם AI לא הושלמה, והפעילות נשארה כפי שנכתבה';
   const parts = [
     checked.fixed.length > 0 ? `תיקונים: ${checked.fixed.join('; ')}` : '',
-    checked.offTopic.length > 0 ? `תחנות מחוץ לנושא: ${checked.offTopic.map(({ position, reason }) => `${position + 1} (${reason})`).join('; ')}` : '',
+    checked.rewrites.length > 0 ? `תחנות לכתיבה מחדש: ${checked.rewrites.map(({ position, reason }) => `${position + 1} (${reason})`).join('; ')}` : '',
   ].filter(Boolean);
   return `בדיקת התוכן עם AI: ${parts.join('. ') || 'לא נמצאו בעיות'}`;
 }

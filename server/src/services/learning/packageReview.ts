@@ -1,6 +1,7 @@
 import { languageOf } from '../../utils/languages';
 import { generate, IncompleteAnswer, parseJson, REVIEW_CALL } from '../aiAgent/gemini';
 import { cleanContent, LIMITS } from '../aiAgent/stationFormats';
+import { falseOrderLine, knownMistakeLines } from '../knownMistakes';
 import { checkAnswers } from './answerCheck';
 import { GERSHAYIM_RULE, lessonTextProblems, passageBlock, proofSourceOf, retestStationProblems, type CostMeter, type Passage } from './content';
 import { ITEM_LIST, retestItemsOf, stationItemTexts } from './retestStations';
@@ -63,7 +64,7 @@ const KIND_REVIEWS: Record<RetestKind, KindReview> = {
     label: 'ORDER',
     plural: 'ordering rounds',
     fields: { title: TEXT, cards: TEXTS },
-    problems: ['cards in an order that the material does not give'],
+    problems: ['cards of a real sequence that are listed in the wrong order'],
     rule: `An ordering round lists its cards in the correct order and keeps the same number of cards, each of at most ${LIMITS.card} characters. Its order may come from the lesson or from the test questions in the material.`,
     head: (item) => `: ${item.title ?? ''}`,
     details: (item) => textsOf(item.cards).map((card, i) => `   ${i + 1}. ${card}`),
@@ -97,6 +98,8 @@ export interface ReviewedContent {
   completed: boolean;
   lessonFixed: boolean;
   itemsFixed: number;
+  roundsRemoved: number;
+  unordered: number[];
 }
 
 interface ItemFix {
@@ -142,6 +145,8 @@ export function reviewPrompt(content: WrittenPackage): string {
     `You are the senior editor of remedial training for a worker who failed a workplace test. A cheaper model wrote the package below: ${content.lesson ? 'a short lesson, then a retest' : 'a short retest'} (${kinds.map((kind) => KIND_REVIEWS[kind].plural).join(', ')}), in ${language}. Check it against the source material and fix only what is wrong.`,
     `A problem is: ${problems.join('; ')}.`,
     'For each item with a problem, return the full corrected item with its number (index, counted from 1). Change as little as needed and keep the item testing the same point. Leave correct items out of the lists.',
+    ...knownMistakeLines({ place: 'package', kinds, language: content.language, withLesson: Boolean(content.lesson) }),
+    ...falseOrderLine(kinds, 'Put the number of such a round in noOrder, and do not fix it.'),
     `Rules for an item you correct, never a reason to change a correct one: ${kinds.map((kind) => KIND_REVIEWS[kind].rule).join(' ')} ${GERSHAYIM_RULE}`,
     ...(content.lesson ? ['For the lesson, set changed to true only if it has a factual or language mistake, and then return the whole corrected lesson with the smallest change, the same paragraphs, about the same length and the same number of key points. Otherwise set changed to false and return it as is.'] : []),
     `Write in natural ${language}, plain hyphens only.`,
@@ -162,6 +167,7 @@ export function reviewSchema(content: Pick<WrittenPackage, 'lesson' | 'stations'
   return objectOf({
     ...(content.lesson && { lesson: objectOf({ changed: { type: 'boolean' }, problem: TEXT, ...LESSON_FIELDS }) }),
     ...Object.fromEntries(lists),
+    ...(content.stations.some(({ kind }) => kind === 'order') && { noOrder: { type: 'array', items: INDEX } }),
   });
 }
 
@@ -252,7 +258,7 @@ function fixedLesson(lesson: Lesson, fix: unknown, maxWords: number): Lesson | n
 export function applyReview(content: WrittenPackage, answer: Item): ReviewedContent {
   const lesson = content.lesson && fixedLesson(content.lesson, answer.lesson, content.maxWords);
   const stations = fixedStations(content, answer);
-  return { lesson: lesson ?? content.lesson, stations, completed: true, lessonFixed: Boolean(lesson), itemsFixed: changedCount(content.stations, stations) };
+  return { lesson: lesson ?? content.lesson, stations, completed: true, lessonFixed: Boolean(lesson), itemsFixed: changedCount(content.stations, stations), roundsRemoved: 0, unordered: [] };
 }
 
 export async function withoutFailedFixes(content: WrittenPackage, reviewed: ReviewedContent, meter: CostMeter): Promise<ReviewedContent> {
@@ -273,12 +279,43 @@ export async function withoutFailedFixes(content: WrittenPackage, reviewed: Revi
   return { ...reviewed, stations, itemsFixed: changedCount(content.stations, stations) };
 }
 
+export function withoutFalseOrder(reviewed: ReviewedContent, noOrder: unknown): ReviewedContent {
+  const flagged = new Set(Array.isArray(noOrder) ? noOrder.map(Number) : []);
+  const places = placesOf(reviewed.stations, 'order').filter((_, i) => flagged.has(i + 1));
+  const unordered: number[] = [];
+  let roundsRemoved = 0;
+  const stations = reviewed.stations.map((station, position) => {
+    const dropped = new Set(places.filter((place) => place.station === position).map(({ item }) => item));
+    const kept = retestItemsOf(station).filter((_, i) => !dropped.has(i));
+    if (dropped.size === 0) return station;
+    if (kept.length === 0) {
+      unordered.push(position);
+      return station;
+    }
+    roundsRemoved += dropped.size;
+    return withItems(station, kept);
+  });
+  return { ...reviewed, stations, roundsRemoved, unordered };
+}
+
+export async function replaceUnordered({ stations, unordered }: Pick<ReviewedContent, 'stations' | 'unordered'>, write: (others: RetestStation[]) => Promise<RetestStation>): Promise<RetestStation[]> {
+  const current: (RetestStation | null)[] = [...stations];
+  for (const position of unordered) {
+    const others = current.filter((station, i): station is RetestStation => i !== position && station !== null);
+    current[position] = await write(others).catch((err: unknown) => {
+      console.warn('[learning] a station without a real order was not replaced', err);
+      return others.length > 0 ? null : stations[position];
+    });
+  }
+  return current.filter((station) => station !== null);
+}
+
 function isFullAnswer(answer: unknown, content: WrittenPackage): answer is Item {
   return isItem(answer) && kindsIn(content.stations).every((kind) => Array.isArray(answer[kind]));
 }
 
 export async function reviewPackage(content: WrittenPackage, meter: CostMeter): Promise<ReviewedContent> {
-  const asWritten: ReviewedContent = { lesson: content.lesson, stations: content.stations, completed: false, lessonFixed: false, itemsFixed: 0 };
+  const asWritten: ReviewedContent = { lesson: content.lesson, stations: content.stations, completed: false, lessonFixed: false, itemsFixed: 0, roundsRemoved: 0, unordered: [] };
   try {
     const response = await generate({
       ...REVIEW_CALL,
@@ -288,7 +325,7 @@ export async function reviewPackage(content: WrittenPackage, meter: CostMeter): 
     });
     meter.add(response.costUsd);
     const answer = parseJson<unknown>(response.text);
-    if (isFullAnswer(answer, content)) return await withoutFailedFixes(content, applyReview(content, answer), meter);
+    if (isFullAnswer(answer, content)) return withoutFalseOrder(await withoutFailedFixes(content, applyReview(content, answer), meter), answer.noOrder);
     console.warn('[learning] the content check returned an unreadable answer');
   } catch (err) {
     if (err instanceof IncompleteAnswer) meter.add(err.costUsd);
@@ -301,5 +338,7 @@ export function reviewNote(review: ReviewedContent): string {
   if (!review.completed) return `בדיקת התוכן עם AI לא הושלמה, ולכן ${review.lesson ? 'קטע הלימוד והתחנות נשארו' : 'התחנות נשארו'} כפי שנכתבו`;
   const items = review.itemsFixed === 1 ? 'פריט אחד' : `${review.itemsFixed} פריטים`;
   const parts = [review.lessonFixed ? 'את קטע הלימוד' : '', review.itemsFixed > 0 ? items : ''].filter(Boolean);
-  return parts.length > 0 ? `בדיקת התוכן עם AI תיקנה ${parts.join(' ועוד ')}` : '';
+  const rounds = review.roundsRemoved === 1 ? 'סבב סידור אחד' : `${review.roundsRemoved} סבבי סידור`;
+  const actions = [parts.length > 0 ? `תיקנה ${parts.join(' ועוד ')}` : '', review.roundsRemoved > 0 ? `הסירה ${rounds} בלי סדר אמיתי` : ''].filter(Boolean);
+  return actions.length > 0 ? `בדיקת התוכן עם AI ${actions.join(', ו')}` : '';
 }

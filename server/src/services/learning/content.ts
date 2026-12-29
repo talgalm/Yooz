@@ -2,11 +2,12 @@ import { Types } from 'mongoose';
 import { KnowledgeDocument } from '../../models';
 import { EDITOR_CALL, generate, LEARNING_MODEL, LESSON_CALL, parseJson, SEARCH_MODEL, type GenerateOptions, type GenerateResult } from '../aiAgent/gemini';
 import { WHOLE_BANK_WORD_LIMIT } from '../aiAgent/knowledgeBank';
-import { cleanContent, cleanText, LIMITS as TEXT_LIMITS, normalizeForCompare, STATION_FORMATS } from '../aiAgent/stationFormats';
+import { cleanContent, cleanText, LIMITS as TEXT_LIMITS, normalizeForCompare, STATION_FORMATS, tidyStation } from '../aiAgent/stationFormats';
 import { searchChunks } from '../aiAgent/vectorSearch';
 import { checkAnswers } from './answerCheck';
 import { ITEM_LIST, retestItemsOf, stationItemTexts } from './retestStations';
 import type { Lesson, LearningLanguage, LessonSource, RetestKind, RetestStation } from './types';
+import { correctHebrewSpelling } from '../../utils/hebrewSpelling';
 import { languageOf } from '../../utils/languages';
 
 const MAX_ATTEMPTS = 3;
@@ -30,9 +31,13 @@ export function topicKey(name: string): string {
   return name.normalize('NFKC').toLowerCase().replace(TOPIC_SEPARATORS, ' ').trim();
 }
 
+function comparedTopic(name: string): string {
+  return correctHebrewSpelling(topicKey(name));
+}
+
 export function matchTopic(topics: string[], name: unknown): string | undefined {
-  const key = topicKey(typeof name === 'string' ? name : '');
-  return key ? topics.find((topic) => topicKey(topic) === key) : undefined;
+  const key = comparedTopic(typeof name === 'string' ? name : '');
+  return key ? topics.find((topic) => comparedTopic(topic) === key) : undefined;
 }
 
 export interface Passage {
@@ -104,7 +109,7 @@ async function askTopics(questions: KeyedQuestion[], language: LearningLanguage,
   const parsed = parseJson<{ items?: { key?: unknown; topic?: unknown }[] }>(response.text);
   for (const item of parsed?.items ?? []) {
     const question = questions[Number(String(item.key ?? '').replace(/[[\]]/g, '')) - 1];
-    const topic = cleanText(String(item.topic ?? ''));
+    const topic = matchTopic(knownTopics, item.topic) ?? cleanText(String(item.topic ?? ''));
     if (question && topic) result.set(question.key, topic);
   }
   return result;
@@ -517,7 +522,7 @@ export async function writeRetestStation(input: {
     input.meter.add(response.costUsd);
     const { title, noSequence, ...written } = cleanContent(parseJson<Record<string, unknown>>(response.text) ?? {});
     if (sequence && noSequence === true) return null;
-    const content = withProofSentences(input.kind, written, proofChoices);
+    const content = withProofSentences(input.kind, tidyStation(input.kind, written), proofChoices);
     const problems = retestStationProblems(input.kind, content, input.count, input.topics, ids, [...input.originalQuestions.map((q) => q.text), ...(input.avoid ?? [])]);
     if (!String(title ?? '').trim()) problems.push('the station has no title');
     const source = proofSourceOf(material, input.lesson);

@@ -593,7 +593,9 @@ No admin auth — the `statsShareToken` is the credential.
   This is also the one place where a translation is checked (`translationCheck.ts`, 26.12), since
   nobody waits for it: the texts it just translated are stored as they came, then `REVIEW_CALL` (Luna, or
   3.8 Flash on low thinking) gets each batch of 40 beside its Hebrew and returns only real problems (a
-  lost negation, a wrong term, Hebrew left in). A fix replaces the cached text only if that text has
+  lost negation, a wrong term, Hebrew left in). The texts of a riddle go with the translated answer beside them
+  (`riddlesOf`, a `RIDDLE ANSWER` line), so the check sees when a clue gives the answer away or counts its
+  words wrongly. A fix replaces the cached text only if that text has
   not changed meanwhile, and passes the same `translatedText` guard as a translation; a failed check
   leaves the 3.1 text. Texts that were already in the cache are not checked again. The work runs
   under a lease per activity and language (`translate:<id>:<lang>`), so a second save, or the second
@@ -2380,7 +2382,12 @@ multer file that is too large is 413 `{error:'too_large'}`, never 500.
    activity reads all its stations against the passages they cite. Fixes are applied field by field
    (`KIND_FIELDS`), and a fix that adds a validation problem is undone; `applyFixes` is shared with the
    lesson check. Stations about another subject are written once more and then checked again, items
-   only. The rewrite replaces `teaches` with the check's instruction (`aimedAt`): with the old subject
+   only. The prompt also lists the mistakes that earlier checks missed (`knownMistakeLines`, see "Known
+   mistakes" below), and the pairs of items that share at least half of their words (`similarItems.ts`), so a
+   fact that is asked twice is found. An ordering round whose cards have no real order comes back in `noOrder`: the
+   round is removed, and when no round is left the station is written again as trivia about the same rules
+   (with `planApproved`, or in manual mode, it stays with a problem note for the person instead).
+   The rewrite replaces `teaches` with the check's instruction (`aimedAt`): with the old subject
    left in, the rewrite stayed off topic. An order station becomes trivia, because the only sequence in
    its passages is the off-topic one, unless a person chose the kinds (manual mode). When a person
    approved the plan (`planApproved`) the check only fixes items and never replaces a station. A rewrite
@@ -3448,6 +3455,17 @@ goes out as written, with a `content_check` log line, and the same line says how
 fixed. The cost goes to the process (`costUsd`). It is a `REVIEW_CALL`: Luna when `OPENAI_API_KEY` is set (its
 own check did at least as well as 3.8 for half the price), with `EDITOR_CALL` behind it. The last writing attempt
 stays on `EDITOR_CALL`, so a text Luna failed twice is tried by another model.
+The check also returns `noOrder`, the ordering rounds whose cards have no real order. Such a round is removed, and a
+station left without rounds is replaced by a trivia station (`replaceUnordered`); if that fails too the station is
+dropped, unless it is the only one.
+
+**Known mistakes** (`services/knownMistakes.ts`, 29.12): one list of the mistakes that the checks were seen to miss,
+as short rules that go into the prompts of all three checks: the activity check, the package check and the
+translation check. Each rule may be limited to station kinds, to one of the checks, to a language or to content
+with a lesson, so a prompt carries only what fits it. A mistake found on the site gets a row there. What code can
+fix goes in code and costs nothing: common Hebrew misspellings (`utils/hebrewSpelling.ts`, inside `cleanText`),
+and step numbers written on ordering cards, which gave the order away (`withoutStepNumbers`, inside `tidyStation`).
+Topic names are compared after the same spelling correction, so a corrected name still matches its topic.
 
 **Images and videos in the lesson** (`lessonMedia.ts`): up to 4, only for the weak topics. First
 the test's `topicMedia` (topic matched loosely: same words, or one contains the other), then the

@@ -24,7 +24,7 @@ import { answerKey, collectAnswers, passes, scoredItemAnswers, scoreOf, topicSco
 import { nextRoundTopics, refreshDue, refreshTopics, topicProfiles } from './knowledge';
 import { pointsFor, recordActivityKnowledge, recordTopics } from './knowledgeStore';
 import { pickLessonMedia, questionMediaOf } from './lessonMedia';
-import { reviewNote, reviewPackage } from './packageReview';
+import { replaceUnordered, reviewNote, reviewPackage } from './packageReview';
 import { adminErrorMessage, contactMessage, formatDate, lessonMessage, personalLinkMessage, refreshMessage, retestInstructions, retestMessage, type OutgoingMessage } from './messages';
 import { isQuietTime, nextSendTime, personalAreaOpen, reminderSendAt, RETEST_FINISH_GRACE_MS, retestClosesAt, retestDueAt, retestSendAt } from './schedule';
 import { itemsPerStation, retestDocsOf, retestItemCount, retestStationSettings, retestStationsOf, stationItemTexts } from './retestStations';
@@ -45,6 +45,7 @@ import {
   type LearningStatus,
   type Lesson,
   type LessonMedia,
+  type RetestKind,
   type RetestStation,
   type RetestState,
   type RoundRecord,
@@ -774,16 +775,22 @@ async function writeNewContent(proc: ProcessDoc, activity: IActivity, organizati
   }
   const evidence: Passage[] = sequenceEvidence(lesson, weakTopicQuestions(originals, input.graded ?? (proc.external ? externalGraded(proc.external.answers) : []), input.topics));
   const material = taughtMaterial(passages, lesson);
-  const stations: RetestStation[] = [];
-  for (const kind of retestKinds(settings.retestFormat, input.stations)) {
-    const avoid = [...input.avoid, ...stations.flatMap(stationItemTexts)];
-    const skipped = () => log(proc, 'content', 'לנושאים החלשים אין סדר שלבים אמיתי בחומר, ולכן במקום תחנת סידור נכתבה תחנת שאלות');
-    stations.push(await writeStation({ kind, count: 0, topics: input.topics, passages: material, lesson, evidence, originalQuestions: originals, avoid, takenTitles: stations.map((s) => s.title), language: proc.language, meter }, input.perStation, skipped));
-  }
+  const logQuestionsInstead = () => log(proc, 'content', 'לנושאים החלשים אין סדר שלבים אמיתי בחומר, ולכן במקום תחנת סידור נכתבה תחנת שאלות');
+  const writeBeside = (others: RetestStation[], kind: RetestKind, taught: Lesson | null): Promise<RetestStation> => {
+    const avoid = [...input.avoid, ...others.flatMap(stationItemTexts)];
+    return writeStation({ kind, count: 0, topics: input.topics, passages: taughtMaterial(passages, taught), lesson: taught, evidence, originalQuestions: originals, avoid, takenTitles: others.map((s) => s.title), language: proc.language, meter }, input.perStation, logQuestionsInstead);
+  };
+  const written: RetestStation[] = [];
+  for (const kind of retestKinds(settings.retestFormat, input.stations)) written.push(await writeBeside(written, kind, lesson));
   const seenTexts = [...originals.map((q) => q.text), ...input.avoid];
-  const reviewed = await reviewPackage({ topics: input.topics, passages: material, lesson, stations, seenTexts, maxWords: settings.lessonMaxWords, language: proc.language }, meter);
+  const reviewed = await reviewPackage({ topics: input.topics, passages: material, lesson, stations: written, seenTexts, maxWords: settings.lessonMaxWords, language: proc.language }, meter);
   proc.lesson = reviewed.lesson;
-  proc.retest = { questions: [], stations: reviewed.stations };
+  const stations = await replaceUnordered(reviewed, async (others) => {
+    const questions = await writeBeside(others, 'trivia', reviewed.lesson);
+    logQuestionsInstead();
+    return questions;
+  });
+  proc.retest = { questions: [], stations };
   proc.markModified('lesson');
   proc.markModified('retest');
   const parts = [lesson ? 'קטע לימוד' : '', `${stations.length} תחנות (${stations.map((s) => s.kind).join(', ')}) עם ${retestItemCount(proc.retest)} פריטים`];
