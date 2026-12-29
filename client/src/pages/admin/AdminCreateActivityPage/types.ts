@@ -1,3 +1,4 @@
+import type { Evidence, EvidencePage, EvidenceSuspect } from '../../../utils/evidenceBoard';
 import type { MapDesign } from '../../../utils/mapDesign';
 
 export type LoginField = 'email' | 'phoneNumber' | 'name';
@@ -107,6 +108,13 @@ export interface CustomInstructions {
   buttonText?: string;
 }
 
+export interface SavedEvidenceBoard {
+  enabled?: boolean;
+  suspects?: EvidenceSuspect[];
+  pages?: EvidencePage[];
+  evidence?: (Omit<Evidence, 'itemIndex'> & { itemIndex?: number | null })[];
+}
+
 export interface Activity {
   _id: string;
   name: string;
@@ -160,6 +168,7 @@ export interface Activity {
       routes?: number[];
       enabled: boolean;
     }[];
+    evidenceBoard?: SavedEvidenceBoard;
   };
   guidelines?: string;
   languages?: string[];

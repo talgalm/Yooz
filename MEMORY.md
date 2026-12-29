@@ -265,6 +265,7 @@ saving it empty `$unset`s it, like `opening`).
   `showStationNames?` (map: a name label under each station pin, §16).
   `cipherEnabled?` (map: the cipher button and the per-station characters, §16).
 - `popups?: IPopupMessage[]` — see §11.
+- `evidenceBoard?: IEvidenceBoard` - the detective board of suspects and evidence, see §11.
 
 **Routes for groups** (group activities with preset groups, story or map modules - the wizard's
 `GroupRoutesEditor`, which replaced the map-only per-group order editor). The admin builds a few
@@ -1387,6 +1388,36 @@ Shared: `StationDescriptionPopup`, floating clue button for info stations.
   listen. New trigger point → extend
   the union in model + client and add the call site in `StoryModulePage`. Editor:
   `AdminCreateActivityPage/PopupMessagesSection.tsx`.
+- **Evidence board** (`Activity.module.evidenceBoard`, model `IEvidenceBoard`; story, spiders and map):
+  a cork board of suspects and evidence that players open at any moment from the session header.
+  `{enabled, suspects:{id, name, role?, image?, gender:'male'|'female'}[] (12),
+  pages:{id, title}[] (4), evidence:{id, title, text?, image?, source?, itemIndex?, page?,
+  suspects?}[] (200)}`. A piece of evidence is tied to a station (`itemIndex`) and lives on one page
+  *or* with one or more suspects. Everything is activity content; the code names no person or page.
+  - Server (`utils/evidenceBoard.ts`): `sanitizeEvidenceBoard` cleans it on save and keeps
+    unfinished evidence; `servedEvidenceBoard` in `GET /:code/module` returns it only when enabled,
+    moves `itemIndex` to the station's position for this participant and drops evidence with no
+    title, station or place. Texts go through the content translation like the rest of the module.
+  - What is discovered is **derived from progress**, never stored: `finishedItems` +
+    `discoveredEvidence` (`client/src/utils/evidenceBoard.ts`), in the order the stations were
+    finished. Only what the player did is remembered (`evidenceBoard` in the story session:
+    `noticed` = the red dot, `opened` = the "חדש" tags, `cleared` = suspects marked not guilty), so
+    it survives a refresh. `useEvidenceBoard` holds both.
+  - New evidence is a `PopupData` with `evidence`, put in front of the station's `afterItem` popups
+    by `getPopupsForTrigger`, so it follows the same timing on every map; spiders, which never show
+    `afterItem` popups, queue only the evidence ones. Until its popup opens the evidence is held back
+    (`holdUntilAnnounced`), so the dot doesn't give it away. A tap in the popup's first 350 ms is
+    ignored, or a double tap would skip the second of two.
+  - `BoardButton` reads `EvidenceBoardContext` and sits wherever the "?" does: the last cell of
+    `ActivitySessionHeader` (icon `white` on the light station buttons, `brown` on the maps,
+    `transparent` in the dark games), `FinishScreen`, `LeaderboardView`. An activity without a board has no
+    extra cell and its header is unchanged. While the board is open the finish countdown and the
+    automatic leaderboard wait.
+  - The board (`components/EvidenceBoard/`) is a portal over the running screen, which stays mounted, so
+    typed answers are kept. Its look (cork, paper, pins, gold) is fixed and ignores the activity theme.
+    Art in `/images/evidence-board/`.
+  - Editor: `AdminCreateActivityPage/EvidenceBoardSection.tsx`, step 4 above the popups; the draft
+    (`evidenceDraft.ts`) ties evidence to the station's `uid`, so reordering stations keeps it.
 - **Hints**: per-question `hint` (trivia) or station clue; using a hint applies a points penalty
   recorded in `IItemResult.hintUsed/hintPenalty`. `HintButton`/`HintModals`/`useGameHint`.
 - **Opening**: optional `activity.opening` (video/image splash before login) → `WelcomeScreen`.

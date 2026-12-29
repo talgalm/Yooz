@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import ActivityLogoutButton from '../../components/ActivityLogoutButton';
 import ClientLogo from '../../components/ClientLogo';
 import { HelpChatHeaderButton } from '../../components/HelpChat';
+import BoardButton from '../../components/EvidenceBoard/BoardButton';
 import { styled, keyframes } from '@mui/material/styles';
 import { HeaderBar, HeaderActions, AccentText } from '../../components/styled';
 import type { ConfettiPiece } from './types';
@@ -502,6 +503,7 @@ export default function FinishScreen({
       <HeaderBar style={{ position: 'relative', zIndex: 1, background: 'rgba(0,0,0,0.1)', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
         <AccentText style={{ color: '#fff' }}>{activityName}</AccentText>
         <HeaderActions>
+          <BoardButton />
           <HelpChatHeaderButton />
           <ActivityLogoutButton onClick={onExit} ariaLabel={t.exitActivity} />
         </HeaderActions>

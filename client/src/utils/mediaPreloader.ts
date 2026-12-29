@@ -49,7 +49,7 @@ export interface PreloadActivityMediaOptions {
 
 export function preloadActivityMedia(data: unknown, opts?: PreloadActivityMediaOptions): void {
   const deferVideos = shouldDeferVideoPrefetch();
-  const module = (data as { module?: { items?: unknown[] } })?.module;
+  const module = (data as { module?: { items?: unknown[]; evidenceBoard?: { evidence?: { itemIndex?: number }[] } } })?.module;
   const items = module?.items;
 
   if (!items?.length) {
@@ -67,12 +67,14 @@ export function preloadActivityMedia(data: unknown, opts?: PreloadActivityMediaO
   const priorityImages = new Set<string>();
   const priorityVideos = new Set<string>();
   for (const i of uniquePriority) collect(items[i], priorityImages, priorityVideos);
+  collect(module?.evidenceBoard?.evidence?.filter((e) => e.itemIndex === start), priorityImages, priorityVideos);
   preloadUrls(priorityImages, priorityVideos, true);
 
   deferBackgroundPreload(() => {
     const allImages = new Set<string>();
     const allVideos = new Set<string>();
     for (const item of items) collect(item, allImages, allVideos);
+    collect(module?.evidenceBoard, allImages, allVideos);
 
     for (const src of allImages) {
       if (!priorityImages.has(src)) preloadParticipantImage(src);

@@ -1,5 +1,6 @@
 import type { LatLng } from '../../utils/geo';
 import type { MapDesign } from '../../utils/mapDesign';
+import type { Evidence, EvidenceBoardData } from '../../utils/evidenceBoard';
 import type { AnswerTally, TestFollowUp } from '../../utils/testGrade';
 
 export interface GameData {
@@ -122,6 +123,7 @@ export interface PopupData {
     itemIndex?: number;
     onTheWay?: boolean;
   };
+  evidence?: { found: Evidence; position: number; total: number };
 }
 
 export interface CustomThemeData {
@@ -142,6 +144,7 @@ export interface ModuleData {
   backgroundImage?: string;
   items: ModuleItemData[];
   popups?: PopupData[];
+  evidenceBoard?: EvidenceBoardData;
   showStationNumbers?: boolean;
   showItemTitleNumbers?: boolean;
   proximityMeters?: number;

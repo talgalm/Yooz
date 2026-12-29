@@ -22,6 +22,7 @@ import { translateContent, applyTranslations } from '../services/contentTranslat
 import { participantPuzzleSettings } from '../utils/jigsawSettings';
 import { withActivityGameDesign } from '../utils/gameDesign';
 import { visibleOrderedIndices, popupsForServedItems, popupVisibleTo, collageVisitRoles } from '../utils/moduleItems';
+import { servedEvidenceBoard } from '../utils/evidenceBoard';
 import { onGroupMemberCompleted } from '../services/groupRewardService';
 import { onReportCompleted } from '../services/learning/processRunner';
 import { LATE_RESULT_WINDOW_MS } from '../services/learning/types';
@@ -363,6 +364,7 @@ router.get('/:code/module', async (req: Request<{ code: string }>, res: Response
       includeUsername: p.includeUsername === true,
       trigger: p.trigger,
     })),
+    evidenceBoard: servedEvidenceBoard(activity.module.evidenceBoard, servedIndices),
   };
 
   res.setHeader('Cache-Control', 'no-store');

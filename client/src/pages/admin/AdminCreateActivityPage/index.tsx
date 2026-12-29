@@ -57,6 +57,8 @@ import type {
 } from './types';
 import ModuleItemsSection from './ModuleItemsSection';
 import GroupRoutesEditor from './GroupRoutesEditor';
+import EvidenceBoardSection from './EvidenceBoardSection';
+import { EMPTY_BOARD, boardDraftFrom, boardPayload, type BoardDraft } from './evidenceDraft';
 import { draftsToRoutes, newItemUid, popupSavedIndex, routesFromGroupOrders, routesToDrafts, withItemUids, type RouteDraft } from './groupRoutes';
 import PopupMessagesSection, { isBuiltInPopupSound, type PopupAudience } from './PopupMessagesSection';
 import ThemeFormModal, { type CustomTheme } from './ThemeFormModal';
@@ -510,6 +512,7 @@ export default function AdminCreateActivityPage() {
   const [scheduledEnd, setScheduledEnd] = useState('');
 
   const [popups, setPopups] = useState<PopupMessage[]>([]);
+  const [evidenceBoard, setEvidenceBoard] = useState<BoardDraft>(EMPTY_BOARD);
 
   const [useDefaultInstructions, setUseDefaultInstructions] = useState(true);
   const [customInstructions, setCustomInstructions] = useState<CustomInstructions>({
@@ -741,6 +744,7 @@ export default function AdminCreateActivityPage() {
             routes: p.routes ?? [],
           })));
         }
+        setEvidenceBoard(boardDraftFrom(a.module?.evidenceBoard, loadedItems));
         if (a.isContinuous) {
           setIsContinuous(true);
           if (a.portalId) setPortalId(a.portalId);
@@ -1279,6 +1283,7 @@ export default function AdminCreateActivityPage() {
               enabled: true,
             }));
         }
+        modulePayload.evidenceBoard = boardPayload(evidenceBoard, selectedItems);
         payload.module = modulePayload;
       }
       payload.guidelines = guidelines.trim() || undefined;
@@ -2475,6 +2480,10 @@ export default function AdminCreateActivityPage() {
                       </div>
                     </VerticalStack>
                   )}
+                </SectionCardWide>
+
+                <SectionCardWide>
+                  <EvidenceBoardSection board={evidenceBoard} items={selectedItems} onChange={setEvidenceBoard} />
                 </SectionCardWide>
 
                 <SectionCardWide>

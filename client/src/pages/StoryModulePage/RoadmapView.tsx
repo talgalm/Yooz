@@ -1412,6 +1412,7 @@ export default function RoadmapView({
       roadmapTimerMinutes={roadmapTimerMinutes}
       t={t}
       headerIconColor={headerIconColor}
+      boardIcon="brown"
       omitThirdSlot={hideLeaderboardInHeader}
       thirdSlot={!hideLeaderboardInHeader && onViewLeaderboard ? (
         <DarkHeaderActionIconButton type="button" onClick={onViewLeaderboard} aria-label="Leaderboard" title={t.leaderboardTitle || 'Leaderboard'} iconColor={headerIconColor}>

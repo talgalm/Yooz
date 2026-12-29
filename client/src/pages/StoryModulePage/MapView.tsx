@@ -880,6 +880,7 @@ export default function MapView({
       onLogout={onLogout}
       t={sessionTexts}
       headerIconColor={headerIconColor}
+      boardIcon="brown"
       leaderboardMode={leaderboardMode}
       elapsedSeconds={elapsedSeconds}
       activityDurationMinutes={activityDurationMinutes}

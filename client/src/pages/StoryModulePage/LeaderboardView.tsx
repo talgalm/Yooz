@@ -1,6 +1,7 @@
 import React from 'react';
 import ActivityLogoutButton from '../../components/ActivityLogoutButton';
 import { HelpChatHeaderButton } from '../../components/HelpChat';
+import BoardButton from '../../components/EvidenceBoard/BoardButton';
 import LangDrawer from '../../components/LangDrawer';
 import { styled, keyframes } from '@mui/material/styles';
 import { HeaderBar, HeaderActions, AccentText } from '../../components/styled';
@@ -320,6 +321,7 @@ export default function LeaderboardView({
       >
         <AccentText style={{ color: '#fff' }}>{activityName}</AccentText>
         <HeaderActions>
+          <BoardButton />
           <HelpChatHeaderButton />
           <ActivityLogoutButton onClick={onLogout} ariaLabel={t.exitActivity} />
           <LangDrawer variant="darkHeader" only={languages ?? []} />
