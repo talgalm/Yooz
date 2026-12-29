@@ -32,6 +32,8 @@ env:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # Deploy secrets live in this environment, which only main can use.
+    environment: production
     steps:
       - uses: actions/checkout@v4
 
