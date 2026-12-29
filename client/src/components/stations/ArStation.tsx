@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { styled, keyframes } from '@mui/material/styles';
 import type { StationItemData } from '../../pages/StoryModulePage/types';
 import type { GameResult } from '../games/types';
-import { StationContinueButton, DESKTOP_BREAKPOINT, DesktopStationHeaderBand } from '../games/styled';
+import { StationContinueButton, DESKTOP_BREAKPOINT, DesktopStationHeaderBand, fadeAboveFixedButton } from '../games/styled';
 import { useTranslations } from '../../context/LanguageContext';
 import { texts } from './ArStation.i18n';
 import { themedTitleInk } from '../../utils/themeInk';
@@ -31,7 +31,10 @@ const Wrap = styled('div')({
   padding: '26px 16px 140px',
   boxSizing: 'border-box',
   overflowY: 'auto',
+  maskImage: fadeAboveFixedButton.maskImage,
+  WebkitMaskImage: fadeAboveFixedButton.WebkitMaskImage,
   [DESKTOP_BREAKPOINT]: {
+    ...fadeAboveFixedButton[DESKTOP_BREAKPOINT],
     width: '100%',
     padding: '32px 24px 180px',
   },
@@ -690,59 +693,61 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
   const insideCode = settings.insideCode.trim();
 
   return (
-    <Wrap>
-      <DesktopStationHeaderBand>
-        <Title style={themedTitleInk(textColor)}>{settings.title || defaultTitle}</Title>
-      </DesktopStationHeaderBand>
-      <Scene aria-hidden="true" style={{ height: 176 }}>
-        <BigShadow style={{ top: 168 }} />
-        {suitcase ? (
-          <SuitcaseHero src="/images/ar-suitcase.svg" alt="" style={{ top: 28 }} />
-        ) : (
-          <>
-            <SideShadow style={{ top: 158 }} />
-            <SmallShadow style={{ top: 150 }} />
-            <HeroCoin src={art.face} alt="" style={{ top: 16, width: 116, height: 116, marginLeft: -58 }} />
-            <SideCoin src={art.turned} alt="" style={{ top: 70, width: 56, height: 56 }} />
-            <SmallCoin src={art.tilt} alt="" style={{ top: 60, width: 48, height: 48 }} />
-          </>
-        )}
-        <Sparkle style={{ left: '22%', top: 14, width: 20, height: 20 }} />
-        <Sparkle style={{ right: '24%', top: 20, width: 15, height: 15, background: '#fff2a8', animationDelay: '-0.8s' }} />
-        <Sparkle style={{ right: '10%', top: 120, width: 12, height: 12, animationDelay: '-1.4s' }} />
-        <Sparkle style={{ left: '3%', top: 50, width: 11, height: 11, background: '#fff2a8', animationDelay: '-0.4s' }} />
-      </Scene>
-      <Bubble>
-        <BubbleText>{settings.instructions || t.howToPlay}</BubbleText>
-        <RulesText>{rules}</RulesText>
-        <MetaRow>
-          <MetaItem>
-            {!suitcase && <CoinDot style={{ backgroundImage: `url(${art.face})` }} />}
-            {suitcase ? t.suitcaseMeta : (keys ? t.keysMeta : t.coinsMeta)(settings.coinCount)}
-          </MetaItem>
-          <MetaDivider />
-          <MetaItem>
-            <ClockFace />
-            {t.secondsMeta(settings.timeLimitSeconds)}
-          </MetaItem>
-          {hints !== 'map' && (
+    <>
+      <Wrap>
+        <DesktopStationHeaderBand>
+          <Title style={themedTitleInk(textColor)}>{settings.title || defaultTitle}</Title>
+        </DesktopStationHeaderBand>
+        <Scene aria-hidden="true" style={{ height: 176 }}>
+          <BigShadow style={{ top: 168 }} />
+          {suitcase ? (
+            <SuitcaseHero src="/images/ar-suitcase.svg" alt="" style={{ top: 28 }} />
+          ) : (
             <>
-              <MetaDivider />
-              <MetaItem>{hints === 'hotCold' ? t.hotColdMeta : t.noMapMeta}</MetaItem>
+              <SideShadow style={{ top: 158 }} />
+              <SmallShadow style={{ top: 150 }} />
+              <HeroCoin src={art.face} alt="" style={{ top: 16, width: 116, height: 116, marginLeft: -58 }} />
+              <SideCoin src={art.turned} alt="" style={{ top: 70, width: 56, height: 56 }} />
+              <SmallCoin src={art.tilt} alt="" style={{ top: 60, width: 48, height: 48 }} />
             </>
           )}
-          {riddle && (
-            <>
-              <MetaDivider />
-              <MetaItem>
-                <CoinDot style={{ backgroundImage: `url(${art.riddle})` }} />
-                {keys ? t.keysRiddleKicker : t.riddleKicker}
-              </MetaItem>
-            </>
-          )}
-        </MetaRow>
-        <SafetyLine>{t.safety}</SafetyLine>
-      </Bubble>
+          <Sparkle style={{ left: '22%', top: 14, width: 20, height: 20 }} />
+          <Sparkle style={{ right: '24%', top: 20, width: 15, height: 15, background: '#fff2a8', animationDelay: '-0.8s' }} />
+          <Sparkle style={{ right: '10%', top: 120, width: 12, height: 12, animationDelay: '-1.4s' }} />
+          <Sparkle style={{ left: '3%', top: 50, width: 11, height: 11, background: '#fff2a8', animationDelay: '-0.4s' }} />
+        </Scene>
+        <Bubble>
+          <BubbleText>{settings.instructions || t.howToPlay}</BubbleText>
+          <RulesText>{rules}</RulesText>
+          <MetaRow>
+            <MetaItem>
+              {!suitcase && <CoinDot style={{ backgroundImage: `url(${art.face})` }} />}
+              {suitcase ? t.suitcaseMeta : (keys ? t.keysMeta : t.coinsMeta)(settings.coinCount)}
+            </MetaItem>
+            <MetaDivider />
+            <MetaItem>
+              <ClockFace />
+              {t.secondsMeta(settings.timeLimitSeconds)}
+            </MetaItem>
+            {hints !== 'map' && (
+              <>
+                <MetaDivider />
+                <MetaItem>{hints === 'hotCold' ? t.hotColdMeta : t.noMapMeta}</MetaItem>
+              </>
+            )}
+            {riddle && (
+              <>
+                <MetaDivider />
+                <MetaItem>
+                  <CoinDot style={{ backgroundImage: `url(${art.riddle})` }} />
+                  {keys ? t.keysRiddleKicker : t.riddleKicker}
+                </MetaItem>
+              </>
+            )}
+          </MetaRow>
+          <SafetyLine>{t.safety}</SafetyLine>
+        </Bubble>
+      </Wrap>
       <Row>
         <PrimaryActionButton type="button" onClick={start} disabled={phase === 'starting'}>{t.start}</PrimaryActionButton>
       </Row>
@@ -837,6 +842,6 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
         </>,
         document.body,
       )}
-    </Wrap>
+    </>
   );
 }

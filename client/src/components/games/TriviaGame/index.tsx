@@ -24,6 +24,7 @@ import {
 } from '../../../context/activityPlayingHeaderContext';
 import { useThemedSceneOverlaySetter } from '../../../context/themedSceneOverlayContext';
 import { GameIntroHeaderBar, GameHeaderMuteButton } from '../styled';
+import FitToSpace, { FIT_SCROLLER } from '../../FitToSpace';
 import { correctAnswerCount, toggleCapped, triviaQuestionMax } from './triviaScoring';
 import {
   IntroContainer,
@@ -729,7 +730,8 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
       )}
 
       <TriviaScrollArea>
-      <Scroll ref={mainScrollRef} fadeBottom={canScrollDown}>
+      <FitToSpace contentKey={currentQuestion} frozen={checked} whenTooLong="fullSize">
+      <Scroll {...FIT_SCROLLER} ref={mainScrollRef} fadeBottom={canScrollDown}>
       <Prompt className="archive-paper archive-question" key={currentQuestion}>
         <QuestionContent>{question.text}</QuestionContent>
         {question.hint && (
@@ -848,6 +850,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
           </svg>
         </ScrollMoreHint>
       )}
+      </FitToSpace>
       </TriviaScrollArea>
 
       <TriviaBottomBar style={stage && !isMultiChoice && !checked ? { visibility: 'hidden' } : undefined}>

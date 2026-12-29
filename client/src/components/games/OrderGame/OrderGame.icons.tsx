@@ -6,3 +6,11 @@ export function LockIcon({ size = 16 }: { size?: number }) {
     </svg>
   );
 }
+
+export function MoreBelowIcon({ size = 14 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
+      <path d="M5 9l7 7 7-7" />
+    </svg>
+  );
+}

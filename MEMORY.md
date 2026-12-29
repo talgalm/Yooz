@@ -1408,6 +1408,20 @@ Shared: `StationDescriptionPopup`, floating clue button for info stations.
   The built-in `case47` story theme uses the investigation map, brass header and station markers.
   The road and footsteps end at the final marker. Stations use light cream text unless a custom
   colour is supplied. Shared theme kits live in `client/src/utils/roadmapThemes.ts`.
+- **Screen fit** (`client/src/utils/screenFit.ts`, `client/src/hooks/useScreenFit.ts`): every participant activity
+  screen is designed for a phone of at least 390x664 (iPhone 14 in Safari). On a smaller phone
+  `ParticipantActivityScope` rewrites the viewport meta tag, so the page is laid out on a 390x664 screen and the
+  browser draws all of it smaller: texts, pictures and buttons keep their proportions and nothing overlaps. The meta
+  tag is used rather than CSS `zoom` or `transform` because `vh`, `fixed`, `clientX` and the game iframes all stay in
+  the same units. The scale never goes below 0.65; phones of 390x664 and up, landscape, tablets and computers are left
+  alone, and a browser that ignores the change gets its own tag back. `text-size-adjust: 100%` (App.css and the three
+  iframe games) stops browsers from enlarging long texts on the wider layout.
+- **Content too long for the screen** (`client/src/components/FitToSpace.tsx`): the order games and trivia shrink the
+  whole round together, in steps of 4%, until the last item fits (`FIT_SCROLLER` marks the list). The letters never get
+  below 70% of their designed size on the phone, both reductions counted. After that an order game scrolls its cards
+  between the title and the button, with an arrow while there is more below; the handle still drags and the rest of the
+  card scrolls. Trivia goes back to full size and scrolls as before. A round title over 60 characters gets smaller
+  letters (`OrderGame/roundTitle.ts`).
 - **Activity palette** (`client/src/utils/activityPalette.ts`): the station instructions popup
   (`StationDescriptionPopup`), the finish screen, the leaderboard and the summary screen take their colours
   from the activity theme. `activityPalette(module.theme, module.customTheme)` returns one palette: a custom

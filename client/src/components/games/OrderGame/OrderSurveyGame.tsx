@@ -14,7 +14,6 @@ import {
   OrderContainer,
   OrderRoundBanner,
   OrderRoundBannerText,
-  NatureCardsList,
   NatureCard,
   NatureCardNumber,
   NatureCardText,
@@ -33,6 +32,9 @@ import {
   ORDER_WOOD_BLOCKS_URL,
   ORDER_ARCHIVE_DOSSIER_URL,
 } from './styled';
+import OrderCards from './OrderCards';
+import { roundTitleStyle } from './roundTitle';
+import FitToSpace from '../../FitToSpace';
 
 interface OrderRound {
   title?: string;
@@ -86,6 +88,7 @@ export default function OrderSurveyGame({
     startY: number;
     currentY: number;
     cardHeight: number;
+    scale: number;
   } | null>(null);
   const didDragRef = useRef(false);
   const listRef = useRef<HTMLDivElement>(null);
@@ -219,10 +222,11 @@ export default function OrderSurveyGame({
     if (!listEl) return;
     const firstCard = listEl.children[0] as HTMLElement | undefined;
     if (!firstCard) return;
-    const cardHeight = firstCard.getBoundingClientRect().height + 5;
+    const drawnHeight = firstCard.getBoundingClientRect().height;
+    const scale = drawnHeight / firstCard.offsetHeight || 1;
     didDragRef.current = false;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    setDragInfo({ index, startY: e.clientY, currentY: e.clientY, cardHeight });
+    setDragInfo({ index, startY: e.clientY, currentY: e.clientY, cardHeight: drawnHeight + 5 * scale, scale });
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
@@ -265,7 +269,7 @@ export default function OrderSurveyGame({
     const deltaY = dragInfo.currentY - dragInfo.startY;
     if (index === dragInfo.index) {
       return {
-        transform: `translateY(${deltaY}px) scale(1.03)`,
+        transform: `translateY(${deltaY / dragInfo.scale}px) scale(1.03)`,
         zIndex: 10,
         boxShadow: '0 8px 24px rgba(0,0,0,0.25)',
       };
@@ -274,10 +278,10 @@ export default function OrderSurveyGame({
     const targetIdx = Math.max(0, Math.min(cards.length - 1, dragInfo.index + shift));
     const draggedFrom = dragInfo.index;
     if (draggedFrom < targetIdx && index > draggedFrom && index <= targetIdx) {
-      return { transform: `translateY(-${dragInfo.cardHeight}px)`, transition: 'transform 0.15s ease' };
+      return { transform: `translateY(-${dragInfo.cardHeight / dragInfo.scale}px)`, transition: 'transform 0.15s ease' };
     }
     if (draggedFrom > targetIdx && index < draggedFrom && index >= targetIdx) {
-      return { transform: `translateY(${dragInfo.cardHeight}px)`, transition: 'transform 0.15s ease' };
+      return { transform: `translateY(${dragInfo.cardHeight / dragInfo.scale}px)`, transition: 'transform 0.15s ease' };
     }
     return { transition: 'transform 0.15s ease' };
   };
@@ -314,9 +318,10 @@ export default function OrderSurveyGame({
     <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} className={design.className} style={design.style}>
       {design.styles}
       <OrderContainer>
+        <FitToSpace contentKey={`${submitted}-${resultsRevealed}`} whenTooLong="smallest">
         {round.title && (
           <OrderRoundBanner>
-            <OrderRoundBannerText className="archive-sign">{round.title}</OrderRoundBannerText>
+            <OrderRoundBannerText className="archive-sign" style={roundTitleStyle(round.title)}>{round.title}</OrderRoundBannerText>
           </OrderRoundBanner>
         )}
 
@@ -335,8 +340,8 @@ export default function OrderSurveyGame({
           </IntroDescText>
         )}
 
-        <NatureCardsList
-          ref={listRef}
+        <OrderCards
+          listRef={listRef}
           cardCount={displayCards.length}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
@@ -364,11 +369,11 @@ export default function OrderSurveyGame({
               >
                 <NatureCardNumber status="neutral">{index + 1}</NatureCardNumber>
                 <NatureCardText>{card}</NatureCardText>
-                {!submitted && <NatureDragHandle>&#x2807;</NatureDragHandle>}
+                {!submitted && <NatureDragHandle data-drag-handle>&#x2807;</NatureDragHandle>}
               </NatureCard>
             );
           })}
-        </NatureCardsList>
+        </OrderCards>
 
         <OrderActionBar>
           {!submitted ? (
@@ -379,6 +384,7 @@ export default function OrderSurveyGame({
             <NatureCheckButton className="archive-action" onClick={handleContinue}>{((game.settings as Record<string, unknown>).endButtonText as string)?.trim() || t.continueAfterResults}</NatureCheckButton>
           ) : null}
         </OrderActionBar>
+        </FitToSpace>
       </OrderContainer>
     </OrderPhaseRoot>
   );

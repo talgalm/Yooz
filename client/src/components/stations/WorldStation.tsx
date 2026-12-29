@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { styled, keyframes } from '@mui/material/styles';
 import type { StationItemData } from '../../pages/StoryModulePage/types';
 import type { GameResult } from '../games/types';
-import { StationContinueButton, DESKTOP_BREAKPOINT, DesktopStationHeaderBand } from '../games/styled';
+import { StationContinueButton, DESKTOP_BREAKPOINT, DesktopStationHeaderBand, fadeAboveFixedButton } from '../games/styled';
 import { useTranslations } from '../../context/LanguageContext';
 import { texts } from './WorldStation.i18n';
 import { themedTitleInk } from '../../utils/themeInk';
@@ -46,7 +46,10 @@ const Wrap = styled('div')({
   padding: '26px 16px 140px',
   boxSizing: 'border-box',
   overflowY: 'auto',
+  maskImage: fadeAboveFixedButton.maskImage,
+  WebkitMaskImage: fadeAboveFixedButton.WebkitMaskImage,
   [DESKTOP_BREAKPOINT]: {
+    ...fadeAboveFixedButton[DESKTOP_BREAKPOINT],
     width: '100%',
     padding: '32px 24px 180px',
   },
@@ -455,28 +458,30 @@ export default function WorldStation({ station, onComplete, code, textColor }: W
   const { score } = worldScore(found, settings);
 
   return (
-    <Wrap>
-      <DesktopStationHeaderBand>
-        <Title style={themedTitleInk(textColor)}>{settings.title || t.title}</Title>
-      </DesktopStationHeaderBand>
-      <Postcard src={INTRO_IMAGE} alt="" />
-      <Bubble>
-        <BubbleText>{settings.instructions || t.howToPlay}</BubbleText>
-        <StepList>
-          {t.steps.map((step, index) => (
-            <StepItem key={step}>
-              <StepNumber>{index + 1}</StepNumber>
-              <span>{step}</span>
-            </StepItem>
-          ))}
-        </StepList>
-        <MetaRow>
-          <span>{t.walkMeta(settings.walkMeters)}</span>
-          <MetaDivider />
-          <span>{t.flashlightMeta}</span>
-        </MetaRow>
-        <SafetyLine>{t.safety}</SafetyLine>
-      </Bubble>
+    <>
+      <Wrap>
+        <DesktopStationHeaderBand>
+          <Title style={themedTitleInk(textColor)}>{settings.title || t.title}</Title>
+        </DesktopStationHeaderBand>
+        <Postcard src={INTRO_IMAGE} alt="" />
+        <Bubble>
+          <BubbleText>{settings.instructions || t.howToPlay}</BubbleText>
+          <StepList>
+            {t.steps.map((step, index) => (
+              <StepItem key={step}>
+                <StepNumber>{index + 1}</StepNumber>
+                <span>{step}</span>
+              </StepItem>
+            ))}
+          </StepList>
+          <MetaRow>
+            <span>{t.walkMeta(settings.walkMeters)}</span>
+            <MetaDivider />
+            <span>{t.flashlightMeta}</span>
+          </MetaRow>
+          <SafetyLine>{t.safety}</SafetyLine>
+        </Bubble>
+      </Wrap>
       <Row>
         <PrimaryActionButton type="button" onClick={start}>{t.start}</PrimaryActionButton>
       </Row>
@@ -523,6 +528,6 @@ export default function WorldStation({ station, onComplete, code, textColor }: W
         </>,
         document.body,
       )}
-    </Wrap>
+    </>
   );
 }

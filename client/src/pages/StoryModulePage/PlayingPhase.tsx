@@ -52,6 +52,7 @@ import {
   StationBodyText,
   StationImage,
   StationContinueButton,
+  fadeAboveFixedButton,
   GameLoadingSpinner,
   DesktopStationHeaderBand,
   DESKTOP_BREAKPOINT,
@@ -188,6 +189,8 @@ const CenteredWindowArea = styled('div')({
   paddingTop: 16,
   '& > *': { marginBlock: 'auto' },
 });
+
+const ReadingStationLayout = styled(StationTopLayout)(fadeAboveFixedButton);
 
 const MediaStationLayout = styled(StationTopLayout)({
   [DESKTOP_BREAKPOINT]: {
@@ -500,24 +503,26 @@ export default function PlayingPhase({
 
       if (station.stationType === 'text') {
         return (
-          <StationTopLayout>
-            <StationHeaderBlock
-              title={station.name}
-              description={station.description}
-              textColor={stationTextColor}
-            />
-            <CenteredWindowArea>
-              <StationWindow>
-                {typeof station.settings?.imageUrl === 'string' && station.settings.imageUrl && <StationImage src={station.settings.imageUrl} alt="" />}
-                <StationBodyText>
-                  {linkifyText((station.settings?.content as string) || '')}
-                </StationBodyText>
-              </StationWindow>
-            </CenteredWindowArea>
+          <>
+            <ReadingStationLayout>
+              <StationHeaderBlock
+                title={station.name}
+                description={station.description}
+                textColor={stationTextColor}
+              />
+              <CenteredWindowArea>
+                <StationWindow>
+                  {typeof station.settings?.imageUrl === 'string' && station.settings.imageUrl && <StationImage src={station.settings.imageUrl} alt="" />}
+                  <StationBodyText>
+                    {linkifyText((station.settings?.content as string) || '')}
+                  </StationBodyText>
+                </StationWindow>
+              </CenteredWindowArea>
+            </ReadingStationLayout>
             <FixedContinueButton onClick={onStationContinue}>
               {t.continueButton}
             </FixedContinueButton>
-          </StationTopLayout>
+          </>
         );
       }
 
