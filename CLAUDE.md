@@ -40,8 +40,16 @@ per-file baseline in `scripts/guidelines-baseline.json` — an existing file may
 and a clean file may not regress at all. When you fix violations the baseline rewrites itself
 locally; commit it. To document a feature later, put `[skip-docs]` in the commit message.
 
-`npm test` globs `client/src/**/*.test.ts` and `server/src/**/*.test.ts`, so a new `.test.ts`
+`npm test` globs `client/src/**/*.test.ts`, `server/src/**/*.test.ts` and `scripts/**/*.test.ts`, so a new `.test.ts`
 file is picked up with no wiring.
+
+**Every pull request gets a confidence score.** The `validate` job in `deploy.yml` runs after
+`check` and posts one sticky comment: a verdict (safe to approve / look first / needs fixes) and
+a 0-100 score from `scripts/pr-validator.ts`. The score starts from the gate and the MEMORY.md
+rule, takes points for diff size, risky areas (auth, models, deploy, config) and logic without
+tests, and adds one Gemini review (`gemini-3.1-flash-lite`, override with `PR_REVIEW_MODEL`)
+that sees CLAUDE.md, only the MEMORY.md sections naming the changed files, and the diff. It
+uses the `SM_GEMINI_API_KEY` secret; without a working key the score cannot reach "safe".
 
 **ESLint runs inside the guidelines**, from `eslint.config.mjs` at the root: the TypeScript and
 React-hooks (`rules-of-hooks`, `exhaustive-deps`) recommended sets over `client/src` and

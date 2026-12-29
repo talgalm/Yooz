@@ -8,7 +8,7 @@
     "build:client": "npm run build --prefix client",
     "start": "npm start --prefix server",
     "typecheck": "npm run typecheck --prefix server && npm run typecheck --prefix client",
-    "test": "tsx --test \"client/src/**/*.test.ts\" \"server/src/**/*.test.ts\"",
+    "test": "tsx --test \"client/src/**/*.test.ts\" \"server/src/**/*.test.ts\" \"scripts/**/*.test.ts\"",
     "guidelines": "node scripts/guidelines.mjs",
     "check": "npm run typecheck && npm test && npm run guidelines",
     "install:all": "npm install --prefix server && npm install --prefix client",

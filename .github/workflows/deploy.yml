@@ -14,6 +14,9 @@ jobs:
   check:
     name: Check
     runs-on: ubuntu-latest
+    outputs:
+      gate: ${{ steps.gate.outcome }}
+      docs: ${{ steps.docs.outcome }}
 
     steps:
       - name: Checkout
@@ -33,15 +36,63 @@ jobs:
           npm run install:all
 
       - name: Typecheck, tests, guidelines
+        id: gate
         run: npm run check
 
       # Pull requests only: a merge to main already passed this on its PR, and
       # checking just the merge commit fails a PR split into ordered parts.
       - name: A feature also updates MEMORY.md
+        id: docs
         if: github.event_name == 'pull_request'
         env:
           BASE: origin/${{ github.base_ref }}
         run: node scripts/guidelines.mjs --diff "$BASE"
+
+  # ── PR confidence ─────────────────────────────────────────────────
+  #    Scores the PR 0-100 from the gate, the diff and one cheap Gemini
+  #    review (scripts/pr-validator.ts), and keeps one sticky comment.
+  validate:
+    name: PR confidence
+    runs-on: ubuntu-latest
+    needs: check
+    if: always() && github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install
+        run: |
+          npm install
+          npm install --prefix server
+
+      - name: Score
+        env:
+          BASE: origin/${{ github.base_ref }}
+          GATE: ${{ needs.check.outputs.gate || needs.check.result }}
+          DOCS: ${{ needs.check.outputs.docs || 'skipped' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.SM_GEMINI_API_KEY }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          npx tsx scripts/pr-validator.ts
+          cat pr-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr comment ${{ github.event.pull_request.number }} --body-file pr-report.md --edit-last --create-if-none
 
   deploy:
     name: Build & Deploy to EC2
