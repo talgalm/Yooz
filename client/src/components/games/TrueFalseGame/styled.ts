@@ -326,19 +326,26 @@ export const CorrectButton = styled('button')<{
   };
 });
 
-export const FeedbackOverlayRoot = styled('div', {
-  shouldForwardProp: (prop) => prop !== '$interactive',
-})<{ $interactive?: boolean }>(({ $interactive }) => ({
+export const FeedbackOverlayRoot = styled('div')({
   position: 'fixed',
   inset: 0,
   zIndex: 100,
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
-  pointerEvents: $interactive ? 'auto' : 'none',
   padding: 24,
   boxSizing: 'border-box',
-}));
+});
+
+export const FeedbackAboveButtons = styled('div')({
+  position: 'absolute',
+  bottom: 'calc(100% + 4px)',
+  insetInline: 0,
+  zIndex: 2,
+  display: 'flex',
+  justifyContent: 'center',
+  pointerEvents: 'none',
+});
 
 export const FeedbackOverlayCard = styled('div', {
   shouldForwardProp: (prop) => prop !== '$withExplanation' && prop !== 'variant',

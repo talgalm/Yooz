@@ -52,6 +52,7 @@ import {
   StationBodyText,
   StationImage,
   StationContinueButton,
+  fadeAboveFixedButton,
   GameLoadingSpinner,
   DesktopStationHeaderBand,
   DESKTOP_BREAKPOINT,
@@ -188,6 +189,8 @@ const CenteredWindowArea = styled('div')({
   paddingTop: 16,
   '& > *': { marginBlock: 'auto' },
 });
+
+const ReadingStationLayout = styled(StationTopLayout)(fadeAboveFixedButton);
 
 const MediaStationLayout = styled(StationTopLayout)({
   [DESKTOP_BREAKPOINT]: {
@@ -462,14 +465,15 @@ export default function PlayingPhase({
   const showStationClock = progress != null && (!leaderboardMode || leaderboardMode === 'points');
   const isOrderGame = isGameStep && (currentItem as GameItemData).gameType === 'order';
   const isBallGame = isGameStep && (currentItem as GameItemData).gameType === 'ballGame';
+  const isTrashSort = isGameStep && (currentItem as GameItemData).gameType === 'trashSort';
   const isTrueFalseMachine = isGameStep && (currentItem as GameItemData).gameType === 'trueFalse'
     && gameStyleOf((currentItem as GameItemData).settings) !== 'classic';
   const isInvestigation = currentItem.type === 'station'
     && (currentItem.stationType === 'investigation' || currentItem.stationType === 'case47');
   const isCell = isCellStation(currentItem);
   const isTextVideoImageStation = currentItem.type === 'station' && ['text', 'video', 'image', 'narrative', 'badge', 'feedback', 'riddle', 'avatar', 'avatarQuiz', 'enteringText', 'scan', 'ar', 'world', 'investigation', 'case47'].includes((currentItem as StationItemData).stationType);
-  const puzzleSessionChrome = (isPuzzleGame || isOrderGame || isBallGame || isTrueFalseMachine || isTextVideoImageStation) ? 'puzzle' : 'default';
-  const useDarkChrome = isPuzzleGame || isOrderGame || isBallGame || isTrueFalseMachine || isTextVideoImageStation;
+  const puzzleSessionChrome = (isPuzzleGame || isOrderGame || isBallGame || isTrashSort || isTrueFalseMachine || isTextVideoImageStation) ? 'puzzle' : 'default';
+  const useDarkChrome = isPuzzleGame || isOrderGame || isBallGame || isTrashSort || isTrueFalseMachine || isTextVideoImageStation;
   const headerIconColor = getHeaderIconColor(theme, customTheme);
   const SessionHeaderIconButton = useDarkChrome ? PuzzleDarkHeaderActionIconButton : DarkHeaderActionIconButton;
   useActivityGameHeaderFallbackWhenNeeded(isGameStep, currentItem._id);
@@ -500,24 +504,26 @@ export default function PlayingPhase({
 
       if (station.stationType === 'text') {
         return (
-          <StationTopLayout>
-            <StationHeaderBlock
-              title={station.name}
-              description={station.description}
-              textColor={stationTextColor}
-            />
-            <CenteredWindowArea>
-              <StationWindow>
-                {typeof station.settings?.imageUrl === 'string' && station.settings.imageUrl && <StationImage src={station.settings.imageUrl} alt="" />}
-                <StationBodyText>
-                  {linkifyText((station.settings?.content as string) || '')}
-                </StationBodyText>
-              </StationWindow>
-            </CenteredWindowArea>
+          <>
+            <ReadingStationLayout>
+              <StationHeaderBlock
+                title={station.name}
+                description={station.description}
+                textColor={stationTextColor}
+              />
+              <CenteredWindowArea>
+                <StationWindow>
+                  {typeof station.settings?.imageUrl === 'string' && station.settings.imageUrl && <StationImage src={station.settings.imageUrl} alt="" />}
+                  <StationBodyText>
+                    {linkifyText((station.settings?.content as string) || '')}
+                  </StationBodyText>
+                </StationWindow>
+              </CenteredWindowArea>
+            </ReadingStationLayout>
             <FixedContinueButton onClick={onStationContinue}>
               {t.continueButton}
             </FixedContinueButton>
-          </StationTopLayout>
+          </>
         );
       }
 

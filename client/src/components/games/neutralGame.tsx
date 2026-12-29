@@ -19,7 +19,7 @@ const neutralStyles = css`
   border-radius: 18px;
   box-shadow: 0 5px var(--n-rim), 0 12px 24px #001c3845;
   color: var(--n-print);
-  font: 800 clamp(22px, 6vw, 32px)/1.2 Rubik, sans-serif;
+  font: 800 calc(clamp(22px, 6vw, 32px) * var(--round-title-scale, 1))/1.2 Rubik, sans-serif;
   text-shadow: none;
   -webkit-text-stroke: 0;
   overflow-wrap: anywhere;

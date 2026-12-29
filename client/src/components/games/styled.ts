@@ -853,6 +853,16 @@ export const StationImage = styled('img')({
   margin: '0 0 16px',
 });
 
+const fadeAbove = (buttonTop: number) => {
+  const fade = `linear-gradient(to bottom, #000 calc(100% - ${buttonTop + 32}px), transparent calc(100% - ${buttonTop}px))`;
+  return { maskImage: fade, WebkitMaskImage: fade };
+};
+
+export const fadeAboveFixedButton = {
+  ...fadeAbove(66),
+  [DESKTOP_BREAKPOINT]: fadeAbove(100),
+};
+
 export const StationContinueButton = styled('button')({
   width: '100%',
   maxWidth: 280,

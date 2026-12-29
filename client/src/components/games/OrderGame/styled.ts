@@ -183,11 +183,12 @@ export const OrderRoundBanner = styled('div')<{ compact?: boolean }>({
   flexShrink: 0,
   marginBottom: 2,
   animation: `${slideUp} 0.3s ease-out`,
+  '@media (min-width: 768px)': { '& > *': { '--round-title-scale': '1 !important' } },
 });
 
 export const OrderRoundBannerText = styled('p')({
   fontFamily: TITLE_FONT,
-  fontSize: 26,
+  fontSize: 'calc(26px * var(--round-title-scale, 1))',
   fontWeight: 400,
   lineHeight: 1.15,
   letterSpacing: '0.02em',
@@ -196,19 +197,6 @@ export const OrderRoundBannerText = styled('p')({
   paintOrder: 'stroke fill',
   margin: 0,
 });
-
-export const NatureCardsList = styled('div')<{ cardCount: number }>(({ cardCount }) => ({
-  flex: 1,
-  minHeight: 0,
-  display: 'flex',
-  flexDirection: 'column',
-  gap: cardCount > 6 ? 6 : 8,
-  marginBottom: 4,
-  width: '100%',
-  position: 'relative',
-  zIndex: 1,
-  justifyContent: 'center',
-}));
 
 export const NatureCard = styled('div')<{
   borderColor: string;
@@ -266,6 +254,43 @@ export const NatureDragHandle = styled('span')({
   fontSize: 18,
   opacity: 0.5,
 });
+
+export const OrderCardsArea = styled('div')({
+  position: 'relative',
+  zIndex: 1,
+  flex: 1,
+  minHeight: 0,
+  width: '100%',
+  marginBottom: 4,
+  display: 'flex',
+  flexDirection: 'column',
+});
+
+export const NatureCardsList = styled('div', {
+  shouldForwardProp: (prop) => prop !== 'cardCount' && prop !== '$scrolls',
+})<{ cardCount: number; $scrolls?: boolean }>(({ cardCount, $scrolls }) => ({
+  flex: 1,
+  minHeight: 0,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: cardCount > 6 ? 6 : 8,
+  width: '100%',
+  position: 'relative',
+  '& > :first-of-type': { marginTop: 'auto' },
+  '& > :last-of-type': { marginBottom: 'auto' },
+  ...($scrolls
+    ? {
+        overflowX: 'hidden',
+        overflowY: 'auto',
+        overscrollBehavior: 'contain',
+        WebkitOverflowScrolling: 'touch',
+        scrollbarWidth: 'none' as const,
+        '&::-webkit-scrollbar': { display: 'none' },
+        '& > *': { touchAction: 'pan-y' },
+        '& [data-drag-handle]': { touchAction: 'none', padding: '12px 14px', margin: '-12px -14px' },
+      }
+    : {}),
+}));
 
 export const NatureLockMark = styled('span')({
   display: 'inline-flex',
@@ -412,8 +437,6 @@ export const NatureHintWrapper = styled('div')({
   '& > div': {
     marginTop: 0,
     marginBottom: 0,
-    transform: 'scale(0.85)',
-    transformOrigin: 'top center',
   },
 });
 

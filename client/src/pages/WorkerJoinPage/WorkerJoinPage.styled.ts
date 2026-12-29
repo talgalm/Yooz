@@ -107,7 +107,7 @@ export const Title = styled('h1')({ margin: 0, font: `400 34px/1.2 ${font.displa
 
 export const Sub = styled('p')({ margin: '10px 0 0', color: color.ink2, fontSize: 17, lineHeight: 1.55 });
 
-export const Form = styled('form')({ display: 'grid', marginTop: 26 });
+export const Form = styled('form')({ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', marginTop: 26 });
 
 export const Label = styled('label')({ display: 'block', margin: '18px 0 10px', font: `700 18px ${font.sans}` });
 

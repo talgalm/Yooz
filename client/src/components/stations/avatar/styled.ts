@@ -196,6 +196,8 @@ export const CharacterWindow = styled('div')({
   },
 });
 
+const HEAD_AND_SHOULDERS = 'center top';
+
 export const CharacterImageFrame = styled('div')({
   width: '100%',
   aspectRatio: '1 / 1',
@@ -211,6 +213,7 @@ export const CharacterImage = styled('img')({
   width: '100%',
   height: '100%',
   objectFit: 'cover',
+  objectPosition: HEAD_AND_SHOULDERS,
   display: 'block',
 });
 
@@ -219,6 +222,7 @@ export const CharacterVideo = styled('video')({
   aspectRatio: '1 / 1',
   maxHeight: '100%',
   objectFit: 'cover',
+  objectPosition: HEAD_AND_SHOULDERS,
   borderRadius: 16,
   display: 'block',
   background: '#000',

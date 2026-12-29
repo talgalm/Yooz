@@ -11,6 +11,7 @@ import { themedTitleInk } from '../../utils/themeInk';
 import AttemptsMeter from './AttemptsMeter';
 import { participantSessionId } from '../../utils/participantActivity';
 import { RIDDLE_ATTEMPT_LIMIT, outOfRiddleAttempts, readRiddleAttempts, riddleAttemptsKey, writeRiddleAttempts } from '../../utils/riddleAttempts';
+import { LETTER_GAP, WORD_GAP, answerWords, letterBoxWidth } from '../../utils/riddleBoxes';
 
 interface RiddleSettings {
   clue?: string;
@@ -135,8 +136,9 @@ const BoxesArea = styled('div')<{ isrtl: string }>(({ isrtl }) => ({
   display: 'flex',
   flexDirection: 'row',
   flexWrap: 'wrap',
-  gap: 10,
+  gap: WORD_GAP,
   justifyContent: 'center',
+  containerType: 'inline-size',
   direction: isrtl === 'true' ? 'rtl' : 'ltr',
   width: '100%',
   padding: '4px 0',
@@ -144,11 +146,13 @@ const BoxesArea = styled('div')<{ isrtl: string }>(({ isrtl }) => ({
   position: 'relative',
 }));
 
-const WordGroup = styled('div')({
+const WordGroup = styled('div')<{ box: string }>(({ box }) => ({
+  '--box': box,
+  '@supports not (width: 1cqw)': { '--box': '36px' },
   display: 'flex',
   flexDirection: 'row',
-  gap: 5,
-});
+  gap: LETTER_GAP,
+}));
 
 const ACCENT = 'var(--palette-accent, #6c5ce7)';
 const ACCENT_INK = 'var(--palette-accent-ink, #fff)';
@@ -159,7 +163,8 @@ const LetterBox = styled('div')<{ filled: string; shaking: string; active: strin
   const isShaking = shaking === 'true' && !isFixed;
   const isActive = active === 'true' && !isFixed;
   return {
-    width: 38,
+    width: 'var(--box)',
+    flexShrink: 0,
     height: 46,
     boxSizing: 'border-box',
     border: `2.5px solid ${isFixed ? ACCENT : isShaking ? '#e74c3c' : isActive ? TYPING_NOW : filled === 'true' ? ACCENT : '#ccc'}`,
@@ -167,7 +172,7 @@ const LetterBox = styled('div')<{ filled: string; shaking: string; active: strin
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    fontSize: 20,
+    fontSize: 'min(20px, calc(var(--box) * 0.62))',
     fontWeight: 700,
     lineHeight: 1,
     fontVariantNumeric: 'tabular-nums',
@@ -406,7 +411,8 @@ export default function RiddleStation({
   const customSuccessImage = settings.successImageUrl?.trim();
   const attemptsText = settings.attemptsText?.trim();
 
-  const words = answer ? answer.split(' ') : [];
+  const words = answerWords(answer);
+  const boxWidth = letterBoxWidth(words.map((word) => word.length));
   const letters = answer ? answer.replace(/ /g, '').split('') : [];
   const totalChars = letters.length;
 
@@ -573,7 +579,7 @@ export default function RiddleStation({
 
         <BoxesArea isrtl={String(isRTL)}>
           {wordGroups.map((indices, wIdx) => (
-            <WordGroup key={wIdx}>
+            <WordGroup key={wIdx} box={boxWidth}>
               {indices.map((flatIndex) => (
                 <LetterBox
                   key={flatIndex}

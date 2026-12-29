@@ -39,7 +39,6 @@ import {
   OrderTopBarTimer,
   OrderRoundBanner,
   OrderRoundBannerText,
-  NatureCardsList,
   NatureCard,
   NatureCardNumber,
   NatureCardText,
@@ -79,6 +78,9 @@ import {
   FinishScoreLabel,
 } from './styled';
 import { LockIcon } from './OrderGame.icons';
+import OrderCards from './OrderCards';
+import { roundTitleStyle } from './roundTitle';
+import FitToSpace from '../../FitToSpace';
 import { freeTarget, moveSkippingLocked } from './lockedReorder';
 
 interface OrderRound {
@@ -221,6 +223,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
     startY: number;
     currentY: number;
     cardHeight: number;
+    scale: number;
   } | null>(null);
   const didDragRef = useRef(false);
   const listRef = useRef<HTMLDivElement>(null);
@@ -497,10 +500,11 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
     if (!listEl) return;
     const firstCard = listEl.children[0] as HTMLElement | undefined;
     if (!firstCard) return;
-    const cardHeight = firstCard.getBoundingClientRect().height + 5;
+    const drawnHeight = firstCard.getBoundingClientRect().height;
+    const scale = drawnHeight / firstCard.offsetHeight || 1;
     didDragRef.current = false;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    setDragInfo({ index, startY: e.clientY, currentY: e.clientY, cardHeight });
+    setDragInfo({ index, startY: e.clientY, currentY: e.clientY, cardHeight: drawnHeight + 5 * scale, scale });
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
@@ -550,7 +554,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
     const deltaY = dragInfo.currentY - dragInfo.startY;
     if (index === dragInfo.index) {
       return {
-        transform: `translateY(${deltaY}px) scale(1.03)`,
+        transform: `translateY(${deltaY / dragInfo.scale}px) scale(1.03)`,
         zIndex: 10,
         boxShadow: '0 8px 24px rgba(0,0,0,0.25)',
         transition: 'box-shadow 0.15s ease',
@@ -561,7 +565,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
     const slots = cards.map((_, slot) => slot);
     const lands = moveSkippingLocked(slots, lockedSlots, dragInfo.index, targetIdx).indexOf(index);
     if (lands !== index) {
-      return { transform: `translateY(${(lands - index) * dragInfo.cardHeight}px)`, transition: 'transform 0.15s ease' };
+      return { transform: `translateY(${((lands - index) * dragInfo.cardHeight) / dragInfo.scale}px)`, transition: 'transform 0.15s ease' };
     }
     return { transition: 'transform 0.15s ease' };
   };
@@ -570,7 +574,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
     <OrderPhaseRoot $inlineBackdrop={inlineBackdrop} className={design.className} style={design.style}>
       {design.styles}
     <OrderContainer>
-
+      <FitToSpace contentKey={currentRound} whenTooLong="smallest">
       <OrderTopBar className="archive-meter">
         <OrderTopBarItem>
           {t.roundOf} {currentRound + 1} {t.of} {rounds.length}
@@ -587,7 +591,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
 
       {round.title && (
         <OrderRoundBanner>
-          <OrderRoundBannerText className="archive-sign">{round.title}</OrderRoundBannerText>
+          <OrderRoundBannerText className="archive-sign" style={roundTitleStyle(round.title)}>{round.title}</OrderRoundBannerText>
         </OrderRoundBanner>
       )}
 
@@ -604,8 +608,8 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
         </NatureHintWrapper>
       )}
 
-      <NatureCardsList
-        ref={listRef}
+      <OrderCards
+        listRef={listRef}
         cardCount={cards.length}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -653,12 +657,12 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
               ) : !checked && (lockedSlots[index] ? (
                 <NatureLockMark aria-label={t.lockedInPlace} title={t.lockedInPlace}><LockIcon /></NatureLockMark>
               ) : (
-                <NatureDragHandle>&#x2807;</NatureDragHandle>
+                <NatureDragHandle data-drag-handle>&#x2807;</NatureDragHandle>
               ))}
             </NatureCard>
           );
         })}
-      </NatureCardsList>
+      </OrderCards>
 
       <OrderActionBar>
         <NatureCheckButton className="archive-action" onClick={retryAvailable ? startRetry : handleCheck}
@@ -666,6 +670,7 @@ function OrderQuizGame({ game, onComplete }: GameProps) {
           {design.isRedesigned ? (awaitingRetry ? t.retryAction : t.checkOrder) : firstTry !== null ? t.lastCheck : t.checkAnswer}
         </NatureCheckButton>
       </OrderActionBar>
+      </FitToSpace>
 
       {showFeedback && !retryAvailable && (
         <OrderFeedbackFloater>

@@ -216,6 +216,18 @@ export const Hud = styled('div')`
 export const StageScroll = styled(TriviaMainScroll)`
   gap: 18px;
   padding: 10px 8px 16px;
+  @media (max-width: 767px) {
+    padding-bottom: 8px;
+    &[data-with-picture="true"] {
+      --beside-picture: 640px;
+      gap: 12px;
+      & > button { margin-block: 0; }
+      & img { max-height: clamp(110px, calc(100svh - var(--beside-picture)), 300px); }
+      & .archive-question { padding-block: .7rem; gap: .4rem; min-height: 0; }
+      & .archive-choice { min-height: 52px; }
+    }
+    &[data-with-picture="true"]:has([data-side-by-side="true"]) { --beside-picture: 530px; }
+  }
 `;
 
 export const StageQuestion = styled(QuestionBox)`
@@ -260,7 +272,21 @@ export const StageQuestion = styled(QuestionBox)`
 export const StageAnswers = styled(AnswerGrid)`
   grid-template-columns: repeat(2,minmax(0,1fr));
   gap: 18px 14px;
-  @media (max-width: 767px) { grid-template-columns: 1fr; gap: 14px; }
+  @media (max-width: 767px) {
+    &:not([data-side-by-side="true"]) { grid-template-columns: 1fr; gap: 14px; }
+    &[data-side-by-side="true"] { gap: 14px 10px; }
+  }
+  &[data-side-by-side="true"] > :last-child:nth-of-type(odd) { grid-column: 1 / -1; }
+`;
+
+export const HelpersInButtonPlace = styled('div')`
+  position: absolute;
+  inset: 4px 0 max(10px, env(safe-area-inset-bottom, 10px));
+  z-index: 1;
+  display: grid;
+  align-content: center;
+  gap: 6px;
+  & > * { margin: 0; }
 `;
 
 export const Choice = styled('button')`

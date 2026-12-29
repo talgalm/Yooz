@@ -4,6 +4,7 @@ import { activityCodeFromPathname, rememberActivityCode } from '../utils/partici
 import { activityLanguages } from '../utils/activityLanguages';
 import { themedVariables } from '../utils/activityPalette';
 import { useKnownActivityPalette } from '../utils/activityTheme';
+import { useScreenFit } from '../hooks/useScreenFit';
 import { useLang } from '../context/LanguageContext';
 import OpenInBrowserPrompt from './OpenInBrowserPrompt';
 
@@ -15,6 +16,7 @@ export default function ParticipantActivityScope({ children }: { children: React
   const code = paramCode?.trim() || activityCodeFromPathname(pathname) || undefined;
 
   const palette = useKnownActivityPalette(code);
+  useScreenFit();
 
   useLayoutEffect(() => {
     const root = document.documentElement;

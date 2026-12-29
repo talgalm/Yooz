@@ -30,9 +30,9 @@ export const Win = styled('header')({
   textAlign: 'center',
   '& h1': { margin: 0, font: `400 44px/1 ${font.display}` },
   '& .test': { margin: '10px 0 0', color: color.mint100, font: `500 16px ${font.sans}` },
-  '& .score': { display: 'flex', alignItems: 'baseline', justifyContent: 'center', gap: 10, marginTop: 18 },
+  '& .score': { display: 'flex', alignItems: 'baseline', justifyContent: 'center', flexWrap: 'wrap', gap: '4px 10px', marginTop: 18 },
   '& .score b': { font: `400 56px/1 ${font.display}` },
-  '& .score span': { color: color.mint100, fontSize: 16 },
+  '& .score span': { color: color.mint100, fontSize: 16, whiteSpace: 'nowrap' },
 });
 
 export const Medal = styled('div')({

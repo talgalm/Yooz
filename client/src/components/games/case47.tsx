@@ -36,7 +36,7 @@ const archiveStyles = css`
   border: 3px solid transparent;
   box-shadow: inset 0 0 0 2px #190f09, 0 4px 10px #100907ad;
   color: #fff2ce;
-  font: 800 clamp(24px, 6vw, 34px)/1.15 Rubik, sans-serif;
+  font: 800 calc(clamp(24px, 6vw, 34px) * var(--round-title-scale, 1))/1.15 Rubik, sans-serif;
   text-shadow: 0 2px 2px #120904;
   -webkit-text-stroke: 0;
   overflow-wrap: anywhere;

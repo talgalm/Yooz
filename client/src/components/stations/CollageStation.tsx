@@ -164,12 +164,14 @@ const MissionInfo = styled('div')({ flex: 1, textAlign: 'start' });
 const MissionTitle = styled('div')({ fontWeight: 800, fontSize: 19, color: '#fff' });
 const MissionDesc = styled('div')({ fontSize: 16, color: 'rgba(255,255,255,0.82)', marginTop: 4, lineHeight: 1.45 });
 
+const CAMERA_BUTTON = 'var(--palette-accent, linear-gradient(135deg,#f7a060,#ec5e9c))';
+
 const PrimaryBtn = styled('button')({
   width: '100%', padding: '18px 16px', borderRadius: 18, border: 'none',
-  background: 'linear-gradient(135deg,#f7a060,#ec5e9c)',
-  color: '#fff', fontSize: 18, fontWeight: 800, cursor: 'pointer',
+  background: CAMERA_BUTTON,
+  color: 'var(--palette-accent-ink, #fff)', fontSize: 18, fontWeight: 800, cursor: 'pointer',
   fontFamily: 'inherit', marginTop: 12,
-  boxShadow: '0 10px 24px rgba(236,94,156,0.35)',
+  boxShadow: '0 10px 24px var(--palette-accent-glow, rgba(236,94,156,0.35))',
   '&:disabled': { opacity: 0.45, cursor: 'not-allowed' },
 });
 const OutlineBtn = styled('button')({
@@ -181,7 +183,7 @@ const OutlineBtn = styled('button')({
 const ProgressDots = styled('div')({ display: 'flex', gap: 6, justifyContent: 'center', margin: '6px 0 8px' });
 const Dot = styled('div')<{ active?: boolean; done?: boolean }>(({ active, done }) => ({
   width: 8, height: 8, borderRadius: '50%',
-  background: done ? '#10b981' : active ? '#ec4899' : 'rgba(255,255,255,0.22)',
+  background: done ? '#10b981' : active ? 'var(--palette-accent, #ec4899)' : 'rgba(255,255,255,0.22)',
   transition: 'background 0.3s',
 }));
 
@@ -266,8 +268,8 @@ const ProgressEta = styled('p')({ fontSize: 12, color: 'rgba(255,255,255,0.42)',
 const ProgressOffline = styled('p')({ fontSize: 12, color: '#fde68a', margin: '8px 0 0', fontWeight: 700 });
 
 const smsPulse = keyframes`
-  0%, 100% { transform: scale(1);    box-shadow: 0 0 0 0 rgba(236,94,156,0.55), 0 10px 24px rgba(236,94,156,0.35); }
-  50%      { transform: scale(1.05); box-shadow: 0 0 0 14px rgba(236,94,156,0), 0 10px 28px rgba(236,94,156,0.5); }
+  0%, 100% { transform: scale(1);    box-shadow: 0 0 0 0 var(--palette-accent-glow, rgba(236,94,156,0.55)), 0 10px 24px var(--palette-accent-glow, rgba(236,94,156,0.35)); }
+  50%      { transform: scale(1.05); box-shadow: 0 0 0 14px transparent, 0 10px 28px var(--palette-accent-glow, rgba(236,94,156,0.5)); }
 `;
 const smsHintBounce = keyframes`
   0%, 100% { transform: translateY(0); }
@@ -280,8 +282,8 @@ const SmsCalloutHint = styled('p')({
 });
 const SmsCalloutBtn = styled('button')({
   width: '100%', padding: '16px 18px', borderRadius: 999, border: 'none',
-  background: 'linear-gradient(135deg,#f7a060,#ec5e9c)',
-  color: '#fff', fontSize: 16, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit',
+  background: CAMERA_BUTTON,
+  color: 'var(--palette-accent-ink, #fff)', fontSize: 16, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit',
   animation: `${smsPulse} 1.6s ease-in-out infinite`,
   '&:disabled': { opacity: 0.6, cursor: 'wait', animation: 'none' },
   '@media (prefers-reduced-motion: reduce)': { animation: 'none' },

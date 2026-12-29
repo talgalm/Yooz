@@ -1238,7 +1238,7 @@ function addQuestion() {
     var qEl = document.createElement('div');
     qEl.id = 'question-text-html';
     qEl.className = 'question-text-html';
-    qEl.style.cssText = 'position:absolute;left:' + questionBox.x + 'px;top:' + questionBox.y + 'px;width:' + questionBox.width + 'px;height:' + questionBox.height + 'px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;font-family:"Rubik","Encode Sans Expanded",Arial,sans-serif;color:' + NATURE.QUESTION_TEXT + ';text-align:center;padding:0 10px;box-sizing:border-box;line-height:1.25;direction:rtl;pointer-events:none;overflow:hidden;';
+    qEl.style.cssText = 'position:absolute;left:' + questionBox.x + 'px;top:' + questionBox.y + 'px;width:' + questionBox.width + 'px;height:' + questionBox.height + 'px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;font-family:"Rubik","Encode Sans Expanded",Arial,sans-serif;color:' + NATURE.QUESTION_TEXT + ';text-align:center;border-top:17px solid transparent;border-bottom:13px solid transparent;padding:0 14px;box-sizing:border-box;line-height:1.25;direction:rtl;pointer-events:none;overflow:hidden;';
     qEl.textContent = normalizeLabelText(arrQuestions[currentQuestionIndex], true);
     textLayer.appendChild(qEl);
     scheduleFitText(qEl, 22, 10);
