@@ -1517,6 +1517,18 @@ photos of a finished part never waits for that local copy: `finishLocalPart` sta
 so a phone that cannot store them (a full disk, a private window) still gets its video from the
 server. Private browsing in Safari refuses blobs in IndexedDB, so `collageSplitStorage` then stores
 the photo's bytes and type instead. A last station with photos missing says "חסרות תמונות לסרטון".
+
+**The camera of the photo station.** Android closes Chrome in the background to free memory while the
+phone's own camera app is open (`<input capture>`), and the shot being taken is lost: the participant
+lands on the same empty photo again and again. So on Android "פתח מצלמה" opens `PageCamera`, a camera
+inside the page (`getUserMedia`, whole frame, front/back switch, the phone's back button closes it).
+Other phones keep their own camera, until a shot is lost there too: `utils/stationCamera.ts` marks the
+station when the page is left for a photo (`yooz_photo_away`, 10 minutes) and clears the mark on the
+way back, so a page that loads with the mark still on says the photo was not saved and switches to
+the camera in the page. When that camera is refused or shows no picture for 7 seconds, the next tap
+opens the phone's camera. The shutter stays off until a real frame arrives (Chrome sends a black 2x2
+one first). Photos are shrunk to 1440px as they are chosen (`lighterPhoto`), before the preview.
+
 The text under the finished
 video, which is also the share text, is `settings.shareText` ("טקסט מתחת לסרטון המוכן ובשיתוף"),
 else the neutral `videoShareText` ("ככה נראים רגעי השיא שלי בפעילות 🎬"); the shared file is named

@@ -31,6 +31,9 @@ import {
 import { fetchCollageProgress } from '../../utils/collageApi';
 import { useAuth } from '../../context/AuthContext';
 import { participantSessionId } from '../../utils/participantActivity';
+import { lighterPhoto } from '../../utils/collagePhotoCompress';
+import { markBackFromPhoto, markLeftForPhoto, phoneClosesPageForCamera, photoLostWhileAway } from '../../utils/stationCamera';
+import PageCamera from './PageCamera';
 
 interface CollageMission {
   title: string;
@@ -52,6 +55,16 @@ interface Props {
   onContinue: () => void;
   code?: string;
   smsForCollage?: boolean;
+}
+
+type CameraNotice = 'photoLost' | 'noPageCamera';
+
+function phoneStore(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
 }
 
 function serverWording(message: string | undefined): boolean {
@@ -214,6 +227,18 @@ const CapturePreviewImg = styled('img')({ width: '100%', height: '100%', objectF
 const ReferenceImg = styled('img')({
   position: 'absolute', inset: 0, width: '100%', height: '100%',
   objectFit: 'cover', opacity: 0.7, pointerEvents: 'none',
+});
+const PreparingPhoto = styled('p')({ margin: 0, fontSize: 16, fontWeight: 700 });
+const CameraNoticeCard = styled('p')({
+  margin: '0 0 8px',
+  padding: '10px 12px',
+  borderRadius: 12,
+  background: '#fef3c7',
+  color: '#3b2a05',
+  textAlign: 'center',
+  fontSize: 15,
+  fontWeight: 700,
+  lineHeight: 1.4,
 });
 const PlaceholderIcon = styled('div')({ fontSize: 56, marginBottom: 12, opacity: 0.55, position: 'relative' });
 
@@ -417,6 +442,14 @@ export default function CollageStation({ station, onContinue, code, smsForCollag
   const [previewUrl, setPreviewUrl] = useState('');
   const [previewBlob, setPreviewBlob] = useState<Blob | null>(null);
   const [previewIsVideo, setPreviewIsVideo] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [photoWasLost] = useState(() => photoLostWhileAway(phoneStore(), station._id, Date.now()));
+  const [cameraNotice, setCameraNotice] = useState<CameraNotice | null>(photoWasLost ? 'photoLost' : null);
+  const [usesPageCamera, setUsesPageCamera] = useState(() => (
+    Boolean(navigator.mediaDevices?.getUserMedia) && (photoWasLost || phoneClosesPageForCamera(navigator.userAgent))
+  ));
+  const [cameraOpen, setCameraOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const quickCaptureRef = useRef<HTMLInputElement>(null);
@@ -496,21 +529,85 @@ export default function CollageStation({ station, onContinue, code, smsForCollag
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code, photoDraftKey, isSplit, isVideoPart]);
 
-  const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setPreviewUrl(URL.createObjectURL(file));
-    setPreviewBlob(file);
-    setPreviewIsVideo(file.type.startsWith('video/'));
-    e.target.value = '';
+  useEffect(() => {
+    const backOnPage = () => {
+      if (document.visibilityState === 'visible') markBackFromPhoto(phoneStore());
+    };
+    document.addEventListener('visibilitychange', backOnPage);
+    window.addEventListener('focus', backOnPage);
+    return () => {
+      document.removeEventListener('visibilitychange', backOnPage);
+      window.removeEventListener('focus', backOnPage);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!cameraOpen) return;
+    const closeOnBack = () => setCameraOpen(false);
+    window.addEventListener('popstate', closeOnBack);
+    return () => window.removeEventListener('popstate', closeOnBack);
+  }, [cameraOpen]);
+
+  const leaveForPhoto = (input: HTMLInputElement | null) => {
+    setCameraNotice(null);
+    markLeftForPhoto(phoneStore(), station._id, Date.now());
+    input?.click();
   };
 
-  const handleMultiFilesSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const openCamera = () => {
+    if (!usesPageCamera) {
+      leaveForPhoto(quickCaptureRef.current);
+      return;
+    }
+    setCameraNotice(null);
+    window.history.pushState({ ...window.history.state, stationCamera: true }, '');
+    setCameraOpen(true);
+  };
+
+  const closeCamera = () => {
+    setCameraOpen(false);
+    window.history.back();
+  };
+
+  const usePhoneCameraInstead = () => {
+    closeCamera();
+    setUsesPageCamera(false);
+    setCameraNotice('noPageCamera');
+  };
+
+  const showPreview = (blob: Blob, isVideo: boolean) => {
+    setPreviewUrl(URL.createObjectURL(blob));
+    setPreviewBlob(blob);
+    setPreviewIsVideo(isVideo);
+  };
+
+  const lighterPhotos = async (files: File[]): Promise<Blob[]> => {
+    const lighter: Blob[] = [];
+    setPreparing(true);
+    for (const file of files) lighter.push(await lighterPhoto(file));
+    setPreparing(false);
+    return lighter;
+  };
+
+  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    markBackFromPhoto(phoneStore());
+    const [photo] = await lighterPhotos([file]);
+    showPreview(photo, file.type.startsWith('video/'));
+  };
+
+  const handleMultiFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     e.target.value = '';
+    markBackFromPhoto(phoneStore());
     if (files.length === 0) return;
     const remaining = Math.max(0, partMultiSelectCount - photos.length);
-    const toAdd = files.slice(0, remaining);
+    addToSelection(await lighterPhotos(files.slice(0, remaining)));
+  };
+
+  const addToSelection = (toAdd: Blob[]) => {
     const startIdx = photos.length;
     const newPhotos: CapturedPhoto[] = toAdd.map((file, i) => ({
       missionIndex: startIdx + i,
@@ -623,12 +720,23 @@ export default function CollageStation({ station, onContinue, code, smsForCollag
     setPhase('review');
   };
 
+  const savePart = async (localPhotos: CapturedPhoto[]) => {
+    setSaving(true);
+    try {
+      await finishLocalPart(localPhotos);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const confirmPhoto = () => {
-    if (!previewBlob || !previewUrl) return;
-    const updated = [
-      ...photos.filter((p) => p.missionIndex !== currentMission),
-      { missionIndex: currentMission, blob: previewBlob, previewUrl, isVideo: previewIsVideo },
-    ].sort((a, b) => a.missionIndex - b.missionIndex);
+    if (!hasCapture) return;
+    const updated = previewBlob
+      ? [
+          ...photos.filter((p) => p.missionIndex !== currentMission),
+          { missionIndex: currentMission, blob: previewBlob, previewUrl, isVideo: previewIsVideo },
+        ].sort((a, b) => a.missionIndex - b.missionIndex)
+      : photos;
 
     setPhotos(updated);
     setPreviewUrl('');
@@ -640,7 +748,7 @@ export default function CollageStation({ station, onContinue, code, smsForCollag
       setCurrentMission((i) => i + 1);
     } else {
       rememberPhotos(updated);
-      void finishLocalPart(updated);
+      void savePart(updated);
     }
   };
 
@@ -1133,21 +1241,30 @@ export default function CollageStation({ station, onContinue, code, smsForCollag
 
           <CaptureActions>
             {error && <p style={{ color: '#f87171', textAlign: 'center', fontSize: 12, margin: '0 0 6px' }}>{error}</p>}
+            {cameraNotice && <CameraNoticeCard role="status">{t[cameraNotice]}</CameraNoticeCard>}
             <ButtonRow>
-              <HalfBtn onClick={() => quickCaptureRef.current?.click()} disabled={remaining === 0}>{t.openCamera}</HalfBtn>
-              <HalfBtn onClick={() => fileInputRef.current?.click()} disabled={remaining === 0}>{t.fromGallery}</HalfBtn>
+              <HalfBtn onClick={openCamera} disabled={remaining === 0 || preparing || saving}>{t.openCamera}</HalfBtn>
+              <HalfBtn onClick={() => leaveForPhoto(fileInputRef.current)} disabled={remaining === 0 || preparing || saving}>{t.fromGallery}</HalfBtn>
             </ButtonRow>
             <PrimaryBtn
-              onClick={() => void finishLocalPart(photos)}
-              disabled={photos.length < partMultiSelectCount}
+              onClick={() => void savePart(photos)}
+              disabled={photos.length < partMultiSelectCount || saving}
             >
-              {isSplit && !finalizesCollage ? t.saveAndContinue : t.confirmAndContinue}
+              {saving ? t.saving : isSplit && !finalizesCollage ? t.saveAndContinue : t.confirmAndContinue}
             </PrimaryBtn>
             {isSplit && !isFirstPart && (
               <OutlineBtn onClick={handleSkip}>{t.skipStation}</OutlineBtn>
             )}
           </CaptureActions>
 
+          {cameraOpen && (
+            <PageCamera
+              title={t.itemLabel(photos.length + 1)}
+              onShot={(photo) => { closeCamera(); addToSelection([photo]); }}
+              onClose={closeCamera}
+              onUnavailable={usePhoneCameraInstead}
+            />
+          )}
           <input ref={quickCaptureRef} type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={handleMultiFilesSelected} />
           <input ref={fileInputRef} type="file" accept="image/*,video/*" multiple style={{ display: 'none' }} onChange={handleMultiFilesSelected} />
         </CaptureLayout>
@@ -1190,7 +1307,9 @@ export default function CollageStation({ station, onContinue, code, smsForCollag
           </CaptureHeader>
 
           <CaptureArea>
-            {displayUrl
+            {preparing
+              ? <PreparingPhoto role="status">{t.preparingPhoto}</PreparingPhoto>
+              : displayUrl
               ? (previewIsVideo || currentPhotoForMission?.isVideo)
                 ? <video src={displayUrl} autoPlay muted playsInline loop style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 : <CapturePreviewImg src={displayUrl} alt="preview" />
@@ -1203,20 +1322,32 @@ export default function CollageStation({ station, onContinue, code, smsForCollag
 
           <CaptureActions>
             {error && <p style={{ color: '#f87171', textAlign: 'center', fontSize: 12, margin: '0 0 6px' }}>{error}</p>}
+            {cameraNotice && <CameraNoticeCard role="status">{t[cameraNotice]}</CameraNoticeCard>}
             <ButtonRow>
-              <HalfBtn onClick={() => quickCaptureRef.current?.click()}>{t.openCamera}</HalfBtn>
-              <HalfBtn onClick={() => fileInputRef.current?.click()}>{t.fromGallery}</HalfBtn>
+              <HalfBtn onClick={openCamera} disabled={preparing || saving}>{t.openCamera}</HalfBtn>
+              <HalfBtn onClick={() => leaveForPhoto(fileInputRef.current)} disabled={preparing || saving}>{t.fromGallery}</HalfBtn>
             </ButtonRow>
-            <PrimaryBtn onClick={confirmPhoto} disabled={!hasCapture} style={{ marginTop: 4 }}>
-              {currentMission === missions.length - 1 && isSplit && !finalizesCollage
-                ? t.saveAndContinue
-                : t.confirmPhotoAndContinue}
+            <PrimaryBtn onClick={confirmPhoto} disabled={!hasCapture || preparing || saving} style={{ marginTop: 4 }}>
+              {saving
+                ? t.saving
+                : currentMission === missions.length - 1 && isSplit && !finalizesCollage
+                  ? t.saveAndContinue
+                  : t.confirmPhotoAndContinue}
             </PrimaryBtn>
             {isSplit && !isFirstPart && (
               <OutlineBtn onClick={handleSkip}>{t.skipStation}</OutlineBtn>
             )}
           </CaptureActions>
 
+          {cameraOpen && (
+            <PageCamera
+              title={mission.title}
+              hint={mission.description}
+              onShot={(photo) => { closeCamera(); showPreview(photo, false); }}
+              onClose={closeCamera}
+              onUnavailable={usePhoneCameraInstead}
+            />
+          )}
           <input ref={quickCaptureRef} type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={handleFileSelected} />
           <input ref={fileInputRef} type="file" accept="image/*,video/*" style={{ display: 'none' }} onChange={handleFileSelected} />
         </CaptureLayout>
