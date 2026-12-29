@@ -1281,14 +1281,14 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   really moving, like the AR station but with no camera, the screen is the world (`WorldStation` ->
   lazy `WorldPlayfield`; three.js loads only here). Turning the phone turns the view
   (`deviceorientation` through `utils/arCamera.ts`, the yaw fixed at the first reading so the player
-  starts facing the cabinet; when that reading arrives after the scene is already on screen, the view
+  starts facing the cabinets; when that reading arrives after the scene is already on screen, the view
   glides into it over 1.2s, slow at both ends, instead of snapping down to the phone's tilt) and real steps move the player forward in the facing direction
   (`devicemotion` through the shared step counting in `utils/arSteps.ts`, see the AR station, 0.7m a
   step, spent through `createWalkBudget` so the view glides). No WebXR here: the
   room does not have to line up with the real floor, so the sensor path is used on every phone. Steps
   are scaled by `movementScale(walkMeters)` (`utils/worldLayout.ts`, tested) so that the admin's
-  `walkMeters` of real walking covers the virtual distance from the door to the cabinet, and the
-  door-to-cabinet line is straight and clear on purpose, straight ahead at the start, because people
+  `walkMeters` of real walking covers the virtual distance from the door to the cabinets, and the
+  door-to-cabinets line is straight and clear on purpose, straight ahead at the start, because people
   are really walking. Movement goes through `stepToward`, which slides along furniture and walls and
   never enters them. Desktop has no motion sensors: drag looks, arrow keys or WASD walk, and the
   coach line says so. The one scene for now is an
@@ -1304,27 +1304,34 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   flickering ceiling bulb, and a flashlight that rides on the camera. Dust motes drift around and
   light up only inside the moonbeam or the flashlight cone (colour per mote on the CPU). Shadows are
   drawn once (`shadowMap.autoUpdate = false`) and again only while the drawer moves.
-  The goal is the middle of three filing cabinets at the back wall. Walking to within 1.3m of the
-  spot a meter in front of it counts as arriving: the player eases onto that spot, cannot get closer
-  than 0.35m past it while the drawer is open, and the second drawer slides open. Tapping a cabinet
-  from farther away says "רחוק מדי. מתקרבים עוד כ-X מ'" in real meters. Walking 0.8m back out
-  of the arrival zone leaves the cabinet.
+  The goal is a red file in one of the six drawers of two filing cabinets at the back wall, three
+  drawers each (`components/stations/worldCabinets3d.ts`). `randomDrawer` picks the drawer every time
+  the world opens, so every participant and every entry gets another one, and nothing marks it from
+  outside: all six drawers look the same until they are opened. Walking to within 1.3m of the spot a
+  meter in front of the cabinets counts as arriving: the player eases onto that spot and cannot get
+  closer than 0.35m past it. Then tapping a drawer slides it open and slides the previous one back.
+  A wrong drawer shows "התיק לא כאן. ממשיכים לחפש" and slides back after 2.6s, or on another tap, but
+  stays 3cm ajar, so the player sees which drawers were already checked. The right drawer stays open.
+  A drawer's files (one `InstancedMesh` each) are drawn only while it is open. Tapping a cabinet from
+  farther away says "רחוק מדי. מתקרבים עוד כ-X מ'" in real meters. Walking 0.8m back out of the arrival
+  zone leaves the cabinets.
+  A third cabinet lies on its side to the left with one drawer open and its files and papers spilled
+  over the floor. It is decoration: the red file is never there, and tapping it says so.
   There is no "tap me" bubble; the cues are deliberately subtle: a short vibration (18ms) when the
-  cabinet comes into the middle of the view within 6m (re-armed after looking away for 1.2s, at most
-  every 3s), a double pulse (12-70-12ms) when the drawer has opened, and a small glint that flashes
-  every 2.6s, first in the gap of the ajar drawer and then on the corner of the red folder, plus a
-  thin strip of warm light leaking from that gap, pulsing slowly until the drawer opens (iPhone
-  websites cannot vibrate, so the light is the cue there). Inside stand manila folders and one red
-  folder that sticks out, glows and pulses, with the admin's `documentLabel` on a sticker and a
+  cabinets come into the middle of the view within 6m (re-armed after looking away for 1.2s, at most
+  every 3s), and only once the right drawer is open, a double pulse (12-70-12ms), a warm glow inside
+  it and a small glint that flashes every 2.6s on the corner of the red folder. Inside stand manila
+  folders and one red folder that sticks out and pulses, with the admin's `documentLabel` on a sticker and a
   "סודי ביותר" stamp. The player points the phone down at the drawer and taps the folder to start the
   reveal (4.2s): the folder rises out of the drawer, flies to the camera turning to face it, the
   cover swings open on its right hinge to an inside page (the label, a photo, lines of text and a
   red "נמצא" stamp), with a sparkle burst, rotating light rays, `/sounds/ar-suitcase.wav` and a
   vibration, then a "מצאתם את התיק!" stamp drops in and the end screen follows. The coach line
   says to turn with the phone and walk until 4s after the first step, then stays quiet unless the
-  player is stuck: after 25s without reaching the cabinet it suggests checking the cabinets by the
-  back wall; at the drawer it asks to point the phone down if the folder has not been on screen, and
-  after 7s says one file stands out. There is no exit button in the world: after `skipAfterSeconds`
+  player is stuck: after 25s without reaching the cabinets it suggests checking them by the back
+  wall; on arrival it says to tap a drawer (again after 9s without opening one), or to point the phone
+  down if the drawers or the red folder are off screen, and 5s after the right drawer opened it says
+  to tap the red file. There is no exit button in the world: after `skipAfterSeconds`
   in it a "דלגו" pill fades in at the top corner on the end side (glass: dark translucent with a
   blur and a thin light border, two chevrons from `WorldStation.icons.tsx`, mirrored in RTL), hidden
   again once the reveal starts. Skipping goes to the same end screen with no points, no confetti and
@@ -1335,7 +1342,7 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   button, over confetti and an open-file picture (`/images/world-file-open.svg`). The intro shows a
   render of the scene (`/images/world-police-station.webp`, a screenshot of the scene itself), the
   admin's `instructions` or a default line, four steps (stand facing open floor, turn with the
-  phone, really walk, pull the file), "כ-N מטרים הליכה · יש לכם פנס" and a safety line. The start
+  phone, really walk, open drawers and find the red file), "כ-N מטרים הליכה · יש לכם פנס" and a safety line. The start
   click asks iPhone for motion permission (`requestMotionAccess`). Settings
   (`utils/worldStation.ts`, tested): `title`, `instructions`, `sign` (optional room sign), `documentLabel` (up to 24 characters,
   default "התיק הסודי"), `walkMeters` 3-20 (6), `skipAfterSeconds` 10-600 (90), `finishTitle`,

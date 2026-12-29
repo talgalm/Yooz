@@ -33,10 +33,12 @@ import {
   Vector3,
   WebGLRenderer,
   type CanvasTexture,
+  type InstancedMesh,
   type Material,
 } from 'three';
 import { seededRandom } from '../../utils/arGame';
 import { CABINETS, CABINET_CENTER_X, CABINET_FRONT_Z, CABINET_HEIGHT_M, ROOM, isWalkable } from '../../utils/worldLayout';
+import { FILE_GAP, FIRST_FILE_Z, RED_FILE_SLOT, TRAY_BOTTOM, TRAY_WIDTH, buildFilingCabinets } from './worldCabinets3d';
 import {
   beamTexture,
   ceilingTexture,
@@ -68,9 +70,6 @@ export const REVEAL_OPEN_AT_S = 1.5;
 export const REVEAL_OPEN_S = 0.65;
 export const REVEAL_STAMP_AT_S = 2.2;
 export const REVEAL_DONE_AT_S = 4.2;
-const DRAWER_OPEN_S = 0.8;
-const DRAWER_AJAR_M = 0.035;
-const DRAWER_TRAVEL_M = 0.42;
 const COVER_OPEN_RAD = 2.55;
 const MOTE_COUNT = 650;
 const BURST_COUNT = 70;
@@ -84,8 +83,8 @@ const LANDSCAPE_FOV = 62;
 const DOC_WIDTH = 0.4;
 const DOC_HEIGHT = 0.3;
 
-export type WorldPick = { kind: 'cabinet' } | { kind: 'folder' } | { kind: 'floor'; x: number; z: number };
-export type WorldTarget = 'cabinet' | 'folder';
+export type WorldPick = { kind: 'cabinet' } | { kind: 'drawer'; drawer: number } | { kind: 'folder' } | { kind: 'fallen' } | { kind: 'floor' };
+export type WorldTarget = 'cabinet' | 'drawers' | 'folder';
 
 export interface ScreenPoint {
   x: number;
@@ -101,7 +100,8 @@ export interface WorldScene {
   render: () => void;
   pick: (x: number, y: number) => WorldPick | null;
   screenOf: (target: WorldTarget) => ScreenPoint | null;
-  openDrawer: (time: number) => void;
+  openDrawer: (drawer: number) => void;
+  closeDrawers: () => void;
   startReveal: (time: number) => void;
   revealAge: (time: number) => number;
   dispose: () => void;
@@ -116,11 +116,12 @@ const smooth = (edge0: number, edge1: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-export function createWorldScene(canvas: HTMLCanvasElement, labels: WorldLabels): WorldScene {
+export function createWorldScene(canvas: HTMLCanvasElement, labels: WorldLabels, hiddenDrawer: number): WorldScene {
   const rand: Rand = seededRandom(47);
   const geometries: BufferGeometry[] = [];
   const materials: Material[] = [];
   const textures: CanvasTexture[] = [];
+  const batches: InstancedMesh[] = [];
   const geo = <T extends BufferGeometry>(g: T): T => {
     geometries.push(g);
     return g;
@@ -132,6 +133,10 @@ export function createWorldScene(canvas: HTMLCanvasElement, labels: WorldLabels)
   const tex = (t: CanvasTexture): CanvasTexture => {
     textures.push(t);
     return t;
+  };
+  const batch = (mesh: InstancedMesh): InstancedMesh => {
+    batches.push(mesh);
+    return mesh;
   };
 
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -153,7 +158,6 @@ export function createWorldScene(canvas: HTMLCanvasElement, labels: WorldLabels)
   const woodLight = mat(new MeshStandardMaterial({ color: 0x7a6047, roughness: 0.75 }));
   const woodDark = mat(new MeshStandardMaterial({ color: 0x3a2a1e, roughness: 0.8 }));
   const cabinetMetal = mat(new MeshStandardMaterial({ color: 0x6a7570, roughness: 0.55, metalness: 0.5 }));
-  const cabinetSlot = mat(new MeshBasicMaterial({ color: 0x050505 }));
   const handleMetal = mat(new MeshStandardMaterial({ color: 0xb8b3a6, roughness: 0.35, metalness: 0.9 }));
   const barMetal = mat(new MeshStandardMaterial({ color: 0x2a2e31, roughness: 0.42, metalness: 0.85 }));
   const cardboard = mat(new MeshStandardMaterial({ color: 0x9a7246, roughness: 0.95 }));
@@ -166,7 +170,6 @@ export function createWorldScene(canvas: HTMLCanvasElement, labels: WorldLabels)
   const redPhone = mat(new MeshStandardMaterial({ color: 0x6b1a14, roughness: 0.45 }));
   const typewriterGreen = mat(new MeshStandardMaterial({ color: 0x2d3a32, roughness: 0.5, metalness: 0.3 }));
   const enamel = mat(new MeshStandardMaterial({ color: 0x2e4636, roughness: 0.45, metalness: 0.3, side: DoubleSide }));
-  const manila = [0xc4a466, 0xb89a5c, 0xcfb27a, 0xa8905a, 0xbfa070].map((color) => mat(new MeshStandardMaterial({ color, roughness: 0.9 })));
   const paperMats = [0, 1, 2].map(() => mat(new MeshStandardMaterial({ map: tex(paperTexture(rand)), roughness: 0.95, side: DoubleSide })));
 
   const add = (mesh: Mesh, parent: Object3D = scene, cast = true) => {
@@ -452,71 +455,16 @@ export function createWorldScene(canvas: HTMLCanvasElement, labels: WorldLabels)
   const bucket = cylinder(0.14, 0.11, 0.3, barMetal, -2.7, 0.15, -9.5, cell, 16);
   bucket.rotation.z = 0.08;
 
-  const cabinetsGroup = new Group();
-  cabinetsGroup.userData.kind = 'cabinet';
-  scene.add(cabinetsGroup);
-  const cabinetWidth = (CABINETS.maxX - CABINETS.minX) / 3;
-  const cabinetDepth = CABINET_FRONT_Z - CABINETS.minZ - 0.02;
-  const bodyZ = CABINET_FRONT_Z - cabinetDepth / 2;
-  const drawerPitch = (CABINET_HEIGHT_M - 0.05) / 4;
-  const drawerY = (index: number) => CABINET_HEIGHT_M - 0.035 - drawerPitch / 2 - index * drawerPitch;
-  const targetDrawerIndex = 1;
-  let targetDrawer = new Group();
-  for (let c = 0; c < 3; c += 1) {
-    const cx = CABINETS.minX + cabinetWidth * (c + 0.5);
-    box(cabinetWidth - 0.04, CABINET_HEIGHT_M, cabinetDepth, cabinetMetal, cx, CABINET_HEIGHT_M / 2, bodyZ, cabinetsGroup);
-    box(cabinetWidth - 0.03, 0.012, cabinetDepth + 0.01, mat(new MeshStandardMaterial({ color: 0x8f938a, roughness: 1 })), cx, CABINET_HEIGHT_M + 0.006, bodyZ, cabinetsGroup, false);
-    for (let d = 0; d < 4; d += 1) {
-      const isTarget = c === 1 && d === targetDrawerIndex;
-      const y = drawerY(d);
-      if (isTarget) {
-        plane(cabinetWidth - 0.1, drawerPitch - 0.035, cabinetSlot, cx, y, CABINET_FRONT_Z + 0.002, cabinetsGroup);
-        targetDrawer = new Group();
-        targetDrawer.position.set(cx, y, CABINET_FRONT_Z + DRAWER_AJAR_M);
-        targetDrawer.userData.kind = 'cabinet';
-        cabinetsGroup.add(targetDrawer);
-      }
-      const holder = isTarget ? targetDrawer : cabinetsGroup;
-      const ox = isTarget ? 0 : cx;
-      const oy = isTarget ? 0 : y;
-      const oz = isTarget ? 0 : CABINET_FRONT_Z;
-      box(cabinetWidth - 0.08, drawerPitch - 0.03, 0.025, cabinetMetal, ox, oy, oz + 0.0125, holder);
-      box(0.15, 0.024, 0.035, handleMetal, ox, oy + 0.04, oz + 0.04, holder);
-      const card = plane(0.085, 0.04, whiteLabel, ox, oy + 0.1, oz + 0.026, holder);
-      card.castShadow = false;
-    }
-  }
-  const trayWidth = cabinetWidth - 0.12;
-  const trayDepth = cabinetDepth - 0.06;
-  const trayBottom = -(drawerPitch - 0.03) / 2 + 0.01;
-  box(trayWidth, 0.01, trayDepth, cabinetMetal, 0, trayBottom, -trayDepth / 2, targetDrawer);
-  box(0.01, drawerPitch - 0.06, trayDepth, cabinetMetal, -trayWidth / 2, trayBottom + (drawerPitch - 0.06) / 2, -trayDepth / 2, targetDrawer);
-  box(0.01, drawerPitch - 0.06, trayDepth, cabinetMetal, trayWidth / 2, trayBottom + (drawerPitch - 0.06) / 2, -trayDepth / 2, targetDrawer);
-  const folderGeometry = geo(new BoxGeometry(trayWidth - 0.03, 0.24, 0.006));
-  const tabGeometry = geo(new BoxGeometry(0.08, 0.03, 0.006));
-  const docSlot = 4;
-  const folderGap = (trayDepth - 0.06) / 14;
-  for (let i = 0; i < 14; i += 1) {
-    if (i === docSlot) continue;
-    const folder = add(new Mesh(folderGeometry, manila[i % manila.length]), targetDrawer);
-    folder.position.set(0, trayBottom + 0.125, -0.05 - i * folderGap);
-    folder.rotation.x = (rand() - 0.5) * 0.12;
-    const tab = add(new Mesh(tabGeometry, manila[(i + 2) % manila.length]), targetDrawer);
-    tab.position.set((rand() - 0.5) * (trayWidth - 0.15), trayBottom + 0.255, -0.05 - i * folderGap);
-    tab.rotation.x = folder.rotation.x;
-    if (i % 3 === 0) {
-      const sheet = plane(trayWidth - 0.07, 0.04, paperMats[i % 3], 0, trayBottom + 0.25, -0.053 - i * folderGap, targetDrawer);
-      sheet.rotation.x = folder.rotation.x;
-    }
-  }
+  const cabinets = buildFilingCabinets({ geo, mat, batch, box, plane }, { metal: cabinetMetal, handle: handleMetal, label: whiteLabel, paper: paperMats }, scene, hiddenDrawer);
+  const targetDrawer = cabinets.drawers[hiddenDrawer];
 
   const docRed = mat(new MeshStandardMaterial({ color: 0xa3241d, roughness: 0.7, emissive: 0x3a0804, emissiveIntensity: 0.6 }));
   const coverFront = mat(new MeshStandardMaterial({ map: tex(folderCoverTexture(rand, labels)), roughness: 0.7, emissive: 0x2a0603, emissiveIntensity: 0.6 }));
   const pageFront = mat(new MeshStandardMaterial({ map: tex(insidePageTexture(rand, labels)), roughness: 0.92 }));
   const pageEdge = mat(new MeshStandardMaterial({ color: 0xe2d8bf, roughness: 0.95 }));
   const doc = new Group();
-  const docRestY = trayBottom + DOC_HEIGHT / 2 + 0.055;
-  doc.position.set(0, docRestY, -0.05 - docSlot * folderGap);
+  const docRestY = TRAY_BOTTOM + DOC_HEIGHT / 2 + 0.02;
+  doc.position.set(0, docRestY, FIRST_FILE_Z - RED_FILE_SLOT * FILE_GAP);
   doc.userData.kind = 'folder';
   targetDrawer.add(doc);
   box(DOC_WIDTH, DOC_HEIGHT, 0.004, docRed, 0, 0, -0.008, doc);
@@ -526,33 +474,20 @@ export function createWorldScene(canvas: HTMLCanvasElement, labels: WorldLabels)
   doc.add(coverPivot);
   box(DOC_WIDTH, DOC_HEIGHT, 0.004, [docRed, docRed, docRed, docRed, coverFront, docRed], -DOC_WIDTH / 2, 0, 0, coverPivot);
   box(0.11, 0.035, 0.012, docRed, DOC_WIDTH / 2 - 0.08, DOC_HEIGHT / 2 + 0.017, -0.002, doc);
-  const docHit = new Mesh(geo(new BoxGeometry(trayWidth, 0.22, 0.16)), mat(new MeshBasicMaterial({ visible: false })));
+  const docHit = new Mesh(geo(new BoxGeometry(TRAY_WIDTH, 0.22, 0.16)), mat(new MeshBasicMaterial({ visible: false })));
   docHit.position.set(0, DOC_HEIGHT / 2 - 0.05, 0);
   doc.add(docHit);
   const halo = new Sprite(mat(new SpriteMaterial({ map: tex(glowTexture('255, 186, 90')), blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.8 })));
   halo.scale.setScalar(0.62);
   halo.position.set(0, DOC_HEIGHT / 2 + 0.02, 0.01);
+  halo.visible = false;
   doc.add(halo);
   const glint = new Sprite(mat(new SpriteMaterial({ map: tex(sparkleTexture()), blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false })));
   glint.visible = false;
   scene.add(glint);
-  const drawerTop = (drawerPitch - 0.03) / 2;
-  const leakMaterial = mat(new MeshBasicMaterial({ color: 0xff9a3c, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, fog: false }));
-  const leak = new Mesh(geo(new PlaneGeometry(cabinetWidth - 0.12, 0.016)), leakMaterial);
-  leak.position.set(CABINET_CENTER_X, drawerY(targetDrawerIndex) + drawerTop + 0.009, CABINET_FRONT_Z + 0.004);
-  leak.userData.kind = 'none';
-  scene.add(leak);
-  const leakGlow = new Sprite(mat(new SpriteMaterial({ map: tex(glowTexture('255, 150, 60')), blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false })));
-  leakGlow.scale.set(0.6, 0.16, 1);
-  leakGlow.position.set(CABINET_CENTER_X, leak.position.y, CABINET_FRONT_Z + 0.05);
-  scene.add(leakGlow);
   const drawerGlow = new PointLight(0xffb066, 0, 1.6, 2);
   drawerGlow.position.set(0, 0.2, -0.15);
   targetDrawer.add(drawerGlow);
-
-  const cabinetHit = new Mesh(geo(new BoxGeometry(CABINETS.maxX - CABINETS.minX + 0.1, CABINET_HEIGHT_M + 0.3, cabinetDepth + 0.3)), mat(new MeshBasicMaterial({ visible: false })));
-  cabinetHit.position.set(CABINET_CENTER_X, CABINET_HEIGHT_M / 2, bodyZ + 0.1);
-  cabinetsGroup.add(cabinetHit);
 
   const signMesh = plane(2.0, 0.5, mat(new MeshStandardMaterial({ map: tex(signTexture(rand, labels)), roughness: 0.6, metalness: 0.2 })), CABINET_CENTER_X - 0.15, 2.45, ROOM.minZ + 0.03);
   signMesh.rotation.z = -0.06;
@@ -699,7 +634,7 @@ export function createWorldScene(canvas: HTMLCanvasElement, labels: WorldLabels)
 
   renderer.shadowMap.needsUpdate = true;
 
-  let drawerOpenedAt = -1;
+  let revealed = false;
   let revealStart = -1;
   let detached = false;
   let burstAt = -1;
@@ -716,9 +651,9 @@ export function createWorldScene(canvas: HTMLCanvasElement, labels: WorldLabels)
   let viewWidth = 1;
   let viewHeight = 1;
 
-  const kindOf = (object: Object3D | null): string | undefined => {
+  const tagOf = (object: Object3D | null, tag: 'kind' | 'drawer'): unknown => {
     for (let current = object; current; current = current.parent) {
-      if (current.userData.kind) return current.userData.kind as string;
+      if (current.userData[tag] !== undefined) return current.userData[tag];
     }
     return undefined;
   };
@@ -772,29 +707,20 @@ export function createWorldScene(canvas: HTMLCanvasElement, labels: WorldLabels)
       moteGeometry.attributes.position.needsUpdate = true;
       moteGeometry.attributes.color.needsUpdate = true;
 
-      const openFor = drawerOpenedAt < 0 ? 0 : easeOutCubic(clamp01((time - drawerOpenedAt) / DRAWER_OPEN_S));
-      targetDrawer.position.z = CABINET_FRONT_Z + DRAWER_AJAR_M + openFor * DRAWER_TRAVEL_M;
+      if (cabinets.update(dt)) renderer.shadowMap.needsUpdate = true;
       const pulse = 0.5 + 0.5 * Math.sin(time * 4.2);
-      drawerGlow.intensity = drawerOpenedAt < 0 ? 0.05 + pulse * 0.05 : 0.5 + pulse * 0.45;
+      drawerGlow.intensity = revealed ? 0.28 + pulse * 0.28 : 0;
       docRed.emissiveIntensity = 0.45 + pulse * 0.9;
       coverFront.emissiveIntensity = 0.3 + pulse * 0.6;
-      halo.material.opacity = revealStart < 0 ? (drawerOpenedAt < 0 ? 0.25 : 0.55 + pulse * 0.35) : Math.max(0, halo.material.opacity - dt * 2);
-      if (drawerOpenedAt >= 0 && time - drawerOpenedAt < DRAWER_OPEN_S + 0.1) renderer.shadowMap.needsUpdate = true;
-
-      const leakTarget = drawerOpenedAt < 0 ? 0.75 + 0.25 * Math.sin(time * 2.1) : 0;
-      leakMaterial.opacity += (leakTarget - leakMaterial.opacity) * Math.min(1, dt * 6);
-      leak.visible = leakMaterial.opacity > 0.01;
-      leakGlow.material.opacity = leakMaterial.opacity * 0.5;
-      leakGlow.visible = leak.visible;
+      halo.visible = revealed;
+      halo.material.opacity = revealStart < 0 ? 0.28 + pulse * 0.24 : Math.max(0, halo.material.opacity - dt * 2);
 
       const flashPhase = (time % GLINT_PERIOD_S) / GLINT_FLASH_S;
       const sparkle = flashPhase < 1 ? Math.sin(flashPhase * Math.PI) : 0;
-      glint.visible = revealStart < 0 && sparkle > 0;
+      glint.visible = revealed && revealStart < 0 && sparkle > 0;
       if (glint.visible) {
-        const settled = drawerOpenedAt >= 0 && time - drawerOpenedAt > DRAWER_OPEN_S;
         targetDrawer.updateMatrixWorld(true);
-        if (settled) doc.localToWorld(glint.position.set(DOC_WIDTH / 2 - 0.06, DOC_HEIGHT / 2 + 0.035, 0.01));
-        else targetDrawer.localToWorld(glint.position.set(0.12, drawerTop + 0.004, 0.03));
+        doc.localToWorld(glint.position.set(DOC_WIDTH / 2 - 0.06, DOC_HEIGHT / 2 + 0.035, 0.01));
         glint.scale.setScalar(0.04 + 0.14 * sparkle);
         glint.material.opacity = sparkle;
         glint.material.rotation = time * 1.2;
@@ -863,20 +789,22 @@ export function createWorldScene(canvas: HTMLCanvasElement, labels: WorldLabels)
         if (!(object instanceof Mesh)) return false;
         const material = object.material as Material | Material[];
         const visible = Array.isArray(material) ? true : material.visible;
-        return visible || Boolean(kindOf(object));
+        return visible || Boolean(tagOf(object, 'kind'));
       });
-      if (drawerOpenedAt >= 0 && hits.some((hit) => kindOf(hit.object) === 'folder')) return { kind: 'folder' };
+      if (revealed && hits.some((hit) => tagOf(hit.object, 'kind') === 'folder')) return { kind: 'folder' };
       for (const hit of hits) {
-        const kind = kindOf(hit.object);
+        const drawer = tagOf(hit.object, 'drawer');
+        if (typeof drawer === 'number') return { kind: 'drawer', drawer };
+        const kind = tagOf(hit.object, 'kind');
         if (kind === 'none') continue;
-        if (kind === 'folder') return drawerOpenedAt >= 0 ? { kind: 'folder' } : { kind: 'cabinet' };
-        if (kind === 'cabinet') return { kind: 'cabinet' };
-        return { kind: 'floor', x: hit.point.x, z: hit.point.z };
+        if (kind === 'cabinet' || kind === 'fallen') return { kind };
+        return { kind: 'floor' };
       }
       return null;
     },
     screenOf(target) {
       if (target === 'cabinet') scratch.set(CABINET_CENTER_X, CABINET_HEIGHT_M + 0.08, CABINET_FRONT_Z);
+      else if (target === 'drawers') scratch.set(CABINET_CENTER_X, CABINET_HEIGHT_M / 2, CABINET_FRONT_Z);
       else doc.localToWorld(scratch.set(0, DOC_HEIGHT / 2 + 0.04, 0));
       const inView = scratch.clone().applyMatrix4(camera.matrixWorldInverse).z < 0;
       scratch.project(camera);
@@ -884,8 +812,12 @@ export function createWorldScene(canvas: HTMLCanvasElement, labels: WorldLabels)
       const y = ((1 - scratch.y) / 2) * viewHeight;
       return { x, y, visible: inView && x > 0 && x < viewWidth && y > 0 && y < viewHeight };
     },
-    openDrawer(time) {
-      if (drawerOpenedAt < 0) drawerOpenedAt = time;
+    openDrawer(drawer) {
+      cabinets.open(drawer);
+      if (drawer === hiddenDrawer) revealed = true;
+    },
+    closeDrawers() {
+      cabinets.close();
     },
     startReveal(time) {
       if (revealStart < 0) revealStart = time;
@@ -898,6 +830,7 @@ export function createWorldScene(canvas: HTMLCanvasElement, labels: WorldLabels)
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
       textures.forEach((t) => t.dispose());
+      batches.forEach((b) => b.dispose());
       renderer.dispose();
     },
   };
