@@ -317,6 +317,7 @@ const ResultOverlay = styled('div')({
   background: 'rgba(24, 16, 36, 0.5)',
   backdropFilter: 'blur(8px)',
   WebkitBackdropFilter: 'blur(8px)',
+  '&::before, &::after': { content: '""', margin: 'auto' },
 });
 
 const CelebrationScene = styled('div')({

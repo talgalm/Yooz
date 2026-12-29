@@ -1310,8 +1310,8 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   outside: all six drawers look the same until they are opened. Walking to within 1.3m of the spot a
   meter in front of the cabinets counts as arriving: the player eases onto that spot and cannot get
   closer than 0.35m past it. Then tapping a drawer slides it open and slides the previous one back.
-  A wrong drawer shows "התיק לא כאן. ממשיכים לחפש" and slides back after 2.6s, or on another tap, but
-  stays 3cm ajar, so the player sees which drawers were already checked. The right drawer stays open.
+  A wrong drawer shows no message: it slides back after 2.6s, or on another tap, but stays 3cm ajar,
+  so the player sees which drawers were already checked. The right drawer stays open.
   A drawer's files (one `InstancedMesh` each) are drawn only while it is open. Tapping a cabinet from
   farther away says "רחוק מדי. מתקרבים עוד כ-X מ'" in real meters. Walking 0.8m back out of the arrival
   zone leaves the cabinets.

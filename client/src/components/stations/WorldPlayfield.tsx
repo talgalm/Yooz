@@ -286,7 +286,6 @@ export default function WorldPlayfield({ labels, walkMeters, overlayRoot, sound,
     let phase: Phase = 'explore';
     let openDrawer = -1;
     let openedAt = -1;
-    let toldWrong = false;
     let idleSince = 0;
     let folderSeenAt = -1;
     let shownCoach: Coach = 'look';
@@ -336,7 +335,6 @@ export default function WorldPlayfield({ labels, walkMeters, overlayRoot, sound,
       scene?.openDrawer(drawer);
       openDrawer = drawer;
       openedAt = time;
-      toldWrong = false;
       setToast(null);
     };
 
@@ -480,14 +478,8 @@ export default function WorldPlayfield({ labels, walkMeters, overlayRoot, sound,
         phase = 'explore';
         exploreSince = time;
       }
-      if (openDrawer >= 0 && openDrawer !== hiddenDrawer) {
-        const openFor = time - openedAt;
-        if (!toldWrong && openFor > DRAWER_SETTLE_S) {
-          toldWrong = true;
-          setToast(callbacksRef.current.t.wrongDrawer);
-        }
-        if (openFor > WRONG_DRAWER_OPEN_S) closeDrawer(time);
-      }
+      const wrongDrawerOpen = openDrawer >= 0 && openDrawer !== hiddenDrawer;
+      if (wrongDrawerOpen && time - openedAt > WRONG_DRAWER_OPEN_S) closeDrawer(time);
       wasNearStand = nearStand;
 
       const bob = Math.sin(player.walked * BOB_FREQUENCY) * BOB_AMPLITUDE_M;
