@@ -5,6 +5,7 @@ on:
     branches:
       - main
   pull_request:
+    types: [opened, synchronize, reopened, review_requested]
   workflow_dispatch:
 
 jobs:
@@ -51,6 +52,7 @@ jobs:
   # ── PR confidence ─────────────────────────────────────────────────
   #    Scores the PR 0-100 from the gate, the diff and one cheap Gemini
   #    review (scripts/pr-validator.ts), and keeps one sticky comment.
+  #    When the author requests the owner's review, the score goes by SMS.
   validate:
     name: PR confidence
     runs-on: ubuntu-latest
@@ -85,6 +87,13 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SMS_TO: ${{ github.event.action == 'review_requested' && github.event.requested_reviewer.login == github.repository_owner && secrets.REVIEWER_PHONE || '' }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          TEXTME_API_TOKEN: ${{ secrets.SM_TEXTME_API_TOKEN }}
+          TEXTME_USERNAME: ${{ secrets.SM_TEXTME_USERNAME }}
+          TEXTME_SOURCE: ${{ secrets.SM_TEXTME_SOURCE }}
         run: |
           npx tsx scripts/pr-validator.ts
           cat pr-report.md >> "$GITHUB_STEP_SUMMARY"

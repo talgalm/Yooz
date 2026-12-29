@@ -172,6 +172,27 @@ export function report(signals: Signals, result: Score, runUrl: string): string 
   ].join('\n');
 }
 
+export interface PullRequest { number: string; title: string; author: string; url: string }
+
+export function smsText(signals: Signals, result: Score, pr: PullRequest): string {
+  const verdict = result.verdict.replace(/^\S+\s/, '');
+  const counts = (['blocker', 'major', 'minor'] as const)
+    .map((s) => [s, signals.review?.findings.filter((f) => f.severity === s).length ?? 0] as const)
+    .filter(([, n]) => n > 0)
+    .map(([s, n]) => `${n} ${s}`);
+  const findings = !signals.review ? 'AI review did not run' : counts.length ? counts.join(', ') : 'no AI findings';
+  const title = pr.title.length > 60 ? `${pr.title.slice(0, 57)}...` : pr.title;
+  return `Yooz PR #${pr.number} by ${pr.author}: ${title}\n${verdict} ${result.score}/100 (${findings}).\n${pr.url}`;
+}
+
+async function textReviewer(message: string) {
+  const { TextmeSmsProvider } = await import('../server/src/services/sms/textmeSmsProvider');
+  const sms = new TextmeSmsProvider(process.env.TEXTME_API_TOKEN ?? '', process.env.TEXTME_USERNAME ?? '', process.env.TEXTME_SOURCE || 'Yooz');
+  const sent = await sms.send(process.env.SMS_TO!, message);
+  if (sent.success) console.log('SMS sent to the reviewer.');
+  else { console.error('SMS failed:', sent.error); process.exitCode = 1; }
+}
+
 async function main() {
   const base = process.env.BASE ?? 'origin/main';
   const files = changedFiles(base);
@@ -185,6 +206,10 @@ async function main() {
   const md = report(signals, result, process.env.RUN_URL ?? '');
   fs.writeFileSync('pr-report.md', md);
   console.log(md);
+  if (process.env.SMS_TO) {
+    const pr = { number: process.env.PR_NUMBER ?? '', title: process.env.PR_TITLE ?? '', author: process.env.PR_AUTHOR ?? '', url: process.env.PR_URL ?? '' };
+    await textReviewer(smsText(signals, result, pr));
+  }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) void main();

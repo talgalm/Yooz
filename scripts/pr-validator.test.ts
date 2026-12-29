@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { relevantMemory, score, type Signals } from './pr-validator';
+import { relevantMemory, score, smsText, type Signals } from './pr-validator';
 
 const clean: Signals = {
   gate: 'success',
@@ -31,6 +31,15 @@ test('risky areas, missing tests and a missing AI review lower confidence into "
 
 test('lockfiles and the guideline baseline do not count toward diff size', () => {
   assert.equal(score({ ...clean, files: [...clean.files, { path: 'package-lock.json', added: 5000, removed: 0 }] }).score, 100);
+});
+
+test('the SMS carries the verdict, score, findings and link', () => {
+  const review = { summary: '', costUsd: 0, findings: [{ severity: 'minor' as const, file: 'a.ts', issue: 'x', fix: 'y' }] };
+  const signals = { ...clean, review };
+  const text = smsText(signals, score(signals), { number: '7', title: 'x'.repeat(80), author: 'dev', url: 'https://github.com/o/r/pull/7' });
+  assert.match(text, /^Yooz PR #7 by dev: x{57}\.\.\.\n/);
+  assert.match(text, /Safe to approve 98\/100 \(1 minor\)\./);
+  assert.match(text, /pull\/7$/);
 });
 
 test('relevantMemory keeps the core sections and the ones naming a changed file', () => {
