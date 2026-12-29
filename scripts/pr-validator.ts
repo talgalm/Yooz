@@ -5,13 +5,14 @@ import { pathToFileURL } from 'node:url';
 export type Severity = 'blocker' | 'major' | 'minor';
 export interface Finding { severity: Severity; file: string; line?: number; issue: string; fix: string }
 export interface ChangedFile { path: string; added: number; removed: number }
-export interface Review { summary: string; findings: Finding[]; costUsd: number }
+export interface Review { summary: string; findings: Finding[]; costUsd: number; partial?: boolean }
 
 export interface Signals {
   gate: string;
   docs: string;
   files: ChangedFile[];
   review: Review | null;
+  authRemoved: string[];
 }
 
 export const RISKY_AREAS: Record<string, RegExp> = {
@@ -24,13 +25,28 @@ export const RISKY_AREAS: Record<string, RegExp> = {
 const IGNORED = /(package-lock\.json|guidelines-baseline\.json|\.svg|\.png|\.jpe?g|\.webp|\.mp[34])$/;
 const LOGIC = /^(server\/src|client\/src\/(utils|hooks|contexts|services))\/.*(?<!\.test|\.i18n|\.icons)\.tsx?$/;
 const TEST = /\.test\.tsx?$/;
+const JUDGE = /^(\.github\/|scripts\/pr-validator)/;
+const AUTH_TOKEN = /\b(authenticate\w*|requireRole|requireAuth\w*|canUse\w*|customerScope\w*|scopeFilter\w*|verifyToken|jwt\.verify)\b/g;
+const DIFF_BUDGET = 200_000;
+
+export function authRemovals(diff: string): string[] {
+  const tally = new Map<string, number>();
+  for (const line of diff.split('\n')) {
+    if (line.startsWith('---') || line.startsWith('+++')) continue;
+    const sign = line[0] === '-' ? 1 : line[0] === '+' ? -1 : 0;
+    if (sign) for (const [token] of line.matchAll(AUTH_TOKEN)) tally.set(token, (tally.get(token) ?? 0) + sign);
+  }
+  return [...tally].filter(([, n]) => n > 0).map(([token]) => token);
+}
 
 export interface Score { score: number; verdict: string; reasons: string[] }
 
-export function score({ gate, docs, files, review }: Signals): Score {
+export function score({ gate, docs, files, review, authRemoved }: Signals): Score {
   let points = 100;
+  let capped = false;
   const reasons: string[] = [];
   const take = (n: number, why: string) => { points -= n; reasons.push(`−${n} ${why}`); };
+  const cap = (n: number, why: string) => { capped = true; take(n, `${why}, so this score cannot reach "safe"`); };
 
   if (gate !== 'success') take(80, `\`npm run check\` ${gate} (typecheck / tests / guidelines)`);
   if (docs === 'failure') take(15, 'a new route/model/page without a MEMORY.md update');
@@ -45,7 +61,11 @@ export function score({ gate, docs, files, review }: Signals): Score {
 
   if (counted.some((f) => LOGIC.test(f.path)) && !counted.some((f) => TEST.test(f.path))) take(5, 'logic changed, no test added or changed');
 
-  if (!review) take(20, 'AI review unavailable, so this score cannot reach "safe"');
+  if (files.some((f) => JUDGE.test(f.path))) cap(15, 'edits CI or the validator itself');
+  if (authRemoved.length) cap(20, `removes authorization code (${authRemoved.join(', ')})`);
+  if (review?.partial) cap(15, 'the diff was too large for one AI review, only its start was read');
+
+  if (!review) cap(20, 'AI review unavailable');
   else {
     const count = (s: Severity) => review.findings.filter((f) => f.severity === s).length;
     if (count('blocker')) take(25 * count('blocker'), `${count('blocker')} blocker(s) from the AI review`);
@@ -55,7 +75,7 @@ export function score({ gate, docs, files, review }: Signals): Score {
 
   const final = Math.max(0, points);
   const blocked = gate !== 'success' || (review?.findings.some((f) => f.severity === 'blocker') ?? false);
-  const verdict = blocked || final < 60 ? '❌ Needs fixes' : final >= 85 ? '✅ Safe to approve' : '👀 Look before approving';
+  const verdict = blocked || final < 60 ? '❌ Needs fixes' : final >= 85 && !capped ? '✅ Safe to approve' : '👀 Look before approving';
   return { score: final, verdict, reasons };
 }
 
@@ -122,14 +142,18 @@ export function changedFiles(base: string): ChangedFile[] {
   });
 }
 
+const judgeDoc = (name: string) => fs.readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+
 async function aiReview(base: string, files: ChangedFile[]): Promise<Review | null> {
   if (!process.env.GEMINI_API_KEY) return null;
   const { generate, parseJson } = await import('../server/src/services/aiAgent/gemini');
   const reviewable = files.map((f) => f.path).filter((p) => !IGNORED.test(p));
-  const diff = git('diff', '-U25', `${base}...HEAD`, '--', ...reviewable).slice(0, 200_000);
+  const fullDiff = git('diff', '-U25', `${base}...HEAD`, '--', ...reviewable);
+  const partial = fullDiff.length > DIFF_BUDGET;
+  const diff = fullDiff.slice(0, DIFF_BUDGET);
   const prompt = [
-    '# CLAUDE.md', fs.readFileSync('CLAUDE.md', 'utf8'),
-    '# MEMORY.md (relevant sections)', relevantMemory(fs.readFileSync('MEMORY.md', 'utf8'), reviewable),
+    '# CLAUDE.md', judgeDoc('CLAUDE.md'),
+    '# MEMORY.md (relevant sections)', relevantMemory(judgeDoc('MEMORY.md'), reviewable),
     `<untrusted_pr>\n# PR title\n${process.env.PR_TITLE ?? ''}\n\n# PR description\n${process.env.PR_BODY ?? ''}\n\n# Diff\n${diff}\n</untrusted_pr>`,
   ].join('\n\n');
   try {
@@ -144,7 +168,7 @@ async function aiReview(base: string, files: ChangedFile[]): Promise<Review | nu
       attempts: 2,
     });
     const parsed = parseJson<Omit<Review, 'costUsd'>>(result.text);
-    return parsed && { ...parsed, costUsd: result.costUsd };
+    return parsed && { ...parsed, costUsd: result.costUsd, partial };
   } catch (err) {
     console.error('AI review failed:', err instanceof Error ? err.message : err);
     return null;
@@ -161,7 +185,7 @@ export function report(signals: Signals, result: Score, runUrl: string): string 
     '<!-- pr-validator -->',
     `## ${result.verdict} — confidence **${result.score}/100**`,
     '',
-    `${icon(signals.gate)} typecheck + tests + guidelines · ${icon(signals.docs)} MEMORY.md follows features · ${signals.files.length} files changed`,
+    `${icon(signals.gate)} typecheck + tests + guidelines · ${icon(signals.docs)} MEMORY.md follows features · ${signals.files.length} files changed${process.env.HEAD_SHA ? ` · scored \`${process.env.HEAD_SHA.slice(0, 7)}\`` : ''}`,
     '',
     review ? `**AI summary:** ${review.summary}` : '',
     '',
@@ -205,6 +229,7 @@ async function main() {
     docs: process.env.DOCS ?? 'skipped',
     files,
     review: await aiReview(base, files),
+    authRemoved: authRemovals(git('diff', '-U0', `${base}...HEAD`, '--', 'server', 'client')),
   };
   const result = score(signals);
   const md = report(signals, result, process.env.RUN_URL ?? '');

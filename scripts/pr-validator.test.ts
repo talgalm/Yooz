@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { relevantMemory, score, smsText, type Signals } from './pr-validator';
+import { authRemovals, relevantMemory, score, smsText, type Signals } from './pr-validator';
 
 const clean: Signals = {
   gate: 'success',
   docs: 'success',
   files: [{ path: 'client/src/pages/Foo.tsx', added: 20, removed: 5 }],
   review: { summary: 'ok', findings: [], costUsd: 0 },
+  authRemoved: [],
 };
 
 test('a small green PR with a clean review is safe to approve', () => {
@@ -48,4 +49,19 @@ test('relevantMemory keeps the core sections and the ones naming a changed file'
   assert.match(picked, /## 1\. What/);
   assert.match(picked, /## 9\. Games/);
   assert.doesNotMatch(picked, /Collage/);
+});
+
+test('authRemovals reports auth checks the diff takes away, not ones it moves', () => {
+  const removed = "--- a/r.ts\n+++ b/r.ts\n-router.use(authenticateAdmin, requireRole('admin'));\n-  if (!(await canUseBank(req, id))) return null;\n";
+  assert.deepEqual(authRemovals(removed).sort(), ['authenticateAdmin', 'canUseBank', 'requireRole']);
+  const moved = "-router.use(authenticateAdmin);\n+router.get('/x', authenticateAdmin, handler);\n";
+  assert.deepEqual(authRemovals(moved), []);
+});
+
+test('removed auth, an edited validator or a partial review keep a perfect PR out of "safe"', () => {
+  for (const signals of [
+    { ...clean, authRemoved: ['canUseBank'] },
+    { ...clean, files: [...clean.files, { path: 'scripts/pr-validator.ts', added: 1, removed: 1 }] },
+    { ...clean, review: { ...clean.review!, partial: true } },
+  ]) assert.match(score(signals).verdict, /Look/);
 });

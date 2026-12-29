@@ -30,6 +30,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+            client/package-lock.json
 
       - name: Install
         run: |
@@ -61,22 +66,36 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
+    # A newer push replaces an older run; a review request never cancels or
+    # is cancelled by a push, so its SMS always goes out.
+    concurrency:
+      group: pr-confidence-${{ github.event.pull_request.number }}-${{ github.event.action == 'review_requested' && 'review' || 'push' }}
+      cancel-in-progress: true
 
     steps:
-      - name: Checkout
+      - name: Checkout the PR
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      # The judge (script, prompt, docs, scoring) always comes from the base
+      # branch, so a PR cannot edit the rules it is scored by.
+      - name: Checkout the judge from the base branch
+        run: git worktree add ../judge "origin/${{ github.base_ref }}"
 
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
 
-      - name: Install
+      - name: Install the judge
         run: |
-          npm install
-          npm install --prefix server
+          npm ci --prefix ../judge
+          npm ci --prefix ../judge/server
 
       - name: Score
         env:
@@ -86,6 +105,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.SM_GEMINI_API_KEY }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SMS_TO: ${{ github.event.action == 'review_requested' && github.event.requested_reviewer.login == github.repository_owner && secrets.REVIEWER_PHONE || '' }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -95,13 +115,23 @@ jobs:
           TEXTME_USERNAME: ${{ secrets.SM_TEXTME_USERNAME }}
           TEXTME_SOURCE: ${{ secrets.SM_TEXTME_SOURCE }}
         run: |
-          npx tsx scripts/pr-validator.ts
+          ../judge/node_modules/.bin/tsx ../judge/scripts/pr-validator.ts
           cat pr-report.md >> "$GITHUB_STEP_SUMMARY"
 
+      # Runs can finish out of order; only a score for the PR's current head
+      # may replace the comment.
       - name: Comment
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh pr comment ${{ github.event.pull_request.number }} --body-file pr-report.md --edit-last --create-if-none
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          current=$(gh pr view "$PR_NUMBER" --json headRefOid -q .headRefOid)
+          if [ "$current" != "$HEAD_SHA" ]; then
+            echo "The PR moved on to $current; not posting the score for $HEAD_SHA."
+            exit 0
+          fi
+          gh pr comment "$PR_NUMBER" --body-file pr-report.md --edit-last --create-if-none
 
   deploy:
     name: Build & Deploy to EC2
