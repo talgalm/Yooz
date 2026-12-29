@@ -1,5 +1,7 @@
 import { styled } from '@mui/material/styles';
+import { useBrowserColors } from '../hooks/useBrowserColors';
 import { useKnownActivityPalette } from '../utils/activityTheme';
+import { loadingBrowserColors } from '../utils/browserColors';
 import { LoaderWave } from './styled';
 
 const Screen = styled('div', { shouldForwardProp: (prop) => prop !== '$plain' })<{ $plain: boolean }>(({ $plain }) => ({
@@ -32,6 +34,7 @@ interface Props {
 
 export default function ActivityLoadingScreen({ code, label, note }: Props) {
   const palette = useKnownActivityPalette(code);
+  useBrowserColors(loadingBrowserColors(palette));
   return (
     <Screen $plain={!palette}>
       <Letters aria-label={label}>

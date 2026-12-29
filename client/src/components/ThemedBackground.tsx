@@ -59,36 +59,6 @@ function CustomThemeBackground({ stationsImage, children }: { stationsImage: str
   );
 }
 
-export function getThemeShellColor(theme?: string): string {
-  switch (theme) {
-    case 'case47': return '#1d1510';
-    case 'ocean':  return '#428bad';
-    case 'desert': return '#D4A84B';
-    case 'office': return '#8a7c6a';
-    default:       return '#8fb248';
-  }
-}
-
-export function getThemeSkyColor(theme?: string): string {
-  switch (theme) {
-    case 'case47': return '#1d1510';
-    case 'ocean':  return '#5ABED6';
-    case 'desert': return '#F0C860';
-    case 'office': return '#ECE4D2';
-    default:       return '#b8e8f0';
-  }
-}
-
-export function getThemeGroundColor(theme?: string): string {
-  switch (theme) {
-    case 'case47': return '#1d1510';
-    case 'ocean':  return '#0e3a58';
-    case 'desert': return '#C89838';
-    case 'office': return '#E4DBC6';
-    default:       return '#4b8838';
-  }
-}
-
 export function getThemeTransitionBackground(theme?: string): string {
   switch (theme) {
     case 'case47':
