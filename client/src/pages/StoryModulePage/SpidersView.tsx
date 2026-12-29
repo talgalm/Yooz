@@ -715,6 +715,7 @@ export default function SpidersView({
         onLogout={onLogout}
         t={t}
         headerIconColor={headerIconColor}
+        boardIcon="brown"
         leaderboardMode={leaderboardMode}
         elapsedSeconds={elapsedSeconds}
         activityDurationMinutes={activityDurationMinutes}

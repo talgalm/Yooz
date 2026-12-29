@@ -1,5 +1,5 @@
 import { failedNextStep, talliesByScoreRow, tallyAnswers, testResultOf } from '../../utils/testGrade';
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback, type ReactNode } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import ActivityLogoutButton from '../../components/ActivityLogoutButton';
 import { HelpChatHeaderButton, useHelpChat, setHelpChatActivityContext } from '../../components/HelpChat';
@@ -19,6 +19,11 @@ import { clearStorySession, loadStorySessionRaw, saveStorySessionRaw } from '../
 import { participantSessionId } from '../../utils/participantActivity';
 import { texts } from './StoryModulePage.i18n';
 import { GAME_CONSTANTS, type GameResult } from '../../components/games/types';
+import EvidenceBoard from '../../components/EvidenceBoard';
+import NewEvidencePopup from '../../components/EvidenceBoard/NewEvidencePopup';
+import { EvidenceBoardContext } from '../../context/evidenceBoardContext';
+import { useEvidenceBoard } from '../../hooks/useEvidenceBoard';
+import { evidenceFrom, finishedItems, pageTitleOf } from '../../utils/evidenceBoard';
 import type { OrderSurveySubmitPayload } from '../../components/games/OrderGame';
 import LangDrawer from '../../components/LangDrawer';
 import { getThemeTransitionBackground } from '../../components/ThemedBackground';
@@ -305,6 +310,7 @@ export default function StoryModulePage() {
   const [phase, setPhase] = useState<Phase>('roadmap');
   const [currentItemIndex, setCurrentItemIndex] = useState(0);
   const revisitReturnIndex = useRef<number | null>(null);
+  const preLeaderboardPhase = useRef<Phase>('finish');
   const [scores, setScores] = useState<GameScore[]>([]);
 
   useEffect(() => {
@@ -343,6 +349,16 @@ export default function StoryModulePage() {
   const hasProcessedEntry = useRef(false);
 
   const [completedSpiderItems, setCompletedSpiderItems] = useState<Set<number>>(new Set());
+
+  const activityOver = phase === 'finish' || phase === 'summary' || (phase === 'leaderboard' && preLeaderboardPhase.current === 'finish');
+  const evidenceBoard = useEvidenceBoard(data?.module.evidenceBoard, finishedItems({
+    current: revisitReturnIndex.current ?? currentItemIndex,
+    over: activityOver,
+    picked: data?.module.type === 'spiders' ? completedSpiderItems : undefined,
+  }));
+  const { restore: restoreEvidenceBoard, announced: evidenceAnnounced, holdUntilAnnounced, memory: evidenceMemory, isOpen: evidenceBoardOpen } = evidenceBoard;
+  const evidenceBoardOpenRef = useRef(false);
+  evidenceBoardOpenRef.current = evidenceBoardOpen;
 
   const [stationHintUsed, setStationHintUsed] = useState<Set<number>>(new Set());
   const [showStationHintWarning, setShowStationHintWarning] = useState(false);
@@ -442,6 +458,7 @@ export default function StoryModulePage() {
       (session.shownPopupIds ?? []).forEach((id: string) => shownPopupIds.current.add(id));
       setStationHintUsed(new Set(session.stationHintUsed ?? []));
       setCompletedSpiderItems(new Set(session.completedSpiderItems ?? []));
+      restoreEvidenceBoard(session.evidenceBoard);
       if (session.guidelinesDismissed) setShowGuidelines(false);
       if (session.scoresSaved) {
         scoresSaved.current = true;
@@ -453,7 +470,7 @@ export default function StoryModulePage() {
       clearStorySession(code);
       setSessionRestored(true);
     }
-  }, [code]);
+  }, [code, restoreEvidenceBoard]);
 
   useEffect(() => {
     return () => {
@@ -480,12 +497,13 @@ export default function StoryModulePage() {
       shownPopupIds: Array.from(shownPopupIds.current),
       stationHintUsed: Array.from(stationHintUsed),
       completedSpiderItems: Array.from(completedSpiderItems),
+      evidenceBoard: evidenceMemory,
       guidelinesDismissed: !showGuidelines,
       scoresSaved: scoresSaveStatus === 'saved',
       lastActive: Date.now(),
     };
     saveStorySessionRaw(code, JSON.stringify(session));
-  }, [code, sessionRestored, currentItemIndex, scores, phase, stationHintUsed, completedSpiderItems, showGuidelines, scoresSaveStatus, data]);
+  }, [code, sessionRestored, currentItemIndex, scores, phase, stationHintUsed, completedSpiderItems, evidenceMemory, showGuidelines, scoresSaveStatus, data]);
 
   useEffect(() => {
     hasModuleData.current = !!data;
@@ -621,6 +639,8 @@ export default function StoryModulePage() {
           const tallies = talliesByScoreRow(progress.scores, firstResultPerItem(progress.itemResults ?? []));
           setScores(progress.scores.map((s, i) => ({ itemIndex: i, gameName: s.gameName, score: s.score, answers: tallies[i] })));
           setStationHintUsed(new Set());
+          setCurrentItemIndex(Math.max(0, Math.min(progress.lastActiveItemIndex ?? 0, data.module.items.length - 1)));
+          setCompletedSpiderItems((local) => new Set([...local, ...(progress.itemResults ?? []).map((ir) => ir.itemIndex)]));
           scoresSaved.current = true;
           setScoresSaveStatus('saved');
           setShowGuidelines(false);
@@ -694,7 +714,7 @@ export default function StoryModulePage() {
     setCountdown(GAME_CONSTANTS.FINISH_COUNTDOWN_SECONDS);
     countdownRef.current = setInterval(() => {
       setCountdown((prev) => {
-        if (userStayedRef.current || prev === null) return prev;
+        if (userStayedRef.current || evidenceBoardOpenRef.current || prev === null) return prev;
         if (prev <= 1) {
           handleExit();
           return 0;
@@ -721,7 +741,7 @@ export default function StoryModulePage() {
       if (countdownRef.current) clearInterval(countdownRef.current);
       countdownRef.current = setInterval(() => {
         setCountdown((prev) => {
-          if (userStayedRef.current || prev === null) return prev;
+          if (userStayedRef.current || evidenceBoardOpenRef.current || prev === null) return prev;
           if (prev <= 1) {
             handleExit();
             return 0;
@@ -732,9 +752,20 @@ export default function StoryModulePage() {
     }
   };
 
+  const evidencePopupsAfter = useCallback((itemIndex: number): PopupData[] => {
+    const found = data?.module.evidenceBoard ? evidenceFrom(data.module.evidenceBoard, itemIndex) : [];
+    const unseen = found.filter((e) => !shownPopupIds.current.has(`evidence-${e.id}`));
+    return unseen.map((e, i) => ({
+      _id: `evidence-${e.id}`,
+      title: e.title,
+      trigger: { point: 'afterItem', itemIndex },
+      evidence: { found: e, position: i + 1, total: unseen.length },
+    }));
+  }, [data]);
+
   const getPopupsForTrigger = useCallback((point: string, itemIndex?: number, onTheWayOnly = false): PopupData[] => {
-    if (!data?.module.popups) return [];
-    return data.module.popups.filter((p) => {
+    const evidencePopups = point === 'afterItem' && itemIndex !== undefined ? evidencePopupsAfter(itemIndex) : [];
+    const messages = (data?.module.popups ?? []).filter((p) => {
       if (shownPopupIds.current.has(p._id)) return false;
       if (p.trigger.point !== point) return false;
       if (onTheWayOnly && !p.trigger.onTheWay) return false;
@@ -743,10 +774,10 @@ export default function StoryModulePage() {
       }
       return true;
     });
-  }, [data]);
+    return [...evidencePopups, ...messages];
+  }, [data, evidencePopupsAfter]);
 
-  const showPopupsOrRun = useCallback((point: string, itemIndex: number | undefined, action: () => void, onTheWayOnly = false) => {
-    const popups = getPopupsForTrigger(point, itemIndex, onTheWayOnly);
+  const queuePopupsOrRun = useCallback((popups: PopupData[], action: () => void) => {
     if (popups.length > 0) {
       popups.forEach((p) => shownPopupIds.current.add(p._id));
       setPopupQueue(popups.slice(1));
@@ -755,7 +786,12 @@ export default function StoryModulePage() {
     } else {
       action();
     }
-  }, [getPopupsForTrigger]);
+  }, []);
+
+  const showPopupsOrRun = useCallback((point: string, itemIndex: number | undefined, action: () => void, onTheWayOnly = false) => {
+    if (point === 'afterItem') evidenceAnnounced();
+    queuePopupsOrRun(getPopupsForTrigger(point, itemIndex, onTheWayOnly), action);
+  }, [getPopupsForTrigger, queuePopupsOrRun, evidenceAnnounced]);
 
   const dismissPopup = () => {
     if (popupQueue.length > 0) {
@@ -844,6 +880,7 @@ export default function StoryModulePage() {
           return;
         }
         pendingAfterItemPopupRef.current = completedIdx;
+        holdUntilAnnounced(completedIdx);
         setCurrentItemIndex(nextIndex);
         setPhase('roadmap');
       };
@@ -855,12 +892,16 @@ export default function StoryModulePage() {
       const newCompleted = new Set([...completedSpiderItems, completedIdx]);
       setCompletedSpiderItems(newCompleted);
       const allDone = data.module.items.every((_, idx) => newCompleted.has(idx));
+      const evidencePopups = evidencePopupsAfter(completedIdx);
       if (allDone) {
-        showPopupsOrRun('endOfActivity', undefined, () => {
-          setPhase('finish');
+        queuePopupsOrRun(evidencePopups, () => {
+          showPopupsOrRun('endOfActivity', undefined, () => {
+            setPhase('finish');
+          });
         });
       } else {
         setPhase('roadmap');
+        queuePopupsOrRun(evidencePopups, () => undefined);
       }
       return;
     }
@@ -870,6 +911,7 @@ export default function StoryModulePage() {
 
     if (!isLast) {
       pendingAfterItemPopupRef.current = completedIdx;
+      holdUntilAnnounced(completedIdx);
       setCurrentItemIndex(nextIdx);
       setShowFootsteps(true);
       setPhase('roadmap');
@@ -1329,7 +1371,6 @@ export default function StoryModulePage() {
     }
   }, [code]);
 
-  const preLeaderboardPhase = useRef<Phase>('finish');
   const handleViewLeaderboard = () => {
     preLeaderboardPhase.current = phase as Phase;
     fetchLeaderboard();
@@ -1338,14 +1379,14 @@ export default function StoryModulePage() {
 
   const leaderboardAutoOpened = useRef(false);
   useEffect(() => {
-    if (phase !== 'finish' || data?.leaderboardAutoOpen !== true || currentPopup || leaderboardAutoOpened.current) return;
+    if (phase !== 'finish' || data?.leaderboardAutoOpen !== true || currentPopup || evidenceBoardOpen || leaderboardAutoOpened.current) return;
     const timer = setTimeout(() => {
       leaderboardAutoOpened.current = true;
       handleViewLeaderboard();
     }, FINISH_LEADERBOARD_DELAY_MS);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, data?.leaderboardAutoOpen, currentPopup]);
+  }, [phase, data?.leaderboardAutoOpen, currentPopup, evidenceBoardOpen]);
 
   const [isGolfChallengeActive, setIsGolfChallengeActive] = useState(false);
 
@@ -1441,7 +1482,32 @@ export default function StoryModulePage() {
 
   const PopupButton = palette === DEFAULT_PALETTE ? PopupDismissButton : ThemedPopupDismissButton;
 
-  const popupModal = currentPopup ? (
+  const withEvidenceBoard = (screen: ReactNode) => (
+    <EvidenceBoardContext.Provider value={evidenceBoard.button}>
+      {screen}
+      {data.module.evidenceBoard && evidenceBoardOpen && (
+        <EvidenceBoard
+          board={data.module.evidenceBoard}
+          evidence={evidenceBoard.evidence}
+          memory={evidenceMemory}
+          itemNames={data.module.items.map((item) => item.name)}
+          onOpenEvidence={evidenceBoard.markOpened}
+          onMarkSuspect={evidenceBoard.markSuspect}
+          onClose={evidenceBoard.close}
+        />
+      )}
+    </EvidenceBoardContext.Provider>
+  );
+
+  const popupModal = currentPopup?.evidence ? (
+    <NewEvidencePopup
+      evidence={currentPopup.evidence.found}
+      position={currentPopup.evidence.position}
+      total={currentPopup.evidence.total}
+      pageTitle={pageTitleOf(data.module.evidenceBoard, currentPopup.evidence.found)}
+      onConfirm={dismissPopup}
+    />
+  ) : currentPopup ? (
     <PopupModalOverlay key={currentPopup._id}>
       <PopupModalCard onClick={(e) => e.stopPropagation()}>
         <PopupTitle>{currentPopup.title}</PopupTitle>
@@ -1497,7 +1563,7 @@ export default function StoryModulePage() {
     const roadmapTotalPoints = runningTotal(scores, stationHintUsed.size, stationHintPenalty);
 
     if (data.module.type === 'map') {
-      return (
+      return withEvidenceBoard(
         <>
           <MapView
             items={data.module.items}
@@ -1548,7 +1614,7 @@ export default function StoryModulePage() {
     }
 
     if (data.module.type === 'spiders') {
-      return (
+      return withEvidenceBoard(
         <>
           <SpidersView
             items={data.module.items}
@@ -1590,7 +1656,7 @@ export default function StoryModulePage() {
       );
     }
 
-    return (
+    return withEvidenceBoard(
       <>
         <RoadmapView
           items={data.module.items}
@@ -1640,7 +1706,7 @@ export default function StoryModulePage() {
     const totalHintPenalty = stationHintUsed.size * stationHintPenalty;
     const totalScore = Math.max(0, rawTotal - totalHintPenalty);
 
-    return (
+    return withEvidenceBoard(
       <>
         <FinishScreen
           activityName={data.name}
@@ -1683,7 +1749,7 @@ export default function StoryModulePage() {
   }
 
   if (phase === 'leaderboard') {
-    return (
+    return withEvidenceBoard(
       <>
         <LeaderboardView
           languages={data.languages}
@@ -1729,7 +1795,7 @@ export default function StoryModulePage() {
       { x: '78%', y: '90%', s: 3, d: 0.7 },
     ];
 
-    return (
+    return withEvidenceBoard(
       <div
         style={{
           position: 'relative',
@@ -1796,7 +1862,7 @@ export default function StoryModulePage() {
   const currentItemHint = getStationHint(currentItem);
   const playingTotalPoints = runningTotal(scores, stationHintUsed.size, stationHintPenalty);
 
-  return (
+  return withEvidenceBoard(
     <>
       <ActivityPlayingHeaderProvider>
       <ActivityPaletteContext.Provider value={palette}>

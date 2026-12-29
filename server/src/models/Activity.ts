@@ -66,6 +66,37 @@ export interface IPopupMessage {
   enabled: boolean;
 }
 
+export interface IEvidenceSuspect {
+  id: string;
+  name: string;
+  role?: string;
+  image?: string;
+  gender: 'male' | 'female';
+}
+
+export interface IEvidencePage {
+  id: string;
+  title: string;
+}
+
+export interface IEvidence {
+  id: string;
+  title: string;
+  text?: string;
+  image?: string;
+  source?: string;
+  itemIndex?: number;
+  page?: string;
+  suspects?: string[];
+}
+
+export interface IEvidenceBoard {
+  enabled: boolean;
+  suspects: IEvidenceSuspect[];
+  pages: IEvidencePage[];
+  evidence: IEvidence[];
+}
+
 export interface IGroupRoute {
   name: string;
   order: number[];
@@ -77,6 +108,7 @@ export interface IModuleConfig {
   backgroundImage?: string;
   items: IModuleItem[];
   popups?: IPopupMessage[];
+  evidenceBoard?: IEvidenceBoard;
   missionRef?: Types.ObjectId;
   showStationNumbers?: boolean;
   showItemTitleNumbers?: boolean;
@@ -251,6 +283,40 @@ const popupMessageSchema = new Schema({
   enabled: { type: Boolean, default: true },
 });
 
+const evidenceBoardSchema = new Schema<IEvidenceBoard>({
+  enabled: { type: Boolean, default: false },
+  suspects: {
+    type: [new Schema<IEvidenceSuspect>({
+      id: { type: String, required: true },
+      name: { type: String, default: '' },
+      role: { type: String },
+      image: { type: String },
+      gender: { type: String, enum: ['male', 'female'], default: 'male' },
+    }, { _id: false, id: false })],
+    default: [],
+  },
+  pages: {
+    type: [new Schema<IEvidencePage>({
+      id: { type: String, required: true },
+      title: { type: String, default: '' },
+    }, { _id: false, id: false })],
+    default: [],
+  },
+  evidence: {
+    type: [new Schema<IEvidence>({
+      id: { type: String, required: true },
+      title: { type: String, default: '' },
+      text: { type: String },
+      image: { type: String },
+      source: { type: String },
+      itemIndex: { type: Number },
+      page: { type: String },
+      suspects: { type: [String], default: undefined },
+    }, { _id: false, id: false })],
+    default: [],
+  },
+}, { _id: false });
+
 const groupRouteSchema = new Schema<IGroupRoute>({
   name: { type: String, required: true },
   order: { type: [Number], default: [] },
@@ -303,6 +369,7 @@ const moduleConfigSchema = new Schema<IModuleConfig>({
   showItemTitleNumbers: { type: Boolean, default: false },
   items: { type: [moduleItemSchema], default: [] },
   popups: { type: [popupMessageSchema], default: [] },
+  evidenceBoard: { type: evidenceBoardSchema, default: undefined },
   missionRef: { type: Schema.Types.ObjectId, ref: 'Mission' },
   groupOrders: { type: Schema.Types.Mixed, default: undefined },
   routes: { type: [groupRouteSchema], default: undefined },

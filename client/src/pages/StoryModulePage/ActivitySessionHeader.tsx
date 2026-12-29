@@ -3,6 +3,8 @@ import { keyframes, styled } from '@mui/material/styles';
 import { useLocation } from 'react-router-dom';
 import ActivityLogoutButton from '../../components/ActivityLogoutButton';
 import { HelpChatHeaderButton } from '../../components/HelpChat';
+import BoardButton, { type BoardIcon } from '../../components/EvidenceBoard/BoardButton';
+import { useEvidenceBoardButton } from '../../context/evidenceBoardContext';
 import LangDrawer, { useLanguageChoices } from '../../components/LangDrawer';
 import { activityLanguages } from '../../utils/activityLanguages';
 import { activityCodeFromPathname } from '../../utils/participantActivity';
@@ -11,6 +13,7 @@ const ROADMAP_HEADER_BTN_BORDER_PUZZLE = 'rgba(0,0,0,0.45)';
 const ROADMAP_HEADER_ICON_PX = 20;
 const ROADMAP_HEADER_CELL_W = 76;
 const ROADMAP_HEADER_ROOMY_CELLS = 4;
+const ROADMAP_HEADER_GAP_WITH_BOARD = 12;
 
 const GameHeader = styled('div')({
   display: 'flex',
@@ -221,6 +224,7 @@ export interface ActivitySessionHeaderProps {
   roadmapTimerMinutes?: number;
   headerIconColor?: string;
   languageButton?: boolean;
+  boardIcon?: BoardIcon;
 }
 
 export default function ActivitySessionHeader({
@@ -239,6 +243,7 @@ export default function ActivitySessionHeader({
   roadmapTimerMinutes,
   headerIconColor,
   languageButton = true,
+  boardIcon = 'transparent',
 }: ActivitySessionHeaderProps) {
   const puzzleChrome = chromeVariant === 'puzzle';
   const iconColor = puzzleChrome ? undefined : headerIconColor;
@@ -248,18 +253,22 @@ export default function ActivitySessionHeader({
   const { pathname } = useLocation();
   const offeredLanguages = activityLanguages(activityCodeFromPathname(pathname) ?? undefined) ?? [];
   const showLanguage = useLanguageChoices(offeredLanguages).length >= 2 && languageButton;
+  const hasBoard = useEvidenceBoardButton() !== null;
   const cellCount = 2
+    + (hasBoard ? 1 : 0)
     + (showFakeTimer ? 1 : 0)
     + (omitThirdSlot ? 0 : 1)
     + (showLanguage ? 1 : 0)
     + (leaderboardMode === 'both' ? 2 : 1);
   const compact = leaderboardMode === 'both' || showFakeTimer || cellCount > ROADMAP_HEADER_ROOMY_CELLS;
+  const compactGap = hasBoard && cellCount === ROADMAP_HEADER_ROOMY_CELLS + 1 ? ROADMAP_HEADER_GAP_WITH_BOARD : 8;
   const compactCellStyle: React.CSSProperties = {
     flex: '1 1 0',
     width: 'auto',
     minWidth: 0,
     maxWidth: ROADMAP_HEADER_CELL_W,
   };
+  const pointsCellStyle: React.CSSProperties = hasBoard ? { ...compactCellStyle, minWidth: 'max-content' } : compactCellStyle;
   const compactPointsStyle: React.CSSProperties = {
     width: '100%',
     minWidth: 0,
@@ -333,7 +342,7 @@ export default function ActivitySessionHeader({
     >
       <RoadmapHeaderTop>
         {topRow ? <SessionHeaderTopRow>{topRow}</SessionHeaderTopRow> : null}
-        <RoadmapHeaderButtonRow style={compact ? { gap: 8 } : undefined}>
+        <RoadmapHeaderButtonRow style={compact ? { gap: compactGap } : undefined}>
           <RoadmapItem style={compact ? compactCellStyle : undefined}>
             <ActivityLogoutButton
               onClick={onLogout}
@@ -396,7 +405,7 @@ export default function ActivitySessionHeader({
             );
 
             const pointsCell = (
-              <RoadmapItem style={compact ? compactCellStyle : undefined}>
+              <RoadmapItem style={compact ? pointsCellStyle : undefined}>
                 <RoadmapPoints
                   role="status"
                   aria-label={`${displayedPoints} ${t.points}`}
@@ -438,6 +447,11 @@ export default function ActivitySessionHeader({
             if (leaderboardMode === 'both') return <>{pointsCell}{timerCell}</>;
             return pointsCell;
           })()}
+          {hasBoard ? (
+            <RoadmapItem style={compact ? compactCellStyle : undefined}>
+              <BoardButton icon={puzzleChrome ? 'white' : boardIcon} />
+            </RoadmapItem>
+          ) : null}
         </RoadmapHeaderButtonRow>
       </RoadmapHeaderTop>
     </GameHeader>

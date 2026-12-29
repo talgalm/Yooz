@@ -125,6 +125,7 @@ export interface ModuleConfigRequest {
   backgroundImage?: string;
   items: ModuleItemRequest[];
   popups?: PopupMessageConfig[];
+  evidenceBoard?: unknown;
   missionRef?: string;
   proximityMeters?: number;
   groupOrders?: Record<string, number[]>;

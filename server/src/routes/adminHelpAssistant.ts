@@ -300,6 +300,15 @@ Condition: 'participantCount' with threshold N (e.g., show only after participan
 Multiple popups at same trigger run sequentially.
 
 ================================================================
+EVIDENCE BOARD / לוח ראיות (Activity create page → step 4, above Popup Messages)
+================================================================
+For detective stories. Turn on "להפעיל לוח ראיות בפעילות". A board button joins the participant's top buttons on every screen; players can open the board at any moment and close it with X back to the same screen.
+Enter: suspects (picture, name, role, male/female wording), up to 4 extra pages (a page title), and evidence. Each piece of evidence has a picture, a title, the full text, "מאיפה" (left empty = "station number • station name"), the station it is discovered after, and where it appears: with one or more suspects, or on one extra page.
+After a station that gives evidence, a "ראיה חדשה!" popup opens by itself (two pieces of evidence = two popups, one after another), so there is no need for a Popup Message that says the same thing. The evidence stays on the board, a red dot shows on the button until the board is opened, and a suspect is a question mark until the first evidence about them.
+Players may mark each suspect as suspect or not guilty. It has no right answer and never changes the score.
+Evidence with a red note ("לא תופיע במשחק, חסר: ...") is saved but not shown until the missing part is filled in. Turning the board off keeps everything that was entered.
+
+================================================================
 OPENING SPLASH
 ================================================================
 On the Activity create page → Opening section. Choose None / Video / Image. Upload via FileUploadButton or paste URL.
