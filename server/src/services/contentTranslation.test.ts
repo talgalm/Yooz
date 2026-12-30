@@ -39,6 +39,13 @@ test('applying a translation keeps the shape and leaves the unknown alone', () =
   assert.deepEqual(out, { items: [{ name: 'Station', hint: 'רמז' }], meta: { code: 'ABC123' } });
 });
 
+test('a recorded answer loses its recording once its words are translated, and only then', () => {
+  const recorded = { question: 'יש עדים?', answer: 'הייתה אחת', audioUrl: 'https://cdn/1.mp3' };
+  const map = new Map([['יש עדים?', 'Any witnesses?'], ['הייתה אחת', 'There was one']]);
+  assert.deepEqual(applyTranslations({ readyAnswers: [recorded] }, map), { readyAnswers: [{ question: 'Any witnesses?', answer: 'There was one' }] });
+  assert.deepEqual(applyTranslations(recorded, new Map()), recorded);
+});
+
 test('applying does not mutate the payload it was given', () => {
   const payload = { name: 'תחנה' };
   applyTranslations(payload, new Map([['תחנה', 'Station']]));

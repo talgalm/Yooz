@@ -3,6 +3,7 @@ import {
   type PreparedSpeech,
   type SpeechHandle,
   fetchWithNetworkRetry,
+  prepareRecording,
   prepareSpeech,
   preloadVideoUrl,
   primeSpeech,
@@ -79,8 +80,14 @@ async function askAvatar(
   }
 }
 
-function readyAnswerTo(asked: string, { readyAnswers = [] }: AvatarSettings, noAnswer: string): string {
-  return readyAnswers.find(({ question }) => question === asked)?.answer || noAnswer;
+interface Reply {
+  text: string;
+  audioUrl?: string;
+}
+
+function readyAnswerTo(asked: string, { readyAnswers = [] }: AvatarSettings, noAnswer: string): Reply {
+  const ready = readyAnswers.find(({ question, answer }) => question === asked && answer);
+  return ready ? { text: ready.answer, audioUrl: ready.audioUrl } : { text: noAnswer };
 }
 
 export function useAvatarChat(settings: AvatarSettings, noAnswer: string, sessionStorageKey?: string): AvatarChat {
@@ -154,7 +161,7 @@ export function useAvatarChat(settings: AvatarSettings, noAnswer: string, sessio
     };
   }, []);
 
-  const speak = async (replyId: number, replyText: string) => {
+  const speak = async (replyId: number, { text: replyText, audioUrl }: Reply) => {
     speechHandleRef.current?.stop();
     speechHandleRef.current = null;
 
@@ -164,10 +171,13 @@ export function useAvatarChat(settings: AvatarSettings, noAnswer: string, sessio
 
     const videoUrl = pickVideoForAnswer(replyText, settings.videos || []);
 
+    const spoken = speechText(replyText);
+    const voiceType = settings.voiceType || 'man';
+
     let speech: PreparedSpeech;
     try {
       const [s] = await Promise.all([
-        prepareSpeech(speechText(replyText), settings.voiceType || 'man'),
+        audioUrl ? prepareRecording(audioUrl, spoken, voiceType) : prepareSpeech(spoken, voiceType),
         videoUrl ? preloadVideoUrl(videoUrl) : Promise.resolve(),
       ]);
       speech = s;
@@ -198,14 +208,14 @@ export function useAvatarChat(settings: AvatarSettings, noAnswer: string, sessio
     setMessages((prev) => [...prev, asked]);
     setWaiting(true);
 
-    const replyText = settings.answerMode === 'ready'
+    const reply: Reply = settings.answerMode === 'ready'
       ? readyAnswerTo(question, settings, noAnswer)
-      : await askAvatar(question, settings, history, noAnswer);
+      : { text: await askAvatar(question, settings, history, noAnswer) };
     if (!isMountedRef.current) return;
     const replyId = nextIdRef.current++;
-    setMessages((prev) => [...prev, { id: replyId, role: 'character', text: replyText }]);
+    setMessages((prev) => [...prev, { id: replyId, role: 'character', text: reply.text }]);
     setWaiting(false);
-    await speak(replyId, replyText);
+    await speak(replyId, reply);
   };
 
   return {

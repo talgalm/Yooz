@@ -30,6 +30,24 @@ test('saving trims, drops empty rows, and loads back the same', () => {
   assert.deepEqual(characterAnswersFrom({ ...saved }), saved);
 });
 
+test('a recording stays with its answer, and one without an answer still blocks the save', () => {
+  const saved = characterAnswersToSave({
+    answerMode: 'ready',
+    readyAnswers: [
+      { question: 'מי זה?', answer: 'תום', audioUrl: ' https://cdn/1.mp3 ' },
+      { question: 'יש עדים?', answer: 'מרים', audioUrl: '' },
+      { question: '', answer: '', audioUrl: 'https://cdn/3.mp3' },
+    ],
+  });
+  assert.deepEqual(saved.readyAnswers, [
+    { question: 'מי זה?', answer: 'תום', audioUrl: 'https://cdn/1.mp3' },
+    { question: 'יש עדים?', answer: 'מרים' },
+    { question: '', answer: '', audioUrl: 'https://cdn/3.mp3' },
+  ]);
+  assert.deepEqual(characterAnswersFrom({ ...saved }), saved);
+  assert.deepEqual(saved.readyAnswers.map(isComplete), [true, true, false]);
+});
+
 test('knowledge gates become questions, worded as in the description when it has them', () => {
   const gates = [
     { trigger: 'תיק 47 / מה קרה ב-2009', reveal: 'א' },

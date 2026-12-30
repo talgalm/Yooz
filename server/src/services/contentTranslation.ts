@@ -40,6 +40,10 @@ export function collectProse(payload: unknown, out = new Set<string>()): Set<str
   return out;
 }
 
+function recordingSaysAnotherText(source: Record<string, unknown>, translated: Record<string, unknown>): boolean {
+  return !!source.audioUrl && source.answer !== translated.answer;
+}
+
 export function applyTranslations<T>(payload: T, map: Map<string, string>): T {
   if (typeof payload === 'string') return (map.get(payload) ?? payload) as T;
   if (Array.isArray(payload)) return payload.map((item) => applyTranslations(item, map)) as T;
@@ -48,6 +52,7 @@ export function applyTranslations<T>(payload: T, map: Map<string, string>): T {
     for (const [key, value] of Object.entries(payload as Record<string, unknown>)) {
       out[key] = SKIP_KEYS.has(key) ? value : applyTranslations(value, map);
     }
+    if (recordingSaysAnotherText(payload as Record<string, unknown>, out)) delete out.audioUrl;
     return out as T;
   }
   return payload;

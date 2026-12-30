@@ -3,6 +3,7 @@ export type AnswerMode = 'ai' | 'ready';
 export interface ReadyAnswer {
   question: string;
   answer: string;
+  audioUrl?: string;
 }
 
 export interface CharacterAnswers {
@@ -17,6 +18,10 @@ const SHORTEST_TELLING_WORD = 3;
 
 const textOf = (value: unknown) => (typeof value === 'string' ? value : '');
 
+function withRecording(answer: ReadyAnswer, audioUrl: string): ReadyAnswer {
+  return audioUrl ? { ...answer, audioUrl } : answer;
+}
+
 export function isComplete({ question, answer }: ReadyAnswer): boolean {
   return !!question.trim() && !!answer.trim();
 }
@@ -26,7 +31,7 @@ export function characterAnswersFrom(settings: Record<string, unknown> | undefin
   return {
     answerMode: answerMode === 'ready' ? 'ready' : 'ai',
     readyAnswers: Array.isArray(readyAnswers)
-      ? readyAnswers.map((item) => ({ question: textOf(item?.question), answer: textOf(item?.answer) }))
+      ? readyAnswers.map((item) => withRecording({ question: textOf(item?.question), answer: textOf(item?.answer) }, textOf(item?.audioUrl)))
       : [],
   };
 }
@@ -35,8 +40,8 @@ export function characterAnswersToSave({ answerMode, readyAnswers }: CharacterAn
   return {
     answerMode,
     readyAnswers: readyAnswers
-      .map(({ question, answer }) => ({ question: question.trim(), answer: answer.trim() }))
-      .filter(({ question, answer }) => question || answer),
+      .map(({ question, answer, audioUrl }) => withRecording({ question: question.trim(), answer: answer.trim() }, textOf(audioUrl).trim()))
+      .filter(({ question, answer, audioUrl }) => question || answer || audioUrl),
   };
 }
 
