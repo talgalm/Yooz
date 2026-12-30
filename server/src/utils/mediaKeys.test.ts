@@ -36,5 +36,6 @@ test('new keys keep a readable slug and stay unique', () => {
   assert.match(a, /^yooz\/x_[0-9a-f]{8}\.png$/);
   assert.notEqual(a, newMediaKey('yooz', 'x.png', 'png'));
   assert.equal(extensionForUpload('video/quicktime', 'clip.MOV'), 'mov');
+  assert.equal(extensionForUpload('audio/x-m4a', 'voice'), 'm4a');
   assert.equal(extensionForUpload('application/x-unknown', 'a.KEY'), 'key');
 });

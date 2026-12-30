@@ -1145,7 +1145,7 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   window is 5:6 and the regular one is square, so the picture picker crops by `characterWindowAspect`.
   **Answers without AI** (28.12). "איך הדמות עונה" in the station form (`CharacterAnswersForm`) picks
   `settings.answerMode`: absent or `ai` is the open chat, `ready` is a menu of questions.
-  `settings.readyAnswers` is `{question, answer}[]` (`client/src/utils/readyAnswers.ts`). In `ready` there is no text
+  `settings.readyAnswers` is `{question, answer, audioUrl?}[]` (`client/src/utils/readyAnswers.ts`). In `ready` there is no text
   box and nothing is sent to `/api/avatar-chat`: `avatar/QuestionMenu.tsx` takes the place of the box in both looks,
   a button that opens a menu above it. A picked question slides out of the menu for good (what was asked is read from
   the saved conversation), the menu closes, and the answer is shown and spoken. In the regular look the speech bubble
@@ -1154,6 +1154,11 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   Choosing it the first time fills the list from `knowledgeGates` (`reveal` is the answer; the question is the one in
   the description that shares its words with `trigger`, else the trigger itself). The AI fields are hidden, not deleted.
   Questions and answers go through the content translation like the rest of the settings.
+  **Recorded answers** (30.12). `audioUrl` on a ready answer is a recording of it, uploaded, played and removed under
+  the answer in the form (`AnswerRecording.tsx`). It plays instead of `/api/tts` (`prepareRecording` in
+  `avatar/speech.ts`), and a file that does not load falls back to the regular voice. A translated answer is sent
+  without its recording (`applyTranslations`), so another language is always read in the regular voice. The form
+  accepts mp3, m4a and wav only: older iPhones do not play ogg.
 - **avatarQuiz** — a character *asks* the participant questions and an AI grades each free-text
   answer 0-100 (`AvatarQuizStation` → `/api/avatar-quiz`). Settings: `characterName`,
   `characterImageUrl`, `characterImagePosition` (`"x% y%"` or `"x% y% zoom"`, zoom 1-3, set in admin with

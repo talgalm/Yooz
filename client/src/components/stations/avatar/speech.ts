@@ -91,6 +91,61 @@ export async function fetchWithNetworkRetry(
   throw lastError;
 }
 
+function loadAudio(src: string): Promise<HTMLAudioElement> {
+  const audio = new Audio(src);
+  audio.preload = 'auto';
+  return new Promise((resolve, reject) => {
+    const ok = () => { cleanup(); resolve(audio); };
+    const err = () => { cleanup(); reject(new Error('audio load failed')); };
+    const cleanup = () => {
+      audio.removeEventListener('canplaythrough', ok);
+      audio.removeEventListener('error', err);
+    };
+    audio.addEventListener('canplaythrough', ok);
+    audio.addEventListener('error', err);
+    audio.load();
+    window.setTimeout(ok, 1500);
+  });
+}
+
+function speechFrom(audio: HTMLAudioElement, release: () => void = () => {}): PreparedSpeech {
+  let stopped = false;
+  const durationMs = Number.isFinite(audio.duration) && audio.duration > 0
+    ? audio.duration * 1000
+    : undefined;
+  return {
+    durationMs,
+    play: (onEnd) => {
+      if (stopped) { onEnd(); return; }
+      const finish = () => {
+        release();
+        if (!stopped) onEnd();
+      };
+      audio.onended = finish;
+      audio.onerror = finish;
+      audio.play().catch(finish);
+    },
+    stop: () => {
+      stopped = true;
+      try { audio.pause(); } catch { }
+      release();
+    },
+  };
+}
+
+export async function prepareRecording(
+  url: string,
+  text: string,
+  voiceType: 'man' | 'woman' = 'man'
+): Promise<PreparedSpeech> {
+  try {
+    return speechFrom(await loadAudio(url));
+  } catch (err) {
+    console.warn('[speech] recording unavailable, falling back to the regular voice:', err);
+    return prepareSpeech(text, voiceType);
+  }
+}
+
 export async function prepareSpeech(
   text: string,
   voiceType: 'man' | 'woman' = 'man'
@@ -104,43 +159,7 @@ export async function prepareSpeech(
     if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
     const blob = await res.blob();
     const audioUrl = URL.createObjectURL(blob);
-    const audio = new Audio(audioUrl);
-    audio.preload = 'auto';
-    await new Promise<void>((resolve, reject) => {
-      const ok = () => { cleanup(); resolve(); };
-      const err = () => { cleanup(); reject(new Error('audio load failed')); };
-      const cleanup = () => {
-        audio.removeEventListener('canplaythrough', ok);
-        audio.removeEventListener('error', err);
-      };
-      audio.addEventListener('canplaythrough', ok);
-      audio.addEventListener('error', err);
-      audio.load();
-      window.setTimeout(() => { cleanup(); resolve(); }, 1500);
-    });
-
-    let stopped = false;
-    const durationMs = Number.isFinite(audio.duration) && audio.duration > 0
-      ? audio.duration * 1000
-      : undefined;
-    return {
-      durationMs,
-      play: (onEnd) => {
-        if (stopped) { onEnd(); return; }
-        const finish = () => {
-          try { URL.revokeObjectURL(audioUrl); } catch { }
-          if (!stopped) onEnd();
-        };
-        audio.onended = finish;
-        audio.onerror = finish;
-        audio.play().catch(finish);
-      },
-      stop: () => {
-        stopped = true;
-        try { audio.pause(); } catch { }
-        try { URL.revokeObjectURL(audioUrl); } catch { }
-      },
-    };
+    return speechFrom(await loadAudio(audioUrl), () => URL.revokeObjectURL(audioUrl));
   } catch (err) {
     console.warn('[speech] TTS unavailable, falling back to the browser voice:', err);
     let browserHandle: SpeechHandle | null = null;

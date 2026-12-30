@@ -12,6 +12,7 @@ import {
   SmallOutlineButton,
 } from '../styled';
 import { NEW_READY_ANSWER, type AnswerMode, type CharacterAnswers, type ReadyAnswer } from '../../../utils/readyAnswers';
+import AnswerRecording from './AnswerRecording';
 import { texts } from './CharacterAnswersForm.i18n';
 
 const Section = styled('div')({
@@ -83,6 +84,7 @@ export default function CharacterAnswersForm({ value, onChange, suggestAnswers }
               </ItemPanelHeader>
               <Input aria-label={t.question} placeholder={t.questionPlaceholder} value={item.question} onChange={(e) => updateAnswer(i, { question: e.target.value })} />
               <AnswerText aria-label={t.answer} placeholder={t.answerPlaceholder} value={item.answer} onChange={(e) => updateAnswer(i, { answer: e.target.value })} />
+              <AnswerRecording key={item.audioUrl ?? 'none'} answer={item.answer} audioUrl={item.audioUrl} onChange={(audioUrl) => updateAnswer(i, { audioUrl })} />
             </ItemPanel>
           ))}
           <SmallOutlineButton type="button" onClick={() => setAnswers([...readyAnswers, NEW_READY_ANSWER])}>+ {t.add}</SmallOutlineButton>
