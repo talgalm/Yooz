@@ -1287,6 +1287,16 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   station (`metadata.riddleSolved` when there is a riddle). A finished result (`{ collected,
   riddleSolved }`, old plain counts still read) waits in sessionStorage until "המשיכו", so a reload
   cannot replay for a better score. No station hint.
+  **Never a dead end** (31.12, after a player stood still at the second hunt of an activity). A small, quiet
+  "דלגו על התחנה" line appears above the start button once a hunt was started and did not finish: left with the ✕,
+  ended by the phone, or cut by a page reload (`utils/arAttempt.ts` keeps `running` | `left` in
+  sessionStorage). It reports score 0 with `metadata.skipped`. WebXR gets 10 seconds to open and 10
+  seconds to find its first position; after that the hunt runs on the sensors fallback, as it does when
+  the last try was cut in the middle. A start that never answers frees the button and shows the skip.
+  When WebXR loses the room during a hunt the clock keeps running on the last known position and the
+  scan line shows again; it used to freeze. The end screen waits 1.5s at most for the session to close
+  (`utils/settleWithin.ts`, tested). The settings are compared by value, since the story page loads the
+  activity again on every return to the tab and that used to restart the hunt from the beginning.
 - **world** - virtual world: a whole 3D place on the screen that the participant moves through by
   really moving, like the AR station but with no camera, the screen is the world (`WorldStation` ->
   lazy `WorldPlayfield`; three.js loads only here). Turning the phone turns the view
