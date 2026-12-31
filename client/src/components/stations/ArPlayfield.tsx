@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { styled, keyframes } from '@mui/material/styles';
 import { useTranslations } from '../../context/LanguageContext';
 import { texts } from './ArStation.i18n';
-import { COIN_HEIGHT_M, createCoinScene, type ScreenSpot } from './arCoins3d';
+import { COIN_HEIGHT_M, createCoinScene, type CoinScene, type ScreenSpot } from './arCoins3d';
 import ArRiddleCard, { PauseBars } from './ArRiddleCard';
 import {
   EYE_HEIGHT_M,
@@ -42,6 +42,7 @@ import {
   type HeatLevel,
 } from '../../utils/arGame';
 import { STRIDE_M, createWalkBudget, createWalkDetector, motionSampleOf, type WalkBudget } from '../../utils/arSteps';
+import { settleWithin } from '../../utils/settleWithin';
 import type { Sound } from '../../utils/sound';
 import { AR_COLLECTIBLE_ART, arHints, arRiddle, arTarget, type ArRunResult, type ArStationSettings } from '../../utils/arStation';
 
@@ -49,6 +50,9 @@ const FALLBACK_PITCH_DEG = -8;
 const ORIENTATION_EASE = 0.35;
 const COUNTDOWN_STEP_MS = 800;
 const FINISH_DELAY_MS = 1200;
+const SESSION_END_PATIENCE_MS = 1500;
+const FIRST_TRACKING_PATIENCE_MS = 10000;
+const TRACKING_GRACE_S = 1;
 const MAX_STEP_S = 0.05;
 const LOW_TIME_SECONDS = 10;
 const RIDDLE_ORDER_SALT = 0x5bd1e995;
@@ -521,6 +525,14 @@ function drawRadar(canvas: HTMLCanvasElement, game: ArGameState | null, player: 
   ctx.globalAlpha = 1;
 }
 
+function coinSceneOrNull(canvas: HTMLCanvasElement, settings: ArStationSettings): CoinScene | null {
+  try {
+    return createCoinScene(canvas, arTarget(settings));
+  } catch {
+    return null;
+  }
+}
+
 interface ArPlayfieldProps {
   settings: ArStationSettings;
   seed: number;
@@ -530,9 +542,10 @@ interface ArPlayfieldProps {
   ping: Sound | null;
   onFinish: (result: ArRunResult) => void;
   onExit: () => void;
+  onTrackingFailed: () => void;
 }
 
-export default function ArPlayfield({ settings, seed, session, overlayRoot, sound, ping, onFinish, onExit }: ArPlayfieldProps) {
+export default function ArPlayfield({ settings, seed, session, overlayRoot, sound, ping, onFinish, onExit, onTrackingFailed }: ArPlayfieldProps) {
   const t = useTranslations(texts);
   const immersive = session !== null;
   const stageRef = useRef<HTMLDivElement>(null);
@@ -550,7 +563,7 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
   const stepsRef = useRef<FloorPoint>({ x: 0, z: 0 });
   const walkBudgetRef = useRef<WalkBudget>(createWalkBudget());
   const phaseRef = useRef<PlayPhase>('waiting');
-  const callbacksRef = useRef({ onFinish, onExit, sound, ping, t });
+  const callbacksRef = useRef({ onFinish, onExit, onTrackingFailed, sound, ping, t });
   const [secondsLeft, setSecondsLeft] = useState(settings.timeLimitSeconds);
   const [collected, setCollected] = useState(0);
   const [countdown, setCountdown] = useState<number | null>(null);
@@ -569,8 +582,8 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
   const [heat, setHeat] = useState<HeatLevel | null>(null);
 
   useEffect(() => {
-    callbacksRef.current = { onFinish, onExit, sound, ping, t };
-  }, [onFinish, onExit, sound, ping, t]);
+    callbacksRef.current = { onFinish, onExit, onTrackingFailed, sound, ping, t };
+  }, [onFinish, onExit, onTrackingFailed, sound, ping, t]);
 
   useEffect(() => {
     if (immersive) return;
@@ -641,6 +654,12 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
   }, [tracking]);
 
   useEffect(() => {
+    if (tracking || phaseRef.current !== 'waiting') return;
+    const id = window.setTimeout(() => callbacksRef.current.onTrackingFailed(), FIRST_TRACKING_PATIENCE_MS);
+    return () => window.clearTimeout(id);
+  }, [tracking]);
+
+  useEffect(() => {
     if (countdown === null) return;
     const id = window.setTimeout(() => {
       if (countdown > 0) {
@@ -663,7 +682,12 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
     const canvas = canvasRef.current;
     const stage = stageRef.current;
     if (!canvas || !stage) return;
-    const coins = createCoinScene(canvas, arTarget(settings));
+    const coins = coinSceneOrNull(canvas, settings);
+    if (!coins) {
+      if (immersive) callbacksRef.current.onTrackingFailed();
+      else callbacksRef.current.onExit();
+      return;
+    }
     const spinSrc = AR_COLLECTIBLE_ART[settings.collectible].spin;
     new Image().src = spinSrc;
     const { renderer, camera: threeCamera } = coins;
@@ -694,11 +718,16 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
     let nextPingAt = 0;
     let holdPings = false;
     let disposed = false;
+    let lastCamera: ArCamera | null = null;
+    let trackedAt = Number.NEGATIVE_INFINITY;
+    let shownTracking = !immersive;
 
     if (session) {
       renderer.xr.enabled = true;
       renderer.xr.setReferenceSpaceType('local');
-      renderer.xr.setSession(session).catch(() => callbacksRef.current.onExit());
+      renderer.xr.setSession(session).catch(() => {
+        if (!disposed) callbacksRef.current.onTrackingFailed();
+      });
       session
         .requestReferenceSpace('viewer')
         .then((viewer) => session.requestHitTestSource?.({ space: viewer }))
@@ -813,7 +842,7 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
       finishing = true;
       finishTimer = window.setTimeout(() => {
         const done = () => callbacksRef.current.onFinish({ collected: total, riddleSolved: riddleSolvedRef.current });
-        if (session) session.end().then(done, done);
+        if (session) settleWithin(session.end(), SESSION_END_PATIENCE_MS).then(done);
         else done();
       }, FINISH_DELAY_MS);
     };
@@ -825,12 +854,21 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
       const width = stage.clientWidth;
       const height = stage.clientHeight;
       if (!renderer.xr.isPresenting) renderer.setSize(width, height, false);
-      const camera = xrFrame ? immersiveCamera(xrFrame) : sensorCamera(dt, width, height);
+      const freshCamera = xrFrame ? immersiveCamera(xrFrame) : sensorCamera(dt, width, height);
+      if (freshCamera) {
+        lastCamera = freshCamera;
+        trackedAt = time;
+      }
+      const camera = lastCamera;
       if (!camera) {
         coins.render();
         return;
       }
-      if (immersive && phaseRef.current === 'waiting') setTracking(true);
+      const seesRoom = !immersive || time - trackedAt < TRACKING_GRACE_S;
+      if (seesRoom !== shownTracking) {
+        shownTracking = seesRoom;
+        setTracking(seesRoom);
+      }
       if (!game) {
         game = settings.mode === 'suitcase'
           ? createSuitcaseHunt(player, settings.areaRadiusMeters, random)

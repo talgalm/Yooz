@@ -9,6 +9,7 @@ import { texts } from './ArStation.i18n';
 import { themedTitleInk } from '../../utils/themeInk';
 import { participantSessionId } from '../../utils/participantActivity';
 import { AR_COLLECTIBLE_ART, arHints, arRiddle, arScore, arSettingsFrom, arTarget, arTargetCount, hasSuitcaseInside, type ArHuntMode, type ArRunResult } from '../../utils/arStation';
+import { readArAttempt, writeArAttempt, type ArAttempt } from '../../utils/arAttempt';
 import { immersiveArSupported, requestMotionAccess, startImmersiveAr } from '../../utils/arSensors';
 import { createSound, type Sound } from '../../utils/sound';
 import ConfettiOverlay from './ConfettiOverlay';
@@ -21,6 +22,7 @@ const COLLECT_SOUND: Record<ArHuntMode, string> = {
   suitcase: '/sounds/ar-suitcase.wav',
 };
 const PING_SOUND = '/sounds/ar-ping.wav';
+const START_PATIENCE_MS = 10000;
 const CODE_TILES_PATTERN = /^[0-9A-Za-z]{1,8}$/;
 
 const Wrap = styled('div')({
@@ -300,6 +302,21 @@ const PrimaryActionButton = styled(StationContinueButton)({
   maxWidth: 280,
 });
 
+const SkipButton = styled('button')({
+  minHeight: 44,
+  padding: '0 16px',
+  border: 'none',
+  background: 'none',
+  color: 'rgba(255, 255, 255, 0.82)',
+  fontFamily: 'inherit',
+  fontSize: 13,
+  fontWeight: 500,
+  textShadow: '0 1px 3px rgba(0, 0, 0, 0.55)',
+  cursor: 'pointer',
+  WebkitTapHighlightColor: 'transparent',
+  '&:active': { opacity: 0.6 },
+});
+
 const ConfettiLayer = styled('div')({
   position: 'fixed',
   inset: 0,
@@ -576,6 +593,12 @@ function writeStoredResult(key: string | undefined, run: ArRunResult | null) {
   }
 }
 
+const NOTHING_COLLECTED: ArRunResult = { collected: 0, riddleSolved: false };
+
+function freshSeed(): number {
+  return Math.floor(Math.random() * 2 ** 31);
+}
+
 type StationPhase = 'intro' | 'starting' | 'playing' | 'done';
 
 interface ArStationProps {
@@ -587,9 +610,14 @@ interface ArStationProps {
 
 export default function ArStation({ station, onComplete, code, textColor }: ArStationProps) {
   const t = useTranslations(texts);
-  const settings = useMemo(() => arSettingsFrom(station.settings), [station.settings]);
+  const savedSettings = JSON.stringify(station.settings ?? {});
+  const settings = useMemo(() => arSettingsFrom(JSON.parse(savedSettings)), [savedSettings]);
   const resultKey = code ? `yooz_ar_${code}_${station._id}_${participantSessionId()}` : undefined;
+  const attemptKey = resultKey && `${resultKey}_attempt`;
   const [run, setRun] = useState<ArRunResult | null>(() => readStoredResult(resultKey));
+  const [attempt, setAttempt] = useState<ArAttempt | null>(() => readArAttempt(attemptKey));
+  const [trackingFailed, setTrackingFailed] = useState(attempt === 'running');
+  const [startStalled, setStartStalled] = useState(false);
   const [phase, setPhase] = useState<StationPhase>(() => (run === null ? 'intro' : 'done'));
   const [seed, setSeed] = useState(0);
   const [playedNow, setPlayedNow] = useState(false);
@@ -599,6 +627,7 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
   const [sound, setSound] = useState<Sound | null>(null);
   const [ping, setPing] = useState<Sound | null>(null);
   const startedAtRef = useRef(0);
+  const sessionRequestRef = useRef(0);
 
   useEffect(() => {
     let alive = true;
@@ -608,8 +637,23 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
     });
     return () => {
       alive = false;
+      sessionRequestRef.current += 1;
     };
   }, []);
+
+  useEffect(() => {
+    if (phase !== 'starting') return;
+    const id = window.setTimeout(() => setStartStalled(true), START_PATIENCE_MS);
+    return () => {
+      window.clearTimeout(id);
+      setStartStalled(false);
+    };
+  }, [phase]);
+
+  const rememberAttempt = (next: ArAttempt | null) => {
+    writeArAttempt(attemptKey, next);
+    setAttempt(next);
+  };
 
   useEffect(() => () => overlay?.remove(), [overlay]);
   useEffect(() => () => sound?.close(), [sound]);
@@ -622,27 +666,41 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
     if (!sound) setSound(createSound(COLLECT_SOUND[settings.mode]));
     if (!ping && arHints(settings) === 'hotCold') setPing(createSound(PING_SOUND));
     startedAtRef.current = Date.now();
-    setSeed(Math.floor(Math.random() * 2 ** 31));
+    setSeed(freshSeed());
     setPlayedNow(true);
-    if (!xrSupported) {
+    rememberAttempt('running');
+    const request = ++sessionRequestRef.current;
+    if (!xrSupported || trackingFailed || startStalled) {
       setSession(null);
       setPhase('playing');
       return;
     }
     setPhase('starting');
     startImmersiveAr(root).then((started) => {
+      if (sessionRequestRef.current !== request) {
+        started?.end().catch(() => undefined);
+        return;
+      }
       setSession(started);
       setPhase('playing');
     });
   };
 
+  const playWithoutTracking = () => {
+    setTrackingFailed(true);
+    setSession(null);
+    setSeed(freshSeed());
+  };
+
   const handleFinish = (finished: ArRunResult) => {
     writeStoredResult(resultKey, finished);
+    rememberAttempt(null);
     setRun(finished);
     setPhase('done');
   };
 
   const handleExit = () => {
+    rememberAttempt('left');
     setSession(null);
     setPlayedNow(false);
     setPhase('intro');
@@ -650,11 +708,10 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
 
   const riddle = arRiddle(settings);
 
-  const handleContinue = () => {
-    const total = run?.collected ?? 0;
-    const riddleSolved = run?.riddleSolved === true;
+  const leaveWith = ({ collected: total, riddleSolved }: ArRunResult, skipped: boolean) => {
     const { score, maxPossibleScore } = arScore(total, settings, riddleSolved);
     writeStoredResult(resultKey, null);
+    writeArAttempt(attemptKey, null);
     onComplete({
       score,
       maxPossibleScore,
@@ -666,10 +723,14 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
         collected: total,
         targets: arTargetCount(settings),
         hints: arHints(settings),
+        skipped,
         ...(riddle ? { riddleSolved } : {}),
       },
     });
   };
+
+  const handleContinue = () => leaveWith(run ?? NOTHING_COLLECTED, false);
+  const handleSkip = () => leaveWith(NOTHING_COLLECTED, true);
 
   const target = arTarget(settings);
   const suitcase = target === 'suitcase';
@@ -692,6 +753,7 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
   const hints = arHints(settings);
   const opened = suitcase && allCollected && hasSuitcaseInside(settings);
   const insideCode = settings.insideCode.trim();
+  const canSkip = startStalled || (phase === 'intro' && attempt !== null);
 
   return (
     <>
@@ -750,7 +812,10 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
         </Bubble>
       </Wrap>
       <Row>
-        <PrimaryActionButton type="button" onClick={start} disabled={phase === 'starting'}>{t.start}</PrimaryActionButton>
+        {canSkip && (
+          <SkipButton type="button" onClick={handleSkip}>{t.skip}</SkipButton>
+        )}
+        <PrimaryActionButton type="button" onClick={start} disabled={phase === 'starting' && !startStalled}>{t.start}</PrimaryActionButton>
       </Row>
       {showPlayfield && (
         <Suspense fallback={null}>
@@ -764,6 +829,7 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
             ping={ping}
             onFinish={handleFinish}
             onExit={handleExit}
+            onTrackingFailed={playWithoutTracking}
           />
         </Suspense>
       )}
