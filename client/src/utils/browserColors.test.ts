@@ -42,6 +42,7 @@ test('a recoloured game is surrounded by its own colour', () => {
   const design = { background: { kind: 'color', color: '#0f766e' } };
   assert.deepEqual(colorsOf(game('trivia', { design })), { top: '#0a4d48', bottom: '#0a4d48' });
   assert.deepEqual(colorsOf(game('order', { gameStyle: 'neutral', design })), { top: '#0f766e', bottom: '#0f766e' });
+  assert.deepEqual(colorsOf(game('trivia', { gameStyle: 'neutral', design: { background: { kind: 'color', color: '#7f1d1d' } } })), { top: '#350202', bottom: '#731111' });
   const jigsaw = game('puzzle', { puzzleVariant: 'jigsaw', jigsawTheme: 'custom', design });
   assert.deepEqual(colorsOf(jigsaw), { top: '#0f766e', bottom: '#0f766e' });
 });

@@ -31,7 +31,7 @@ test('switching back to activity removes overrides for both games', () => {
     const inherited = withActivityGameDesign(item, activity);
     const vars = item === puzzle ? jigsawConfig('Test', inherited).designVars
       : embeddedDesignVars(station.investigationTheme, investigationSettings(inherited).design);
-    assert.equal(vars?.['--game-backdrop'], '#223344');
+    assert.match(vars?.['--game-backdrop'] ?? '', /^radial-gradient\(.*#223344 65%/);
     assert.equal(vars?.['--game-text'], '#ffffff');
   }
 });

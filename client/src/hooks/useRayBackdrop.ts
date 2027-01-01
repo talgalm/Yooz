@@ -36,7 +36,7 @@ async function paintScene(scene: RayScene, color: string): Promise<string> {
   }
   context.drawImage(image, 0, 0, width, height);
   const frame = context.getImageData(0, 0, width, height);
-  recolourPixels(frame.data, target, artMask);
+  recolourPixels(frame.data, scene.toneFor?.(target) ?? target, artMask, scene.colouring);
   context.putImageData(frame, 0, 0);
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.92));
   if (!blob) throw new Error('Could not encode the scene');
@@ -58,19 +58,22 @@ function recolouredScene(scene: RayScene, color: string): Promise<string> {
   return painting;
 }
 
-export function useRayBackdrop(scene: RayScene, color: string | null): string | null {
-  const [painted, setPainted] = useState<{ key: string; url: string } | null>(null);
+export type ScenePainting = { state: 'waiting' } | { state: 'failed' } | { state: 'ready'; url: string };
+
+const WAITING: ScenePainting = { state: 'waiting' };
+
+export function usePaintedScene(scene: RayScene, color: string | null): ScenePainting | null {
+  const [painted, setPainted] = useState<{ key: string; painting: ScenePainting } | null>(null);
   const key = color ? sceneKey(scene, color) : null;
 
   useEffect(() => {
     if (!color) return;
     let live = true;
+    const show = (painting: ScenePainting) => {
+      if (live) setPainted({ key: sceneKey(scene, color), painting });
+    };
     const paint = () =>
-      recolouredScene(scene, color)
-        .then((url) => {
-          if (live) setPainted({ key: sceneKey(scene, color), url });
-        })
-        .catch(() => undefined);
+      recolouredScene(scene, color).then((url) => show({ state: 'ready', url }), () => show({ state: 'failed' }));
     const timer = recoloured.has(sceneKey(scene, color)) ? null : setTimeout(paint, SETTLE_MS);
     if (!timer) paint();
     return () => {
@@ -80,5 +83,11 @@ export function useRayBackdrop(scene: RayScene, color: string | null): string | 
   }, [scene, color]);
 
   if (!color) return null;
-  return rayBackground(scene, color, painted?.key === key ? painted.url : null);
+  return painted?.key === key ? painted.painting : WAITING;
+}
+
+export function useRayBackdrop(scene: RayScene, color: string | null): string | null {
+  const painting = usePaintedScene(scene, color);
+  if (!color) return null;
+  return rayBackground(scene, color, painting?.state === 'ready' ? painting.url : null);
 }

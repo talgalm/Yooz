@@ -1,5 +1,5 @@
-import { parseGameDesign, resolveGameDesign, type GameDesign, type GameDesignCssVars } from './gameDesign';
-import { isDarkColor } from './themeInk';
+import { parseGameDesign, type GameDesign, type GameDesignCssVars } from './gameDesign';
+import { newLookDesign } from './newLookColors';
 
 export type EmbeddedTheme = 'activity' | 'neutral' | 'case47' | 'custom';
 
@@ -14,9 +14,5 @@ export function embeddedDesignToSave(theme: EmbeddedTheme, design: GameDesign) {
 
 export function embeddedDesignVars(theme: EmbeddedTheme, raw: unknown): GameDesignCssVars | null {
   if (theme === 'case47') return null;
-  const design = theme === 'neutral' ? {} : parseGameDesign(raw);
-  const { cssVars } = resolveGameDesign(design);
-  if (design.cardColor) cssVars['--game-button-text'] = isDarkColor(design.cardColor) ? '#ffffff' : '#12213a';
-  if (design.textColor) cssVars['--game-paper'] = isDarkColor(design.textColor) ? '#ffffff' : '#12213a';
-  return cssVars;
+  return newLookDesign(theme === 'neutral' ? {} : parseGameDesign(raw)).cssVars;
 }

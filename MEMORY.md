@@ -893,7 +893,7 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   variant when `timeLimitSeconds` is set). `components/games/TriviaGame/`.
   The editor saves `triviaMode?: 'classic' | 'stage'` from the design version. In stage mode a single
   choice submits on tap. Both modes show "בחרו עד N" for multiple choice and require confirmation.
-  A design background replaces the stage backdrop. Art lives in `/assets/games/trivia-stage/`.
+  A background colour recolours the stage and a background image replaces it. Art lives in `/assets/games/trivia-stage/`.
 - **Design version** (`settings.gameStyle: 'classic' | 'neutral' | 'case47'`) for `order`, `trivia` and
   `trueFalse`, chosen in the shared design picker described next. `utils/gameStyle.ts` `gameStyleOf(settings)` reads it and falls back to
   the earlier flags, so games saved before it keep their look: `archiveMode` or `machineMode` = `case47`,
@@ -902,7 +902,7 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   differ only in look:
   - Order: `useActivityGameDesign(settings, 'order')` adds `case47-game` + `ArchiveStyles`
     (`components/games/case47.tsx`) or `neutral-game` + `NeutralStyles` (`neutralGame.tsx`, the teal
-    general look of the jigsaw and investigation: white paper, `#146e79` buttons, `NEUTRAL_ROOM`).
+    general look of the jigsaw and investigation: white paper, `#146e79` buttons, a teal room).
     Both new versions allow an untimed retry by moving a card or pressing Try again when retries are on.
     The intro shows the wooden blocks, except in `case47`, where the investigation's open binder
     (`ORDER_ARCHIVE_DOSSIER_URL`, `art/dossier.webp`) takes their place.
@@ -913,15 +913,31 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
     scoring, timers and reporting, and the frame signals advancement after the lift arrives.
   - Custom or inherited backgrounds override the neutral room. `case47` ignores every colour, its own
     and the activity's.
+- **One colour for the new look** (`utils/newLookColors.ts`): in all five games with a new version the chosen
+  background colour replaces everything that is teal or blue by default, so nothing blue is left around it:
+  the room, the conveyor's metal tint, the jigsaw board, progress pill and clock, the trivia stage and cube,
+  buttons, frames, card text and shadows. `ROOM_PARTS` and `STAGE_PARTS` list each default shade once;
+  `retoneHex` moves it to the chosen colour and keeps its distance from the reference tone.
+  - `newLookDesign(design)` returns `{backdrop, cssVars}` for order, true/false, jigsaw and investigation (the
+    last three get the variables through the configure message). `stageDesign(design)` does the same for On
+    Stage trivia, whose styled parts read `stagePart(name)`, a `--game-stage-*` variable with the original as
+    its fallback. Without a colour no variable is set and the look is the original one.
+  - Which colour wins: the background colour; over an image, the card colour. With the default background the
+    card colour changes only buttons, frames and the trivia boxes. Text and card colours picked by the author
+    stay on top of the derived ones.
+  - Anything that carries white text is capped in lightness (`darkEnoughForWhiteText`), and a yellow shifts to
+    amber as it gets darker, so it does not turn olive.
+  - The trivia stage and cube are the original pictures recoloured by `usePaintedScene`, with the gold lights,
+    stars and question mark left alone (`keepsGold` in `utils/recolour.ts`).
 - **Design picker** (`AdminGameConfigPage/GameLookSection.tsx`, "עיצוב המשחק"): one card, in the same place
   (right under the general details) and with the same tiles in every editor that has versions: order,
-  trivia, true/false, puzzle and the investigation station. The four looks are ישן / ישן עם שינוי צבע / חדש /
-  ארכיון 47 (an investigation has only the last two). Each tile shows a real screenshot from
+  trivia, true/false, puzzle and the investigation station. The five looks are ישן / ישן עם שינוי צבע / חדש /
+  חדש עם שינוי צבע / ארכיון 47 (an investigation has only the last three). Each tile shows a real screenshot from
   `client/public/images/game-looks/<type>-<look>.webp`, and `GameLookPreview` beside them runs the real
   player on its intro screen, scaled down and `inert`. `utils/gameLook.ts` turns a choice into settings and
-  back (`savedGameLook`, `gameLookToSave`): recoloured = `classic` plus `settings.design`, new = `neutral` with
-  the design's colours or "צבעים שלך". For a puzzle the look also picks the player: the two old looks are the
-  classic grid, the two new ones are `puzzleVariant: 'jigsaw'` with `jigsawTheme` `activity`, `custom` or
+  back (`savedGameLook`, `gameLookToSave`): recoloured = `classic` plus `settings.design`, new = `neutral`
+  without a design (it follows the activity's colours), new recoloured = `neutral` plus `settings.design`. For a puzzle the look also picks the player: the two old looks are the
+  classic grid, the three new ones are `puzzleVariant: 'jigsaw'` with `jigsawTheme` `activity`, `custom` or
   `case47`. New games and investigations start on חדש. Ball game and trash sort have no versions.
   The **avatar** station uses the same card, titled "עיצוב התחנה", with two looks only: רגיל (`classic`, the
   default for new and existing stations) and ארכיון 47.
@@ -965,8 +981,8 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   `explanation` and `next` (the button's label). The lesson of adaptive learning also gets it as material.
   `components/games/TrueFalseGame/`.
 - **Activity-wide game design**: "צבעים לכל המשחקים בפעילות" in the activity wizard's step 1
-  (`GameDesignSection`) saves `module.gameDesign`. Each game decides through its look: **ישן** or **חדש** in
-  the design's colours = no `settings.design` key → follows the activity; **ישן עם שינוי צבע** or "צבעים שלך" =
+  (`GameDesignSection`) saves `module.gameDesign`. Each game decides through its look: **ישן** or **חדש**
+  = no `settings.design` key → follows the activity; **ישן עם שינוי צבע** or **חדש עם שינוי צבע** =
   `settings.design` is an object (even `{}`, which means the game's built-in look) → it wins outright over
   the activity design, never merged per field (`gameDesignSourceOf` / `gameDesignToSave`). The merge happens
   once, server-side, in `GET /:code/module` (`withActivityGameDesign` in `server/src/utils/gameDesign.ts`),
@@ -977,7 +993,7 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
 - **Jigsaw and investigation design** is chosen in the same design picker, with the live player preview.
   New games use `jigsawTheme` or `investigationTheme` set to `activity`. They inherit the activity design
   and fall back to the general style. `case47` stores an empty design. `neutral` (always the general style) is
-  no longer offered; a saved one opens as חדש with "צבעים שלך" and no colours picked. Choosing `custom` stores the selected background, text and button colours in `settings.design`.
+  no longer offered; a saved one opens as חדש עם שינוי צבע with no colours picked. Choosing `custom` stores the selected background, text and button colours in `settings.design`.
   Existing investigations without a theme retain Archive 47. The activity endpoint and item preview pass
   the activity design only to investigations set to inherit. A floor image takes precedence over the shared
   background. The players receive CSS variables through their same-origin configure messages.
@@ -1018,7 +1034,8 @@ hand-rolled (HTML5 drag API + tap-to-swap touch fallback) — no dnd library.
   `ORDER_SCENE`). An image background still replaces everything. The old order game used to be flat green;
   it now has a ray background of its own, `/images/order-bg.webp` (the true/false play picture recoloured
   to its green `#5e7f4a`), and `useActivityGameDesign` recolours it for the classic style only (the new
-  order versions keep their rooms). On Stage trivia keeps a flat colour. `GameDesignPreview` shows the
+  order versions keep their rooms). The new look has its own recolouring (see "One colour for
+  the new look"). `GameDesignPreview` shows the
   recoloured play picture of the game type (`playSceneOf`).
   Per game: **order** (quiz *and*
   `OrderSurveyGame`) — backdrop, `IntroTitle` (intro + end title) and the round title take the text colour,

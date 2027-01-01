@@ -818,11 +818,11 @@ h1:focus { outline: none; }
 /* Keep the conveyor and its calibrated hit areas intact in the general style. */
 .general-theme {
   --paper: var(--game-paper, #fff);
-  --print: var(--game-text, #16324b);
+  --print: var(--game-text, var(--game-ink, #16324b));
   --brand: var(--game-accent-fill, #146e79);
   --rim: var(--game-accent-border, #094856);
 }
-.general-theme body { background: #0c3544; }
+.general-theme body { background: var(--game-surround, #0c3544); }
 .general-theme .lift-floor {
   background: var(--game-backdrop, radial-gradient(ellipse at 48% 35%, #67c0bc, #227d89 65%, #115362));
 }
@@ -832,14 +832,14 @@ h1:focus { outline: none; }
   background: var(--paper);
   border-color: var(--brand);
   border-radius: 18px;
-  box-shadow: 0 5px var(--rim), 0 12px 24px #001c3845;
+  box-shadow: 0 5px var(--rim), 0 12px 24px rgb(var(--game-shadow, 0 28 56) / 27%);
 }
 .general-theme #game[data-phase] .sign :is(.floor-label, #detail) { color: var(--print); }
 .general-theme #progress-number { text-shadow: none; }
-.general-theme .sorter { filter: grayscale(1) sepia(.3) hue-rotate(140deg) brightness(1.04); }
-.general-theme .hatch :is(.wall-left, .lid-edge) { fill: #46575b; }
-.general-theme .hatch .wall-right { fill: #263336; }
-.general-theme .hatch .lid { fill: #7a8c8f; stroke: #46575b; }
+.general-theme .sorter { filter: grayscale(1) sepia(var(--game-machine-tint, .3)) hue-rotate(var(--game-machine-turn, 140deg)) brightness(1.04); }
+.general-theme .hatch :is(.wall-left, .lid-edge) { fill: var(--game-metal, #46575b); }
+.general-theme .hatch .wall-right { fill: var(--game-metal-low, #263336); }
+.general-theme .hatch .lid { fill: var(--game-metal-high, #7a8c8f); stroke: var(--game-metal, #46575b); }
 .general-theme .floor-label { border-color: currentColor; }
 .general-theme #game:is([data-phase="feedback"], [data-phase="resetting"], [data-phase="results"]) :is(h1, .outcome-note) {
   color: var(--print);
@@ -861,7 +861,7 @@ h1:focus { outline: none; }
   color: var(--game-button-text, white);
   text-shadow: none;
   padding: .4em;
-  box-shadow: inset 0 2px #ffffff45, 0 5px var(--rim), 0 9px 18px #001c3838;
+  box-shadow: inset 0 2px #ffffff45, 0 5px var(--rim), 0 9px 18px rgb(var(--game-shadow, 0 28 56) / 22%);
 }
 .general-theme .controls .answer-label { padding: 0; }
 .general-theme .push::before, .general-theme .push::after,

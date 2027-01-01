@@ -100,7 +100,7 @@ function paintImage(context, image, path) {
   context.restore();
 }
 
-export function renderCover(canvas, puzzle, lifted = []) {
+export function renderCover(canvas, puzzle, lifted = [], holeColor = "") {
   const context = canvas.getContext("2d");
   context.clearRect(0, 0, imageWidth, imageHeight);
   context.lineJoin = "round";
@@ -115,7 +115,7 @@ export function renderCover(canvas, puzzle, lifted = []) {
   for (const index of lifted) {
     const { path } = puzzle.pieces[index];
     context.save();
-    context.fillStyle = "#071d25f3";
+    context.fillStyle = holeColor || "#071d25f3";
     context.fill(path);
     context.clip(path);
     context.strokeStyle = "#120d20b8";
