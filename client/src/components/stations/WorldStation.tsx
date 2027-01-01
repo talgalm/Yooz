@@ -410,6 +410,7 @@ export default function WorldStation({ station, onComplete, code, textColor }: W
   const t = useTranslations(texts);
   const settings = useMemo(() => worldSettingsFrom(station.settings), [station.settings]);
   const resultKey = code ? `yooz_world_${code}_${station._id}_${participantSessionId()}` : undefined;
+  const [leaving, setLeaving] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(() => readOutcome(resultKey));
   const [phase, setPhase] = useState<StationPhase>(() => (outcome ? 'done' : 'intro'));
   const [overlay, setOverlay] = useState<HTMLElement | null>(null);
@@ -434,7 +435,7 @@ export default function WorldStation({ station, onComplete, code, textColor }: W
   }), [t, settings.documentLabel, settings.sign]);
 
   const start = () => {
-    requestMotionAccess();
+    void requestMotionAccess();
     setOverlay(overlay ?? document.body.appendChild(document.createElement('div')));
     if (!sound) setSound(createSound(FOUND_SOUND));
     startedAtRef.current = Date.now();
@@ -460,6 +461,7 @@ export default function WorldStation({ station, onComplete, code, textColor }: W
   const handleContinue = () => {
     const { score, maxPossibleScore } = worldScore(found, settings);
     writeOutcome(resultKey, null);
+    setLeaving(true);
     onComplete({
       score,
       maxPossibleScore,
@@ -497,7 +499,7 @@ export default function WorldStation({ station, onComplete, code, textColor }: W
         </Bubble>
       </Wrap>
       <Row>
-        <PrimaryActionButton type="button" onClick={start}>{t.start}</PrimaryActionButton>
+        <PrimaryActionButton type="button" onClick={start} disabled={leaving}>{t.start}</PrimaryActionButton>
       </Row>
       {phase === 'playing' && overlay && (
         <SceneBoundary onCrash={handleCrash}>
@@ -506,7 +508,7 @@ export default function WorldStation({ station, onComplete, code, textColor }: W
           </Suspense>
         </SceneBoundary>
       )}
-      {phase === 'done' && createPortal(
+      {phase === 'done' && !leaving && createPortal(
         <>
           {found && (
             <ConfettiLayer>

@@ -1195,12 +1195,19 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   vibrates on each ping, iPhone websites cannot vibrate; pings pause 1.2s after a collect) or **none** (camera alone). Two tracking modes, picked at start:
   - **WebXR `immersive-ar`** (Android Chrome and other browsers that support it): real 6DoF tracking
     from the camera, reference space `local`, floor from hit-test (start height - 1.4m until a hit),
-    the HUD rides along through `dom-overlay`. The session is requested inside the start click
+    the HUD rides along through `dom-overlay`, which is required: a browser that opens AR without it
+    would show no buttons and pass no taps, so it gets the sensors fallback. The session is requested inside the start click
     (`utils/arSensors.ts` `startImmersiveAr`), because it needs a user gesture.
   - **Sensors fallback** (iPhone Safari has no WebXR): rear camera behind a transparent WebGL canvas,
     `deviceorientation` turns the view (`utils/arCamera.ts`, three.js's DeviceOrientationControls
     math) and walking is counted from `devicemotion` steps (`utils/arSteps.ts`, 0.7m a step in the
-    facing direction). No sensors (desktop): arrow keys turn and walk.
+    facing direction). A phone that gives no orientation reading (permission refused, no gyroscope) or a
+    computer is played by dragging the screen to turn and tapping a far target to walk up to it; a phone
+    that turns the view but counts no steps keeps the tap to walk (`walkHelpFor` in `arGame.ts`). Arrow
+    keys turn and walk too. The countdown waits until the camera and the motion permission are answered
+    (15s at most), so the clock never runs behind a permission question. `hooks/useBackCamera.ts` asks
+    again for a camera another program still holds, reopens it when the phone took it away, and
+    replaces a picture that stays frozen 2s after the participant comes back to the tab.
   - **Step counting** (`utils/arSteps.ts`, tested; the one detector for the AR station, the world
     station and `/ar-demo`): `createWalkDetector` takes the user acceleration along gravity
     (`acceleration` against `accelerationIncludingGravity`, or a low-passed gravity when the phone
@@ -1275,7 +1282,7 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   front of the player) as `riddle`: 18% bigger, purple with a gold "?" relief and a purple glow,
   purple sparkles and a purple radar dot (`/images/ar-coin-riddle.webp` is its snapshot, used on the
   card and the intro). Tapping it counts as a coin (no flight) and opens `ArRiddleCard`: the phase
-  becomes `riddle`, which freezes the game clock (`stepArGame` runs only while `playing`), step
+becomes `riddle`, which freezes the game clock (`stepArGame` runs only while `playing`), step
   counting, hot-cold pings, the coach line, the bubble, the arrow and the radar; the timer pill
   turns purple with a pause sign. Answers are shuffled per run (`shuffledOrder`). After a pick the
   right answer turns green (the wrong pick red) with "נכון! +N נקודות" or "לא הפעם", and play
@@ -1287,18 +1294,34 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   station (`metadata.riddleSolved` when there is a riddle). A finished result (`{ collected,
   riddleSolved }`, old plain counts still read) waits in sessionStorage until "המשיכו", so a reload
   cannot replay for a better score. No station hint.
-  **Never a dead end** (31.12, after a player stood still at the second hunt of an activity). A small, quiet
+  **Never a dead end** (31.12 and 1.1, after a player got stuck at the second hunt of an activity). A small, quiet
   "דלגו על התחנה" line appears above the start button once a hunt was started and did not finish: left with the ✕,
-  ended by the phone, or cut by a page reload (`utils/arAttempt.ts` keeps `running` | `left` in
-  sessionStorage). It reports score 0 with `metadata.skipped`. WebXR gets 10 seconds to open and 10
-  seconds to find its first position; after that the hunt runs on the sensors fallback, as it does when
-  the last try was cut in the middle. A start that never answers frees the button and shows the skip.
-  When WebXR loses the room during a hunt the clock keeps running on the last known position and the
-  scan line shows again; it used to freeze. The end screen waits 1.5s at most for the session to close
-  (`utils/settleWithin.ts`, tested). The settings are compared by value, since the story page loads the
-  activity again on every return to the tab and that used to restart the hunt from the beginning.
+  ended by the phone, or cut by a page reload. It reports what was collected so far with
+  `metadata.skipped`. Coins already collected are never lost: Android closes AR on every call, screen
+  lock, app switch or back gesture, so the count, the clock and the riddle outcome (`HuntProgress`) are
+  kept in `utils/arAttempt.ts` (sessionStorage, tested) on every coin and every 5s. The intro then says
+  "כבר אספתם N מתוך M" and "ממשיכים לחפש" goes on from there (`resumeHunt`: the coins left are laid out
+  around the player again, at least 10s on the clock). The same progress carries over when a hunt moves
+  from WebXR to the sensors fallback.
+  WebXR gets 10 seconds to open and 10 seconds to find its first position; after that the hunt runs on the
+  sensors fallback, as it does when the last try was cut in the middle, when AR closes by itself twice,
+  when it stops sending pictures for 6s, or when the 3D context is lost. Frames that arrive before the AR
+  session presents are ignored: they used to start the clock and switch the 10 second limit off. A start
+  that never answers frees the button and shows the skip. `ArLoading` covers the wait for the scene file
+  with an ✕. When WebXR loses the room during a hunt the clock waits up to 20s altogether, then keeps
+  running on the last known position, and the scan line shows again. The clock counts real seconds on
+  slow phones too (`huntClockStep`).
+  The result is stored the moment the hunt is over, before AR closes, because some phones freeze while
+  closing it. The end screen waits 1.5s at most for the session to close (`utils/settleWithin.ts`,
+  tested) and is drawn inside the AR overlay, so it is seen even when AR stays open. `ArStation` owns the
+  session and closes it on every way out. The result screen hides once "המשיכו" is tapped: on the last
+  station of an activity it used to cover the message that follows it, here and in the world station.
+  The settings are compared by value, since the story page loads the activity again on every return to the
+  tab and that used to restart the hunt from the beginning.
   `ArPlayfield` sits in a `SceneBoundary`: a crash, or a file that does not load, ends the AR session and
-  returns to the intro with the skip line instead of taking the whole activity to the error screen.
+  returns to the intro with the skip line instead of taking the whole activity to the error screen. A lost
+  3D context in the sensors fallback is rebuilt on a fresh canvas with the same hunt, three times at most,
+  and the context is released when the hunt closes (Android allows 8 per page).
 - **world** - virtual world: a whole 3D place on the screen that the participant moves through by
   really moving, like the AR station but with no camera, the screen is the world (`WorldStation` ->
   lazy `WorldPlayfield`; three.js loads only here, inside a `SceneBoundary`: the first crash returns to the

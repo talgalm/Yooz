@@ -30,7 +30,7 @@ import {
 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import type { ArGameState } from '../../utils/arGame';
+import type { ArCoin, ArGameState } from '../../utils/arGame';
 import type { ArTarget } from '../../utils/arStation';
 
 export const COIN_RADIUS_M = 0.17;
@@ -94,6 +94,7 @@ export interface CoinScene {
   screenOf: (id: number, width: number, height: number) => ScreenSpot | null;
   pick: (x: number, y: number, width: number, height: number) => number | null;
   dispose: () => void;
+  freeMemory: () => void;
 }
 
 function gradientTexture(stops: Array<[number, string]>): CanvasTexture {
@@ -426,7 +427,7 @@ export function createCoinScene(canvas: HTMLCanvasElement, target: ArTarget = 'c
   const bursts: Burst[] = [];
   disposables.push(shadowTexture, haloTexture, riddleHaloTexture, sparkle, shadowGeometry, ...built.disposables, ...(riddleBuilt?.disposables ?? []));
 
-  const addEntity = (riddle: boolean) => {
+  const addEntity = ({ riddle, collectedAt }: ArCoin) => {
     const special = riddle && riddleBuilt !== null;
     const root = new Group();
     const spinner = (special ? riddleBuilt.model : template).clone();
@@ -438,7 +439,7 @@ export function createCoinScene(canvas: HTMLCanvasElement, target: ArTarget = 'c
     const shadow = new Mesh(shadowGeometry, new MeshBasicMaterial({ map: shadowTexture, transparent: true, depthWrite: false, toneMapped: false }));
     scene.add(root, shadow);
     disposables.push(halo.material, shadow.material as Material);
-    entities.push({ root, spinner, halo, shadow, size: special ? RIDDLE_SCALE : 1, collectedAt: null });
+    entities.push({ root, spinner, halo, shadow, size: special ? RIDDLE_SCALE : 1, collectedAt: collectedAt === null ? null : Number.NEGATIVE_INFINITY });
   };
 
   const addBurst = (at: Vector3, time: number, color: number) => {
@@ -505,7 +506,7 @@ export function createCoinScene(canvas: HTMLCanvasElement, target: ArTarget = 'c
     camera,
     update(game, time, dt, floorY, reachable) {
       if (game) {
-        while (entities.length < game.coins.length) addEntity(game.coins[entities.length].riddle);
+        while (entities.length < game.coins.length) addEntity(game.coins[entities.length]);
         game.coins.forEach((coin, i) => {
           const entity = entities[i];
           const rest = suitcase ? floorY + SUITCASE_H / 2 + 0.01 : floorY + COIN_HEIGHT_M + Math.sin(time * 2 + coin.phase) * BOB_M;
@@ -567,6 +568,9 @@ export function createCoinScene(canvas: HTMLCanvasElement, target: ArTarget = 'c
       });
       disposables.forEach((item) => item.dispose());
       renderer.dispose();
+    },
+    freeMemory() {
+      if (!canvas.isConnected) renderer.forceContextLoss();
     },
   };
 }
