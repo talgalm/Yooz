@@ -11,7 +11,8 @@ import { GameProps, QuestionAnswerRecord, HintConfig, GAME_CONSTANTS } from '../
 import { useGameSounds } from '../../../hooks/useGameSounds';
 import { useGameDesign } from '../../../hooks/useGameDesign';
 import { gameStyleOf } from '../../../utils/gameStyle';
-import { embeddedDesignVars } from '../../../utils/embeddedGameDesign';
+import { parseGameDesign } from '../../../utils/gameDesign';
+import { newLookDesign } from '../../../utils/newLookColors';
 import { rayColorOf, RAYS_PLAY_SCENE, TRUE_FALSE_INTRO_SCENE, withBackdrop } from '../../../utils/sceneRays';
 import { useRayBackdrop } from '../../../hooks/useRayBackdrop';
 import GameBackdrop from '../GameBackdrop';
@@ -185,6 +186,10 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
   const gameStyle = gameStyleOf(game.settings);
   const design = useGameDesign(gameStyle === 'case47' ? FIXED_COLORS : game.settings);
   const machine = gameStyle !== 'classic';
+  const machineColors = useMemo(
+    () => (gameStyle === 'neutral' ? newLookDesign(parseGameDesign(game.settings.design)) : null),
+    [gameStyle, game.settings.design],
+  );
   const rayColor = machine ? null : rayColorOf(game.settings.design);
   const introBackdrop = useRayBackdrop(TRUE_FALSE_INTRO_SCENE, rayColor) ?? design.backdrop;
   const playBackdrop = useRayBackdrop(RAYS_PLAY_SCENE, rayColor) ?? design.backdrop;
@@ -484,9 +489,9 @@ export default function TrueFalseGame({ game, onComplete }: GameProps) {
     const statement = statements[currentIndex];
     frame.current?.contentWindow?.postMessage({
       type: 'yooz:tf:state', stage, count: statements.length, index: currentIndex,
-      name: game.name || t.gameTitle, labels, lang, dir, backdrop: design.backdrop,
+      name: game.name || t.gameTitle, labels, lang, dir, backdrop: machineColors?.backdrop ?? null,
       theme: gameStyle === 'case47' ? 'case47' : 'neutral',
-      designVars: gameStyle === 'case47' ? null : embeddedDesignVars('custom', game.settings.design),
+      designVars: machineColors?.cssVars ?? null,
       instructions: settings.instructions || (timed ? t.defaultInstructionLines : t.defaultInstructionLinesUntimed).join(' '),
       start: isResuming ? t.continue : settings.startButtonText || t.start,
       finish: settings.endButtonText || t.continue,

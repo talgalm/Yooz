@@ -1,14 +1,13 @@
 import { css, Global } from '@emotion/react';
 
-export const NEUTRAL_ROOM = 'radial-gradient(ellipse at 48% 35%, #67c0bc, #227d89 65%, #115362)';
-
 const neutralStyles = css`
 .neutral-game {
-  --n-paper: #ffffff;
-  --n-print: var(--game-card-ink, #16324b);
+  --n-paper: var(--game-paper, #ffffff);
+  --n-print: var(--game-text, var(--game-ink, #16324b));
   --n-brand: var(--game-accent-fill, #146e79);
   --n-rim: var(--game-accent-border, #094856);
   --n-button-text: var(--game-button-text, #ffffff);
+  --game-bar-ink: var(--n-print);
 }
 
 .neutral-game .archive-sign {
@@ -17,7 +16,7 @@ const neutralStyles = css`
   background: var(--n-paper);
   border: 3px solid var(--n-brand);
   border-radius: 18px;
-  box-shadow: 0 5px var(--n-rim), 0 12px 24px #001c3845;
+  box-shadow: 0 5px var(--n-rim), 0 12px 24px rgb(var(--game-shadow, 0 28 56) / 27%);
   color: var(--n-print);
   font: 800 calc(clamp(22px, 6vw, 32px) * var(--round-title-scale, 1))/1.2 Rubik, sans-serif;
   text-shadow: none;
@@ -31,7 +30,7 @@ const neutralStyles = css`
   background: var(--n-paper);
   border: 2px solid var(--n-brand);
   border-radius: 16px;
-  box-shadow: 0 4px var(--n-rim), 0 10px 20px #001c3830;
+  box-shadow: 0 4px var(--n-rim), 0 10px 20px rgb(var(--game-shadow, 0 28 56) / 19%);
   color: var(--n-print);
   text-shadow: none;
 }
@@ -107,14 +106,14 @@ const neutralStyles = css`
   border-radius: 16px;
   font-weight: 800;
   text-shadow: none;
-  box-shadow: inset 0 2px #ffffff45, 0 5px #04303a, 0 9px 18px #001c3866;
+  box-shadow: inset 0 2px #ffffff45, 0 5px var(--game-button-base, #04303a), 0 9px 18px rgb(var(--game-shadow, 0 28 56) / 40%);
   transition: transform 120ms ease-out, box-shadow 120ms ease-out;
 }
 .neutral-game .archive-action::after { display: none; }
 .neutral-game .archive-action:disabled { filter: grayscale(.7); opacity: .75; }
 .neutral-game .archive-action:enabled:active {
   transform: translateY(4px);
-  box-shadow: inset 0 2px #ffffff45, 0 1px #04303a;
+  box-shadow: inset 0 2px #ffffff45, 0 1px var(--game-button-base, #04303a);
   transition-duration: 55ms;
 }
 .neutral-game .archive-action:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }

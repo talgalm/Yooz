@@ -1,8 +1,8 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { useActivityGameDesign } from '../../../hooks/useActivityGameDesign';
-import { StageBackdrop, StageContainer, StageScroll, StageQuestion, StageAnswers, HelpersInButtonPlace, Choice, GoldButton } from './stageStyled';
-import { StageHud, StageWelcome } from './Stage';
+import { StageContainer, StageScroll, StageQuestion, StageAnswers, HelpersInButtonPlace, Choice, GoldButton } from './stageStyled';
+import { StageHud, StageScene, StageWelcome } from './Stage';
 import GameBackdrop from '../GameBackdrop';
 import { rayColorOf, RAYS_PLAY_SCENE, TRIVIA_INTRO_SCENE } from '../../../utils/sceneRays';
 import { useRayBackdrop } from '../../../hooks/useRayBackdrop';
@@ -215,10 +215,17 @@ function pickWrongIndicesToEliminate(
   return shuffled.slice(0, needRemove);
 }
 
-function sceneBackdrop(designBackdrop: string | null, rays: string | null, intro: boolean, stage: boolean) {
+interface SceneDesign {
+  backdrop: string | null;
+  isRedesigned: boolean;
+  stageColor: string | null;
+  style: CSSProperties;
+}
+
+function sceneBackdrop({ backdrop, isRedesigned, stageColor, style }: SceneDesign, rays: string | null, intro: boolean) {
   if (rays) return <GameBackdrop background={rays} />;
-  if (designBackdrop) return <GameBackdrop background={designBackdrop} />;
-  if (stage) return <StageBackdrop aria-hidden data-playing={!intro} />;
+  if (backdrop) return <GameBackdrop background={backdrop} />;
+  if (isRedesigned) return <StageScene playing={!intro} color={stageColor} style={style} />;
   return intro ? <TriviaIntroFullScreenSceneBackdrop aria-hidden /> : <TriviaPlayFullScreenSceneBackdrop aria-hidden />;
 }
 
@@ -297,7 +304,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
   const activityHeaderAudio = useActivityPlayingHeaderHostActive();
   const setThemedSceneOverlay = useThemedSceneOverlaySetter();
   const design = useActivityGameDesign(game.settings, 'trivia');
-  const stage = design.isRedesigned;
+  const { backdrop, isRedesigned: stage, stageColor, style: designStyle } = design;
   const rayColor = stage ? null : rayColorOf(game.settings.design);
   const introRays = useRayBackdrop(TRIVIA_INTRO_SCENE, rayColor);
   const playRays = useRayBackdrop(RAYS_PLAY_SCENE, rayColor);
@@ -315,9 +322,10 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
 
   useEffect(() => {
     if (!setThemedSceneOverlay) return;
-    setThemedSceneOverlay(sceneBackdrop(design.backdrop, showInstructions ? introRays : playRays, showInstructions, stage));
+    const scene = { backdrop, isRedesigned: stage, stageColor, style: designStyle };
+    setThemedSceneOverlay(sceneBackdrop(scene, showInstructions ? introRays : playRays, showInstructions));
     return () => setThemedSceneOverlay(null);
-  }, [setThemedSceneOverlay, showInstructions, design.backdrop, introRays, playRays, stage]);
+  }, [setThemedSceneOverlay, showInstructions, backdrop, stageColor, designStyle, introRays, playRays, stage]);
 
   const initQuestion = useCallback((_qi: number) => {
     setSelectedAnswers(new Set());
@@ -596,7 +604,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
     const title = game.name?.trim() || t.triviaTitle;
     return (
       <>
-        {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, introRays, true, stage)}
+        {!setThemedSceneOverlay && sceneBackdrop(design, introRays, true)}
         <IntroContainer className={design.className} style={design.style}>
           {design.styles}
           {!activityHeaderAudio && (
@@ -609,7 +617,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
             </div>
           )}
           {stage ? (
-            <StageWelcome archive={design.isArchive} title={title} label={label} onClick={start}>
+            <StageWelcome archive={design.isArchive} color={stageColor} title={title} label={label} onClick={start}>
               <strong>{questions.length} {t.questionsLabel} {(scoring.timeLimitSeconds ?? 0) > 0 && <> · ⏱ {t.secondsPerQuestion(scoring.timeLimitSeconds ?? 0)}</>}</strong>
               <p dir="auto">{instructions}</p>
             </StageWelcome>
@@ -644,7 +652,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
     return (
       <FinishContainer className={design.className} style={design.style}>
         {design.styles}
-        {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, playRays, false, stage)}
+        {!setThemedSceneOverlay && sceneBackdrop(design, playRays, false)}
         {!activityHeaderAudio && (
           <GameIntroHeaderBar>
             <GameHeaderMuteButton onClick={sounds.toggleMute} aria-label={sounds.isMuted ? 'Unmute' : 'Mute'}>
@@ -653,7 +661,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
           </GameIntroHeaderBar>
         )}
         {stage ? (
-          <StageWelcome archive={design.isArchive} title={title} finished label={label} onClick={proceed}>
+          <StageWelcome archive={design.isArchive} color={stageColor} title={title} finished label={label} onClick={proceed}>
             <strong>⭐ {score} {t.pointsFull}</strong>
             <span>{t.correctAnswers} <bdi dir="ltr">{questionAnswers.filter(a => a.isCorrect).length}/{questions.length}</bdi></span>
           </StageWelcome>
@@ -730,7 +738,7 @@ export default function TriviaGame({ game, onComplete }: GameProps) {
   return (
     <Container className={design.className} style={design.style}>
       {design.styles}
-      {!setThemedSceneOverlay && sceneBackdrop(design.backdrop, playRays, false, stage)}
+      {!setThemedSceneOverlay && sceneBackdrop(design, playRays, false)}
 
       {stage ? (
         <StageHud index={currentQuestion} count={questions.length} seconds={timeLeft}

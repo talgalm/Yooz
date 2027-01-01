@@ -1,10 +1,13 @@
 import type { CSSProperties } from 'react';
 import { parseGameDesign, shadeHex } from './gameDesign';
+import type { SceneColouring, Tone } from './recolour';
 
 export interface RayScene {
   image: string;
   art?: string;
   topGlow?: boolean;
+  colouring?: SceneColouring;
+  toneFor?: (chosen: Tone) => Tone;
 }
 
 export const TRUE_FALSE_INTRO_SCENE: RayScene = {

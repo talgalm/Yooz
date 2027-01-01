@@ -1,6 +1,5 @@
 import { styled } from '@mui/material/styles';
 import { useTranslations } from '../../../context/LanguageContext';
-import { SelectionButton, SelectionGroup } from '../../../components/styled';
 import { SectionLabel, SubLabel } from '../styled';
 import GameColorEditor from './GameColorEditor';
 import GameLookPreview from './GameLookPreview';
@@ -80,10 +79,6 @@ const TileName = styled('span')({
 
 const TileHint = styled('span')({ fontSize: 12.5, lineHeight: 1.4, color: '#6b6880' });
 
-const ColorSource = styled(SelectionGroup)({ marginBottom: 8, flexWrap: 'wrap' });
-
-const ColorSourceButton = styled(SelectionButton)({ flex: '0 0 auto', minWidth: 130 });
-
 type LookTexts = typeof texts.he;
 
 function characterTexts(t: LookTexts): LookTexts {
@@ -111,7 +106,6 @@ export default function GameLookSection({ type, value, onChange, name, content }
   const isCharacter = type === 'avatar';
   const t = isCharacter ? characterTexts(allTexts) : allTexts;
   const chosen = lookOf(value);
-  const isNew = chosen === 'neutral';
 
   return (
     <Layout>
@@ -133,25 +127,12 @@ export default function GameLookSection({ type, value, onChange, name, content }
           </Tiles>
         </div>
 
-        {isNew && (
-          <div>
-            <SubLabel>{t.colors}</SubLabel>
-            <ColorSource>
-              <ColorSourceButton type="button" selected={!value.ownColors} onClick={() => onChange({ ...value, ownColors: false })}>
-                {t.originalColors}
-              </ColorSourceButton>
-              <ColorSourceButton type="button" selected={value.ownColors} onClick={() => onChange({ ...value, ownColors: true })}>
-                {t.ownColors}
-              </ColorSourceButton>
-            </ColorSource>
-            {type === 'investigation' && <Hint>{t.floorHint}</Hint>}
-          </div>
-        )}
         {chosen !== 'case47' && !isCharacter && <Hint>{value.ownColors ? t.ownColorsHint : t.followsActivity}</Hint>}
         {value.ownColors && (
           <GameColorEditor value={value.design} onChange={(design) => onChange({ ...value, design })}
-            gameType={type} redesigned={isNew} />
+            gameType={type} redesigned={value.style === 'neutral'} />
         )}
+        {type === 'investigation' && value.style === 'neutral' && <Hint>{t.floorHint}</Hint>}
       </Choices>
 
       <PreviewColumn>

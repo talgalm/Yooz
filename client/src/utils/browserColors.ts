@@ -2,6 +2,7 @@ import type { CustomThemeData, ModuleItemData } from '../pages/StoryModulePage/t
 import { CELLS_COLOR, isCellStation } from '../components/stations/avatar/cellLook';
 import { DEFAULT_PALETTE, type ActivityPalette } from './activityPalette';
 import { shadeHex } from './gameDesign';
+import { newLookEdges } from './newLookColors';
 import { embeddedLook, gameLooksFor, savedGameLook, type GameLookChoice } from './gameLook';
 import { investigationSettings } from './investigationStation';
 
@@ -69,7 +70,8 @@ function lookColors(type: string, look: GameLookChoice, surroundings: BrowserCol
   const { background } = look.design;
   if (background?.kind === 'image') return surroundings;
   if (background?.kind === 'color') {
-    return solid(look.style === 'classic' ? shadeHex(background.color, RAYS_SHADE) : background.color);
+    if (look.style === 'classic') return solid(shadeHex(background.color, RAYS_SHADE));
+    return newLookEdges(type, NEUTRAL_GAMES[type] ?? surroundings, background.color);
   }
   return (look.style === 'neutral' ? NEUTRAL_GAMES : CLASSIC_GAMES)[type] ?? surroundings;
 }

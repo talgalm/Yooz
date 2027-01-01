@@ -55,6 +55,7 @@ const flights = new Map();
 const dragThreshold = 2;
 const fineDistance = 14;
 let config;
+let liftedCorners = [];
 let puzzle;
 let game;
 let dragging;
@@ -130,9 +131,15 @@ function renderCopy() {
   byId("play-again").textContent = config.endButtonText || labels.proceed;
 }
 
+function paintCover(layout, corners) {
+  const hole = getComputedStyle(document.documentElement).getPropertyValue("--game-hole").trim();
+  renderCover(coverGrid, layout, corners, hole);
+}
+
 function refreshCover(layout, image) {
   coverPieces.replaceChildren();
-  renderCover(coverGrid, layout);
+  liftedCorners = [];
+  paintCover(layout, liftedCorners);
   byId("beacon").hidden = image !== "/assets/games/jigsaw/harbor.webp";
   coverImage.src = image;
   coverImage.decode().then(() => {
@@ -142,7 +149,8 @@ function refreshCover(layout, image) {
     coverPieces.style.setProperty("--end-column", (layout.pieces.at(-1).x / imageWidth) * 100 + "%");
     coverPieces.style.setProperty("--end-row", (1 - 1 / layout.rows) * 100 + "%");
     coverPieces.replaceChildren(...corners.map(index => makePiece(coverImage, layout, index)));
-    renderCover(coverGrid, layout, corners);
+    liftedCorners = corners;
+    paintCover(layout, corners);
   }, () => {});
 }
 
@@ -156,7 +164,10 @@ window.addEventListener("message", event => {
   if (event.data?.type !== "yooz:jigsaw:configure") return;
   const { lang, dir, copy, settings } = event.data;
   applyDesign(settings.designVars);
-  if (config && document.documentElement.lang === lang) return;
+  if (config && document.documentElement.lang === lang) {
+    paintCover(puzzle, liftedCorners);
+    return;
+  }
   document.documentElement.lang = lang;
   document.documentElement.dir = dir;
   labels = copy;

@@ -4,11 +4,11 @@ import { embeddedLook, embeddedThemeOf, gameLooksFor, gameLookToSave, lookOf, NE
 
 const teal = { background: { kind: 'color', color: '#0b3d3a' } } as const;
 
-test('every game with versions offers the same four looks', () => {
+test('every game with versions offers the same five looks', () => {
   for (const type of ['order', 'trivia', 'trueFalse', 'puzzle']) {
-    assert.deepEqual(gameLooksFor(type), ['classic', 'recolored', 'neutral', 'case47']);
+    assert.deepEqual(gameLooksFor(type), ['classic', 'recolored', 'neutral', 'neutralRecolored', 'case47']);
   }
-  assert.deepEqual(gameLooksFor('investigation'), ['neutral', 'case47']);
+  assert.deepEqual(gameLooksFor('investigation'), ['neutral', 'neutralRecolored', 'case47']);
   assert.deepEqual(gameLooksFor('ballGame'), []);
 });
 
@@ -40,10 +40,15 @@ test('own colours are saved only for the looks that use them', () => {
 test('changing the look keeps the chosen colours for a way back', () => {
   const colored = withLook({ ...NEW_GAME_LOOK, design: teal }, 'recolored');
   assert.deepEqual(withLook(withLook(colored, 'case47'), 'recolored'), colored);
+  const recoloured = withLook(colored, 'neutralRecolored');
+  assert.deepEqual(recoloured, { style: 'neutral', ownColors: true, design: teal });
+  assert.deepEqual(withLook(recoloured, 'neutral'), { style: 'neutral', ownColors: false, design: teal });
 });
 
 test('recolouring starts from a visible colour, not from the original one', () => {
-  assert.equal(withLook(NEW_GAME_LOOK, 'recolored').design.background?.kind, 'color');
+  for (const look of ['recolored', 'neutralRecolored'] as const) {
+    assert.equal(withLook(NEW_GAME_LOOK, look).design.background?.kind, 'color');
+  }
   assert.deepEqual(withLook({ ...NEW_GAME_LOOK, design: teal }, 'recolored').design, teal);
 });
 

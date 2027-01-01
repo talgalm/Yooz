@@ -11,6 +11,15 @@ const MIN_GAMMA = 0.35;
 const MAX_GAMMA = 3;
 const MIN_SOURCE_SATURATION = 0.05;
 const TONE_SAMPLES = 40000;
+const GOLD_FROM = 12;
+const GOLD_TO = 62;
+const GOLD_FADE = 22;
+
+export interface SceneColouring {
+  reference?: Tone;
+  keepsGold?: boolean;
+  hueSpread?: number;
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -43,6 +52,10 @@ export function toneRgb({ hue, saturation, lightness }: Tone): [number, number, 
     : [chroma, 0, second];
   const floor = lightness - chroma / 2;
   return [(r + floor) * 255, (g + floor) * 255, (b + floor) * 255];
+}
+
+export function toneHex(tone: Tone): string {
+  return `#${toneRgb(tone).map((value) => Math.round(value).toString(16).padStart(2, '0')).join('')}`;
 }
 
 export function hexTone(hex: string): Tone | null {
@@ -87,6 +100,38 @@ export function toneOf(pixels: Uint8ClampedArray, artMask: Uint8ClampedArray | n
   };
 }
 
+function gammaBetween(source: number, target: number): number {
+  const from = clamp(source, 0.01, 0.99);
+  const to = clamp(target, MIN_TARGET_LIGHTNESS, MAX_TARGET_LIGHTNESS);
+  return clamp(Math.log(to) / Math.log(from), MIN_GAMMA, MAX_GAMMA);
+}
+
+function saturationBetween(source: Tone, target: Tone): number {
+  return target.saturation / Math.max(source.saturation, MIN_SOURCE_SATURATION);
+}
+
+function shiftedHue(hue: number, source: Tone, target: Tone, spread: number): number {
+  const drift = ((hue - source.hue + 540) % 360) - 180;
+  return (((target.hue + drift * spread) % 360) + 360) % 360;
+}
+
+export function retoneHex(hex: string, source: Tone, target: Tone, hueSpread = 0): string {
+  const tone = hexTone(hex.slice(0, 7));
+  if (!tone) return hex;
+  const moved = toneHex({
+    hue: shiftedHue(tone.hue, source, target, hueSpread),
+    saturation: Math.min(1, tone.saturation * saturationBetween(source, target)),
+    lightness: tone.lightness ** gammaBetween(source.lightness, target.lightness),
+  });
+  return moved + hex.slice(7);
+}
+
+function goldness(hue: number): number {
+  const signed = hue > 180 ? hue - 360 : hue;
+  const outside = Math.max(GOLD_FROM - signed, signed - GOLD_TO, 0);
+  return Math.max(0, 1 - outside / GOLD_FADE);
+}
+
 function lightnessCurve(gamma: number): Float64Array {
   const curve = new Float64Array(511);
   for (let sum = 0; sum <= 510; sum += 1) curve[sum] = (sum / 510) ** gamma;
@@ -101,14 +146,17 @@ function channel(p: number, q: number, hue: number): number {
   return p;
 }
 
-export function recolourPixels(pixels: Uint8ClampedArray, target: Tone, artMask: Uint8ClampedArray | null = null): void {
-  const source = toneOf(pixels, artMask);
-  const targetLightness = clamp(target.lightness, MIN_TARGET_LIGHTNESS, MAX_TARGET_LIGHTNESS);
-  const gamma = clamp(Math.log(targetLightness) / Math.log(clamp(source.lightness, 0.01, 0.99)), MIN_GAMMA, MAX_GAMMA);
-  const curve = lightnessCurve(gamma);
-  const saturationScale = target.saturation / Math.max(source.saturation, MIN_SOURCE_SATURATION);
+export function recolourPixels(
+  pixels: Uint8ClampedArray,
+  target: Tone,
+  artMask: Uint8ClampedArray | null = null,
+  { reference, keepsGold = false, hueSpread = HUE_SPREAD }: SceneColouring = {},
+): void {
+  const source = reference ?? toneOf(pixels, artMask);
+  const curve = lightnessCurve(gammaBetween(source.lightness, target.lightness));
+  const saturationScale = saturationBetween(source, target);
   for (let index = 0; index < pixels.length; index += 4) {
-    const share = backgroundWeight(artMask, index);
+    let share = backgroundWeight(artMask, index);
     if (share === 0) continue;
     const red = pixels[index];
     const green = pixels[index + 1];
@@ -123,8 +171,10 @@ export function recolourPixels(pixels: Uint8ClampedArray, target: Tone, artMask:
     let b = lightness;
     if (delta > 0) {
       const saturation = Math.min(1, (delta / (255 - Math.abs(sum - 255))) * saturationScale);
-      const drift = ((hueOf(red, green, blue, max, delta) - source.hue + 540) % 360) - 180;
-      const hue = ((((target.hue + drift * HUE_SPREAD) % 360) + 360) % 360) / 360;
+      const sourceHue = hueOf(red, green, blue, max, delta);
+      if (keepsGold) share *= 1 - goldness(sourceHue);
+      if (share === 0) continue;
+      const hue = shiftedHue(sourceHue, source, target, hueSpread) / 360;
       const q = lightness < 0.5 ? lightness * (1 + saturation) : lightness + saturation - lightness * saturation;
       const p = 2 * lightness - q;
       r = channel(p, q, hue + 1 / 3);

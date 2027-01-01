@@ -159,10 +159,12 @@ export const OrderTopBar = styled('div')({
   flexShrink: 0,
 });
 
+const BAR_INK = `var(--game-bar-ink, ${TEXT_DARK})`;
+
 export const OrderTopBarItem = styled('span')({
   fontSize: 14,
   fontWeight: 700,
-  color: TEXT_DARK,
+  color: BAR_INK,
   display: 'flex',
   alignItems: 'center',
   gap: 4,
@@ -171,7 +173,7 @@ export const OrderTopBarItem = styled('span')({
 export const OrderTopBarTimer = styled('span')<{ critical?: boolean }>(({ critical }) => ({
   fontSize: 14,
   fontWeight: 700,
-  color: critical ? BTN_RED : TEXT_DARK,
+  color: critical ? BTN_RED : BAR_INK,
   transition: 'color 0.3s ease',
 }));
 

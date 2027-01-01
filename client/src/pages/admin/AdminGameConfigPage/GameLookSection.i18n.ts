@@ -2,11 +2,12 @@ export const texts = {
   he: {
     title: 'עיצוב המשחק',
     subtitle: 'כך המשחק ייראה אצל המשתתפים. אפשר להחליף בכל רגע, התוכן נשאר.',
-    name: { classic: 'ישן', recolored: 'ישן עם שינוי צבע', neutral: 'חדש', case47: 'ארכיון 47' },
+    name: { classic: 'ישן', recolored: 'ישן עם שינוי צבע', neutral: 'חדש', neutralRecolored: 'חדש עם שינוי צבע', case47: 'ארכיון 47' },
     hint: {
       classic: 'העיצוב המקורי של Yooz',
       recolored: 'המקורי, ברקע ובצבעים שתבחרו',
       neutral: 'מתאים לכל פעילות',
+      neutralRecolored: 'החדש, ברקע ובצבעים שתבחרו',
       case47: 'סגנון בלשי בצבעים קבועים',
     },
     character: {
@@ -18,9 +19,6 @@ export const texts = {
       untitled: 'שם התחנה',
     },
     followsActivity: 'אם נבחרו צבעים לכל הפעילות, המשחק יקבל אותם.',
-    colors: 'צבעים',
-    originalColors: 'צבעי העיצוב',
-    ownColors: 'צבעים שלך',
     ownColorsHint: 'הצבעים כאן גוברים על הצבעים שנבחרו לכל הפעילות.',
     floorHint: 'תמונה אישית לקומה מחליפה את הרקע באותה קומה בלבד.',
     preview: 'תצוגה מקדימה',
@@ -31,11 +29,12 @@ export const texts = {
   en: {
     title: 'Game design',
     subtitle: 'This is how participants see the game. You can switch at any time, the content stays.',
-    name: { classic: 'Classic', recolored: 'Classic, recoloured', neutral: 'New', case47: 'Archive 47' },
+    name: { classic: 'Classic', recolored: 'Classic, recoloured', neutral: 'New', neutralRecolored: 'New, recoloured', case47: 'Archive 47' },
     hint: {
       classic: 'The original Yooz design',
       recolored: 'The original, in a background and colours you pick',
       neutral: 'Suits any activity',
+      neutralRecolored: 'The new design, in a background and colours you pick',
       case47: 'Detective style in fixed colours',
     },
     character: {
@@ -47,9 +46,6 @@ export const texts = {
       untitled: 'Station name',
     },
     followsActivity: 'If the activity has colours of its own, the game takes them.',
-    colors: 'Colours',
-    originalColors: 'Design colours',
-    ownColors: 'Your colours',
     ownColorsHint: 'These colours override the ones chosen for the whole activity.',
     floorHint: 'A custom floor image replaces the background on that floor only.',
     preview: 'Preview',

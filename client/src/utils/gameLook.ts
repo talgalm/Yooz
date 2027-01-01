@@ -5,7 +5,7 @@ import {
 import { embeddedDesignToSave, embeddedTheme, type EmbeddedTheme } from './embeddedGameDesign';
 import { gameStyleOf, triviaModeFor, type GameStyle } from './gameStyle';
 
-export type GameLook = GameStyle | 'recolored';
+export type GameLook = GameStyle | 'recolored' | 'neutralRecolored';
 
 export interface GameLookChoice {
   style: GameStyle;
@@ -18,8 +18,9 @@ export const NEW_CHARACTER_LOOK: GameLookChoice = { style: 'classic', ownColors:
 
 const FIRST_BACKGROUND: GameBackground = { kind: 'color', color: FIRST_BACKGROUND_COLOR };
 
-const EVERY_LOOK: readonly GameLook[] = ['classic', 'recolored', 'neutral', 'case47'];
-const REDESIGNED_LOOKS: readonly GameLook[] = ['neutral', 'case47'];
+const EVERY_LOOK: readonly GameLook[] = ['classic', 'recolored', 'neutral', 'neutralRecolored', 'case47'];
+const REDESIGNED_LOOKS: readonly GameLook[] = ['neutral', 'neutralRecolored', 'case47'];
+const RECOLORED: Partial<Record<GameStyle, GameLook>> = { classic: 'recolored', neutral: 'neutralRecolored' };
 const CHARACTER_LOOKS: readonly GameLook[] = ['classic', 'case47'];
 
 export function gameLooksFor(type: string): readonly GameLook[] {
@@ -29,13 +30,17 @@ export function gameLooksFor(type: string): readonly GameLook[] {
 }
 
 export function lookOf({ style, ownColors }: GameLookChoice): GameLook {
-  return style === 'classic' && ownColors ? 'recolored' : style;
+  return (ownColors && RECOLORED[style]) || style;
 }
 
 export function withLook(choice: GameLookChoice, look: GameLook): GameLookChoice {
   if (look === lookOf(choice)) return choice;
-  if (look !== 'recolored') return { ...choice, style: look, ownColors: false };
-  return { style: 'classic', ownColors: true, design: { background: FIRST_BACKGROUND, ...choice.design } };
+  if (look !== 'recolored' && look !== 'neutralRecolored') return { ...choice, style: look, ownColors: false };
+  return {
+    style: look === 'recolored' ? 'classic' : 'neutral',
+    ownColors: true,
+    design: { background: FIRST_BACKGROUND, ...choice.design },
+  };
 }
 
 export function embeddedThemeOf({ style, ownColors }: GameLookChoice): EmbeddedTheme {

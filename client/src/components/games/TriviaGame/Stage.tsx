@@ -1,11 +1,37 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import { usePaintedScene } from '../../../hooks/useRayBackdrop';
+import { STAGE_CUBE, STAGE_CUP, stagePart, TALL_STAGE, WIDE_STAGE } from '../../../utils/newLookColors';
 import { useTranslations } from '../../../context/LanguageContext';
 import { texts } from './TriviaGame.i18n';
 import { GAME_CONSTANTS } from '../types';
-import { GoldButton, Hud, Welcome } from './stageStyled';
+import { GoldButton, Hud, StageBackdrop, Welcome } from './stageStyled';
 
-export function StageWelcome({ archive, title, finished = false, children, onClick, label }: {
+const ARCHIVE_ART = '/assets/games/investigation/art/evidence.webp';
+
+export function StageScene({ playing, color, style }: { playing: boolean; color: string | null; style: CSSProperties }) {
+  const portrait = useMediaQuery('(orientation: portrait)', { noSsr: true });
+  const painting = usePaintedScene(portrait ? TALL_STAGE : WIDE_STAGE, color);
+  const picture = painting?.state === 'ready' ? { backgroundImage: `url(${JSON.stringify(painting.url)})` }
+    : painting?.state === 'waiting' ? { backgroundImage: 'none' } : undefined;
+  return <StageBackdrop aria-hidden data-playing={playing} style={{ ...style, ...picture }} />;
+}
+
+function StageArt({ finished, color }: { finished: boolean; color: string | null }) {
+  const scene = finished ? STAGE_CUP : STAGE_CUBE;
+  const painting = usePaintedScene(scene, color);
+  return (
+    <img
+      src={painting?.state === 'ready' ? painting.url : scene.image}
+      style={painting?.state === 'waiting' ? { visibility: 'hidden' } : undefined}
+      alt=""
+    />
+  );
+}
+
+export function StageWelcome({ archive, color, title, finished = false, children, onClick, label }: {
   archive: boolean;
+  color: string | null;
   title: string;
   finished?: boolean;
   children: ReactNode;
@@ -14,7 +40,7 @@ export function StageWelcome({ archive, title, finished = false, children, onCli
 }) {
   return (
     <Welcome>
-      <img src={archive ? '/assets/games/investigation/art/evidence.webp' : `/assets/games/trivia-stage/${finished ? 'cup' : 'cube'}.webp`} alt="" />
+      {archive ? <img src={ARCHIVE_ART} alt="" /> : <StageArt finished={finished} color={color} />}
       <h1 className="archive-sign" dir="auto">{title}</h1>
       <div className="archive-paper">{children}</div>
       <GoldButton className="archive-action" type="button" onClick={onClick}>{label}</GoldButton>
@@ -44,7 +70,7 @@ export function StageHud({ index, count, seconds, limit, score, children }: {
       </div>
       {seconds !== null && limit > 0 ? (
         <div role="timer" className={seconds <= GAME_CONSTANTS.TIMER_WARNING_SECONDS ? 'dial urgent' : 'dial'}
-          style={{ background: `conic-gradient(var(--ring) ${seconds / limit * 100}%, var(--track, #303574) 0)` }}>
+          style={{ background: `conic-gradient(var(--ring) ${seconds / limit * 100}%, var(--track, ${stagePart('track')}) 0)` }}>
           <strong>{seconds}</strong>
         </div>
       ) : <span />}

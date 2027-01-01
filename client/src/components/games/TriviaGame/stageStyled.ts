@@ -1,5 +1,6 @@
 import { styled, keyframes } from '@mui/material/styles';
 import { TriviaContainer, TriviaMainScroll, QuestionBox, AnswerGrid } from './styled';
+import { stagePart } from '../../../utils/newLookColors';
 
 const pulseMotion = keyframes`50%{box-shadow:0 0 22px #ff527f}`;
 const floatMotion = keyframes`0%,100%{transform:translateY(-1%) rotate(-2deg)} 50%{transform:translateY(2%) rotate(2deg)}`;
@@ -13,10 +14,10 @@ export const StageBackdrop = styled('div')`
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background: #060649 url(/assets/games/trivia-stage/stage.webp) center / cover no-repeat;
+  background: ${stagePart('floor')} url(/assets/games/trivia-stage/stage.webp) center / cover no-repeat;
   @media (orientation: portrait) {
     background-image: url(/assets/games/trivia-stage/mobile.webp);
-    &[data-playing="true"] { background-color: #070430ad; background-blend-mode: multiply; }
+    &[data-playing="true"] { background-color: ${stagePart('floor-dim')}; background-blend-mode: multiply; }
   }
 `;
 
@@ -42,7 +43,7 @@ export const Welcome = styled('section')`
   & > img {
     width: min(38svh, 66vw, 390px);
     margin-top: auto;
-    filter: drop-shadow(0 16px 22px #05023fc9);
+    filter: drop-shadow(0 16px 22px ${stagePart('shade')});
     animation: ${floatMotion} 4.8s ease-in-out infinite;
   }
   & h1 {
@@ -57,10 +58,10 @@ export const Welcome = styled('section')`
     paint-order: stroke fill;
     overflow-wrap: anywhere;
     margin-top: -.52em;
-    -webkit-text-stroke: .085em #181260;
+    -webkit-text-stroke: .085em ${stagePart('title-edge')};
     padding-inline: .09em;
-    text-shadow: 0 .031em #d7f3ff,0 .061em #8fb5fa,0 .089em #4657cf,0 .11em .024em #160853;
-    filter: drop-shadow(0 .045em #100345) drop-shadow(0 .055em .045em #07032ec4);
+    text-shadow: 0 .031em ${stagePart('title-shine')},0 .061em ${stagePart('title-side')},0 .089em ${stagePart('title-depth')},0 .11em .024em ${stagePart('title-base')};
+    filter: drop-shadow(0 .045em ${stagePart('title-base')}) drop-shadow(0 .055em .045em ${stagePart('shade')});
     text-wrap: balance;
   }
   & > div {
@@ -68,7 +69,7 @@ export const Welcome = styled('section')`
     gap: 8px;
     margin: 28px 0;
     font-size: clamp(1rem,2.45svh,1.45rem);
-    text-shadow: 0 2px 5px #050329;
+    text-shadow: 0 2px 5px ${stagePart('shade')};
     overflow-wrap: anywhere;
     text-wrap: balance;
   }
@@ -144,7 +145,7 @@ export const Hud = styled('div')`
   align-items: center;
   padding-inline: 1%;
   font-size: 1.32rem;
-  text-shadow: 0 2px 5px #04014f;
+  text-shadow: 0 2px 5px ${stagePart('shade')};
   & .progress {
     display: grid;
     gap: 7px;
@@ -161,11 +162,11 @@ export const Hud = styled('div')`
   & .trail i {
     flex: 1;
     border-radius: 10px;
-    background: #b4c5ff52;
+    background: ${stagePart('trail')};
   }
   & .trail i.done, & .trail b {
-    background: #39e7ff;
-    box-shadow: 0 0 8px #169ffa;
+    background: ${stagePart('done')};
+    box-shadow: 0 0 8px ${stagePart('done-glow')};
     border-radius: 10px;
   }
   & .trail i.current {
@@ -187,8 +188,8 @@ export const Hud = styled('div')`
     height: var(--diameter);
     border-radius: 50%;
     font-size: clamp(1.5rem,3.45svh,2.25rem);
-    --ring: #5defff;
-    box-shadow: 0 0 0 2px #838fff61,0 0 17px #166ffc6b;
+    --ring: ${stagePart('ring')};
+    box-shadow: 0 0 0 2px ${stagePart('dial-edge')},0 0 17px ${stagePart('dial-glow')};
     position: relative;
   }
   & .dial strong {
@@ -197,8 +198,8 @@ export const Hud = styled('div')`
     line-height: 1;
     display: grid;
     place-items: center;
-    background: linear-gradient(#202a80,#080942);
-    box-shadow: inset 0 3px 9px #040138;
+    background: linear-gradient(${stagePart('dial')},${stagePart('dial-low')});
+    box-shadow: inset 0 3px 9px ${stagePart('shade')};
     border-radius: 50%;
     font-variant-numeric: tabular-nums;
   }
@@ -231,15 +232,15 @@ export const StageScroll = styled(TriviaMainScroll)`
 `;
 
 export const StageQuestion = styled(QuestionBox)`
-  border: 2px solid #75bbfa;
+  border: 2px solid ${stagePart('line')};
   border-radius: 30px;
   display: grid;
   place-items: center;
   align-content: center;
   gap: .7rem;
-  background: radial-gradient(ellipse at top,#4256cd 0%,#202b88 53%,#15175e 100%);
+  background: radial-gradient(ellipse at top,${stagePart('box')} 0%,${stagePart('box-mid')} 53%,${stagePart('box-low')} 100%);
   position: relative;
-  box-shadow: inset 0 4px 1px #ffffff26,inset 0 -4px 1px #06054773,0 0 0 4px #13114b,0 7px 0 #09073e,0 14px 27px #0301265c,0 -2px 24px #094de652;
+  box-shadow: inset 0 4px 1px #ffffff26,inset 0 -4px 1px ${stagePart('box-lip')},0 0 0 4px ${stagePart('box-edge')},0 7px 0 ${stagePart('box-base')},0 14px 27px #0301265c,0 -2px 24px ${stagePart('box-halo')};
   text-align: center;
   min-height: clamp(123px,17svh,177px);
   padding: 1.4rem 2.2rem;
@@ -248,8 +249,8 @@ export const StageQuestion = styled(QuestionBox)`
     position: absolute;
     content: "";
     height: 3px;
-    background: linear-gradient(90deg,transparent,#95f7ff,#fff,#95f7ff,transparent);
-    box-shadow: 0 -4px 15px 0 #81e5ff87;
+    background: linear-gradient(90deg,transparent,${stagePart('beam')},#fff,${stagePart('beam')},transparent);
+    box-shadow: 0 -4px 15px 0 ${stagePart('beam-glow')};
     top: -2px;
     width: 62%;
     border-radius: 50%;
@@ -297,8 +298,8 @@ export const Choice = styled('button')`
   line-height: 1.18;
   border-radius: 23px;
   border: 2px solid #fff;
-  background: linear-gradient(#fff,#e2edff);
-  color: #19194e;
+  background: linear-gradient(#fff,${stagePart('choice')});
+  color: ${stagePart('choice-ink')};
   font-weight: 750;
   font-size: clamp(1.26rem,2.9svh,1.8rem);
   display: grid;
@@ -308,7 +309,7 @@ export const Choice = styled('button')`
   padding: .6em .62em;
   gap: 5px;
   min-height: clamp(72px,10svh,100px);
-  box-shadow: inset 0 -3px 1px #b6c8fc,0 5px 0 #6377c7,0 8px 0 #13135a,0 11px 18px #03022e80;
+  box-shadow: inset 0 -3px 1px ${stagePart('choice-lip')},0 5px 0 ${stagePart('choice-side')},0 8px 0 ${stagePart('choice-base')},0 11px 18px #03022e80;
   animation: ${answerInMotion} .32s backwards;
   & > span:first-child {
     display: grid;
@@ -316,7 +317,7 @@ export const Choice = styled('button')`
     aspect-ratio: 1;
     align-self: center;
     border-radius: 50%;
-    background: linear-gradient(#5055d6,#262898);
+    background: linear-gradient(${stagePart('badge')},${stagePart('badge-low')});
     box-shadow: inset 0 1px 2px #ffffff74,inset 0 -2px #15186f50,0 2px 3px #0508572b;
     color: white;
     font-size: .86em;

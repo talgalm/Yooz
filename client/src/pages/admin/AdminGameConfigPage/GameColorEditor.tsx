@@ -9,11 +9,11 @@ import { SubLabel, SmallOutlineButton, InlineRow } from '../styled';
 import { textFor } from './perGameText';
 import { texts } from './GameColorEditor.i18n';
 import { FIRST_BACKGROUND_COLOR, GAME_DESIGN_DEFAULTS, MAX_BACKGROUND_OVERLAY, isHexColor, type GameDesign } from '../../../utils/gameDesign';
+import { newLookSwatches } from '../../../utils/newLookColors';
 
 const BACKGROUND_IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp';
 const BACKGROUNDS_UPLOAD_FOLDER = 'game-backgrounds';
 const BACKGROUNDS_LIBRARY_FOLDER = `yooz/${BACKGROUNDS_UPLOAD_FOLDER}`;
-const REDESIGNED_DEFAULTS = { textColor: '#16324b', cardColor: '#146e79' } as const;
 
 const Controls = styled('div')({
   flex: 1,
@@ -141,6 +141,8 @@ export default function GameColorEditor({ value, onChange, gameType, redesigned 
   const [libraryRefreshKey, setLibraryRefreshKey] = useState(0);
   const [lastColor, setLastColor] = useState(background?.kind === 'color' ? background.color : FIRST_BACKGROUND_COLOR);
 
+  const defaults = redesigned ? newLookSwatches(value) : GAME_DESIGN_DEFAULTS;
+
   const update = (patch: Partial<GameDesign>) => onChange({ ...value, ...patch });
 
   const chooseColorMode = () => {
@@ -184,11 +186,14 @@ export default function GameColorEditor({ value, onChange, gameType, redesigned 
         </ModeRow>
 
         {mode === 'color' && (
-          <ColorField
-            value={background?.kind === 'color' ? background.color : undefined}
-            fallback={lastColor}
-            onChange={setBackgroundColor}
-          />
+          <div>
+            {redesigned && <Hint>{t.redesignedColorHint}</Hint>}
+            <ColorField
+              value={background?.kind === 'color' ? background.color : undefined}
+              fallback={lastColor}
+              onChange={setBackgroundColor}
+            />
+          </div>
         )}
 
         {mode === 'image' && (
@@ -248,7 +253,7 @@ export default function GameColorEditor({ value, onChange, gameType, redesigned 
         <Hint>{redesigned ? t.redesignedTextHint : textFor(t.textColorHint, gameType)}</Hint>
         <ColorField
           value={value.textColor}
-          fallback={redesigned ? REDESIGNED_DEFAULTS.textColor : GAME_DESIGN_DEFAULTS.textColor}
+          fallback={defaults.textColor}
           onChange={(textColor) => update({ textColor })}
           resetLabel={t.useDefault}
         />
@@ -259,7 +264,7 @@ export default function GameColorEditor({ value, onChange, gameType, redesigned 
         {!redesigned && <Hint>{t.cardColorHint}</Hint>}
         <ColorField
           value={value.cardColor}
-          fallback={redesigned ? REDESIGNED_DEFAULTS.cardColor : GAME_DESIGN_DEFAULTS.cardColor}
+          fallback={defaults.cardColor}
           onChange={(cardColor) => update({ cardColor })}
           resetLabel={t.useDefault}
         />

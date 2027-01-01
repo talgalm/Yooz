@@ -13,14 +13,19 @@ function hexChannels(color: string): number[] | null {
   return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16));
 }
 
-export function isDarkColor(color: string): boolean {
+export function luminanceOf(color: string): number | null {
   const channels = hexChannels(color);
-  if (!channels) return false;
+  if (!channels) return null;
   const [r, g, b] = channels.map((value) => {
     const c = value / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b < DARK_LUMINANCE;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+export function isDarkColor(color: string): boolean {
+  const luminance = luminanceOf(color);
+  return luminance !== null && luminance < DARK_LUMINANCE;
 }
 
 export function themedTitleInk(textColor?: string): CSSProperties | undefined {
