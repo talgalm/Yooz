@@ -4,6 +4,7 @@ import { styled, keyframes } from '@mui/material/styles';
 import { useTranslations } from '../../context/LanguageContext';
 import { texts } from './ArStation.i18n';
 import { COIN_HEIGHT_M, createCoinScene, type CoinScene, type ScreenSpot } from './arCoins3d';
+import { ExitButton } from './ArLoading';
 import ArRiddleCard, { PauseBars } from './ArRiddleCard';
 import {
   EYE_HEIGHT_M,
@@ -28,20 +29,28 @@ import {
   createArGame,
   createSuitcaseHunt,
   heatOf,
+  huntClockStep,
   inReach,
   isArGameOver,
   nearestCoin,
   pingIntervalSeconds,
+  resumeHunt,
+  resumedAtSeconds,
   seededRandom,
   shuffledOrder,
   stepArGame,
+  stepToward,
   tryCollect,
+  walkHelpFor,
   withRiddleCoin,
   type ArGameState,
   type FloorPoint,
   type HeatLevel,
+  type HuntProgress,
+  type WalkHelp,
 } from '../../utils/arGame';
 import { STRIDE_M, createWalkBudget, createWalkDetector, motionSampleOf, type WalkBudget } from '../../utils/arSteps';
+import { useBackCamera } from '../../hooks/useBackCamera';
 import { settleWithin } from '../../utils/settleWithin';
 import type { Sound } from '../../utils/sound';
 import { AR_COLLECTIBLE_ART, arHints, arRiddle, arTarget, type ArRunResult, type ArStationSettings } from '../../utils/arStation';
@@ -52,6 +61,20 @@ const COUNTDOWN_STEP_MS = 800;
 const FINISH_DELAY_MS = 1200;
 const SESSION_END_PATIENCE_MS = 1500;
 const FIRST_TRACKING_PATIENCE_MS = 10000;
+const PERMISSION_PATIENCE_MS = 15000;
+const EARLY_SESSION_END_MS = 3000;
+const SCENE_REVIVE_MS = 500;
+const MAX_SCENE_REVIVES = 3;
+const MAX_BROKEN_FRAMES = 10;
+const FROZEN_SESSION_MS = 6000;
+const FROZEN_CHECK_MS = 1000;
+const SAVE_EVERY_S = 5;
+const NOTHING_YET: HuntProgress = { collected: 0, elapsedSeconds: 0, riddle: 'open' };
+const DRAG_START_PX = 8;
+const DRAG_LOWEST_PITCH_DEG = -60;
+const DRAG_HIGHEST_PITCH_DEG = 40;
+const TAP_WALK_MPS = 2;
+const TAP_WALK_STOP_SHARE = 0.85;
 const TRACKING_GRACE_S = 1;
 const MAX_STEP_S = 0.05;
 const LOW_TIME_SECONDS = 10;
@@ -115,6 +138,15 @@ type Coach = 'search' | 'walk' | 'tap';
 function screenAngle(): number {
   const legacy = (window as Window & { orientation?: number }).orientation;
   return window.screen?.orientation?.angle ?? legacy ?? 0;
+}
+
+interface SavedHunt {
+  game: ArGameState | null;
+  player: FloorPoint;
+  view: Quat;
+  yawFix: Quat | null;
+  manualYaw: number;
+  manualPitch: number;
 }
 
 function prefersReducedMotion(): boolean {
@@ -282,21 +314,6 @@ const CoinIcon = styled('span')({
   backgroundRepeat: 'no-repeat',
 });
 
-const ExitButton = styled('button')({
-  width: 44,
-  height: 44,
-  borderRadius: '50%',
-  border: '2px solid rgba(255, 255, 255, 0.85)',
-  background: 'rgba(29, 8, 56, 0.72)',
-  color: '#fff',
-  fontSize: 22,
-  fontWeight: 900,
-  lineHeight: 1,
-  cursor: 'pointer',
-  fontFamily: 'inherit',
-  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.25)',
-});
-
 const Notice = styled('div')({
   position: 'absolute',
   top: 'calc(env(safe-area-inset-top, 0px) + 74px)',
@@ -430,6 +447,12 @@ const BottomDock = styled('div')({
   alignItems: 'center',
   gap: 8,
   pointerEvents: 'none',
+  '@media (max-height: 480px)': {
+    left: 'auto',
+    right: 14,
+    bottom: 12,
+    transform: 'none',
+  },
 });
 
 const NearestTag = styled('div')({
@@ -537,15 +560,20 @@ interface ArPlayfieldProps {
   settings: ArStationSettings;
   seed: number;
   session: XRSession | null;
+  motionAnswered: boolean;
   overlayRoot: HTMLElement;
   sound: Sound | null;
   ping: Sound | null;
+  resume: HuntProgress | null;
+  onProgress: (progress: HuntProgress) => void;
+  onOver: (result: ArRunResult) => void;
   onFinish: (result: ArRunResult) => void;
   onExit: () => void;
+  onSessionLost: () => void;
   onTrackingFailed: () => void;
 }
 
-export default function ArPlayfield({ settings, seed, session, overlayRoot, sound, ping, onFinish, onExit, onTrackingFailed }: ArPlayfieldProps) {
+export default function ArPlayfield({ settings, seed, session, motionAnswered, overlayRoot, sound, ping, resume, onProgress, onOver, onFinish, onExit, onSessionLost, onTrackingFailed }: ArPlayfieldProps) {
   const t = useTranslations(texts);
   const immersive = session !== null;
   const stageRef = useRef<HTMLDivElement>(null);
@@ -559,60 +587,48 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
   const coinIconRef = useRef<HTMLSpanElement>(null);
   const glowRef = useRef<HTMLDivElement>(null);
   const readingRef = useRef<OrientationReading | null>(null);
+  const countsStepsRef = useRef(false);
+  const savedHuntRef = useRef<SavedHunt | null>(null);
+  const revivesRef = useRef(0);
   const keysRef = useRef<Set<string>>(new Set());
   const stepsRef = useRef<FloorPoint>({ x: 0, z: 0 });
   const walkBudgetRef = useRef<WalkBudget>(createWalkBudget());
   const phaseRef = useRef<PlayPhase>('waiting');
-  const callbacksRef = useRef({ onFinish, onExit, onTrackingFailed, sound, ping, t });
-  const [secondsLeft, setSecondsLeft] = useState(settings.timeLimitSeconds);
-  const [collected, setCollected] = useState(0);
+  const callbacksRef = useRef({ onProgress, onOver, onFinish, onExit, onSessionLost, onTrackingFailed, sound, ping, t });
+  const [secondsLeft, setSecondsLeft] = useState(() => Math.ceil(settings.timeLimitSeconds - resumedAtSeconds(resume, settings.timeLimitSeconds)));
+  const [collected, setCollected] = useState(resume?.collected ?? 0);
   const [countdown, setCountdown] = useState<number | null>(null);
-  const [tracking, setTracking] = useState(!immersive);
+  const [tracking, setTracking] = useState(false);
   const [coach, setCoach] = useState<Coach | null>(null);
+  const [walkHelp, setWalkHelp] = useState<WalkHelp>('none');
+  const [sceneRound, setSceneRound] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
-  const [cameraFailed, setCameraFailed] = useState(false);
   const [over, setOver] = useState(false);
   const [popups, setPopups] = useState<Popup[]>([]);
   const [riddleOpen, setRiddleOpen] = useState(false);
   const [riddlePick, setRiddlePick] = useState<number | null>(null);
-  const riddleSolvedRef = useRef(false);
+  const progressRef = useRef<HuntProgress>(resume ?? NOTHING_YET);
+  const saveNowRef = useRef<() => void>(() => undefined);
   const riddle = useMemo(() => arRiddle(settings), [settings]);
   const riddleOrder = useMemo(() => (riddle ? shuffledOrder(riddle.answers.length, seededRandom(seed ^ RIDDLE_ORDER_SALT)) : []), [riddle, seed]);
   const [inFlight, setInFlight] = useState(0);
   const [heat, setHeat] = useState<HeatLevel | null>(null);
+  const camera = useBackCamera(videoRef, !immersive);
+  const permissionsAnswered = camera !== 'opening' && motionAnswered;
 
   useEffect(() => {
-    callbacksRef.current = { onFinish, onExit, onTrackingFailed, sound, ping, t };
-  }, [onFinish, onExit, onTrackingFailed, sound, ping, t]);
+    callbacksRef.current = { onProgress, onOver, onFinish, onExit, onSessionLost, onTrackingFailed, sound, ping, t };
+  }, [onProgress, onOver, onFinish, onExit, onSessionLost, onTrackingFailed, sound, ping, t]);
 
   useEffect(() => {
     if (immersive) return;
-    let stream: MediaStream | null = null;
-    let stopped = false;
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraFailed(true);
-      return;
-    }
-    navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
-      .then((media) => {
-        stream = media;
-        const video = videoRef.current;
-        if (stopped || !video) {
-          media.getTracks().forEach((track) => track.stop());
-          return;
-        }
-        video.srcObject = media;
-        video.play().catch(() => undefined);
-      })
-      .catch(() => {
-        if (!stopped) setCameraFailed(true);
-      });
-    return () => {
-      stopped = true;
-      stream?.getTracks().forEach((track) => track.stop());
-    };
-  }, [immersive]);
+    const id = window.setTimeout(() => setTracking(true), permissionsAnswered ? 0 : PERMISSION_PATIENCE_MS);
+    return () => window.clearTimeout(id);
+  }, [immersive, permissionsAnswered]);
+
+  useEffect(() => {
+    if (camera === 'failed') setToast(callbacksRef.current.t.noCamera);
+  }, [camera]);
 
   useEffect(() => {
     if (immersive) return;
@@ -623,6 +639,7 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
     };
     const onMotion = (event: DeviceMotionEvent) => {
       const sample = motionSampleOf(event);
+      if (sample) countsStepsRef.current = true;
       const stepped = sample && walker.push(sample, event.timeStamp);
       if (!stepped || phaseRef.current !== 'playing') return;
       walkBudgetRef.current.add(stepped, STRIDE_M);
@@ -654,10 +671,10 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
   }, [tracking]);
 
   useEffect(() => {
-    if (tracking || phaseRef.current !== 'waiting') return;
+    if (!immersive || tracking || phaseRef.current !== 'waiting') return;
     const id = window.setTimeout(() => callbacksRef.current.onTrackingFailed(), FIRST_TRACKING_PATIENCE_MS);
     return () => window.clearTimeout(id);
-  }, [tracking]);
+  }, [immersive, tracking]);
 
   useEffect(() => {
     if (countdown === null) return;
@@ -688,6 +705,8 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
       else callbacksRef.current.onExit();
       return;
     }
+    const saved = savedHuntRef.current;
+    savedHuntRef.current = null;
     const spinSrc = AR_COLLECTIBLE_ART[settings.collectible].spin;
     new Image().src = spinSrc;
     const { renderer, camera: threeCamera } = coins;
@@ -697,11 +716,14 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
     const hotCold = arHints(settings) === 'hotCold';
     const hasRiddle = arRiddle(settings) !== null;
     const calm = prefersReducedMotion();
-    let game: ArGameState | null = null;
-    let view: Quat = quatFromYawPitch(0, FALLBACK_PITCH_DEG);
-    let yawFix: Quat | null = null;
-    let manualYaw = 0;
-    let player: FloorPoint = { x: 0, z: 0 };
+    let game: ArGameState | null = saved?.game ?? null;
+    let view: Quat = saved?.view ?? quatFromYawPitch(0, FALLBACK_PITCH_DEG);
+    let yawFix: Quat | null = saved?.yawFix ?? null;
+    let manualYaw = saved?.manualYaw ?? 0;
+    let manualPitch = saved?.manualPitch ?? FALLBACK_PITCH_DEG;
+    let degreesPerPixel = 0;
+    let walkingToId: number | null = null;
+    let player: FloorPoint = saved?.player ?? { x: 0, z: 0 };
     let floorY = immersive ? Number.NaN : 0;
     let eyeAtStart = Number.NaN;
     let lastTime: number | null = null;
@@ -721,6 +743,31 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
     let lastCamera: ArCamera | null = null;
     let trackedAt = Number.NEGATIVE_INFINITY;
     let shownTracking = !immersive;
+    let lostSeconds = 0;
+    let shownWalkHelp: WalkHelp = 'none';
+    let drag: { id: number; fromX: number; fromY: number; x: number; y: number; moved: boolean } | null = null;
+    let sizedFor = '';
+    let brokenFrames = 0;
+    let reviveTimer = 0;
+    const openedAt = performance.now();
+    let sessionEnded = false;
+    let framedAt = openedAt;
+    const resumed = progressRef.current.collected > 0 ? progressRef.current : null;
+    const saveProgress = (current: ArGameState) => {
+      progressRef.current = { ...progressRef.current, collected: collectedCount(current), elapsedSeconds: current.elapsedSeconds };
+      callbacksRef.current.onProgress(progressRef.current);
+    };
+    const saveNow = () => {
+      if (game && !finishing) saveProgress(game);
+    };
+    saveNowRef.current = saveNow;
+    const freshHunt = (heading: FloorPoint): ArGameState => {
+      const spread = settings.mode === 'suitcase'
+        ? createSuitcaseHunt(player, settings.areaRadiusMeters, random)
+        : createArGame(settings.coinCount, player, heading, settings.areaRadiusMeters, random);
+      const hunt = hasRiddle ? withRiddleCoin(spread, random) : spread;
+      return resumed ? resumeHunt(hunt, resumed, settings.timeLimitSeconds) : hunt;
+    };
 
     if (session) {
       renderer.xr.enabled = true;
@@ -737,13 +784,39 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
         .catch(() => undefined);
     }
     const onSessionEnd = () => {
-      if (!finishing) callbacksRef.current.onExit();
+      sessionEnded = true;
+      if (finishing) return;
+      saveNow();
+      const neverStarted = phaseRef.current === 'waiting' && performance.now() - openedAt < EARLY_SESSION_END_MS;
+      if (neverStarted) callbacksRef.current.onTrackingFailed();
+      else callbacksRef.current.onSessionLost();
     };
     session?.addEventListener('end', onSessionEnd);
 
-    const onTap = (event: PointerEvent) => {
+    const reviveScene = () => {
+      if (document.visibilityState !== 'visible') {
+        reviveTimer = window.setTimeout(reviveScene, SCENE_REVIVE_MS);
+        return;
+      }
+      savedHuntRef.current = { game, player, view, yawFix, manualYaw, manualPitch };
+      setInFlight(0);
+      setSceneRound((round) => round + 1);
+    };
+    const onPictureLost = () => {
+      if (finishing) return;
+      saveNow();
+      if (immersive) {
+        callbacksRef.current.onTrackingFailed();
+        return;
+      }
+      revivesRef.current += 1;
+      if (revivesRef.current > MAX_SCENE_REVIVES) callbacksRef.current.onExit();
+      else reviveTimer = window.setTimeout(reviveScene, SCENE_REVIVE_MS);
+    };
+    canvas.addEventListener('webglcontextlost', onPictureLost);
+
+    const tapAt = (event: PointerEvent) => {
       if (phaseRef.current !== 'playing' || !game) return;
-      if (event.target instanceof Element && event.target.closest('button')) return;
       const box = stage.getBoundingClientRect();
       const onBubble = event.target instanceof Node && Boolean(bubbleRef.current?.contains(event.target));
       const id = onBubble ? bubbleTargetId : coins.pick(event.clientX - box.left, event.clientY - box.top, stage.clientWidth, stage.clientHeight);
@@ -758,6 +831,7 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
         navigator.vibrate?.(30);
         shownCollected = collectedCount(game);
         setCollected(shownCollected);
+        saveProgress(game);
         if (pointsPerTarget > 0) {
           const key = ++popupKey;
           const at = spot ?? { x: stage.clientWidth / 2, y: stage.clientHeight * POPUP_HEIGHT_RATIO, radius: 0 };
@@ -782,9 +856,54 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
         }
         return;
       }
+      if (shownWalkHelp !== 'none') {
+        walkingToId = id;
+        return;
+      }
       setToast(callbacksRef.current.t.tooFar(Math.max(0.1, result.meters - reach).toFixed(1)));
     };
-    stage.addEventListener('pointerdown', onTap);
+
+    const onFingerDown = (event: PointerEvent) => {
+      if (event.target instanceof Element && event.target.closest('button')) return;
+      if (shownWalkHelp !== 'dragAndTap') {
+        tapAt(event);
+        return;
+      }
+      drag = { id: event.pointerId, fromX: event.clientX, fromY: event.clientY, x: event.clientX, y: event.clientY, moved: false };
+    };
+    const onFingerMove = (event: PointerEvent) => {
+      if (!drag || drag.id !== event.pointerId) return;
+      drag.moved ||= Math.hypot(event.clientX - drag.fromX, event.clientY - drag.fromY) > DRAG_START_PX;
+      if (drag.moved) {
+        manualYaw += (event.clientX - drag.x) * degreesPerPixel;
+        manualPitch = Math.min(DRAG_HIGHEST_PITCH_DEG, Math.max(DRAG_LOWEST_PITCH_DEG, manualPitch + (event.clientY - drag.y) * degreesPerPixel));
+      }
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+    };
+    const onFingerUp = (event: PointerEvent) => {
+      const tapped = drag?.id === event.pointerId && !drag.moved;
+      if (drag?.id === event.pointerId) drag = null;
+      if (tapped) tapAt(event);
+    };
+    const onFingerLost = () => {
+      drag = null;
+    };
+    stage.addEventListener('pointerdown', onFingerDown);
+    stage.addEventListener('pointermove', onFingerMove);
+    stage.addEventListener('pointerup', onFingerUp);
+    stage.addEventListener('pointercancel', onFingerLost);
+
+    const walkToTapped = (dt: number) => {
+      const goal = walkingToId === null ? null : game?.coins.find((coin) => coin.id === walkingToId);
+      if (!goal || goal.collectedAt !== null) {
+        walkingToId = null;
+        return;
+      }
+      const next = stepToward(stepsRef.current, goal, reach * TAP_WALK_STOP_SHARE, TAP_WALK_MPS * dt);
+      if (next === stepsRef.current) walkingToId = null;
+      stepsRef.current = next;
+    };
 
     const sensorCamera = (dt: number, width: number, height: number): ArCamera => {
       let turn = 0;
@@ -795,10 +914,10 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
       });
       manualYaw += turn * KEY_TURN_DEG_PER_S * dt;
       const reading = readingRef.current;
-      let target = quatFromYawPitch(manualYaw, FALLBACK_PITCH_DEG);
+      let target = quatFromYawPitch(manualYaw, manualPitch);
       if (reading) {
         const raw = quatFromDeviceOrientation(reading.alpha, reading.beta, reading.gamma, screenAngle());
-        if (!yawFix) yawFix = quatFromAxisAngle({ x: 0, y: 1, z: 0 }, -yawOf(cameraFromQuat(raw)) * DEG);
+        if (!yawFix) yawFix = quatFromAxisAngle({ x: 0, y: 1, z: 0 }, (manualYaw - yawOf(cameraFromQuat(raw))) * DEG);
         target = multiplyQuat(yawFix, raw);
       }
       view = easeQuat(view, target, ORIENTATION_EASE);
@@ -810,11 +929,13 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
       if (stride > 0 && phaseRef.current === 'playing') {
         stepsRef.current = { x: stepsRef.current.x + heading.x * stride, z: stepsRef.current.z + heading.z * stride };
       }
+      if (phaseRef.current === 'playing') walkToTapped(dt);
       const ease = Math.min(1, POSITION_EASE_RATE * dt);
       player = { x: player.x + (stepsRef.current.x - player.x) * ease, z: player.z + (stepsRef.current.z - player.z) * ease };
       const camera = cameraFromQuat(view, { x: player.x, y: EYE_HEIGHT_M, z: player.z });
       const video = videoRef.current;
       const focal = focalForViewport(width, height, video?.videoWidth, video?.videoHeight);
+      degreesPerPixel = (2 * Math.atan(width / 2 / focal)) / DEG / Math.max(1, width);
       threeCamera.fov = (2 * Math.atan(height / 2 / focal)) / DEG;
       threeCamera.aspect = width / height;
       threeCamera.position.set(camera.position.x, camera.position.y, camera.position.z);
@@ -840,20 +961,28 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
 
     const finish = (total: number) => {
       finishing = true;
+      const result: ArRunResult = { collected: total, riddleSolved: progressRef.current.riddle === 'right' };
+      callbacksRef.current.onOver(result);
       finishTimer = window.setTimeout(() => {
-        const done = () => callbacksRef.current.onFinish({ collected: total, riddleSolved: riddleSolvedRef.current });
+        const done = () => callbacksRef.current.onFinish(result);
         if (session) settleWithin(session.end(), SESSION_END_PATIENCE_MS).then(done);
         else done();
       }, FINISH_DELAY_MS);
     };
 
     const frame = (timeMs: number, xrFrame?: XRFrame) => {
+      if (immersive && !xrFrame) return;
+      framedAt = performance.now();
       const time = timeMs / 1000;
-      const dt = lastTime === null ? 0 : Math.min(MAX_STEP_S, time - lastTime);
+      const passed = lastTime === null ? 0 : time - lastTime;
+      const dt = Math.min(MAX_STEP_S, passed);
       lastTime = time;
       const width = stage.clientWidth;
       const height = stage.clientHeight;
-      if (!renderer.xr.isPresenting) renderer.setSize(width, height, false);
+      if (!immersive && sizedFor !== `${width}x${height}`) {
+        sizedFor = `${width}x${height}`;
+        renderer.setSize(width, height, false);
+      }
       const freshCamera = xrFrame ? immersiveCamera(xrFrame) : sensorCamera(dt, width, height);
       if (freshCamera) {
         lastCamera = freshCamera;
@@ -869,15 +998,18 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
         shownTracking = seesRoom;
         setTracking(seesRoom);
       }
-      if (!game) {
-        game = settings.mode === 'suitcase'
-          ? createSuitcaseHunt(player, settings.areaRadiusMeters, random)
-          : createArGame(settings.coinCount, player, floorForward(camera), settings.areaRadiusMeters, random);
-        if (hasRiddle) game = withRiddleCoin(game, random);
+      const radarRange = settings.areaRadiusMeters * RADAR_RANGE_FACTOR;
+      if (!game && phaseRef.current === 'waiting') {
+        if (radarRef.current) drawRadar(radarRef.current, null, player, camera, radarRange);
+        coins.render();
+        return;
       }
+      if (!game) game = freshHunt(floorForward(camera));
 
       if (phaseRef.current === 'playing') {
-        game = stepArGame(game, dt);
+        const clock = huntClockStep(passed, seesRoom, lostSeconds);
+        lostSeconds = clock.lostSeconds;
+        game = stepArGame(game, clock.seconds);
         if (isArGameOver(game, settings.timeLimitSeconds)) {
           phaseRef.current = 'over';
           setOver(true);
@@ -889,6 +1021,7 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
       if (seconds !== shownSeconds) {
         shownSeconds = seconds;
         setSecondsLeft(seconds);
+        if (phaseRef.current === 'playing' && seconds % SAVE_EVERY_S === 0) saveProgress(game);
       }
       const total = collectedCount(game);
       if (total !== shownCollected) {
@@ -897,6 +1030,11 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
       }
 
       const playing = phaseRef.current === 'playing';
+      const nextWalkHelp = immersive || !playing ? shownWalkHelp : walkHelpFor(readingRef.current !== null, countsStepsRef.current);
+      if (nextWalkHelp !== shownWalkHelp) {
+        shownWalkHelp = nextWalkHelp;
+        setWalkHelp(nextWalkHelp);
+      }
       const current = game;
       const reachable = new Set(playing ? current.coins.filter((coin) => inReach(coin, player, reach)).map((coin) => coin.id) : []);
       coins.update(current, time, dt, floorY, reachable);
@@ -966,25 +1104,62 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
         nearestRef.current.textContent = label;
         nearestRef.current.style.visibility = label ? 'visible' : 'hidden';
       }
-      if (radarRef.current) drawRadar(radarRef.current, game, player, camera, settings.areaRadiusMeters * RADAR_RANGE_FACTOR);
+      if (radarRef.current) drawRadar(radarRef.current, game, player, camera, radarRange);
       coins.render();
     };
 
-    renderer.setAnimationLoop(frame);
+    const giveUpOnBrokenScene = () => {
+      if (finishing) return;
+      saveNow();
+      if (immersive) callbacksRef.current.onTrackingFailed();
+      else callbacksRef.current.onExit();
+    };
+    const guardedFrame = (timeMs: number, xrFrame?: XRFrame) => {
+      try {
+        frame(timeMs, xrFrame);
+        brokenFrames = 0;
+      } catch (error) {
+        brokenFrames += 1;
+        if (brokenFrames !== MAX_BROKEN_FRAMES) return;
+        console.error('The hunt stopped drawing:', error);
+        giveUpOnBrokenScene();
+      }
+    };
+
+    renderer.setAnimationLoop(guardedFrame);
+    const frozenCheck = window.setInterval(() => {
+      if (!session || finishing || phaseRef.current === 'waiting' || session.visibilityState === 'hidden') return;
+      if (performance.now() - framedAt <= FROZEN_SESSION_MS) return;
+      saveNow();
+      callbacksRef.current.onTrackingFailed();
+    }, FROZEN_CHECK_MS);
     return () => {
       disposed = true;
+      window.clearInterval(frozenCheck);
       window.clearTimeout(finishTimer);
+      window.clearTimeout(reviveTimer);
       session?.removeEventListener('end', onSessionEnd);
-      stage.removeEventListener('pointerdown', onTap);
-      if (session && !finishing) session.end().catch(() => undefined);
+      canvas.removeEventListener('webglcontextlost', onPictureLost);
+      stage.removeEventListener('pointerdown', onFingerDown);
+      stage.removeEventListener('pointermove', onFingerMove);
+      stage.removeEventListener('pointerup', onFingerUp);
+      stage.removeEventListener('pointercancel', onFingerLost);
       coins.dispose();
+      if (session && !sessionEnded) session.addEventListener('end', coins.freeMemory, { once: true });
+      else coins.freeMemory();
     };
-  }, [settings, seed, session, immersive]);
+  }, [settings, seed, session, immersive, sceneRound]);
+
+  const leave = () => {
+    saveNowRef.current();
+    onExit();
+  };
 
   const pickRiddleAnswer = (answer: number) => {
     if (!riddle || riddlePick !== null) return;
     const right = answer === riddle.correct;
-    riddleSolvedRef.current = right;
+    progressRef.current = { ...progressRef.current, riddle: right ? 'right' : 'wrong' };
+    onProgress(progressRef.current);
     setRiddlePick(answer);
     if (right) sound?.play(RIDDLE_RIGHT_RATE);
     navigator.vibrate?.(right ? RIDDLE_RIGHT_BUZZ : RIDDLE_WRONG_BUZZ);
@@ -1004,16 +1179,16 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
     suitcase: { hotCold: t.coachHotColdSuitcase, search: t.coachSearchSuitcase, walk: t.coachWalkSuitcase, tap: t.coachTapSuitcase },
   }[target];
   const coachText = coach === null ? '' : {
-    search: hints === 'hotCold' ? coaches.hotCold : coaches.search,
-    walk: coaches.walk,
+    search: walkHelp === 'dragAndTap' ? t.coachDrag : hints === 'hotCold' ? coaches.hotCold : coaches.search,
+    walk: walkHelp === 'none' ? coaches.walk : t.coachTapToWalk,
     tap: coaches.tap,
   }[coach];
-  const notice = cameraFailed ? t.noCamera : !tracking ? t.scanRoom : toast ?? coachText;
+  const notice = tracking ? toast ?? coachText : immersive ? t.scanRoom : t.openingCamera;
 
   return createPortal(
     <Stage ref={stageRef} immersive={immersive}>
       {!immersive && <CameraVideo ref={videoRef} playsInline muted autoPlay />}
-      <SceneCanvas ref={canvasRef} />
+      <SceneCanvas key={sceneRound} ref={canvasRef} />
       {!over && hints === 'hotCold' && (
         <HeatGlow ref={glowRef} style={{ boxShadow: heat ? glowShadow(heat) : 'none', opacity: heat ? HEAT_GLOW[heat].strength : 0 }} />
       )}
@@ -1036,7 +1211,7 @@ export default function ArPlayfield({ settings, seed, session, overlayRoot, soun
         />
       )}
       <TopBar>
-        <ExitButton type="button" aria-label={t.exit} onClick={onExit}>✕</ExitButton>
+        {!over && <ExitButton type="button" aria-label={t.exit} onClick={leave}>✕</ExitButton>}
         <Spacer />
         {!suitcase && (
           <Pill ref={counterRef} aria-live="polite">

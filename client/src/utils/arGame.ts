@@ -98,6 +98,56 @@ export function shuffledOrder(count: number, random: () => number): number[] {
   return order;
 }
 
+export type RiddleOutcome = 'open' | 'right' | 'wrong';
+
+export interface HuntProgress {
+  collected: number;
+  elapsedSeconds: number;
+  riddle: RiddleOutcome;
+}
+
+export const RESUME_LEAST_SECONDS = 10;
+
+export function resumedAtSeconds(progress: HuntProgress | null, timeLimitSeconds: number): number {
+  return progress ? Math.max(0, Math.min(progress.elapsedSeconds, timeLimitSeconds - RESUME_LEAST_SECONDS)) : 0;
+}
+
+export function resumeHunt(state: ArGameState, progress: HuntProgress, timeLimitSeconds: number): ArGameState {
+  const elapsedSeconds = resumedAtSeconds(progress, timeLimitSeconds);
+  const mayBeCollected = state.coins.filter((coin) => !coin.riddle || progress.riddle !== 'open');
+  const collectedFirst = [...mayBeCollected].sort((a, b) => Number(b.riddle) - Number(a.riddle) || b.id - a.id);
+  const collectedIds = new Set(collectedFirst.slice(0, progress.collected).map((coin) => coin.id));
+  return { elapsedSeconds, coins: state.coins.map((coin) => (collectedIds.has(coin.id) ? { ...coin, collectedAt: elapsedSeconds } : coin)) };
+}
+
+export type WalkHelp = 'none' | 'tapToWalk' | 'dragAndTap';
+
+export function walkHelpFor(phoneTurnsTheView: boolean, phoneCountsSteps: boolean): WalkHelp {
+  if (!phoneTurnsTheView) return 'dragAndTap';
+  return phoneCountsSteps ? 'none' : 'tapToWalk';
+}
+
+export function stepToward(from: FloorPoint, goal: FloorPoint, stopAtMeters: number, stepMeters: number): FloorPoint {
+  const gap = distance(from, goal);
+  const move = Math.min(stepMeters, gap - stopAtMeters);
+  if (move <= 0) return from;
+  return { x: from.x + ((goal.x - from.x) / gap) * move, z: from.z + ((goal.z - from.z) / gap) * move };
+}
+
+const LONGEST_CLOCK_STEP_S = 1;
+const LOST_ROOM_PAUSE_S = 20;
+
+export interface HuntClock {
+  seconds: number;
+  lostSeconds: number;
+}
+
+export function huntClockStep(passedSeconds: number, seesRoom: boolean, lostSeconds: number): HuntClock {
+  const passed = Math.min(LONGEST_CLOCK_STEP_S, Math.max(0, passedSeconds));
+  if (seesRoom || lostSeconds >= LOST_ROOM_PAUSE_S) return { seconds: passed, lostSeconds };
+  return { seconds: 0, lostSeconds: lostSeconds + passed };
+}
+
 export function stepArGame(state: ArGameState, dt: number): ArGameState {
   return { ...state, elapsedSeconds: state.elapsedSeconds + dt };
 }

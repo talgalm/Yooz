@@ -6,6 +6,7 @@ import { languageOf } from '../utils/languages';
 import { activityCodeFromPathname } from '../utils/participantActivity';
 import { themedVariables } from '../utils/activityPalette';
 import { paletteOfActivity } from '../utils/activityTheme';
+import { reloadIfOutdated } from '../utils/freshCode';
 import { texts } from './ErrorBoundary.i18n';
 
 const ErrorPage = styled(PageContainer)({
@@ -28,7 +29,23 @@ const RetryButton = styled(PrimaryButton)({
   maxWidth: 200,
 });
 
-function ErrorScreen({ onRetry }: { onRetry: () => void }) {
+const MAX_DETAIL_LENGTH = 160;
+
+const ErrorDetail = styled('p')({
+  maxWidth: 320,
+  margin: '28px 0 0',
+  color: `var(--palette-frame-title, ${TEXT_LIGHT})`,
+  opacity: 0.55,
+  fontSize: 11,
+  lineHeight: 1.4,
+  direction: 'ltr',
+  textAlign: 'center',
+  overflowWrap: 'anywhere',
+});
+
+const reloadPage = () => window.location.reload();
+
+function ErrorScreen({ error }: { error?: Error }) {
   const t = translate(texts, languageOf(document.documentElement.lang).code);
   const colours = themedVariables(paletteOfActivity(activityCodeFromPathname(window.location.pathname)));
   return (
@@ -36,7 +53,8 @@ function ErrorScreen({ onRetry }: { onRetry: () => void }) {
       <CenteredContent>
         <ErrorTitle>{t.title}</ErrorTitle>
         <ErrorMessage>{t.message}</ErrorMessage>
-        <RetryButton onClick={onRetry}>{t.retry}</RetryButton>
+        <RetryButton onClick={reloadPage}>{t.retry}</RetryButton>
+        {error && <ErrorDetail>{String(error).slice(0, MAX_DETAIL_LENGTH)}</ErrorDetail>}
       </CenteredContent>
     </ErrorPage>
   );
@@ -64,17 +82,14 @@ export default class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('ErrorBoundary caught:', error, info.componentStack);
+    void reloadIfOutdated();
   }
-
-  handleReset = () => {
-    this.setState({ hasError: false, error: undefined });
-  };
 
   render() {
     if (this.state.hasError) {
       if (this.props.fallback) return this.props.fallback;
 
-      return <ErrorScreen onRetry={this.handleReset} />;
+      return <ErrorScreen error={this.state.error} />;
     }
 
     return this.props.children;

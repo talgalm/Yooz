@@ -10,12 +10,16 @@ import { themedTitleInk } from '../../utils/themeInk';
 import { participantSessionId } from '../../utils/participantActivity';
 import { AR_COLLECTIBLE_ART, arHints, arRiddle, arScore, arSettingsFrom, arTarget, arTargetCount, hasSuitcaseInside, type ArHuntMode, type ArRunResult } from '../../utils/arStation';
 import { readArAttempt, writeArAttempt, type ArAttempt } from '../../utils/arAttempt';
-import { immersiveArSupported, requestMotionAccess, startImmersiveAr } from '../../utils/arSensors';
+import { resumedAtSeconds, type HuntProgress } from '../../utils/arGame';
+import { endSession, immersiveArSupported, requestMotionAccess, startImmersiveAr } from '../../utils/arSensors';
 import { createSound, type Sound } from '../../utils/sound';
+import { reloadAfterFailedLoad, reloadIfOutdated } from '../../utils/freshCode';
+import ArLoading from './ArLoading';
 import ConfettiOverlay from './ConfettiOverlay';
+import SceneBoundary from './SceneBoundary';
 
 const loadPlayfield = () => import('./ArPlayfield');
-const ArPlayfield = lazy(loadPlayfield);
+const lazyPlayfield = () => lazy(loadPlayfield);
 
 const COLLECT_SOUND: Record<ArHuntMode, string> = {
   coins: '/sounds/ar-coin.wav',
@@ -23,6 +27,7 @@ const COLLECT_SOUND: Record<ArHuntMode, string> = {
 };
 const PING_SOUND = '/sounds/ar-ping.wav';
 const START_PATIENCE_MS = 10000;
+const LOST_SESSIONS_BEFORE_SIMPLE = 2;
 const CODE_TILES_PATTERN = /^[0-9A-Za-z]{1,8}$/;
 
 const Wrap = styled('div')({
@@ -209,6 +214,13 @@ const RulesText = styled('p')({
   fontWeight: 600,
   lineHeight: 1.45,
   color: '#2c3a22',
+});
+
+const SoFarLine = styled('div')({
+  marginTop: 10,
+  fontSize: 15,
+  fontWeight: 800,
+  color: '#23301b',
 });
 
 const SafetyLine = styled('div')({
@@ -595,6 +607,9 @@ function writeStoredResult(key: string | undefined, run: ArRunResult | null) {
 
 const NOTHING_COLLECTED: ArRunResult = { collected: 0, riddleSolved: false };
 
+const collectedSoFar = (progress: HuntProgress | null | undefined): ArRunResult =>
+  progress ? { collected: progress.collected, riddleSolved: progress.riddle === 'right' } : NOTHING_COLLECTED;
+
 function freshSeed(): number {
   return Math.floor(Math.random() * 2 ** 31);
 }
@@ -616,22 +631,29 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
   const attemptKey = resultKey && `${resultKey}_attempt`;
   const [run, setRun] = useState<ArRunResult | null>(() => readStoredResult(resultKey));
   const [attempt, setAttempt] = useState<ArAttempt | null>(() => readArAttempt(attemptKey));
-  const [trackingFailed, setTrackingFailed] = useState(attempt === 'running');
+  const [trackingFailed, setTrackingFailed] = useState(attempt?.status === 'running');
   const [startStalled, setStartStalled] = useState(false);
   const [phase, setPhase] = useState<StationPhase>(() => (run === null ? 'intro' : 'done'));
   const [seed, setSeed] = useState(0);
   const [playedNow, setPlayedNow] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [motionAnswered, setMotionAnswered] = useState(true);
   const [xrSupported, setXrSupported] = useState(false);
   const [session, setSession] = useState<XRSession | null>(null);
   const [overlay, setOverlay] = useState<HTMLElement | null>(null);
   const [sound, setSound] = useState<Sound | null>(null);
   const [ping, setPing] = useState<Sound | null>(null);
+  const [ArPlayfield, setArPlayfield] = useState(lazyPlayfield);
   const startedAtRef = useRef(0);
   const sessionRequestRef = useRef(0);
+  const lostSessionsRef = useRef(0);
+  const progressRef = useRef<HuntProgress | null>(attempt?.progress ?? null);
 
   useEffect(() => {
     let alive = true;
-    loadPlayfield().catch(() => undefined);
+    loadPlayfield().catch(() => {
+      if (alive) void reloadAfterFailedLoad();
+    });
     immersiveArSupported().then((supported) => {
       if (alive) setXrSupported(supported);
     });
@@ -650,17 +672,25 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
     };
   }, [phase]);
 
-  const rememberAttempt = (next: ArAttempt | null) => {
+  const rememberAttempt = (status: ArAttempt['status'] | null) => {
+    const next = status && { status, progress: progressRef.current };
     writeArAttempt(attemptKey, next);
     setAttempt(next);
   };
 
+  const handleProgress = (progress: HuntProgress) => {
+    progressRef.current = progress.collected > 0 ? progress : null;
+    writeArAttempt(attemptKey, { status: 'running', progress: progressRef.current });
+  };
+
+  useEffect(() => () => endSession(session), [session]);
   useEffect(() => () => overlay?.remove(), [overlay]);
   useEffect(() => () => sound?.close(), [sound]);
   useEffect(() => () => ping?.close(), [ping]);
 
   const start = () => {
-    requestMotionAccess();
+    setMotionAnswered(false);
+    void requestMotionAccess().then(() => setMotionAnswered(true));
     const root = overlay ?? document.body.appendChild(document.createElement('div'));
     setOverlay(root);
     if (!sound) setSound(createSound(COLLECT_SOUND[settings.mode]));
@@ -678,7 +708,7 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
     setPhase('starting');
     startImmersiveAr(root).then((started) => {
       if (sessionRequestRef.current !== request) {
-        started?.end().catch(() => undefined);
+        endSession(started);
         return;
       }
       setSession(started);
@@ -692,9 +722,14 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
     setSeed(freshSeed());
   };
 
-  const handleFinish = (finished: ArRunResult) => {
+  const handleOver = (finished: ArRunResult) => {
     writeStoredResult(resultKey, finished);
-    rememberAttempt(null);
+    writeArAttempt(attemptKey, null);
+  };
+
+  const handleFinish = (finished: ArRunResult) => {
+    progressRef.current = null;
+    setAttempt(null);
     setRun(finished);
     setPhase('done');
   };
@@ -706,12 +741,30 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
     setPhase('intro');
   };
 
+  const handleSessionLost = () => {
+    lostSessionsRef.current += 1;
+    if (lostSessionsRef.current >= LOST_SESSIONS_BEFORE_SIMPLE) setTrackingFailed(true);
+    handleExit();
+  };
+
+  const handleCrash = () => {
+    if (phase === 'done') {
+      setPlayedNow(false);
+      return;
+    }
+    setArPlayfield(lazyPlayfield);
+    setTrackingFailed(true);
+    handleExit();
+    void reloadIfOutdated();
+  };
+
   const riddle = arRiddle(settings);
 
   const leaveWith = ({ collected: total, riddleSolved }: ArRunResult, skipped: boolean) => {
     const { score, maxPossibleScore } = arScore(total, settings, riddleSolved);
     writeStoredResult(resultKey, null);
     writeArAttempt(attemptKey, null);
+    setLeaving(true);
     onComplete({
       score,
       maxPossibleScore,
@@ -730,7 +783,7 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
   };
 
   const handleContinue = () => leaveWith(run ?? NOTHING_COLLECTED, false);
-  const handleSkip = () => leaveWith(NOTHING_COLLECTED, true);
+  const handleSkip = () => leaveWith(collectedSoFar(progressRef.current), true);
 
   const target = arTarget(settings);
   const suitcase = target === 'suitcase';
@@ -749,11 +802,15 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
   const resultLine = suitcase
     ? (allCollected ? t.foundLine : t.notFoundLine)
     : allCollected ? collectedAllLine(targetTotal) : collectedLine(collected ?? 0, targetTotal);
-  const showPlayfield = overlay && (phase === 'playing' || (phase === 'done' && playedNow && !session));
+  const showPlayfield = overlay && !leaving && (phase === 'playing' || (phase === 'done' && playedNow && !session));
   const hints = arHints(settings);
   const opened = suitcase && allCollected && hasSuitcaseInside(settings);
   const insideCode = settings.insideCode.trim();
-  const canSkip = startStalled || (phase === 'intro' && attempt !== null);
+  const canSkip = !leaving && (startStalled || (phase === 'intro' && attempt !== null));
+  const waitingForAr = phase === 'starting' && !startStalled;
+  const unfinished = phase === 'intro' ? attempt?.progress ?? null : null;
+  const secondsToPlay = Math.ceil(settings.timeLimitSeconds - resumedAtSeconds(unfinished, settings.timeLimitSeconds));
+  const startLabel = waitingForAr ? t.starting : unfinished ? t.resume : t.start;
 
   return (
     <>
@@ -808,6 +865,7 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
               </>
             )}
           </MetaRow>
+          {unfinished && <SoFarLine>{t.soFarLine(unfinished.collected, targetTotal, secondsToPlay)}</SoFarLine>}
           <SafetyLine>{t.safety}</SafetyLine>
         </Bubble>
       </Wrap>
@@ -815,25 +873,32 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
         {canSkip && (
           <SkipButton type="button" onClick={handleSkip}>{t.skip}</SkipButton>
         )}
-        <PrimaryActionButton type="button" onClick={start} disabled={phase === 'starting' && !startStalled}>{t.start}</PrimaryActionButton>
+        <PrimaryActionButton type="button" onClick={start} disabled={waitingForAr || leaving}>{startLabel}</PrimaryActionButton>
       </Row>
       {showPlayfield && (
-        <Suspense fallback={null}>
-          <ArPlayfield
-            key={seed}
-            settings={settings}
-            seed={seed}
-            session={session}
-            overlayRoot={overlay}
-            sound={sound}
-            ping={ping}
-            onFinish={handleFinish}
-            onExit={handleExit}
-            onTrackingFailed={playWithoutTracking}
-          />
-        </Suspense>
+        <SceneBoundary onCrash={handleCrash}>
+          <Suspense fallback={<ArLoading overlayRoot={overlay} immersive={session !== null} onExit={handleExit} />}>
+            <ArPlayfield
+              key={seed}
+              settings={settings}
+              seed={seed}
+              session={session}
+              motionAnswered={motionAnswered}
+              resume={progressRef.current}
+              overlayRoot={overlay}
+              sound={sound}
+              ping={ping}
+              onProgress={handleProgress}
+              onOver={handleOver}
+              onFinish={handleFinish}
+              onExit={handleExit}
+              onSessionLost={handleSessionLost}
+              onTrackingFailed={playWithoutTracking}
+            />
+          </Suspense>
+        </SceneBoundary>
       )}
-      {phase === 'done' && result && createPortal(
+      {phase === 'done' && !leaving && result && createPortal(
         <>
           {allCollected && (
             <ConfettiLayer>
@@ -907,7 +972,7 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
             <PrimaryActionButton type="button" onClick={handleContinue}>{t.continue}</PrimaryActionButton>
           </ResultActions>
         </>,
-        document.body,
+        overlay ?? document.body,
       )}
     </>
   );

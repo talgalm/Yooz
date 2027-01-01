@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { styled, keyframes } from '@mui/material/styles';
 import { useTranslations } from '../../context/LanguageContext';
 import { StationContinueButton } from '../games/styled';
@@ -18,18 +19,26 @@ const resultIn = keyframes`
 const Scrim = styled('div')({
   position: 'absolute',
   inset: 0,
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  padding: '96px 16px calc(env(safe-area-inset-bottom, 0px) + 24px)',
-  boxSizing: 'border-box',
   background: 'rgba(22, 6, 44, 0.62)',
+});
+
+const BelowTheClock = styled('div')({
+  position: 'absolute',
+  inset: 'calc(env(safe-area-inset-top, 0px) + 62px) 0 0',
+  display: 'flex',
+  overflowY: 'auto',
+  touchAction: 'pan-y',
+  overscrollBehavior: 'contain',
+  padding: '46px 16px calc(env(safe-area-inset-bottom, 0px) + 24px)',
+  boxSizing: 'border-box',
 });
 
 const Card = styled('div')({
   position: 'relative',
   width: '100%',
   maxWidth: 400,
+  height: 'max-content',
+  margin: 'auto',
   padding: '50px 20px 20px',
   borderRadius: 26,
   background: '#ffffff',
@@ -136,6 +145,7 @@ const Verdict = styled('div', { shouldForwardProp: (prop) => prop !== 'right' })
 
 const ContinueButton = styled(StationContinueButton)({
   maxWidth: 'none',
+  scrollMarginBottom: 44,
 });
 
 interface ArRiddleCardProps {
@@ -152,6 +162,12 @@ export default function ArRiddleCard({ riddle, order, picked, onPick, onContinue
   const t = useTranslations(texts);
   const answered = picked !== null;
   const right = picked === riddle.correct;
+  const continueRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (answered) continueRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
+  }, [answered]);
+
   const lookOf = (answer: number): AnswerState => {
     if (!answered) return 'idle';
     if (answer === riddle.correct) return 'right';
@@ -160,31 +176,33 @@ export default function ArRiddleCard({ riddle, order, picked, onPick, onContinue
 
   return (
     <Scrim>
-      <Card role="dialog" aria-modal="true" aria-label={kicker}>
-        <CoinBadge src={badgeSrc} alt="" />
-        <Kicker>{kicker}</Kicker>
-        <Question>{riddle.question}</Question>
-        <Answers>
-          {order.map((answer) => {
-            const look = lookOf(answer);
-            return (
-              <AnswerButton key={answer} type="button" look={look} disabled={answered} onClick={() => onPick(answer)}>
-                <span>{riddle.answers[answer]}</span>
-                {look === 'right' && <Mark aria-hidden="true">✓</Mark>}
-                {look === 'wrong' && <Mark aria-hidden="true">✕</Mark>}
-              </AnswerButton>
-            );
-          })}
-        </Answers>
-        {answered && (
-          <>
-            <Verdict right={right} role="status">
-              {right ? (riddle.bonus > 0 ? t.riddleRight(riddle.bonus) : t.riddleRightNoBonus) : t.riddleWrong}
-            </Verdict>
-            <ContinueButton type="button" onClick={onContinue}>{t.riddleContinue}</ContinueButton>
-          </>
-        )}
-      </Card>
+      <BelowTheClock>
+        <Card role="dialog" aria-modal="true" aria-label={kicker}>
+          <CoinBadge src={badgeSrc} alt="" />
+          <Kicker>{kicker}</Kicker>
+          <Question>{riddle.question}</Question>
+          <Answers>
+            {order.map((answer) => {
+              const look = lookOf(answer);
+              return (
+                <AnswerButton key={answer} type="button" look={look} disabled={answered} onClick={() => onPick(answer)}>
+                  <span>{riddle.answers[answer]}</span>
+                  {look === 'right' && <Mark aria-hidden="true">✓</Mark>}
+                  {look === 'wrong' && <Mark aria-hidden="true">✕</Mark>}
+                </AnswerButton>
+              );
+            })}
+          </Answers>
+          {answered && (
+            <>
+              <Verdict right={right} role="status">
+                {right ? (riddle.bonus > 0 ? t.riddleRight(riddle.bonus) : t.riddleRightNoBonus) : t.riddleWrong}
+              </Verdict>
+              <ContinueButton ref={continueRef} type="button" onClick={onContinue}>{t.riddleContinue}</ContinueButton>
+            </>
+          )}
+        </Card>
+      </BelowTheClock>
     </Scrim>
   );
 }

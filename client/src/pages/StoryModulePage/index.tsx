@@ -13,6 +13,7 @@ import { isRequestQueued, subscribeOfflineQueue } from '../../utils/offlineQueue
 import { participantPlayPath, rememberActivityCode } from '../../utils/participantActivity';
 import { useParticipantExit } from '../../hooks/useParticipantExit';
 import { preloadActivityMedia } from '../../utils/mediaPreloader';
+import { reloadIfOutdated } from '../../utils/freshCode';
 import { getCachedModuleData, setCachedModuleData } from '../../utils/moduleCache';
 import { rememberActivityLanguages } from '../../utils/activityLanguages';
 import { clearStorySession, loadStorySessionRaw, saveStorySessionRaw } from '../../utils/storySession';
@@ -618,6 +619,15 @@ export default function StoryModulePage() {
     document.addEventListener('visibilitychange', handleVisibility);
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, [fetchModule]);
+
+  useEffect(() => {
+    if (phase !== 'roadmap') return;
+    const refreshOldPage = () => {
+      if (document.visibilityState === 'visible') void reloadIfOutdated();
+    };
+    document.addEventListener('visibilitychange', refreshOldPage);
+    return () => document.removeEventListener('visibilitychange', refreshOldPage);
+  }, [phase]);
 
   useEffect(() => {
     if (!data) return;

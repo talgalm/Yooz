@@ -5,19 +5,25 @@ import {
   FIRST_COIN_SPREAD_RAD,
   NEAREST_START_M,
   REACH_TRACKED_M,
+  RESUME_LEAST_SECONDS,
   SUITCASE_MIN_M,
   collectedCount,
   createArGame,
   createSuitcaseHunt,
   heatOf,
+  huntClockStep,
   inReach,
   isArGameOver,
   nearestCoin,
   pingIntervalSeconds,
+  resumeHunt,
+  resumedAtSeconds,
   seededRandom,
   shuffledOrder,
   stepArGame,
+  stepToward,
   tryCollect,
+  walkHelpFor,
   withRiddleCoin,
 } from './arGame';
 import { AR_COIN_COUNT, AR_COLLECTIBLE_ART, AR_RIDDLE_BONUS, arHints, arRiddle, arScore, arSettingsFrom, arSettingsToSave, arTarget, arTargetCount, emptyArSettings, hasSuitcaseInside, hintsSettings } from './arStation';
@@ -221,4 +227,60 @@ test('coins mode collects coins or keys, older stations stay coins, and the suit
   for (const art of Object.values(AR_COLLECTIBLE_ART)) {
     assert.deepEqual(Object.keys(art).sort(), ['face', 'riddle', 'spin', 'tilt', 'turned']);
   }
+});
+
+test('a phone that cannot turn the view or count steps gets another way to move', () => {
+  assert.equal(walkHelpFor(true, true), 'none');
+  assert.equal(walkHelpFor(true, false), 'tapToWalk');
+  assert.equal(walkHelpFor(false, true), 'dragAndTap');
+  assert.equal(walkHelpFor(false, false), 'dragAndTap');
+});
+
+test('walking to a tapped coin stops in front of it and never overshoots', () => {
+  let player = { x: 0, z: 0 };
+  const coin = { x: 3, z: -4 };
+  for (let i = 0; i < 200; i++) player = stepToward(player, coin, 1.5, 0.1);
+  assert.ok(Math.abs(Math.hypot(coin.x - player.x, coin.z - player.z) - 1.5) < 1e-9);
+  assert.deepEqual(stepToward({ x: 3, z: -3 }, coin, 1.5, 0.1), { x: 3, z: -3 });
+});
+
+test('a slow phone still counts real seconds, and a long gap counts one', () => {
+  assert.equal(huntClockStep(0.25, true, 0).seconds, 0.25);
+  assert.equal(huntClockStep(40, true, 0).seconds, 1);
+  assert.equal(huntClockStep(-1, true, 0).seconds, 0);
+});
+
+test('the clock waits while the phone finds the room again, but not forever', () => {
+  let lostSeconds = 0;
+  let played = 0;
+  for (let i = 0; i < 300; i++) {
+    const clock = huntClockStep(0.1, false, lostSeconds);
+    lostSeconds = clock.lostSeconds;
+    played += clock.seconds;
+  }
+  assert.ok(played > 9 && played < 11);
+  assert.deepEqual(huntClockStep(0.1, true, 5), { seconds: 0.1, lostSeconds: 5 });
+});
+
+test('an interrupted hunt goes on with the same coins count and clock, the first coin still ahead', () => {
+  const fresh = createArGame(9, start, ahead, 5, seededRandom(3));
+  const resumed = resumeHunt(fresh, { collected: 4, elapsedSeconds: 30, riddle: 'open' }, 90);
+  assert.equal(collectedCount(resumed), 4);
+  assert.equal(resumed.elapsedSeconds, 30);
+  assert.equal(resumed.coins[0].collectedAt, null);
+});
+
+test('an answered riddle does not come back, an unanswered one does', () => {
+  const fresh = withRiddleCoin(createArGame(5, start, ahead, 5, seededRandom(3)), seededRandom(4));
+  const riddleLeft = (riddle: 'open' | 'right' | 'wrong', collected: number) =>
+    resumeHunt(fresh, { collected, elapsedSeconds: 5, riddle }, 90).coins.some((coin) => coin.riddle && coin.collectedAt === null);
+  assert.equal(riddleLeft('wrong', 1), false);
+  assert.equal(riddleLeft('right', 2), false);
+  assert.equal(riddleLeft('open', 5), true);
+});
+
+test('coming back in the last moment still leaves time to play', () => {
+  assert.equal(resumedAtSeconds({ collected: 2, elapsedSeconds: 89, riddle: 'open' }, 90), 90 - RESUME_LEAST_SECONDS);
+  assert.equal(resumedAtSeconds({ collected: 2, elapsedSeconds: 3, riddle: 'open' }, 90), 3);
+  assert.equal(resumedAtSeconds(null, 90), 0);
 });
