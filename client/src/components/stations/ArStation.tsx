@@ -12,10 +12,12 @@ import { AR_COLLECTIBLE_ART, arHints, arRiddle, arScore, arSettingsFrom, arTarge
 import { readArAttempt, writeArAttempt, type ArAttempt } from '../../utils/arAttempt';
 import { immersiveArSupported, requestMotionAccess, startImmersiveAr } from '../../utils/arSensors';
 import { createSound, type Sound } from '../../utils/sound';
+import { reloadAfterFailedLoad, reloadIfOutdated } from '../../utils/freshCode';
 import ConfettiOverlay from './ConfettiOverlay';
+import SceneBoundary from './SceneBoundary';
 
 const loadPlayfield = () => import('./ArPlayfield');
-const ArPlayfield = lazy(loadPlayfield);
+const lazyPlayfield = () => lazy(loadPlayfield);
 
 const COLLECT_SOUND: Record<ArHuntMode, string> = {
   coins: '/sounds/ar-coin.wav',
@@ -626,12 +628,13 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
   const [overlay, setOverlay] = useState<HTMLElement | null>(null);
   const [sound, setSound] = useState<Sound | null>(null);
   const [ping, setPing] = useState<Sound | null>(null);
+  const [ArPlayfield, setArPlayfield] = useState(lazyPlayfield);
   const startedAtRef = useRef(0);
   const sessionRequestRef = useRef(0);
 
   useEffect(() => {
     let alive = true;
-    loadPlayfield().catch(() => undefined);
+    loadPlayfield().catch(reloadAfterFailedLoad);
     immersiveArSupported().then((supported) => {
       if (alive) setXrSupported(supported);
     });
@@ -704,6 +707,14 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
     setSession(null);
     setPlayedNow(false);
     setPhase('intro');
+  };
+
+  const handleCrash = () => {
+    session?.end().catch(() => undefined);
+    setArPlayfield(lazyPlayfield);
+    setTrackingFailed(true);
+    handleExit();
+    void reloadIfOutdated();
   };
 
   const riddle = arRiddle(settings);
@@ -818,20 +829,22 @@ export default function ArStation({ station, onComplete, code, textColor }: ArSt
         <PrimaryActionButton type="button" onClick={start} disabled={phase === 'starting' && !startStalled}>{t.start}</PrimaryActionButton>
       </Row>
       {showPlayfield && (
-        <Suspense fallback={null}>
-          <ArPlayfield
-            key={seed}
-            settings={settings}
-            seed={seed}
-            session={session}
-            overlayRoot={overlay}
-            sound={sound}
-            ping={ping}
-            onFinish={handleFinish}
-            onExit={handleExit}
-            onTrackingFailed={playWithoutTracking}
-          />
-        </Suspense>
+        <SceneBoundary onCrash={handleCrash}>
+          <Suspense fallback={null}>
+            <ArPlayfield
+              key={seed}
+              settings={settings}
+              seed={seed}
+              session={session}
+              overlayRoot={overlay}
+              sound={sound}
+              ping={ping}
+              onFinish={handleFinish}
+              onExit={handleExit}
+              onTrackingFailed={playWithoutTracking}
+            />
+          </Suspense>
+        </SceneBoundary>
       )}
       {phase === 'done' && result && createPortal(
         <>

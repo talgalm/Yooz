@@ -1297,9 +1297,12 @@ Rendered in `pages/StoryModulePage/PlayingPhase.tsx` (story) / `StationStage` / 
   scan line shows again; it used to freeze. The end screen waits 1.5s at most for the session to close
   (`utils/settleWithin.ts`, tested). The settings are compared by value, since the story page loads the
   activity again on every return to the tab and that used to restart the hunt from the beginning.
+  `ArPlayfield` sits in a `SceneBoundary`: a crash, or a file that does not load, ends the AR session and
+  returns to the intro with the skip line instead of taking the whole activity to the error screen.
 - **world** - virtual world: a whole 3D place on the screen that the participant moves through by
   really moving, like the AR station but with no camera, the screen is the world (`WorldStation` ->
-  lazy `WorldPlayfield`; three.js loads only here). Turning the phone turns the view
+  lazy `WorldPlayfield`; three.js loads only here, inside a `SceneBoundary`: the first crash returns to the
+  intro, the second counts the file as found so nobody is stuck). Turning the phone turns the view
   (`deviceorientation` through `utils/arCamera.ts`, the yaw fixed at the first reading so the player
   starts facing the cabinets; when that reading arrives after the scene is already on screen, the view
   glides into it over 1.2s, slow at both ends, instead of snapping down to the phone's tilt) and real steps move the player forward in the facing direction
@@ -1526,6 +1529,14 @@ Shared: `StationDescriptionPopup`, floating clue button for info stations.
   A new game design needs a row in `CLASSIC_GAMES` or `NEUTRAL_GAMES`, and a new theme a row in `THEME_COLORS`.
 - **Error screen** (`ErrorBoundary`): sits above every provider, so it takes the language from `<html lang>` and the
   colours from the remembered theme of the activity in the URL. Outside an activity it is white with a purple button.
+  "לנסות שוב" reloads the page: rendering again kept the same broken code. The error itself is a small line at the
+  bottom, so a screenshot from a player tells the cause.
+- **Old pages after a deploy** (`utils/freshCode.ts`): a deploy replaces the files in `/assets`, so a tab opened before
+  it runs the old code and cannot load a lazy file. `reloadIfOutdated` compares the page's main script with the one
+  in the published `/` and reloads once per version; it runs when the player returns to the tab on the roadmap and
+  after a crash. `reloadAfterFailedLoad` covers a lazy file that failed to load (the browser remembers the failure
+  until a reload), at most once a minute and only when the site answers. The server answers 404 for a missing
+  `/assets` file; it used to send `index.html`.
 - **Re-entry** (`module.items[].revisitable`): a completed item stays tappable on the roadmap and
   renders with a brighter, ringed node so it reads as still-open. A revisit is read-only —
   `revisitReturnIndex` in `StoryModulePage` holds the real progress index, and `endRevisit()`

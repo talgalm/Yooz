@@ -215,6 +215,9 @@ app.get('/play/:code', async (req, res, next) => {
 
 app.use(servePrerenderedPages(CLIENT_BUILD_PATH));
 app.use(express.static(CLIENT_BUILD_PATH));
+app.use('/assets', (_req, res) => {
+  res.status(404).end();
+});
 
 app.get('*', (req, res) => {
   if (!req.path.startsWith('/api')) {

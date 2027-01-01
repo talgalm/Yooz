@@ -12,10 +12,13 @@ import { worldScore, worldSettingsFrom } from '../../utils/worldStation';
 import { requestMotionAccess } from '../../utils/arSensors';
 import { createSound, type Sound } from '../../utils/sound';
 import type { WorldLabels } from './worldTextures';
+import { reloadAfterFailedLoad, reloadIfOutdated } from '../../utils/freshCode';
 import ConfettiOverlay from './ConfettiOverlay';
+import SceneBoundary from './SceneBoundary';
 
 const loadPlayfield = () => import('./WorldPlayfield');
-const WorldPlayfield = lazy(loadPlayfield);
+const lazyPlayfield = () => lazy(loadPlayfield);
+const MAX_CRASHES = 2;
 
 const FOUND_SOUND = '/sounds/ar-suitcase.wav';
 const INTRO_IMAGE = '/images/world-police-station.webp';
@@ -411,10 +414,12 @@ export default function WorldStation({ station, onComplete, code, textColor }: W
   const [phase, setPhase] = useState<StationPhase>(() => (outcome ? 'done' : 'intro'));
   const [overlay, setOverlay] = useState<HTMLElement | null>(null);
   const [sound, setSound] = useState<Sound | null>(null);
+  const [WorldPlayfield, setWorldPlayfield] = useState(lazyPlayfield);
+  const crashesRef = useRef(0);
   const startedAtRef = useRef(0);
 
   useEffect(() => {
-    loadPlayfield().catch(() => undefined);
+    loadPlayfield().catch(reloadAfterFailedLoad);
   }, []);
   useEffect(() => () => overlay?.remove(), [overlay]);
   useEffect(() => () => sound?.close(), [sound]);
@@ -440,6 +445,14 @@ export default function WorldStation({ station, onComplete, code, textColor }: W
     writeOutcome(resultKey, next);
     setOutcome(next);
     setPhase('done');
+  };
+
+  const handleCrash = () => {
+    crashesRef.current += 1;
+    setWorldPlayfield(lazyPlayfield);
+    if (crashesRef.current < MAX_CRASHES) setPhase('intro');
+    else finishWith('found');
+    void reloadIfOutdated();
   };
 
   const found = outcome === 'found';
@@ -487,9 +500,11 @@ export default function WorldStation({ station, onComplete, code, textColor }: W
         <PrimaryActionButton type="button" onClick={start}>{t.start}</PrimaryActionButton>
       </Row>
       {phase === 'playing' && overlay && (
-        <Suspense fallback={null}>
-          <WorldPlayfield labels={labels} walkMeters={settings.walkMeters} overlayRoot={overlay} sound={sound} skipAfterSeconds={settings.skipAfterSeconds} onFound={() => finishWith('found')} onSkip={() => finishWith('skipped')} />
-        </Suspense>
+        <SceneBoundary onCrash={handleCrash}>
+          <Suspense fallback={null}>
+            <WorldPlayfield labels={labels} walkMeters={settings.walkMeters} overlayRoot={overlay} sound={sound} skipAfterSeconds={settings.skipAfterSeconds} onFound={() => finishWith('found')} onSkip={() => finishWith('skipped')} />
+          </Suspense>
+        </SceneBoundary>
       )}
       {phase === 'done' && createPortal(
         <>
